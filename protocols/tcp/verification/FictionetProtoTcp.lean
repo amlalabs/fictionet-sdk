@@ -111,25 +111,6 @@ axiom core.ops.range.RangeInclusive.contains
   core.cmp.PartialOrd U Idx) :
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{core::option::Option<T>}::filter]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::filter]
@@ -168,28 +149,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [fictionet_proto_tcp::tcp::HEADER_LEN]
     Source: 'protocols/tcp/src/tcp.rs'
@@ -273,27 +232,6 @@ def tcp.Error.Insts.CoreMarkerCopy : core.marker.Copy tcp.Error := {
   cloneInst := tcp.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Error}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.Error.Insts.CoreFmtDebug.fmt
-  (self : tcp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tcp.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | tcp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | tcp.Error.Padding => core.fmt.Formatter.write_str f (toStr "Padding")
-  | tcp.Error.Value => core.fmt.Formatter.write_str f (toStr "Value")
-  | tcp.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.Error.Insts.CoreFmtDebug : core.fmt.Debug tcp.Error := {
-  fmt := tcp.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::Error}]
     Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
@@ -360,45 +298,6 @@ def tcp.Header.Insts.CoreCloneClone : core.clone.Clone tcp.Header := {
 @[reducible]
 def tcp.Header.Insts.CoreMarkerCopy : core.marker.Copy tcp.Header := {
   cloneInst := tcp.Header.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Header}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.Header.Insts.CoreFmtDebug.fmt
-  (self : tcp.Header) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.source
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.destination
-  let dyn2 := Dyn.mk _ core.fmt.DebugU32 self.sequence
-  let dyn3 := Dyn.mk _ core.fmt.DebugU32 self.acknowledgment
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.flags
-  let dyn5 := Dyn.mk _ core.fmt.DebugU16 self.window
-  let dyn6 := Dyn.mk _ core.fmt.DebugU16 self.checksum
-  let dyn7 := Dyn.mk _ core.fmt.DebugU16 self.urgent_pointer
-  let dyn8 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.options
-  let values :=
-    Array.to_slice
-      (Array.make 9#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 9#usize [
-        toStr "source", toStr "destination", toStr "sequence", toStr
-        "acknowledgment", toStr "flags", toStr "window", toStr "checksum",
-        toStr "urgent_pointer", toStr "options"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Header") s values
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Header}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.Header.Insts.CoreFmtDebug : core.fmt.Debug tcp.Header := {
-  fmt := tcp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::Header}]
@@ -1395,166 +1294,6 @@ def tcp.HeaderParser.Insts.CoreCloneClone : core.clone.Clone tcp.HeaderParser
 def tcp.HeaderParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.HeaderParser
   := {
   cloneInst := tcp.HeaderParser.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::TcpOption}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.TcpOption.Insts.CoreFmtDebug.fmt
-  (self : tcp.TcpOption) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tcp.TcpOption.End => core.fmt.Formatter.write_str f (toStr "End")
-  | tcp.TcpOption.Nop => core.fmt.Formatter.write_str f (toStr "Nop")
-  | tcp.TcpOption.MaximumSegmentSize __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "MaximumSegmentSize")
-      __self_01
-  | tcp.TcpOption.WindowScale __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WindowScale")
-      __self_01
-  | tcp.TcpOption.Timestamp __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU32 __self_0
-    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Timestamp") (toStr
-      "value") __self_01 (toStr "echo") __self_11
-  | tcp.TcpOption.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Other") (toStr
-      "kind") __self_01 (toStr "data") __self_11
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.TcpOption.Insts.CoreFmtDebug : core.fmt.Debug tcp.TcpOption := {
-  fmt := tcp.TcpOption.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionEvent}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.OptionEvent.Insts.CoreFmtDebug.fmt
-  (self : tcp.OptionEvent) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tcp.OptionEvent.Option __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared tcp.TcpOption.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Option") __self_01
-  | tcp.OptionEvent.End => core.fmt.Formatter.write_str f (toStr "End")
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.OptionEvent.Insts.CoreFmtDebug : core.fmt.Debug tcp.OptionEvent := {
-  fmt := tcp.OptionEvent.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionParser}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.OptionParser.Insts.CoreFmtDebug.fmt
-  (self : tcp.OptionParser) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.at
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.length
-  let dyn2 := Dyn.mk _ tcp.TcpOption.Insts.CoreFmtDebug self.value
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      tcp.TcpOption.Insts.CoreFmtDebug) tcp.Error.Insts.CoreFmtDebug)))
-      self.out
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "OptionParser") (toStr
-    "at") dyn (toStr "length") dyn1 (toStr "value") dyn2 (toStr "done") dyn3
-    (toStr "out") dyn4
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.OptionParser.Insts.CoreFmtDebug : core.fmt.Debug tcp.OptionParser := {
-  fmt := tcp.OptionParser.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Options}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.Options.Insts.CoreFmtDebug.fmt
-  (self : tcp.Options) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ tcp.OptionParser.Insts.CoreFmtDebug self.option
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.at
-  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.start
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.padding
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.ended
-  let dyn6 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      tcp.OptionEvent.Insts.CoreFmtDebug) tcp.Error.Insts.CoreFmtDebug)))
-      self.out
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "option", toStr "at", toStr "start", toStr "padding", toStr
-        "done", toStr "ended", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Options") s values
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.Options.Insts.CoreFmtDebug : core.fmt.Debug tcp.Options := {
-  fmt := tcp.Options.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::HeaderParser}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs'
-    Visibility: public -/
-def tcp.HeaderParser.Insts.CoreFmtDebug.fmt
-  (self : tcp.HeaderParser) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ tcp.Header.Insts.CoreFmtDebug self.value
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.at
-  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.length
-  let dyn3 := Dyn.mk _ tcp.Options.Insts.CoreFmtDebug self.options
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      tcp.Header.Insts.CoreFmtDebug) tcp.Error.Insts.CoreFmtDebug))) 
-      self.out
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "value", toStr "at", toStr "length", toStr "options", toStr
-        "done", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "HeaderParser") s
-    values
-
-/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
-@[reducible]
-def tcp.HeaderParser.Insts.CoreFmtDebug : core.fmt.Debug tcp.HeaderParser := {
-  fmt := tcp.HeaderParser.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::HeaderParser}::fixed]:

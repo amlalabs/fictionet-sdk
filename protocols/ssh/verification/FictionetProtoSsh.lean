@@ -124,36 +124,6 @@ axiom Usize.Insts.CoreConvertTryFromU32TryFromIntError.try_from
   Std.U32 → Result (core.result.Result Std.Usize
     core.num.error.TryFromIntError)
 
-/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish"]
-axiom core.fmt.Formatter.debug_tuple_field2_finish
-  :
-  core.fmt.Formatter → Str → Dyn (fun _dyn => core.fmt.Debug _dyn) → Dyn
-    (fun _dyn => core.fmt.Debug _dyn) → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
-axiom Slice.Insts.CoreFmtDebug.fmt
-  {T : Type _} (DebugInst : core.fmt.Debug T) :
-  Slice T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<[@T]>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
-def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
-  core.fmt.Debug (Slice T) := {
-  fmt := Slice.Insts.CoreFmtDebug.fmt DebugInst
-}
-
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
@@ -218,25 +188,6 @@ axiom core.ops.range.RangeInclusive.contains
   (cmpPartialOrdInst1 : core.cmp.PartialOrd Idx U) (cmpPartialOrdInst2 :
   core.cmp.PartialOrd U Idx) :
   core.ops.range.RangeInclusive Idx → U → Result Bool
-
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
 
 /-- [core::option::{core::option::Option<T>}::as_mut]:
     Source: '/rustc/library/core/src/option.rs'
@@ -317,28 +268,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [core::result::{core::result::Result<T, E>}::and_then]:
     Source: '/rustc/library/core/src/result.rs'
@@ -498,33 +427,6 @@ def ssh.authentication.Request.Insts.CoreCloneClone : core.clone.Clone
 def ssh.authentication.Request.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.authentication.Request := {
   cloneInst := ssh.authentication.Request.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Request}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Request.Insts.CoreFmtDebug.fmt
-  (self : ssh.authentication.Request) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.user
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.service
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.method
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Request") (toStr
-    "user") dyn (toStr "service") dyn1 (toStr "method") dyn2 (toStr "data")
-    dyn3
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Request}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Request.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh.authentication.Request := {
-  fmt := ssh.authentication.Request.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Request}]
@@ -4917,48 +4819,6 @@ def ssh.authentication.Password.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh.authentication.Password.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Boolean}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Boolean.Insts.CoreFmtDebug.fmt
-  (self : ssh.Boolean) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Boolean") (toStr
-    "value") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Boolean}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Boolean.Insts.CoreFmtDebug : core.fmt.Debug ssh.Boolean := {
-  fmt := ssh.Boolean.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Password}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Password.Insts.CoreFmtDebug.fmt
-  (self : ssh.authentication.Password) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh.Boolean.Insts.CoreFmtDebug self.change
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.password
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.extra
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Password") (toStr
-    "change") dyn (toStr "password") dyn1 (toStr "extra") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Password.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh.authentication.Password := {
-  fmt := ssh.authentication.Password.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Password}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
 @[reducible]
@@ -6080,28 +5940,6 @@ def ssh.authentication.Failure.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh.authentication.Failure.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Failure}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Failure.Insts.CoreFmtDebug.fmt
-  (self : ssh.authentication.Failure) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.methods
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared ssh.Boolean.Insts.CoreFmtDebug) self.partial
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Failure") (toStr
-    "methods") dyn (toStr "partial") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Failure}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Failure.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh.authentication.Failure := {
-  fmt := ssh.authentication.Failure.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Failure}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
 @[reducible]
@@ -6966,38 +6804,6 @@ def ssh.authentication.Message.Insts.CoreCloneClone : core.clone.Clone
 def ssh.authentication.Message.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.authentication.Message := {
   cloneInst := ssh.authentication.Message.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Message}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def ssh.authentication.Message.Insts.CoreFmtDebug.fmt
-  (self : ssh.authentication.Message) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.authentication.Message.Request __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh.authentication.Request.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Request") __self_01
-  | ssh.authentication.Message.Failure __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh.authentication.Failure.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Failure") __self_01
-  | ssh.authentication.Message.Success __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Success") __self_01
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::authentication::Message}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[reducible]
-def ssh.authentication.Message.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh.authentication.Message := {
-  fmt := ssh.authentication.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Message}]
@@ -8043,30 +7849,6 @@ def ssh_connection.Dimensions.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.Dimensions.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Dimensions}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Dimensions.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Dimensions) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.columns
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.rows
-  let dyn2 := Dyn.mk _ core.fmt.DebugU32 self.pixel_width
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.pixel_height
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Dimensions") (toStr
-    "columns") dyn (toStr "rows") dyn1 (toStr "pixel_width") dyn2 (toStr
-    "pixel_height") dyn3
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Dimensions}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Dimensions.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Dimensions := {
-  fmt := ssh_connection.Dimensions.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Dimensions}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -8899,31 +8681,6 @@ def ssh_connection.TcpIp.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.TcpIp.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.TcpIp := {
   cloneInst := ssh_connection.TcpIp.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::TcpIp}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.TcpIp.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.TcpIp) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.host
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.port
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.originator
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.originator_port
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "TcpIp") (toStr
-    "host") dyn (toStr "port") dyn1 (toStr "originator") dyn2 (toStr
-    "originator_port") dyn3
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::TcpIp}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.TcpIp.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.TcpIp := {
-  fmt := ssh_connection.TcpIp.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::TcpIp}]
@@ -9909,27 +9666,6 @@ def ssh_connection.Forward.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.Forward.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Forward}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Forward.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Forward) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.port
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Forward") (toStr
-    "address") dyn (toStr "port") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Forward}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Forward.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Forward := {
-  fmt := ssh_connection.Forward.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Forward}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -10527,28 +10263,6 @@ def ssh_connection.X11.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.X11.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::X11}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.X11.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.X11) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.originator
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.originator_port
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "X11") (toStr
-    "originator") dyn (toStr "originator_port") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::X11}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.X11.Insts.CoreFmtDebug : core.fmt.Debug ssh_connection.X11
-  := {
-  fmt := ssh_connection.X11.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::X11}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -11142,31 +10856,6 @@ def ssh_connection.X11Request.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.X11Request.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.X11Request := {
   cloneInst := ssh_connection.X11Request.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::X11Request}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.X11Request.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.X11Request) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh.Boolean.Insts.CoreFmtDebug self.single
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.protocol
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.cookie
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.screen
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "X11Request") (toStr
-    "single") dyn (toStr "protocol") dyn1 (toStr "cookie") dyn2 (toStr
-    "screen") dyn3
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::X11Request}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.X11Request.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.X11Request := {
-  fmt := ssh_connection.X11Request.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::X11Request}]
@@ -11933,27 +11622,6 @@ def ssh_connection.GlobalHead.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.GlobalHead.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::GlobalHead}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.GlobalHead.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.GlobalHead) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared ssh.Boolean.Insts.CoreFmtDebug)
-      self.want_reply
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "GlobalHead") (toStr
-    "want_reply") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::GlobalHead}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.GlobalHead.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.GlobalHead := {
-  fmt := ssh_connection.GlobalHead.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::GlobalHead}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -12474,27 +12142,6 @@ def ssh_connection.OpenHead.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.OpenHead.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.OpenHead := {
   cloneInst := ssh_connection.OpenHead.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::OpenHead}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.OpenHead.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.OpenHead) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.sender
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.window
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.max_packet
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "OpenHead") (toStr
-    "sender") dyn (toStr "window") dyn1 (toStr "max_packet") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::OpenHead}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.OpenHead.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.OpenHead := {
-  fmt := ssh_connection.OpenHead.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::OpenHead}]
@@ -13215,27 +12862,6 @@ def ssh_connection.RequestHead.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.RequestHead.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::RequestHead}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.RequestHead.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.RequestHead) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared ssh.Boolean.Insts.CoreFmtDebug)
-      self.want_reply
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "RequestHead") (toStr
-    "want_reply") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::RequestHead}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.RequestHead.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.RequestHead := {
-  fmt := ssh_connection.RequestHead.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::RequestHead}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -13751,28 +13377,6 @@ def ssh_connection.Env.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.Env.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.Env := {
   cloneInst := ssh_connection.Env.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Env}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Env.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Env) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.name
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Env") (toStr "name")
-    dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Env}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Env.Insts.CoreFmtDebug : core.fmt.Debug ssh_connection.Env
-  := {
-  fmt := ssh_connection.Env.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Env}]
@@ -14333,27 +13937,6 @@ def ssh_connection.Exec.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.Exec.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Exec}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Exec.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Exec) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.command
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Exec") (toStr
-    "command") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Exec}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Exec.Insts.CoreFmtDebug : core.fmt.Debug ssh_connection.Exec
-  := {
-  fmt := ssh_connection.Exec.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Exec}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -14842,27 +14425,6 @@ def ssh_connection.Subsystem.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.Subsystem.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.Subsystem := {
   cloneInst := ssh_connection.Subsystem.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Subsystem}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Subsystem.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Subsystem) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.name
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Subsystem") (toStr
-    "name") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Subsystem}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Subsystem.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Subsystem := {
-  fmt := ssh_connection.Subsystem.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Subsystem}]
@@ -15387,27 +14949,6 @@ def ssh_connection.Signal.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.Signal.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.Signal := {
   cloneInst := ssh_connection.Signal.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Signal}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Signal.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Signal) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.name
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Signal") (toStr
-    "name") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Signal}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Signal.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Signal := {
-  fmt := ssh_connection.Signal.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Signal}]
@@ -16589,26 +16130,6 @@ def ssh_connection.XonXoff.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.XonXoff.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::XonXoff}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.XonXoff.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.XonXoff) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared ssh.Boolean.Insts.CoreFmtDebug) self.client
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "XonXoff") (toStr
-    "client") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::XonXoff}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.XonXoff.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.XonXoff := {
-  fmt := ssh_connection.XonXoff.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::XonXoff}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -17113,25 +16634,6 @@ def ssh_connection.ExitStatus.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.ExitStatus.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ExitStatus := {
   cloneInst := ssh_connection.ExitStatus.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ExitStatus}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ExitStatus.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ExitStatus) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.status
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ExitStatus") (toStr
-    "status") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ExitStatus}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ExitStatus.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ExitStatus := {
-  fmt := ssh_connection.ExitStatus.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ExitStatus}]
@@ -17682,32 +17184,6 @@ def ssh_connection.ExitSignal.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.ExitSignal.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ExitSignal := {
   cloneInst := ssh_connection.ExitSignal.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ExitSignal}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ExitSignal.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ExitSignal) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.signal
-  let dyn1 := Dyn.mk _ ssh.Boolean.Insts.CoreFmtDebug self.core_dumped
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.message
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.language
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "ExitSignal") (toStr
-    "signal") dyn (toStr "core_dumped") dyn1 (toStr "message") dyn2 (toStr
-    "language") dyn3
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ExitSignal}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ExitSignal.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ExitSignal := {
-  fmt := ssh_connection.ExitSignal.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ExitSignal}]
@@ -18681,26 +18157,6 @@ def ssh_connection.TerminalMode.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.TerminalMode.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.TerminalMode := {
   cloneInst := ssh_connection.TerminalMode.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::TerminalMode}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.TerminalMode.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.TerminalMode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.opcode
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "TerminalMode") (toStr
-    "opcode") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::TerminalMode}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.TerminalMode.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.TerminalMode := {
-  fmt := ssh_connection.TerminalMode.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::TerminalMode}]
@@ -19862,31 +19318,6 @@ def ssh_connection.Pty.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.Pty.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Pty}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Pty.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Pty) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.terminal
-  let dyn1 :=
-    Dyn.mk _ ssh_connection.Dimensions.Insts.CoreFmtDebug self.dimensions
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.modes
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Pty") (toStr
-    "terminal") dyn (toStr "dimensions") dyn1 (toStr "modes") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Pty}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Pty.Insts.CoreFmtDebug : core.fmt.Debug ssh_connection.Pty
-  := {
-  fmt := ssh_connection.Pty.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Pty}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -20661,43 +20092,6 @@ def ssh_connection.GlobalRequest.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.GlobalRequest.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::GlobalRequest}::fmt]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.GlobalRequest.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.GlobalRequest) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh_connection.GlobalRequest.TcpIpForward __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Forward.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "TcpIpForward")
-      __self_01
-  | ssh_connection.GlobalRequest.CancelTcpIpForward __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Forward.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "CancelTcpIpForward")
-      __self_01
-  | ssh_connection.GlobalRequest.Other __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Other") (toStr
-      "name") __self_01 (toStr "data") __self_11
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.GlobalRequest.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.GlobalRequest := {
-  fmt := ssh_connection.GlobalRequest.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
     Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -20797,28 +20191,6 @@ def ssh_connection.Global.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.Global.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.Global := {
   cloneInst := ssh_connection.Global.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Global}::fmt]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Global.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Global) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh_connection.GlobalHead.Insts.CoreFmtDebug self.head
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      ssh_connection.GlobalRequest.Insts.CoreFmtDebug) self.request
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Global") (toStr
-    "head") dyn (toStr "request") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Global}]
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Global.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Global := {
-  fmt := ssh_connection.Global.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Global}]
@@ -22852,53 +22224,6 @@ def ssh_connection.OpenKind.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.OpenKind.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::OpenKind}::fmt]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.OpenKind.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.OpenKind) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh_connection.OpenKind.Session __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Session") __self_01
-  | ssh_connection.OpenKind.DirectTcpIp __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.TcpIp.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "DirectTcpIp")
-      __self_01
-  | ssh_connection.OpenKind.ForwardedTcpIp __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.TcpIp.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ForwardedTcpIp")
-      __self_01
-  | ssh_connection.OpenKind.X11 __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.X11.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "X11") __self_01
-  | ssh_connection.OpenKind.Other __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Other") (toStr
-      "name") __self_01 (toStr "data") __self_11
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::OpenKind}]
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.OpenKind.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.OpenKind := {
-  fmt := ssh_connection.OpenKind.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::OpenKind}]
     Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -23016,28 +22341,6 @@ def ssh_connection.ChannelOpen.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.ChannelOpen.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ChannelOpen := {
   cloneInst := ssh_connection.ChannelOpen.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelOpen}::fmt]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpen.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ChannelOpen) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh_connection.OpenHead.Insts.CoreFmtDebug self.head
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared ssh_connection.OpenKind.Insts.CoreFmtDebug)
-      self.request
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "ChannelOpen") (toStr
-    "head") dyn (toStr "request") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelOpen}]
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ChannelOpen.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ChannelOpen := {
-  fmt := ssh_connection.ChannelOpen.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ChannelOpen}]
@@ -25949,90 +25252,6 @@ def ssh_connection.SessionRequest.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.SessionRequest.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::SessionRequest}::fmt]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.SessionRequest.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.SessionRequest) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh_connection.SessionRequest.Pty __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Pty.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Pty") __self_01
-  | ssh_connection.SessionRequest.Shell __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shell") __self_01
-  | ssh_connection.SessionRequest.Exec __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Exec.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Exec") __self_01
-  | ssh_connection.SessionRequest.Env __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Env.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Env") __self_01
-  | ssh_connection.SessionRequest.Subsystem __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.Subsystem.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Subsystem")
-      __self_01
-  | ssh_connection.SessionRequest.X11 __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.X11Request.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "X11") __self_01
-  | ssh_connection.SessionRequest.WindowChange __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.Dimensions.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WindowChange")
-      __self_01
-  | ssh_connection.SessionRequest.Signal __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Signal.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Signal") __self_01
-  | ssh_connection.SessionRequest.XonXoff __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.XonXoff.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "XonXoff") __self_01
-  | ssh_connection.SessionRequest.ExitStatus __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.ExitStatus.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ExitStatus")
-      __self_01
-  | ssh_connection.SessionRequest.ExitSignal __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.ExitSignal.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ExitSignal")
-      __self_01
-  | ssh_connection.SessionRequest.Other __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Other") (toStr
-      "name") __self_01 (toStr "data") __self_11
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::SessionRequest}]
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.SessionRequest.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.SessionRequest := {
-  fmt := ssh_connection.SessionRequest.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::SessionRequest}]
     Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -26299,28 +25518,6 @@ def ssh_connection.Request.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.Request.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.Request := {
   cloneInst := ssh_connection.Request.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Request}::fmt]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Request.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Request) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh_connection.RequestHead.Insts.CoreFmtDebug self.head
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      ssh_connection.SessionRequest.Insts.CoreFmtDebug) self.request
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Request") (toStr
-    "head") dyn (toStr "request") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Request}]
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Request.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Request := {
-  fmt := ssh_connection.Request.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Request}]
@@ -31063,28 +30260,6 @@ def ssh_connection.ChannelRequest.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.ChannelRequest.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelRequest}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelRequest.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ChannelRequest) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.recipient
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared ssh_connection.Request.Insts.CoreFmtDebug)
-      self.request
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "ChannelRequest")
-    (toStr "recipient") dyn (toStr "request") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelRequest}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ChannelRequest.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ChannelRequest := {
-  fmt := ssh_connection.ChannelRequest.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ChannelRequest}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -31798,32 +30973,6 @@ def ssh_connection.ChannelOpenConfirmation.Insts.CoreCloneClone :
 def ssh_connection.ChannelOpenConfirmation.Insts.CoreMarkerCopy :
   core.marker.Copy ssh_connection.ChannelOpenConfirmation := {
   cloneInst := ssh_connection.ChannelOpenConfirmation.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenConfirmation.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ChannelOpenConfirmation) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.recipient
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.sender
-  let dyn2 := Dyn.mk _ core.fmt.DebugU32 self.window
-  let dyn3 := Dyn.mk _ core.fmt.DebugU32 self.max_packet
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr
-    "ChannelOpenConfirmation") (toStr "recipient") dyn (toStr "sender") dyn1
-    (toStr "window") dyn2 (toStr "max_packet") dyn3 (toStr "data") dyn4
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ChannelOpenConfirmation.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ChannelOpenConfirmation := {
-  fmt := ssh_connection.ChannelOpenConfirmation.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}]
@@ -32764,32 +31913,6 @@ def ssh_connection.ChannelOpenFailure.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ChannelOpenFailure.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ChannelOpenFailure) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.recipient
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.reason
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.description
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.language
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "ChannelOpenFailure")
-    (toStr "recipient") dyn (toStr "reason") dyn1 (toStr "description") dyn2
-    (toStr "language") dyn3
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ChannelOpenFailure.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ChannelOpenFailure := {
-  fmt := ssh_connection.ChannelOpenFailure.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -33608,26 +32731,6 @@ def ssh_connection.WindowAdjust.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.WindowAdjust.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::WindowAdjust}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.WindowAdjust.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.WindowAdjust) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.recipient
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.bytes
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "WindowAdjust") (toStr
-    "recipient") dyn (toStr "bytes") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::WindowAdjust}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.WindowAdjust.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.WindowAdjust := {
-  fmt := ssh_connection.WindowAdjust.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::WindowAdjust}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -34260,28 +33363,6 @@ def ssh_connection.Data.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.Data.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Data}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Data.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Data) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.recipient
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Data") (toStr
-    "recipient") dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Data}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Data.Insts.CoreFmtDebug : core.fmt.Debug ssh_connection.Data
-  := {
-  fmt := ssh_connection.Data.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Data}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -34892,29 +33973,6 @@ def ssh_connection.ExtendedData.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.ExtendedData.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ExtendedData := {
   cloneInst := ssh_connection.ExtendedData.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ExtendedData}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ExtendedData.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ExtendedData) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.recipient
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.kind
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "ExtendedData") (toStr
-    "recipient") dyn (toStr "kind") dyn1 (toStr "data") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ExtendedData}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ExtendedData.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ExtendedData := {
-  fmt := ssh_connection.ExtendedData.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ExtendedData}]
@@ -35629,25 +34687,6 @@ def ssh_connection.Channel.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.Channel.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Channel}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Channel.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Channel) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.recipient
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Channel") (toStr
-    "recipient") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Channel}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Channel.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Channel := {
-  fmt := ssh_connection.Channel.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Channel}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -36171,27 +35210,6 @@ def ssh_connection.Success.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_connection.Success.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Success}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Success.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Success) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Success") (toStr
-    "data") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Success}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Success.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Success := {
-  fmt := ssh_connection.Success.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Success}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
@@ -36702,25 +35720,6 @@ def ssh_connection.ForwardingSuccess.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.ForwardingSuccess.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ForwardingSuccess := {
   cloneInst := ssh_connection.ForwardingSuccess.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.ForwardingSuccess.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.ForwardingSuccess) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.port
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ForwardingSuccess")
-    (toStr "port") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.ForwardingSuccess.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.ForwardingSuccess := {
-  fmt := ssh_connection.ForwardingSuccess.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}]
@@ -37423,104 +36422,6 @@ def ssh_connection.Message.Insts.CoreCloneClone : core.clone.Clone
 def ssh_connection.Message.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.Message := {
   cloneInst := ssh_connection.Message.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Message}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def ssh_connection.Message.Insts.CoreFmtDebug.fmt
-  (self : ssh_connection.Message) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh_connection.Message.GlobalRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Global.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "GlobalRequest")
-      __self_01
-  | ssh_connection.Message.RequestSuccess __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Success.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "RequestSuccess")
-      __self_01
-  | ssh_connection.Message.RequestFailure __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "RequestFailure")
-      __self_01
-  | ssh_connection.Message.ChannelOpen __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.ChannelOpen.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ChannelOpen")
-      __self_01
-  | ssh_connection.Message.ChannelOpenConfirmation __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.ChannelOpenConfirmation.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "ChannelOpenConfirmation") __self_01
-  | ssh_connection.Message.ChannelOpenFailure __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.ChannelOpenFailure.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ChannelOpenFailure")
-      __self_01
-  | ssh_connection.Message.WindowAdjust __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.WindowAdjust.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WindowAdjust")
-      __self_01
-  | ssh_connection.Message.Data __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Data.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Data") __self_01
-  | ssh_connection.Message.ExtendedData __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.ExtendedData.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ExtendedData")
-      __self_01
-  | ssh_connection.Message.Eof __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Channel.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Eof") __self_01
-  | ssh_connection.Message.Close __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Channel.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Close") __self_01
-  | ssh_connection.Message.ChannelRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        ssh_connection.ChannelRequest.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ChannelRequest")
-      __self_01
-  | ssh_connection.Message.ChannelSuccess __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Channel.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ChannelSuccess")
-      __self_01
-  | ssh_connection.Message.ChannelFailure __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_connection.Channel.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ChannelFailure")
-      __self_01
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_connection::Message}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.Message.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_connection.Message := {
-  fmt := ssh_connection.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Message}]
@@ -39798,27 +38699,6 @@ def ssh.exchange.Init.Insts.CoreMarkerCopy : core.marker.Copy ssh.exchange.Init
   cloneInst := ssh.exchange.Init.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::exchange::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::exchange::Init}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Init.Insts.CoreFmtDebug.fmt
-  (self : ssh.exchange.Init) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Init") (toStr
-    "public") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::exchange::Init}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
-def ssh.exchange.Init.Insts.CoreFmtDebug : core.fmt.Debug ssh.exchange.Init
-  := {
-  fmt := ssh.exchange.Init.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::exchange::Init}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs' -/
 @[reducible]
@@ -40319,31 +39199,6 @@ def ssh.exchange.Reply.Insts.CoreCloneClone : core.clone.Clone
 def ssh.exchange.Reply.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.exchange.Reply := {
   cloneInst := ssh.exchange.Reply.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::exchange::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::exchange::Reply}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Reply.Insts.CoreFmtDebug.fmt
-  (self : ssh.exchange.Reply) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.host_key
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.public
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.signature
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Reply") (toStr
-    "host_key") dyn (toStr "public") dyn1 (toStr "signature") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::exchange::Reply}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
-def ssh.exchange.Reply.Insts.CoreFmtDebug : core.fmt.Debug ssh.exchange.Reply
-  := {
-  fmt := ssh.exchange.Reply.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::exchange::Reply}]
@@ -41042,33 +39897,6 @@ def ssh.exchange.Message.Insts.CoreCloneClone : core.clone.Clone
 def ssh.exchange.Message.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.exchange.Message := {
   cloneInst := ssh.exchange.Message.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::exchange::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::exchange::Message}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Message.Insts.CoreFmtDebug.fmt
-  (self : ssh.exchange.Message) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.exchange.Message.Init __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.exchange.Init.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Init") __self_01
-  | ssh.exchange.Message.Reply __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.exchange.Reply.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Reply") __self_01
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::exchange::Message}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs' -/
-@[reducible]
-def ssh.exchange.Message.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh.exchange.Message := {
-  fmt := ssh.exchange.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::exchange::Message}]
@@ -42467,29 +41295,6 @@ def ssh_host.RsaKey.Insts.CoreMarkerCopy : core.marker.Copy ssh_host.RsaKey
   cloneInst := ssh_host.RsaKey.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_host::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_host::RsaKey}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def ssh_host.RsaKey.Insts.CoreFmtDebug.fmt
-  (self : ssh_host.RsaKey) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 7#usize core.fmt.DebugU8) self.algorithm
-  let dyn1 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.e
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.n
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "RsaKey") (toStr
-    "algorithm") dyn (toStr "e") dyn1 (toStr "n") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_host::RsaKey}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs' -/
-@[reducible]
-def ssh_host.RsaKey.Insts.CoreFmtDebug : core.fmt.Debug ssh_host.RsaKey := {
-  fmt := ssh_host.RsaKey.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_host::RsaKey}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs' -/
 @[reducible]
@@ -43315,29 +42120,6 @@ def ssh_host.RsaSignature.Insts.CoreCloneClone : core.clone.Clone
 def ssh_host.RsaSignature.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_host.RsaSignature := {
   cloneInst := ssh_host.RsaSignature.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_host::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_host::RsaSignature}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def ssh_host.RsaSignature.Insts.CoreFmtDebug.fmt
-  (self : ssh_host.RsaSignature) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 7#usize core.fmt.DebugU8) self.algorithm
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.signature
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "RsaSignature") (toStr
-    "algorithm") dyn (toStr "signature") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs' -/
-@[reducible]
-def ssh_host.RsaSignature.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_host.RsaSignature := {
-  fmt := ssh_host.RsaSignature.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_host::RsaSignature}]
@@ -44466,27 +43248,6 @@ def ssh_transport.DhInit.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh_transport.DhInit.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh_transport::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_transport::DhInit}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def ssh_transport.DhInit.Insts.CoreFmtDebug.fmt
-  (self : ssh_transport.DhInit) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.e
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "DhInit") (toStr "e")
-    dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_transport::DhInit}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
-def ssh_transport.DhInit.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_transport.DhInit := {
-  fmt := ssh_transport.DhInit.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_transport::DhInit}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs' -/
 @[reducible]
@@ -44997,30 +43758,6 @@ def ssh_transport.DhReply.Insts.CoreCloneClone : core.clone.Clone
 def ssh_transport.DhReply.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_transport.DhReply := {
   cloneInst := ssh_transport.DhReply.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_transport::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_transport::DhReply}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def ssh_transport.DhReply.Insts.CoreFmtDebug.fmt
-  (self : ssh_transport.DhReply) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.host_key
-  let dyn1 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.f
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.signature
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "DhReply") (toStr
-    "host_key") dyn (toStr "f") dyn1 (toStr "signature") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_transport::DhReply}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
-def ssh_transport.DhReply.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_transport.DhReply := {
-  fmt := ssh_transport.DhReply.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_transport::DhReply}]
@@ -45711,33 +44448,6 @@ def ssh_transport.Message.Insts.CoreCloneClone : core.clone.Clone
 def ssh_transport.Message.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_transport.Message := {
   cloneInst := ssh_transport.Message.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh_transport::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_transport::Message}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def ssh_transport.Message.Insts.CoreFmtDebug.fmt
-  (self : ssh_transport.Message) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh_transport.Message.Init __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_transport.DhInit.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Init") __self_01
-  | ssh_transport.Message.Reply __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh_transport.DhReply.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Reply") __self_01
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::fmt::Debug for fictionet_proto_ssh::ssh_transport::Message}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs' -/
-@[reducible]
-def ssh_transport.Message.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh_transport.Message := {
-  fmt := ssh_transport.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_transport::Message}]
@@ -46710,35 +45420,6 @@ def ssh.Error.Insts.CoreMarkerCopy : core.marker.Copy ssh.Error := {
   cloneInst := ssh.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Error}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Error.Insts.CoreFmtDebug.fmt
-  (self : ssh.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-  | ssh.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | ssh.Error.Padding => core.fmt.Formatter.write_str f (toStr "Padding")
-  | ssh.Error.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | ssh.Error.Line => core.fmt.Formatter.write_str f (toStr "Line")
-  | ssh.Error.Utf8 => core.fmt.Formatter.write_str f (toStr "Utf8")
-  | ssh.Error.Name => core.fmt.Formatter.write_str f (toStr "Name")
-  | ssh.Error.Mpint => core.fmt.Formatter.write_str f (toStr "Mpint")
-  | ssh.Error.Reserved => core.fmt.Formatter.write_str f (toStr "Reserved")
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Error}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Error.Insts.CoreFmtDebug : core.fmt.Debug ssh.Error := {
-  fmt := ssh.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Error}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -46804,45 +45485,6 @@ def ssh.Error.Insts.CoreCmpEq : core.cmp.Eq ssh.Error := {
   assert_fields_are_eq := ssh.Error.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Display for fictionet_proto_ssh::ssh::Error}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Error.Insts.CoreFmtDisplay.fmt
-  (self : ssh.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.Error.Shape _ =>
-    core.fmt.Formatter.write_str f (toStr "incomplete or malformed SSH field")
-  | ssh.Error.Length =>
-    core.fmt.Formatter.write_str f (toStr "SSH length outside its limit")
-  | ssh.Error.Padding =>
-    core.fmt.Formatter.write_str f (toStr "invalid SSH padding")
-  | ssh.Error.Version =>
-    core.fmt.Formatter.write_str f (toStr "invalid SSH identification")
-  | ssh.Error.Line => core.fmt.Formatter.write_str f (toStr "invalid SSH line")
-  | ssh.Error.Utf8 => core.fmt.Formatter.write_str f (toStr "invalid UTF-8")
-  | ssh.Error.Name => core.fmt.Formatter.write_str f (toStr "invalid SSH name")
-  | ssh.Error.Mpint =>
-    core.fmt.Formatter.write_str f (toStr "nonminimal SSH integer")
-  | ssh.Error.Reserved =>
-    core.fmt.Formatter.write_str f (toStr "nonzero reserved field")
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Display for fictionet_proto_ssh::ssh::Error}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Error.Insts.CoreFmtDisplay : core.fmt.Display ssh.Error := {
-  fmt := ssh.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::error::Error for fictionet_proto_ssh::ssh::Error}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Error.Insts.CoreErrorError : core.error.Error ssh.Error := {
-  fmtDebugInst := ssh.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := ssh.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Content}::clone]:
     Source: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -46862,29 +45504,6 @@ def ssh.Content.Insts.CoreCloneClone : core.clone.Clone ssh.Content := {
 @[reducible]
 def ssh.Content.Insts.CoreMarkerCopy : core.marker.Copy ssh.Content := {
   cloneInst := ssh.Content.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Content}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Content.Insts.CoreFmtDebug.fmt
-  (self : ssh.Content) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.Content.Binary => core.fmt.Formatter.write_str f (toStr "Binary")
-  | ssh.Content.Utf8 => core.fmt.Formatter.write_str f (toStr "Utf8")
-  | ssh.Content.Name => core.fmt.Formatter.write_str f (toStr "Name")
-  | ssh.Content.Names => core.fmt.Formatter.write_str f (toStr "Names")
-  | ssh.Content.Language => core.fmt.Formatter.write_str f (toStr "Language")
-  | ssh.Content.Languages => core.fmt.Formatter.write_str f (toStr "Languages")
-  | ssh.Content.Mpint => core.fmt.Formatter.write_str f (toStr "Mpint")
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Content}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Content.Insts.CoreFmtDebug : core.fmt.Debug ssh.Content := {
-  fmt := ssh.Content.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Content}]
@@ -46926,49 +45545,6 @@ def ssh.ContentState.Insts.CoreMarkerCopy : core.marker.Copy ssh.ContentState
   cloneInst := ssh.ContentState.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ContentState}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.ContentState.Insts.CoreFmtDebug.fmt
-  (self : ssh.ContentState) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugUnit
-      ssh.Error.Insts.CoreFmtDebug) self.result
-  let dyn1 := Dyn.mk _ ssh.Content.Insts.CoreFmtDebug self.kind
-  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.count
-  let dyn3 := Dyn.mk _ core.fmt.DebugUsize self.name_len
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.at
-  let dyn5 := Dyn.mk _ core.fmt.DebugU8 self.last
-  let dyn6 := Dyn.mk _ core.fmt.DebugU8 self.first
-  let dyn7 := Dyn.mk _ core.fmt.DebugBool self.subtag
-  let dyn8 := Dyn.mk _ core.fmt.DebugU8 self.part_len
-  let dyn9 := Dyn.mk _ core.fmt.DebugU8 self.continuation
-  let dyn10 := Dyn.mk _ core.fmt.DebugU8 self.low
-  let dyn11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.high
-  let values :=
-    Array.to_slice
-      (Array.make 12#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10, dyn11
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 12#usize [
-        toStr "result", toStr "kind", toStr "count", toStr "name_len", toStr
-        "at", toStr "last", toStr "first", toStr "subtag", toStr "part_len",
-        toStr "continuation", toStr "low", toStr "high"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "ContentState") s
-    values
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ContentState}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.ContentState.Insts.CoreFmtDebug : core.fmt.Debug ssh.ContentState := {
-  fmt := ssh.ContentState.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::ReadOctets}::clone]:
     Source: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -46990,41 +45566,6 @@ def ssh.ReadOctets.Insts.CoreMarkerCopy : core.marker.Copy ssh.ReadOctets := {
   cloneInst := ssh.ReadOctets.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ReadOctets}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.ReadOctets.Insts.CoreFmtDebug.fmt
-  (self : ssh.ReadOctets) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh.ContentState.Insts.CoreFmtDebug self.state
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.length
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.header
-  let dyn3 := Dyn.mk _ core.fmt.DebugUsize self.limit
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug)
-      ssh.Error.Insts.CoreFmtDebug))) self.out
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "state", toStr "length", toStr "header", toStr "limit", toStr
-        "done", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "ReadOctets") s values
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ReadOctets}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.ReadOctets.Insts.CoreFmtDebug : core.fmt.Debug ssh.ReadOctets := {
-  fmt := ssh.ReadOctets.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::PutOctets<'a>}::clone]:
     Source: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -47044,29 +45585,6 @@ def ssh.PutOctets.Insts.CoreCloneClone : core.clone.Clone ssh.PutOctets := {
 @[reducible]
 def ssh.PutOctets.Insts.CoreMarkerCopy : core.marker.Copy ssh.PutOctets := {
   cloneInst := ssh.PutOctets.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::PutOctets<'a>}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.PutOctets.Insts.CoreFmtDebug.fmt
-  (self : ssh.PutOctets) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 4#usize)
-      self.length
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutOctets") (toStr
-    "length") dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::PutOctets<'a>}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.PutOctets.Insts.CoreFmtDebug : core.fmt.Debug ssh.PutOctets := {
-  fmt := ssh.PutOctets.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_ssh::ssh::Languages]
@@ -47387,24 +45905,6 @@ def ssh.Byte.Insts.CoreCloneClone : core.clone.Clone ssh.Byte := {
 @[reducible]
 def ssh.Byte.Insts.CoreMarkerCopy : core.marker.Copy ssh.Byte := {
   cloneInst := ssh.Byte.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Byte}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Byte.Insts.CoreFmtDebug.fmt
-  (self : ssh.Byte) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Byte") (toStr
-    "value") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Byte}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Byte.Insts.CoreFmtDebug : core.fmt.Debug ssh.Byte := {
-  fmt := ssh.Byte.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Byte}]
@@ -47931,24 +46431,6 @@ def ssh.Uint32.Insts.CoreMarkerCopy : core.marker.Copy ssh.Uint32 := {
   cloneInst := ssh.Uint32.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Uint32}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Uint32.Insts.CoreFmtDebug.fmt
-  (self : ssh.Uint32) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Uint32") (toStr
-    "value") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Uint32}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Uint32.Insts.CoreFmtDebug : core.fmt.Debug ssh.Uint32 := {
-  fmt := ssh.Uint32.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Uint32}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -48438,24 +46920,6 @@ def ssh.Uint64.Insts.CoreCloneClone : core.clone.Clone ssh.Uint64 := {
 @[reducible]
 def ssh.Uint64.Insts.CoreMarkerCopy : core.marker.Copy ssh.Uint64 := {
   cloneInst := ssh.Uint64.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Uint64}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Uint64.Insts.CoreFmtDebug.fmt
-  (self : ssh.Uint64) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Uint64") (toStr
-    "value") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Uint64}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Uint64.Insts.CoreFmtDebug : core.fmt.Debug ssh.Uint64 := {
-  fmt := ssh.Uint64.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Uint64}]
@@ -49077,113 +47541,6 @@ def ssh.DisconnectReason.Insts.CoreCloneClone : core.clone.Clone
 def ssh.DisconnectReason.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.DisconnectReason := {
   cloneInst := ssh.DisconnectReason.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::DisconnectReason}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.DisconnectReason.Insts.CoreFmtDebug.fmt
-  (self : ssh.DisconnectReason) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.DisconnectReason.HostNotAllowedToConnect __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "HostNotAllowedToConnect") __self_01
-  | ssh.DisconnectReason.ProtocolError __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ProtocolError")
-      __self_01
-  | ssh.DisconnectReason.KeyExchangeFailed __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "KeyExchangeFailed")
-      __self_01
-  | ssh.DisconnectReason.MacError __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "MacError") __self_01
-  | ssh.DisconnectReason.CompressionError __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "CompressionError")
-      __self_01
-  | ssh.DisconnectReason.ServiceNotAvailable __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "ServiceNotAvailable") __self_01
-  | ssh.DisconnectReason.ProtocolVersionNotSupported __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "ProtocolVersionNotSupported") __self_01
-  | ssh.DisconnectReason.HostKeyNotVerifiable __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "HostKeyNotVerifiable") __self_01
-  | ssh.DisconnectReason.ConnectionLost __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ConnectionLost")
-      __self_01
-  | ssh.DisconnectReason.ByApplication __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ByApplication")
-      __self_01
-  | ssh.DisconnectReason.TooManyConnections __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "TooManyConnections")
-      __self_01
-  | ssh.DisconnectReason.AuthCancelledByUser __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "AuthCancelledByUser") __self_01
-  | ssh.DisconnectReason.NoMoreAuthMethodsAvailable __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "NoMoreAuthMethodsAvailable") __self_01
-  | ssh.DisconnectReason.IllegalUserName __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "IllegalUserName")
-      __self_01
-  | ssh.DisconnectReason.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU32 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::DisconnectReason}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.DisconnectReason.Insts.CoreFmtDebug : core.fmt.Debug
-  ssh.DisconnectReason := {
-  fmt := ssh.DisconnectReason.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::DisconnectReason}]
@@ -51616,26 +49973,6 @@ def ssh.Unknown.Insts.CoreMarkerCopy : core.marker.Copy ssh.Unknown := {
   cloneInst := ssh.Unknown.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Unknown}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Unknown.Insts.CoreFmtDebug.fmt
-  (self : ssh.Unknown) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Unknown") (toStr
-    "data") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Unknown}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Unknown.Insts.CoreFmtDebug : core.fmt.Debug ssh.Unknown := {
-  fmt := ssh.Unknown.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Unknown}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -52113,29 +50450,6 @@ def ssh.Disconnect.Insts.CoreCloneClone : core.clone.Clone ssh.Disconnect := {
 @[reducible]
 def ssh.Disconnect.Insts.CoreMarkerCopy : core.marker.Copy ssh.Disconnect := {
   cloneInst := ssh.Disconnect.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Disconnect}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Disconnect.Insts.CoreFmtDebug.fmt
-  (self : ssh.Disconnect) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh.DisconnectReason.Insts.CoreFmtDebug self.reason
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.description
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.language
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Disconnect") (toStr
-    "reason") dyn (toStr "description") dyn1 (toStr "language") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Disconnect}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Disconnect.Insts.CoreFmtDebug : core.fmt.Debug ssh.Disconnect := {
-  fmt := ssh.Disconnect.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Disconnect}]
@@ -52783,26 +51097,6 @@ def ssh.Ignore.Insts.CoreMarkerCopy : core.marker.Copy ssh.Ignore := {
   cloneInst := ssh.Ignore.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Ignore}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Ignore.Insts.CoreFmtDebug.fmt
-  (self : ssh.Ignore) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Ignore") (toStr
-    "data") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Ignore}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Ignore.Insts.CoreFmtDebug : core.fmt.Debug ssh.Ignore := {
-  fmt := ssh.Ignore.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Ignore}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -53277,25 +51571,6 @@ def ssh.Unimplemented.Insts.CoreCloneClone : core.clone.Clone ssh.Unimplemented
 def ssh.Unimplemented.Insts.CoreMarkerCopy : core.marker.Copy ssh.Unimplemented
   := {
   cloneInst := ssh.Unimplemented.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Unimplemented}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Unimplemented.Insts.CoreFmtDebug.fmt
-  (self : ssh.Unimplemented) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.sequence
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Unimplemented")
-    (toStr "sequence") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Unimplemented}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Unimplemented.Insts.CoreFmtDebug : core.fmt.Debug ssh.Unimplemented
-  := {
-  fmt := ssh.Unimplemented.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Unimplemented}]
@@ -53812,29 +52087,6 @@ def ssh.Debug.Insts.CoreCloneClone : core.clone.Clone ssh.Debug := {
 @[reducible]
 def ssh.Debug.Insts.CoreMarkerCopy : core.marker.Copy ssh.Debug := {
   cloneInst := ssh.Debug.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Debug}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Debug.Insts.CoreFmtDebug.fmt
-  (self : ssh.Debug) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ssh.Boolean.Insts.CoreFmtDebug self.always_display
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.message
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.language
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Debug") (toStr
-    "always_display") dyn (toStr "message") dyn1 (toStr "language") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Debug}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Debug.Insts.CoreFmtDebug : core.fmt.Debug ssh.Debug := {
-  fmt := ssh.Debug.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Debug}]
@@ -54488,27 +52740,6 @@ def ssh.ServiceRequest.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh.ServiceRequest.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ServiceRequest}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.ServiceRequest.Insts.CoreFmtDebug.fmt
-  (self : ssh.ServiceRequest) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.name
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ServiceRequest")
-    (toStr "name") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ServiceRequest}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.ServiceRequest.Insts.CoreFmtDebug : core.fmt.Debug ssh.ServiceRequest
-  := {
-  fmt := ssh.ServiceRequest.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::ServiceRequest}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -54994,27 +53225,6 @@ def ssh.ServiceAccept.Insts.CoreCloneClone : core.clone.Clone ssh.ServiceAccept
 def ssh.ServiceAccept.Insts.CoreMarkerCopy : core.marker.Copy ssh.ServiceAccept
   := {
   cloneInst := ssh.ServiceAccept.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ServiceAccept}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.ServiceAccept.Insts.CoreFmtDebug.fmt
-  (self : ssh.ServiceAccept) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.name
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ServiceAccept")
-    (toStr "name") dyn
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::ServiceAccept}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.ServiceAccept.Insts.CoreFmtDebug : core.fmt.Debug ssh.ServiceAccept
-  := {
-  fmt := ssh.ServiceAccept.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::ServiceAccept}]
@@ -55540,73 +53750,6 @@ def ssh.KexInit.Insts.CoreCloneClone : core.clone.Clone ssh.KexInit := {
 @[reducible]
 def ssh.KexInit.Insts.CoreMarkerCopy : core.marker.Copy ssh.KexInit := {
   cloneInst := ssh.KexInit.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::KexInit}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.KexInit.Insts.CoreFmtDebug.fmt
-  (self : ssh.KexInit) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 16#usize core.fmt.DebugU8) self.cookie
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.kex_algorithms
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.server_host_key_algorithms
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.encryption_client_to_server
-  let dyn4 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.encryption_server_to_client
-  let dyn5 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.mac_client_to_server
-  let dyn6 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.mac_server_to_client
-  let dyn7 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.compression_client_to_server
-  let dyn8 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.compression_server_to_client
-  let dyn9 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.languages_client_to_server
-  let dyn10 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.languages_server_to_client
-  let dyn11 :=
-    Dyn.mk _ ssh.Boolean.Insts.CoreFmtDebug self.first_kex_packet_follows
-  let dyn12 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.reserved
-  let values :=
-    Array.to_slice
-      (Array.make 13#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10,
-        dyn11, dyn12
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 13#usize [
-        toStr "cookie", toStr "kex_algorithms", toStr
-        "server_host_key_algorithms", toStr "encryption_client_to_server",
-        toStr "encryption_server_to_client", toStr "mac_client_to_server",
-        toStr "mac_server_to_client", toStr "compression_client_to_server",
-        toStr "compression_server_to_client", toStr
-        "languages_client_to_server", toStr "languages_server_to_client", toStr
-        "first_kex_packet_follows", toStr "reserved"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "KexInit") s values
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::KexInit}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.KexInit.Insts.CoreFmtDebug : core.fmt.Debug ssh.KexInit := {
-  fmt := ssh.KexInit.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::KexInit}]
@@ -57804,69 +55947,6 @@ def ssh.Message.Insts.CoreMarkerCopy : core.marker.Copy ssh.Message := {
   cloneInst := ssh.Message.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Message}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Message.Insts.CoreFmtDebug.fmt
-  (self : ssh.Message) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.Message.Disconnect __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.Disconnect.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Disconnect")
-      __self_01
-  | ssh.Message.Ignore __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.Ignore.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Ignore") __self_01
-  | ssh.Message.Unimplemented __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.Unimplemented.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Unimplemented")
-      __self_01
-  | ssh.Message.Debug __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.Debug.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Debug") __self_01
-  | ssh.Message.ServiceRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.ServiceRequest.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ServiceRequest")
-      __self_01
-  | ssh.Message.ServiceAccept __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.ServiceAccept.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ServiceAccept")
-      __self_01
-  | ssh.Message.KexInit __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.KexInit.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "KexInit") __self_01
-  | ssh.Message.NewKeys __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "NewKeys") __self_01
-  | ssh.Message.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.Unknown.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Message}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Message.Insts.CoreFmtDebug : core.fmt.Debug ssh.Message := {
-  fmt := ssh.Message.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Message}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -59502,25 +57582,6 @@ def ssh.PacketHead.Insts.CoreMarkerCopy : core.marker.Copy ssh.PacketHead := {
   cloneInst := ssh.PacketHead.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::PacketHead}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.PacketHead.Insts.CoreFmtDebug.fmt
-  (self : ssh.PacketHead) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.length
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.padding
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PacketHead") (toStr
-    "length") dyn (toStr "padding") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::PacketHead}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.PacketHead.Insts.CoreFmtDebug : core.fmt.Debug ssh.PacketHead := {
-  fmt := ssh.PacketHead.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::PacketHead}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -60174,28 +58235,6 @@ def ssh.Packet.Insts.CoreCloneClone : core.clone.Clone ssh.Packet := {
 @[reducible]
 def ssh.Packet.Insts.CoreMarkerCopy : core.marker.Copy ssh.Packet := {
   cloneInst := ssh.Packet.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Packet}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Packet.Insts.CoreFmtDebug.fmt
-  (self : ssh.Packet) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.payload
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.padding
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Packet") (toStr
-    "payload") dyn (toStr "padding") dyn1
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Packet}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Packet.Insts.CoreFmtDebug : core.fmt.Debug ssh.Packet := {
-  fmt := ssh.Packet.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Packet}]
@@ -60889,31 +58928,6 @@ def ssh.Identification.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh.Identification.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Identification}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Identification.Insts.CoreFmtDebug.fmt
-  (self : ssh.Identification) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.protocol
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.software
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug)) self.comments
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Identification")
-    (toStr "protocol") dyn (toStr "software") dyn1 (toStr "comments") dyn2
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Identification}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Identification.Insts.CoreFmtDebug : core.fmt.Debug ssh.Identification
-  := {
-  fmt := ssh.Identification.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Identification}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
@@ -60995,32 +59009,6 @@ def ssh.Line.Insts.CoreCloneClone : core.clone.Clone ssh.Line := {
 @[reducible]
 def ssh.Line.Insts.CoreMarkerCopy : core.marker.Copy ssh.Line := {
   cloneInst := ssh.Line.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Line}::fmt]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.Line.Insts.CoreFmtDebug.fmt
-  (self : ssh.Line) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ssh.Line.Banner __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Banner") __self_01
-  | ssh.Line.Version __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ssh.Identification.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Version") __self_01
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::fmt::Debug for fictionet_proto_ssh::ssh::Line}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Line.Insts.CoreFmtDebug : core.fmt.Debug ssh.Line := {
-  fmt := ssh.Line.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Line}]

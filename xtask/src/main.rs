@@ -99,8 +99,8 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>]...\n\
-        Translate fictionet-core, fictionet-codec and every crate under protocols/ whole,\n\
+        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>] [engine-<name>]...\n\
+        Translate fictionet-core, fictionet-codec and every crate under protocols/ and engines/ whole,\n\
         each once, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
@@ -119,7 +119,7 @@ fn help() -> io::Result<()> {
         $CARGO_TARGET_DIR/aeneas-cache/<crate>/.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
-        CHARON defaults to /home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon\n\
+        CHARON defaults to /home/souvik/tools/aeneas-xcrate/bin/charon\n\
         AENEAS defaults to /home/souvik/tools/aeneas-xcrate (installation directory or executable),\n\
         the build that has -external-crate.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
@@ -260,16 +260,21 @@ fn dependencies(manifest: &str) -> Vec<String> {
         .collect()
 }
 
-/// Core, codec and every crate under `protocols/`, each with the crates it
-/// uses, read from the manifests.
+/// Core, codec and every crate under `protocols/` and `engines/`, each with
+/// the crates it uses, read from the manifests.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     let mut folders = vec![PathBuf::from("core"), PathBuf::from("codec")];
-    let mut protocols = Vec::new();
-    for entry in fs::read_dir(root.join("protocols"))? {
-        protocols.push(Path::new("protocols").join(entry?.file_name()));
+    for parent in ["protocols", "engines"] {
+        let mut children = Vec::new();
+        for entry in fs::read_dir(root.join(parent))? {
+            let child = Path::new(parent).join(entry?.file_name());
+            if root.join(&child).join("Cargo.toml").is_file() {
+                children.push(child);
+            }
+        }
+        children.sort();
+        folders.extend(children);
     }
-    protocols.sort();
-    folders.extend(protocols);
     let mut crates = Vec::new();
     for folder in folders {
         let manifest = fs::read_to_string(root.join(&folder).join("Cargo.toml"))?;
@@ -576,7 +581,7 @@ fn translate_in(
     crates: &[Translation],
 ) -> io::Result<()> {
     let charon = env::var_os("CHARON").map_or_else(
-        || PathBuf::from("/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon"),
+        || PathBuf::from("/home/souvik/tools/aeneas-xcrate/bin/charon"),
         PathBuf::from,
     );
     let aeneas = env::var_os("AENEAS").map_or_else(
@@ -671,6 +676,30 @@ fn deliver(
     }
 }
 
+/// The items of a crate that no translation includes. They only format or
+/// compare text: Aeneas's library models no `str` or `fmt` operation, so each
+/// would translate to axioms that the crate's proofs cannot reason about.
+/// No parse or emit path uses them. Every `Debug` and `Display` impl of the
+/// crate's types is left out (a `Display` impl may write with `{:?}`), with
+/// the `core::error::Error` impls that require both, and in
+/// codec the `view::text` module (name and value equality, the text
+/// printer) and `ascii::trim_ows_str` (the `str` twin of `trim_ows`). A
+/// caller of a left-out item must be left out too: Aeneas stops on a call to
+/// an item it does not have.
+fn left_out(name: &str) -> Vec<String> {
+    let krate = identifier(name);
+    let mut items = vec![
+        format!("{{impl core::fmt::Debug for {krate}}}"),
+        format!("{{impl core::fmt::Display for {krate}}}"),
+        format!("{{impl core::error::Error for {krate}}}"),
+    ];
+    if name == "codec" {
+        items.push(format!("{krate}::view::text"));
+        items.push(format!("{krate}::ascii::trim_ows_str"));
+    }
+    items
+}
+
 /// The crate's Lean module, and the steps reused to get it.
 fn translate_crate(
     run: &Run,
@@ -701,11 +730,17 @@ fn translate_crate(
     if name != "core" {
         extract.args(["--opaque", "core::cmp"]);
     }
+    for item in left_out(name) {
+        extract.args(["--exclude", &item]);
+    }
     // Charon shapes each signature from its body (it drops trait clauses the
     // body never uses), so it reads the bodies of the crates this one uses.
     // Aeneas then keeps only their signatures: `-external-crate` below.
     for used in uses {
         extract.args(["--include", &identifier(used)]);
+        for item in left_out(used) {
+            extract.args(["--exclude", &item]);
+        }
     }
     extract.args(["--", "--lib"]);
     let (extracted, charon_skipped) = extract_llbc(run, translation, &mut extract, &llbc)?;

@@ -65,25 +65,6 @@ axiom core.ops.range.RangeInclusive.contains
   core.cmp.PartialOrd U Idx) :
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{core::option::Option<T>}::map_or]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::map_or]
@@ -134,28 +115,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [fictionet_proto_mptcp::mptcp::KIND]
     Source: 'protocols/mptcp/src/mptcp.rs'
@@ -348,28 +307,6 @@ def mptcp.Error.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Error := {
   cloneInst := mptcp.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Error}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Error.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | mptcp.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | mptcp.Error.Kind => core.fmt.Formatter.write_str f (toStr "Kind")
-  | mptcp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | mptcp.Error.Subtype => core.fmt.Formatter.write_str f (toStr "Subtype")
-  | mptcp.Error.Value => core.fmt.Formatter.write_str f (toStr "Value")
-  | mptcp.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Error.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Error := {
-  fmt := mptcp.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Error}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
@@ -432,41 +369,6 @@ def mptcp.Keys.Insts.CoreCloneClone : core.clone.Clone mptcp.Keys := {
 @[reducible]
 def mptcp.Keys.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Keys := {
   cloneInst := mptcp.Keys.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Keys}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Keys.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Keys) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | mptcp.Keys.Absent => core.fmt.Formatter.write_str f (toStr "Absent")
-  | mptcp.Keys.Sender __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Sender") __self_01
-  | mptcp.Keys.Both __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU64 __self_0
-    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Both") (toStr
-      "sender") __self_01 (toStr "receiver") __self_11
-  | mptcp.Keys.Data __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU64 __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU64 __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugU16 __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-        core.fmt.DebugU16)) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "Data") (toStr
-      "sender") __self_01 (toStr "receiver") __self_11 (toStr
-      "data_level_length") __self_21 (toStr "checksum") __self_31
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Keys.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Keys := {
-  fmt := mptcp.Keys.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Keys}]
@@ -581,37 +483,6 @@ def mptcp.Capable.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Capable := {
   cloneInst := mptcp.Capable.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Capable}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Capable.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Capable) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.version
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.checksum_required
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.extensibility
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.no_new_subflows
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.algorithms
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared mptcp.Keys.Insts.CoreFmtDebug) self.keys
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "version", toStr "checksum_required", toStr "extensibility",
-        toStr "no_new_subflows", toStr "algorithms", toStr "keys"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Capable") s values
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Capable.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Capable := {
-  fmt := mptcp.Capable.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Capable}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
@@ -691,45 +562,6 @@ def mptcp.Join.Insts.CoreCloneClone : core.clone.Clone mptcp.Join := {
 @[reducible]
 def mptcp.Join.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Join := {
   cloneInst := mptcp.Join.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Join}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Join.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Join) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | mptcp.Join.Syn __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU8 __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugU32 __self_2
-    let __self_31 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "Syn") (toStr
-      "backup") __self_01 (toStr "address_id") __self_11 (toStr "token")
-      __self_21 (toStr "random") __self_31
-  | mptcp.Join.SynAck __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU8 __self_1
-    let __self_21 :=
-      Dyn.mk _ (Array.Insts.CoreFmtDebug 8#usize core.fmt.DebugU8) __self_2
-    let __self_31 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "SynAck") (toStr
-      "backup") __self_01 (toStr "address_id") __self_11 (toStr "hmac")
-      __self_21 (toStr "random") __self_31
-  | mptcp.Join.Ack __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 20#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Ack") (toStr
-      "hmac") __self_01
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Join.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Join := {
-  fmt := mptcp.Join.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Join}]
@@ -846,28 +678,6 @@ def mptcp.Sequence.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Sequence := {
   cloneInst := mptcp.Sequence.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Sequence}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Sequence.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Sequence) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | mptcp.Sequence.Short __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Short") __self_01
-  | mptcp.Sequence.Long __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Long") __self_01
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Sequence.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Sequence := {
-  fmt := mptcp.Sequence.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Sequence}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
@@ -973,31 +783,6 @@ def mptcp.Mapping.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Mapping := {
   cloneInst := mptcp.Mapping.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Mapping}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Mapping.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Mapping) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ mptcp.Sequence.Insts.CoreFmtDebug self.data_sequence_number
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.subflow_sequence_number
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.data_level_length
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      core.fmt.DebugU16)) self.checksum
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Mapping") (toStr
-    "data_sequence_number") dyn (toStr "subflow_sequence_number") dyn1 (toStr
-    "data_level_length") dyn2 (toStr "checksum") dyn3
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Mapping.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Mapping := {
-  fmt := mptcp.Mapping.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Mapping}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
@@ -1077,30 +862,6 @@ def mptcp.Dss.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Dss := {
   cloneInst := mptcp.Dss.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Dss}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Dss.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Dss) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      mptcp.Sequence.Insts.CoreFmtDebug) self.data_ack
-  let dyn1 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      mptcp.Mapping.Insts.CoreFmtDebug) self.mapping
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.data_fin
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Dss") (toStr
-    "data_ack") dyn (toStr "mapping") dyn1 (toStr "data_fin") dyn2
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Dss}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Dss.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Dss := {
-  fmt := mptcp.Dss.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Dss}]
     Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
@@ -1176,32 +937,6 @@ def mptcp.Address.Insts.CoreCloneClone : core.clone.Clone mptcp.Address := {
 @[reducible]
 def mptcp.Address.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Address := {
   cloneInst := mptcp.Address.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Address}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Address.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Address) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | mptcp.Address.V4 __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 4#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4") __self_01
-  | mptcp.Address.V6 __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 16#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V6") __self_01
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Address.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Address := {
-  fmt := mptcp.Address.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Address}]
@@ -1286,32 +1021,6 @@ def mptcp.AddAddr.Insts.CoreCloneClone : core.clone.Clone mptcp.AddAddr := {
 @[reducible]
 def mptcp.AddAddr.Insts.CoreMarkerCopy : core.marker.Copy mptcp.AddAddr := {
   cloneInst := mptcp.AddAddr.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::AddAddr}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.AddAddr.Insts.CoreFmtDebug.fmt
-  (self : mptcp.AddAddr) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.address_id
-  let dyn1 := Dyn.mk _ mptcp.Address.Insts.CoreFmtDebug self.address
-  let dyn2 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug core.fmt.DebugU16)
-      self.port
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (Array.Insts.CoreFmtDebug 8#usize core.fmt.DebugU8))) self.hmac
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "AddAddr") (toStr
-    "address_id") dyn (toStr "address") dyn1 (toStr "port") dyn2 (toStr "hmac")
-    dyn3
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.AddAddr.Insts.CoreFmtDebug : core.fmt.Debug mptcp.AddAddr := {
-  fmt := mptcp.AddAddr.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::AddAddr}]
@@ -1403,63 +1112,6 @@ def mptcp.MptcpOption.Insts.CoreCloneClone : core.clone.Clone mptcp.MptcpOption
 def mptcp.MptcpOption.Insts.CoreMarkerCopy : core.marker.Copy mptcp.MptcpOption
   := {
   cloneInst := mptcp.MptcpOption.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::MptcpOption}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.MptcpOption.Insts.CoreFmtDebug.fmt
-  (self : mptcp.MptcpOption) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | mptcp.MptcpOption.Capable __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared mptcp.Capable.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Capable") __self_01
-  | mptcp.MptcpOption.Join __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared mptcp.Join.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Join") __self_01
-  | mptcp.MptcpOption.Dss __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared mptcp.Dss.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Dss") __self_01
-  | mptcp.MptcpOption.AddAddr __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared mptcp.AddAddr.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "AddAddr") __self_01
-  | mptcp.MptcpOption.RemoveAddr __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "RemoveAddr") (toStr
-      "address_ids") __self_01
-  | mptcp.MptcpOption.Prio __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Prio") (toStr
-      "backup") __self_01
-  | mptcp.MptcpOption.Fail __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Fail") (toStr
-      "data_sequence_number") __self_01
-  | mptcp.MptcpOption.FastClose __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "FastClose") (toStr
-      "receiver_key") __self_01
-  | mptcp.MptcpOption.TcpRst __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "TcpRst") (toStr
-      "transient") __self_01 (toStr "reason") __self_11
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.MptcpOption.Insts.CoreFmtDebug : core.fmt.Debug mptcp.MptcpOption
-  := {
-  fmt := mptcp.MptcpOption.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::MptcpOption}]
@@ -1648,41 +1300,6 @@ def mptcp.Parser.Insts.CoreCloneClone : core.clone.Clone mptcp.Parser := {
 @[reducible]
 def mptcp.Parser.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Parser := {
   cloneInst := mptcp.Parser.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Parser}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Parser.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Parser) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.at
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.length
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.prefix
-  let dyn3 := Dyn.mk _ mptcp.MptcpOption.Insts.CoreFmtDebug self.value
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      mptcp.MptcpOption.Insts.CoreFmtDebug) mptcp.Error.Insts.CoreFmtDebug)))
-      self.out
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "at", toStr "length", toStr "prefix", toStr "value", toStr
-        "done", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Parser") s values
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Parser.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Parser := {
-  fmt := mptcp.Parser.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::MptcpOption}::parser]:
@@ -5063,27 +4680,6 @@ def mptcp.Encoder.Insts.CoreCloneClone.clone
 @[reducible]
 def mptcp.Encoder.Insts.CoreCloneClone : core.clone.Clone mptcp.Encoder := {
   clone := mptcp.Encoder.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Encoder}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
-    Visibility: public -/
-def mptcp.Encoder.Insts.CoreFmtDebug.fmt
-  (self : mptcp.Encoder) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 40#usize core.fmt.DebugU8) self.bytes
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.length
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.at
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Encoder") (toStr
-    "bytes") dyn (toStr "length") dyn1 (toStr "at") dyn2
-
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Encoder}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.Encoder.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Encoder := {
-  fmt := mptcp.Encoder.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}::emit]: loop 0:

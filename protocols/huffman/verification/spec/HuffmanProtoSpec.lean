@@ -1,3 +1,5 @@
+import PrefixIntProtoSpec
+
 /-!
 # HPACK string literals and the HPACK Huffman code (RFC 7541)
 
@@ -576,8 +578,7 @@ def HuffmanEncoderCorrect (enc : List Byte → List Byte) : Prop :=
 the least significant 7 bits. RFC 7541 Section 5.1: "reversing the order of the
 octets in the list. Then, for each octet, its most significant bit is removed.
 The remaining bits of the octets are concatenated". -/
-def contValue (cont : List Byte) : Nat :=
-  cont.foldr (fun b acc => b.toNat % 128 + 128 * acc) 0
+abbrev contValue := PrefixInt.contValue
 
 /-- The N-bit prefix of the first octet. RFC 7541 Section 5.1. The `8 - N` bits
 above it belong to the representation that contains the integer (for a string

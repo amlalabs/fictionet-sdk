@@ -4,16 +4,17 @@
 extern crate alloc;
 
 mod entropy;
+pub mod net;
 mod piece;
 mod queue;
-mod settle;
+mod stack;
 mod table;
 mod timers;
 
 pub use entropy::Stream;
 pub use piece::{Piece, take};
 pub use queue::Queue;
-pub use settle::settle;
+pub use stack::{Adapter, Convert, Down, Stack, Up};
 pub use table::{Matches, Table};
 pub use timers::{TimerHeap, TimerList, Timers};
 
