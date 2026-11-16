@@ -6,8 +6,8 @@ open Lake System Lean
 
 private def quoted (s : String) : String := (toJson s).compress
 
-private def aggregate (env : Lake.Env) (dir : FilePath) (folders : List String) : IO Workspace := do
-  let mut config := "name = \"verification\"\n"
+private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List String) : IO Workspace := do
+  let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\n"
   for folder in folders do
     let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
       | throw <| IO.userError s!"could not load {folder}"
@@ -86,11 +86,11 @@ open Lake DSL
 package verificationDriver
 
 script verify args do
-  let token :: dir :: folders := args
+  let token :: dir :: inputs :: folders := args
     | throw <| IO.userError "expected workspace directory and package directories"
   let reply ← IO.getStdout
   let _ ← IO.setStdout (← IO.getStderr)
-  let ws ← aggregate (← getWorkspace).lakeEnv dir folders
+  let ws ← aggregate (← getWorkspace).lakeEnv dir inputs folders
   let store ← IO.mkRef BuildStore.empty
   let input ← IO.getStdin
   reply.putStrLn s!"\n{token}:ready"

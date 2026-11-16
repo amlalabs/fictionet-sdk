@@ -1169,7 +1169,8 @@ fn verify(root: &Path, target: &Path, force: bool, crates: &[Translation]) -> io
     let mut session = None;
     let result = verify_packages(&mut inputs, target, force, &chosen, |folder, log| {
         let session = session.get_or_insert_with(|| {
-            LakeSession::start(root, target, &lake, &chosen).map_err(|error| error.to_string())
+            LakeSession::start(root, target, &lake, &packages, &chosen)
+                .map_err(|error| error.to_string())
         });
         match session {
             Ok(session) => session.build(&root.join(folder), log),
@@ -1194,7 +1195,13 @@ struct LakeSession {
 }
 
 impl LakeSession {
-    fn start(root: &Path, target: &Path, lake: &Path, chosen: &[&Package]) -> io::Result<Self> {
+    fn start(
+        root: &Path,
+        target: &Path,
+        lake: &Path,
+        packages: &[Package],
+        chosen: &[&Package],
+    ) -> io::Result<Self> {
         let mut digest = Digest::new();
         digest.text(root);
         for package in chosen {
@@ -1223,6 +1230,22 @@ impl LakeSession {
         fs::write(aggregate.join("lean-toolchain"), &toolchain)?;
         let startup = dir.join("startup.log");
         fs::write(&startup, [])?;
+        // Refresh the aggregate manifest when requirements or their pinned sources change.
+        let mut configuration = Digest::new();
+        for package in packages {
+            for folder in
+                std::iter::once(root.join(&package.folder)).chain(package.outside.iter().cloned())
+            {
+                for name in [
+                    "lakefile.lean",
+                    "lakefile.toml",
+                    "lean-toolchain",
+                    "lake-manifest.json",
+                ] {
+                    configuration.file(&folder.join(name))?;
+                }
+            }
+        }
         let token = format!(
             "xtask-lake-{}-{:x}",
             std::process::id(),
@@ -1236,7 +1259,8 @@ impl LakeSession {
             .current_dir(&dir)
             .args(["script", "run", "verify"])
             .arg(&token)
-            .arg(&aggregate);
+            .arg(&aggregate)
+            .arg(configuration.finish());
         for package in chosen {
             command.arg(root.join(&package.folder));
         }
@@ -1802,6 +1826,11 @@ mod tests {
                 "First",
             ),
             (
+                "extra",
+                "package extra\n@[default_target] lean_lib Extra\n",
+                "Extra",
+            ),
+            (
                 "second",
                 "require first from \"../first\"\npackage second\n@[default_target] lean_lib Second\n",
                 "Second",
@@ -1853,7 +1882,9 @@ mod tests {
         let packages = packages(&root)?;
         let loaded: Vec<_> = packages
             .iter()
-            .filter(|package| package.folder != Path::new("shared"))
+            .filter(|package| {
+                ![Path::new("shared"), Path::new("extra")].contains(&package.folder.as_path())
+            })
             .collect();
         let chosen: Vec<_> = loaded
             .iter()
@@ -1862,7 +1893,7 @@ mod tests {
             .collect();
         let output = root.join("target");
         fs::create_dir_all(&output)?;
-        let mut session = LakeSession::start(&root, &output, &lake(), &loaded)?;
+        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &loaded)?;
         assert!(fs::read_to_string(&session.startup)?.contains("hook output"));
         let mut inputs = LakeInputs {
             root: &root,
@@ -1898,7 +1929,17 @@ mod tests {
         assert!(fs::read_to_string(output.join("lake-logs/proof.log"))?.contains("falseProof"));
         // Replayed warnings must still fail in a fresh Lake process.
         drop(session);
-        let mut session = LakeSession::start(&root, &output, &lake(), &chosen)?;
+        // A new requirement must refresh the temporary manifest between sessions.
+        let config = root.join("good/lakefile.lean");
+        write(
+            &config,
+            &fs::read_to_string(&config)?.replace(
+                "open Lake DSL\n",
+                "open Lake DSL\nrequire extra from \"../extra\"\n",
+            ),
+        )?;
+        write(&root.join("good/Good.lean"), "import Proof\nimport Extra\n")?;
+        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &loaded)?;
         assert!(
             session
                 .build(&root.join("first"), &output.join("replayed.log"))
@@ -1912,12 +1953,12 @@ mod tests {
             &root.join("good/lakefile.lean"),
             "invalid lake configuration\n",
         )?;
-        let error = LakeSession::start(&root, &output, &lake(), &chosen)
+        let error = LakeSession::start(&root, &output, &lake(), &packages, &chosen)
             .err()
             .ok_or_else(|| Error::other("invalid configuration started Lake"))?;
         assert!(error.to_string().contains("good/lakefile.lean"));
         let missing = root.join("missing-lake");
-        let error = LakeSession::start(&root, &output, &missing, &chosen)
+        let error = LakeSession::start(&root, &output, &missing, &packages, &chosen)
             .err()
             .ok_or_else(|| Error::other("missing executable started Lake"))?;
         assert!(error.to_string().contains("missing-lake"));
