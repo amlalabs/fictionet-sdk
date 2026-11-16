@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoUdp
-public import FictionetEngineUdp.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,9 +19,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::Address]
@@ -174,47 +170,6 @@ def Binding.Insts.CoreMarkerCopy : core.marker.Copy Binding := {
   cloneInst := Binding.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Binding}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Binding.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Binding := {
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}::eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Binding.Insts.CoreCmpPartialEqBinding.eq
-  (self : Binding) (other : Binding) : Result Bool := do
-  if self.port = other.port
-  then
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      Address.Insts.CoreCmpPartialEqAddress self.address other.address
-  else ok false
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq Binding Binding
-  := {
-  eq := Binding.Insts.CoreCmpPartialEqBinding.eq
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Binding}::assert_fields_are_eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Binding.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : Binding) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Binding}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Binding.Insts.CoreCmpEq : core.cmp.Eq Binding := {
-  partialEqInst := Binding.Insts.CoreCmpPartialEqBinding
-  assert_fields_are_eq := Binding.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Binding}::same]:
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
@@ -244,6 +199,30 @@ def Binding.overlaps (self : Binding) (other : Binding) : Result Bool := do
       match other.address with
       | none => ok true
       | some b => Address.same a b
+
+/-- [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}::eq]:
+    Source: 'engines/udp/src/lib.rs'
+    Visibility: public -/
+def Binding.Insts.CoreCmpPartialEqBinding.eq
+  (self : Binding) (other : Binding) : Result Bool := do
+  Binding.same self other
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq Binding Binding
+  := {
+  eq := Binding.Insts.CoreCmpPartialEqBinding.eq
+}
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Binding}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+impl_def Binding.Insts.CoreCmpEq : core.cmp.Eq Binding := {
+  partialEqInst := Binding.Insts.CoreCmpPartialEqBinding
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    Binding.Insts.CoreCmpEq
+}
 
 /-- [fictionet_engine_udp::Datagram]
     Source: 'engines/udp/src/lib.rs'

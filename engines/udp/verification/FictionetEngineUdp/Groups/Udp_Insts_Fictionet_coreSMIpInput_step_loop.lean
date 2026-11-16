@@ -24,9 +24,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::{impl fictionet_core::SM<fictionet_engine_udp::IpInput<B>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]: loop 0:
     Source: 'engines/udp/src/lib.rs'

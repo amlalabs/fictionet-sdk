@@ -774,7 +774,7 @@ theorem prefixed_u8_reads (s : layout.Counted (parse.Uint parse.Be U8 1#usize))
       (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw) := by
   have hpar : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser =
       ok { so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () } := rfl
-  exact counted_reads _ _ _ hpar (u8_reads _ hpar).reads_from (uint_single _ _ _ _)
+  exact counted_reads _ _ _ hpar (u8_reads _ hpar) (uint_single _ _ _ _)
     (fun t => uint_next_total _ t) (fun v => ⟨_, rfl, by simp⟩) (fun e => by cases e <;> rfl)
     1#usize ⟨_, rfl, rfl⟩ s hs
 
@@ -794,7 +794,7 @@ theorem prefixed_u16_be_reads (s : layout.Counted (parse.Uint parse.Be U16 2#usi
   have hpar : (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         parse.Be.Insts.Fictionet_codecParseEndian).parser =
       ok { so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () } := rfl
-  exact counted_reads _ _ _ hpar (u16_be_reads _ hpar).reads_from (uint_single _ _ _ _)
+  exact counted_reads _ _ _ hpar (u16_be_reads _ hpar) (uint_single _ _ _ _)
     (fun t => uint_next_total _ t) (fun v => ⟨_, rfl, by simp⟩) (fun e => by cases e <;> rfl)
     2#usize ⟨_, rfl, rfl⟩ s hs
 
