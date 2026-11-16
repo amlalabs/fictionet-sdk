@@ -874,9 +874,9 @@ inductive Transition : State → Action → Observation → State → Prop where
 /-- A finite run: the actions taken, what each showed, and where it ends. -/
 inductive Run : State → List Action → List Observation → State → Prop where
   | nil (s : State) : Run s [] [] s
-  | cons {s s' s'' : State} {a : Action} {o : Observation} {as : List Action}
+  | cons {s s' s'' : State} {a : Action} {o : Observation} {«as» : List Action}
       {os : List Observation} :
-      Transition s a o s' → Run s' as os s'' → Run s (a :: as) (o :: os) s''
+      Transition s a o s' → Run s' «as» os s'' → Run s (a :: «as») (o :: os) s''
 
 def Action.isDrainIp : Action → Bool
   | .drainIp => true
@@ -1265,7 +1265,7 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
   have cmod : (65535 - T % 65535) % 65536 = 65535 - T % 65535 := by omega
   rw [lmod, cmod] at hdr
   have len : (datagramFor c a).length = c.payload.length + 8 := by
-    simp [datagramFor, octets] <;> omega
+    simp [datagramFor, octets]
   have w : words (datagramFor c a) = c.binding.port.val + c.destinationPort.val +
       (c.payload.length + 8) % 65536 + (65535 - T % 65535) % 65536 + words c.payload := by
     simp only [datagramFor, on, ↓reduceIte, List.append_assoc, word_octets, hT]
@@ -1383,12 +1383,12 @@ theorem not_drainIp_keeps_pending (s s' : State) (a : Action) (o : Observation)
   | drainIp => simp [Action.isDrainIp] at notIp
   | _ => exact ⟨has, rfl⟩
 
-theorem countP_cons_false {p : Action → Bool} {a : Action} {as : List Action}
-    (h : p a = false) : (a :: as).countP p = as.countP p := by
+theorem countP_cons_false {p : Action → Bool} {a : Action} {«as» : List Action}
+    (h : p a = false) : (a :: «as»).countP p = «as».countP p := by
   simp [h]
 
-theorem countP_cons_true {p : Action → Bool} {a : Action} {as : List Action}
-    (h : p a = true) : (a :: as).countP p = as.countP p + 1 := by
+theorem countP_cons_true {p : Action → Bool} {a : Action} {«as» : List Action}
+    (h : p a = true) : (a :: «as»).countP p = «as».countP p + 1 := by
   simp [h]
 
 /-- A stored Port Unreachable report goes to IP within two `drainIp` steps,
@@ -1401,7 +1401,7 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
   | nil s₀ =>
     simp only [List.countP_nil] at drained
     split at drained <;> omega
-  | @cons s₀ s₁ s₂ a o as os t rest ih =>
+  | @cons s₀ s₁ s₂ a o «as» os t rest ih =>
     cases hA : a.isDrainIp with
     | false =>
       have ⟨h1, h2⟩ := not_drainIp_keeps_report s₀ s₁ a o r t hA has
@@ -1440,7 +1440,7 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
   | nil s₀ =>
     simp only [List.countP_nil] at drained
     split at drained <;> omega
-  | @cons s₀ s₁ s₂ a o as os t rest ih =>
+  | @cons s₀ s₁ s₂ a o «as» os t rest ih =>
     cases hA : a.isDrainIp with
     | false =>
       have ⟨h1, h2⟩ := not_drainIp_keeps_pending s₀ s₁ a o out t hA has
@@ -1545,9 +1545,9 @@ theorem delivery_read (s s' : State) (acts : List Action) (obs : List Observatio
     Observation.delivery b (some d) ∈ obs := by
   induction run generalizing i with
   | nil => simp at reads
-  | @cons s₀ s₁ s₂ a o as os t rest ih =>
+  | @cons s₀ s₁ s₂ a o «as» os t rest ih =>
     have keptA : a.unbinds b = false := kept a (by simp)
-    have keptAs : ∀ x ∈ as, x.unbinds b = false := fun x m => kept x (by simp [m])
+    have keptAs : ∀ x ∈ «as», x.unbinds b = false := fun x m => kept x (by simp [m])
     cases hA : a.drains b with
     | false =>
       have ⟨extra, g⟩ := step_grows s₀ s₁ a o b t hA keptA
@@ -1842,7 +1842,7 @@ example (ip : IpServices) (r : Received) (fills : r.payload.length + 8 = 16) :
   intro k s
   refine ⟨by simp [s, used, fills, initial], ?_⟩
   have found : lookup s exHere (word 0x04 0xD2) = some k := by
-    simp [s, lookup, k, word]; decide
+    simp [s, lookup, k, word]
   have room : reports s k < s.reportCapacity := by simp [s, reports, initial]
   exact icmp_not_blocked_by_data s (exIcmp exThere 3) 0x04 0xD2 0x00 0x35 _ k
     (by decide) rfl found room
