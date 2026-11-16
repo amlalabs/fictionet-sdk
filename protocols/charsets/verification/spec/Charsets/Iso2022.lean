@@ -20,6 +20,10 @@ states that coding once, over a register given as data:
   (X.690 11.4 with 7.4).
 * `Ber`, `Der`: contents octets and the value they code. `IsBer`, `IsDer`:
   octets that code some value; both are decidable.
+* `csiMeaning`, `Elem.character`, `Elem.Same`, `SameString`: the control
+  function a control sequence represents, and so which spellings of a
+  control sequence are the same character. No clause fixes one spelling for
+  DER; see "What X.690 7.4 fixes for a string".
 * `read_derCoding`: over a sound register (`Register.Sound`), the DER
   coding of a value of the type (`StringType.elemOk`) reads back as that
   value. `held_sound`, `teletex_der_reads`: so it does for TeletexString.
@@ -265,6 +269,223 @@ def teletexCsiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
     (csiFields params).all (fun field => match field with
       | 0x30 :: d :: _ => !(0x30 ≤ d && d ≤ 0x39)
       | _ => true))
+
+/-! ## The control function a control sequence represents
+
+A control sequence is a coded representation, and the control function is
+what it represents. ECMA-48 4.2.25: a control sequence is "A string of bit
+combinations starting with the control function CONTROL SEQUENCE INTRODUCER
+(CSI), and used for the coded representation of control functions with or
+without parameters." 5.4.3: "each parameter sub-string corresponds to one
+parameter and represents the value of that parameter." So a control
+function with parameters is its intermediate and final bytes, which
+identify it (5.4), and the values of its parameters. Several parameter
+strings represent the same values:
+
+* 5.4.2 e): "An empty parameter sub-string represents a default value which
+  depends on the control function." 4.2.30: a default is "A value or a
+  state that is to be assumed when no value or state is explicitly
+  specified." 8.3 gives the default of each parameter (`csiDefault`). So an
+  empty sub-string and the default written out represent the same value.
+  T.61 3.3.3.4 says so for SHS: "all terminals must be able to receive text
+  containing SHS with parameter value "0" and SHS without a parameter
+  value", and ECMA-48 2.3.3 for every receiving device: "the identified
+  selection shall include the default value both in explicit and in
+  implicit representations."
+* 5.4.2 f): "In each parameter sub-string, leading bit combinations 03/00
+  are not significant and may be omitted."
+* 5.4.2 g): a separator at the start or the end of the string, or next to
+  another, has an empty sub-string beside it. `csiFields` reads it so.
+* 5.4.2 h): "if the last parameter sub-string(s) is empty, the separator
+  preceding it may be omitted". Annex B.2 shows `6;` as "Two parameters, the
+  first having the value 6 and the second taking the default value" with
+  the note that the separator may be omitted. So trailing parameters that
+  take their default may be left out. The clause does not except the
+  functions with a variable number of parameters, and neither does this
+  module: for SGR, `4;0`, `4;` and `4` are one function.
+* 5.4.2 a) and b): a sub-string "represents a number in decimal notation",
+  and 03/10 may "separate the fractional part of a decimal number from the
+  integer part". Read that way (as `csiDecimalParts` does), a number is the
+  same with or without zeros at the end of its fraction, and `csiInteger`
+  already takes `0:0` for 0.
+
+5.4.1 b): a parameter string that starts with 03/12 to 03/15 is for private
+use, "Its format and meaning are not defined by this Standard". No clause
+makes two such strings the same, so each is its own value. A control
+function with a private final byte (07/00 to 07/14) has a parameter string
+in the format of 5.4.2 when it does not start with 03/12 to 03/15, but the
+standard gives it no defaults: an empty sub-string there is a default that
+is not known, the same wherever it stands, and different from every number.
+A sub-string that is not a decimal number as read here (5.4.2 b) defines no
+other use of the separator) is told apart by its bytes, without the leading
+zeros of f). -/
+
+/-- ECMA-48 8.3: the default value of parameter `i` (the first is 0) of the
+control function with these intermediate bytes and this final byte, from the
+"Parameter default value" line of each definition. `none` where the
+definition says "No parameter default value", where the function has no
+such parameter, and for private final bytes. The functions with any number
+of parameters (CTC, DAQ, SGR, JFY, QUAD, SAPV) have the one default for
+each of them. -/
+def csiDefault (intermediates : List Nat) (final : Nat) (i : Nat) : Option Nat :=
+  let one (d : Nat) : Option Nat := if i = 0 then some d else none
+  let two (a b : Nat) : Option Nat :=
+    if i = 0 then some a else if i = 1 then some b else none
+  match intermediates, final with
+  -- ICH, CUU, CUD, CUF, CUB, CNL, CPL, CHA, CHT, IL, DL, DCH, SU, SD, NP,
+  -- PP, ECH, CVT, CBT, HPA, HPR, REP, VPA, VPR, HPB, VPB: Pn = 1.
+  | [], 0x40 | [], 0x41 | [], 0x42 | [], 0x43 | [], 0x44 | [], 0x45
+  | [], 0x46 | [], 0x47 | [], 0x49 | [], 0x4C | [], 0x4D | [], 0x50
+  | [], 0x53 | [], 0x54 | [], 0x55 | [], 0x56 | [], 0x58 | [], 0x59
+  | [], 0x5A | [], 0x60 | [], 0x61 | [], 0x62 | [], 0x64 | [], 0x65
+  | [], 0x6A | [], 0x6B => one 1
+  -- CUP, CPR, HVP: Pn1 = 1; Pn2 = 1.
+  | [], 0x48 | [], 0x52 | [], 0x66 => two 1 1
+  -- ED, EL, EF, EA, SEE, SRS, PTX, SDS, SIMD, DA, TBC, MC, DSR: Ps = 0.
+  | [], 0x4A | [], 0x4B | [], 0x4E | [], 0x4F | [], 0x51 | [], 0x5B
+  | [], 0x5C | [], 0x5D | [], 0x5E | [], 0x63 | [], 0x67 | [], 0x69
+  | [], 0x6E => one 0
+  -- CTC, SGR, DAQ: Ps = 0, any number of parameters. SM and RM (06/08,
+  -- 06/12) have no default.
+  | [], 0x57 | [], 0x6D | [], 0x6F => some 0
+  -- SL, SR, PPA, PPR, PPB: Pn = 1.
+  | [0x20], 0x40 | [0x20], 0x41 | [0x20], 0x50 | [0x20], 0x51
+  | [0x20], 0x52 => one 1
+  -- SSU, PFS, SHS, SVS, SPQR, PEC, SACS, GCC, SCO, SRCS: 0.
+  | [0x20], 0x49 | [0x20], 0x4A | [0x20], 0x4B | [0x20], 0x4C
+  | [0x20], 0x58 | [0x20], 0x5A | [0x20], 0x5C | [0x20], 0x5F
+  | [0x20], 0x65 | [0x20], 0x66 => one 0
+  | [0x20], 0x42 => two 100 100                         -- GSM
+  -- FNT, SPD, SEF: Ps1 = 0; Ps2 = 0.
+  | [0x20], 0x44 | [0x20], 0x53 | [0x20], 0x59 => two 0 0
+  -- JFY, QUAD, SAPV: Ps = 0, any number of parameters.
+  | [0x20], 0x46 | [0x20], 0x48 | [0x20], 0x5D => some 0
+  -- TCC: "No parameter default value for Pn1", Pn2 = 32.
+  | [0x20], 0x63 => if i = 1 then some 32 else none
+  -- GSS, TSS, SPI, IGS, IDCS, DTA, SLH, SLL, FNK, SSW, STAB, TATE, TALE,
+  -- TAC, TSR, SCS, SLS, SPH, SPL, SCP: no default.
+  | _, _ => none
+
+/-- `csiParameters` allows an empty sub-string exactly where `csiDefault`
+has a default: for every final byte of Tables 3 and 4, the empty parameter
+string is allowed when the first parameter has a default, and two empty
+sub-strings when the first two have. -/
+theorem csiDefault_agrees : ∀ f < 0x70,
+    csiParameters [] [] f = (csiDefault [] f 0).isSome ∧
+    csiParameters [] [0x20] f = (csiDefault [0x20] f 0).isSome ∧
+    csiParameters [0x3B] [] f = ((csiDefault [] f 0).isSome && (csiDefault [] f 1).isSome) ∧
+    csiParameters [0x3B] [0x20] f =
+      ((csiDefault [0x20] f 0).isSome && (csiDefault [0x20] f 1).isSome) := by
+  decide +kernel
+
+/-- The value of one parameter (ECMA-48 5.4.3). -/
+inductive CsiValue where
+  /-- A number in decimal notation (5.4.2 a)): its integer part, and the
+  digits of its fraction (bit combinations 03/00 to 03/09) without zeros at
+  the end. -/
+  | number (whole : Nat) (fraction : List Nat)
+  /-- The default of a function for which the standard gives none (a
+  private final byte). -/
+  | unspecified
+  /-- A sub-string that is not a decimal number as read here: its bytes
+  without leading zeros. -/
+  | other (bytes : List Nat)
+  deriving DecidableEq, Repr
+
+/-- ECMA-48 5.4.2 f): the sub-string without its leading 03/00. A zero that
+no digit follows stays: it is the zero value, or the integer part before a
+separator. -/
+def csiStripZeros : List Nat → List Nat
+  | b :: d :: rest =>
+    if b = 0x30 ∧ 0x30 ≤ d ∧ d ≤ 0x39 then csiStripZeros (d :: rest) else b :: d :: rest
+  | field => field
+
+/-- The value a parameter sub-string represents, for a parameter with this
+default (ECMA-48 5.4.2 a), b), e), f)). -/
+def csiValue (default : Option Nat) (field : List Nat) : CsiValue :=
+  if field.isEmpty then
+    match default with
+    | some d => .number d []
+    | none => .unspecified
+  else
+    match csiDecimalParts field with
+    | some (n, fraction) => .number n (fraction.reverse.dropWhile (· == 0x30)).reverse
+    | none => .other (csiStripZeros field)
+
+/-- The values of the sub-strings, the first being parameter `i`. -/
+def csiValuesFrom (default : Nat → Option Nat) : Nat → List (List Nat) → List CsiValue
+  | _, [] => []
+  | i, field :: fields => csiValue (default i) field :: csiValuesFrom default (i + 1) fields
+
+/-- ECMA-48 5.4.2 h): the values without the last ones that are the default
+of their parameter, the first being parameter `i`. -/
+def csiTrim (default : Nat → Option Nat) : Nat → List CsiValue → List CsiValue
+  | _, [] => []
+  | i, v :: vs =>
+    match csiTrim default (i + 1) vs with
+    | [] => if v = csiValue (default i) [] then [] else [v]
+    | rest => v :: rest
+
+/-- What a parameter string represents. -/
+inductive CsiParameters where
+  /-- The parameter values in order, up to the last one that is not the
+  default of its parameter (ECMA-48 5.4.2). -/
+  | values (vs : List CsiValue)
+  /-- A private parameter string, as its bytes (ECMA-48 5.4.1 b)). -/
+  | privateUse (bytes : List Nat)
+  deriving DecidableEq, Repr
+
+/-- The parameter values that the parameter bytes represent for the control
+function with these intermediate bytes and this final byte. Two parameter
+strings of one function represent the same values exactly when this is the
+same for both. -/
+def csiMeaning (params intermediates : List Nat) (final : Nat) : CsiParameters :=
+  if params.head?.any (· ≥ 0x3C) then .privateUse params
+  else
+    let default := csiDefault intermediates final
+    .values (csiTrim default 0 (csiValuesFrom default 0 (csiFields params)))
+
+/-- T.61 3.3.3.4: SHS (CSI Ps 02/00 04/11) "with parameter value "0" and SHS
+without a parameter value" are the same function. So is `0:0`. SHS with
+parameter value 1 is another. -/
+example : csiMeaning [] [0x20] 0x4B = csiMeaning [0x30] [0x20] 0x4B ∧
+    csiMeaning [] [0x20] 0x4B = csiMeaning [0x30, 0x3A, 0x30] [0x20] 0x4B ∧
+    csiMeaning [] [0x20] 0x4B ≠ csiMeaning [0x31] [0x20] 0x4B := by decide
+
+/-- ECMA-48 8.3.21, CUP (CSI Pn1;Pn2 04/08) with defaults 1 and 1: no
+parameter string, `1;1`, `1`, `;1`, `1;` and `;` are the same function. `2;1`
+is `2`. `;2` is not `2`: a parameter before a given one keeps its separator
+(5.4.2 h)). -/
+example : csiMeaning [] [] 0x48 = csiMeaning [0x31, 0x3B, 0x31] [] 0x48 ∧
+    csiMeaning [] [] 0x48 = csiMeaning [0x31] [] 0x48 ∧
+    csiMeaning [] [] 0x48 = csiMeaning [0x3B, 0x31] [] 0x48 ∧
+    csiMeaning [] [] 0x48 = csiMeaning [0x31, 0x3B] [] 0x48 ∧
+    csiMeaning [] [] 0x48 = csiMeaning [0x3B] [] 0x48 ∧
+    csiMeaning [0x32, 0x3B, 0x31] [] 0x48 = csiMeaning [0x32] [] 0x48 ∧
+    csiMeaning [0x3B, 0x32] [] 0x48 ≠ csiMeaning [0x32] [] 0x48 := by decide
+
+/-- ECMA-48 Annex B.2: `0007` is "A parameter having the value 7" (here of
+CUU). The fraction `7:50` is `7:5` and not `7:05`. -/
+example : csiMeaning [0x30, 0x30, 0x30, 0x37] [] 0x41 = csiMeaning [0x37] [] 0x41 ∧
+    csiMeaning [0x37, 0x3A, 0x35, 0x30] [] 0x41 = csiMeaning [0x37, 0x3A, 0x35] [] 0x41 ∧
+    csiMeaning [0x37, 0x3A, 0x35] [] 0x41 ≠ csiMeaning [0x37, 0x3A, 0x30, 0x35] [] 0x41 := by
+  decide
+
+/-- SGR (CSI Ps... 06/13, default 0): `4`, `4;` and `4;0` are one function;
+`0;4` is another. GSM has defaults 100 and 100; the second parameter of TCC
+has default 32. -/
+example : csiMeaning [0x34] [] 0x6D = csiMeaning [0x34, 0x3B] [] 0x6D ∧
+    csiMeaning [0x34] [] 0x6D = csiMeaning [0x34, 0x3B, 0x30] [] 0x6D ∧
+    csiMeaning [0x30, 0x3B, 0x34] [] 0x6D ≠ csiMeaning [0x34] [] 0x6D ∧
+    csiMeaning [0x31, 0x30, 0x30, 0x3B, 0x31, 0x30, 0x30] [0x20] 0x42 = csiMeaning [] [0x20] 0x42 ∧
+    csiMeaning [0x35, 0x3B, 0x33, 0x32] [0x20] 0x63 = csiMeaning [0x35] [0x20] 0x63 := by decide
+
+/-- Private parameter strings are told apart by their bytes (ECMA-48 5.4.1
+b)). A private final byte has no default: `0` is not the empty string, but a
+trailing separator still goes (5.4.2 h)). -/
+example : csiMeaning [0x3D, 0x33] [] 0x41 ≠ csiMeaning [0x3D, 0x30, 0x33] [] 0x41 ∧
+    csiMeaning [0x30] [] 0x70 ≠ csiMeaning [] [] 0x70 ∧
+    csiMeaning [0x35, 0x3B] [] 0x70 = csiMeaning [0x35] [] 0x70 := by decide
 
 /-! ## The register -/
 
@@ -593,7 +814,10 @@ the register (X.690 11.4 NOTE 2: "Each character in a character string value
 is associated with a particular entry in the International Register of Coded
 Character Sets"). Combining graphic characters remain separate characters
 (ECMA-35 6.3.3), also for SIZE (X.680 51.5.4). The code extension functions
-(designations and shifts) select tables and are not characters. -/
+(designations and shifts) select tables and are not characters. A control
+sequence is kept as it is spelled: the character is the control function it
+represents (`Elem.character`), and two spellings of one function are the
+same character (`Elem.Same`). -/
 inductive Elem where
   /-- SPACE, 2/0 while a 94 or 94×94 set is in GL (X.680 Table 8 "+ SPACE";
   ECMA-35 8.3.1). -/
@@ -608,9 +832,10 @@ inductive Elem where
   /-- A control function that is a cell of a control set: the registration
   and the octet (0x00 to 0x1F in a C0 set, 0x80 to 0x9F in a C1 set). -/
   | control (reg : Nat) (cell : Nat)
-  /-- A control sequence: the registration of the control set whose CSI
-  introduces it, then parameter bytes, intermediate bytes and the final
-  byte (ECMA-48 5.4). -/
+  /-- A control sequence, one spelling of a control function with
+  parameters: the registration of the control set whose CSI introduces it,
+  then parameter bytes, intermediate bytes and the final byte (ECMA-48
+  5.4). -/
   | controlSequence (reg : Nat) (params : List Nat) (intermediates : List Nat) (final : Nat)
   deriving DecidableEq, Repr
 
@@ -618,6 +843,106 @@ def Elem.isControl : Elem → Bool
   | .control _ _ => true
   | .controlSequence _ _ _ _ => true
   | _ => false
+
+def Elem.isControlSequence : Elem → Bool
+  | .controlSequence _ _ _ _ => true
+  | _ => false
+
+/-! ## The characters of a value (X.680 3.8.1, 3.8.2, 41, 51.5.4)
+
+X.680 41: the values of a restricted character string type are "sequences
+of zero, one or more characters from some specified collection of
+characters", for TeletexString the collection of its registrations (Table
+8). X.680 3.8.1: an abstract character is "An abstract value which is used
+for the organization, control or representation of textual data." ECMA-48
+4.2.13 has the same words for a character, "A member of a set of elements
+used for the organization, control or representation of data", and 4.2.24
+makes a control function one: "An element of a character set that effects
+the recording, processing, transmission, or interpretation of data, and
+that has a coded representation consisting of one or more bit
+combinations." T.61, the origin of registration 107, counts the functions
+with parameters among "the control functions of the repertoire" (4.2.3.1):
+"Control functions with parameters: Each of these control functions is
+represented by a control sequence" (4.2.3.1 c)).
+
+So the character is the control function with its parameter values, and
+the control sequence is how it is coded. X.680 3.8.2: an abstract value is
+defined "independently of how it is represented in any encoding". Two
+control sequences that represent one function with the same parameter
+values (`csiMeaning`) are therefore the same character of the string.
+
+SIZE. X.680 51.5.4 measures a character string in characters, and its NOTE
+says the count "shall be clearly distinguished from a count of octets" and
+"shall be interpreted according to the definition of the collection of
+characters used in the type, in particular, in relation to references to
+the standards, tables or registration numbers in a register". By the
+clauses above a control function with its parameters is one character of
+that collection, so it counts as one, whatever its parameter string. A
+value here has one `Elem` for it, and the length of the list is the SIZE
+(`SameString.length_eq`). -/
+
+/-- An abstract character of a register-defined string (X.680 3.8.1). -/
+inductive Character where
+  | space
+  | delete
+  /-- A graphic character: its registration and cell. -/
+  | graphic (reg : Nat) (cell : List Nat)
+  /-- A control function that is a cell of a control set. -/
+  | control (reg : Nat) (cell : Nat)
+  /-- A control function with parameters: the registration of the control
+  set whose CSI introduces it, the intermediate and final bytes that
+  identify the function (ECMA-48 5.4), and its parameter values. -/
+  | function (reg : Nat) (intermediates : List Nat) (final : Nat) (parameters : CsiParameters)
+  deriving DecidableEq, Repr
+
+/-- The character an element is. Only control sequences have more than one
+spelling. -/
+def Elem.character : Elem → Character
+  | .space => .space
+  | .delete => .delete
+  | .graphic r cell => .graphic r cell
+  | .control r cell => .control r cell
+  | .controlSequence r ps is f => .function r is f (csiMeaning ps is f)
+
+/-- Two elements are the same character. -/
+def Elem.Same (x y : Elem) : Prop := x.character = y.character
+
+instance (x y : Elem) : Decidable (x.Same y) := by unfold Elem.Same; infer_instance
+
+theorem Elem.same_equivalence : Equivalence Elem.Same :=
+  ⟨fun _ => rfl, fun h => Eq.symm h, fun h h' => Eq.trans h h'⟩
+
+/-- Two lists of elements are the same string of characters: the same
+characters in the same order. -/
+def SameString (a b : List Elem) : Prop := a.map Elem.character = b.map Elem.character
+
+instance (a b : List Elem) : Decidable (SameString a b) := by unfold SameString; infer_instance
+
+theorem sameString_equivalence : Equivalence SameString :=
+  ⟨fun _ => rfl, fun h => Eq.symm h, fun h h' => Eq.trans h h'⟩
+
+/-- X.680 51.5.4: a string has the same number of characters however its
+control functions are spelled. -/
+theorem SameString.length_eq {a b : List Elem} (h : SameString a b) : a.length = b.length := by
+  have := congrArg List.length h
+  simpa using this
+
+/-- An element that is not a control sequence is the same character as
+itself only. -/
+theorem Elem.Same.eq_of_plain {x y : Elem} (h : x.Same y)
+    (hx : x.isControlSequence = false) : x = y := by
+  cases x <;> cases y <;> simp_all [Elem.Same, Elem.character, Elem.isControlSequence]
+
+/-- A string without control sequences has one spelling. -/
+theorem SameString.eq_of_plain : ∀ {a b : List Elem}, SameString a b →
+    (∀ x ∈ a, x.isControlSequence = false) → a = b
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp [SameString] at h
+  | _ :: _, [], h, _ => by simp [SameString] at h
+  | x :: a, y :: b, h, hp => by
+    simp only [SameString, List.map_cons, List.cons.injEq] at h
+    rw [Elem.Same.eq_of_plain h.1 (hp x (List.mem_cons_self ..)),
+      SameString.eq_of_plain (a := a) h.2 (fun z hz => hp z (List.mem_cons_of_mem _ hz))]
 
 /-! ## Reading (X.690 8.23.5)
 
@@ -1595,7 +1920,143 @@ theorem Der.ber {reg : Register} {T : StringType} {c : List Nat} {es : List Elem
     (h : Der reg T c es) : Ber reg T c es :=
   ⟨.inl h.1, h.2.1⟩
 
+/-! ## What X.690 7.4 fixes for a string, and what no clause fixes
+
+X.690 7.4: "No alternative encodings are permitted by the Canonical
+Encoding Rules or Distinguished Encoding Rules." For the code extension
+X.690 11.4 says which of the alternatives stays, and `derCoding` is that
+one. For the parameter string of a control function no clause does:
+
+* X.690 clause 11 restricts designation and invocation (11.4) and nothing
+  else of a register-defined string; 8.23.5 refers the octets to ISO/IEC
+  2022 and the registrations.
+* ECMA-48 5.4.2 e), f) and h) each say what "may be omitted"; 2.2 b) asks
+  only for "the coded representation that is specified in this Standard for
+  that control function", and every spelling of 5.4.2 is one.
+* T.61 4.2.3.1 c), in its note, forbids leading zeros
+  (`teletexCsiSyntax`). It does not choose between a default written out
+  and one left out: 3.3.3.4 has both for SHS, 4.2.4.2 gives the coding as
+  "CSI P1 . . . Pn 2/0 4/11", and Annex D (for information) says the
+  parameter bytes "may be omitted if the default parameter value is to
+  apply".
+* X.680 3.8.2, 39, 41 and 51.5.4 say what the value is and how it is
+  counted, not how it is coded.
+
+So this module does not choose a spelling. `Der` takes every spelling the
+type allows, and what holds is:
+
+* one list of elements has one DER coding (`Der.coding_unique`), and one
+  coding codes one list of elements (`Der.value_unique`);
+* two DER codings of the same string of characters are equal exactly when
+  the control sequences in them are spelled alike (`Der.coding_eq_iff`);
+* a string without control sequences has one DER coding
+  (`Der.unique_of_plain`);
+* the spelling changes only the parameter bytes: the designations and
+  shifts of the coding, and whether there is a coding at all, are the same
+  for every spelling (`derStep_same`, `derCoding_same`);
+* a character string with a control function that has two spellings has
+  two DER codings (`teletex_shs_spellings`), so for such a value the
+  encoder of X.690 7.4 is not unique. -/
+
+/-- One list of elements has one DER coding. -/
+theorem Der.coding_unique {reg : Register} {T : StringType} {c c' : List Nat} {es : List Elem}
+    (h : Der reg T c es) (h' : Der reg T c' es) : c = c' :=
+  Option.some.inj (h.2.2.symm.trans h'.2.2)
+
+/-- One coding codes one list of elements. -/
+theorem Der.value_unique {reg : Register} {T : StringType} {c : List Nat} {es es' : List Elem}
+    (h : Der reg T c es) (h' : Der reg T c es') : es = es' :=
+  Option.some.inj (h.1.symm.trans h'.1)
+
+/-- Two DER codings are the same octets exactly when they code the same
+list of elements, control sequences spelled alike. -/
+theorem Der.coding_eq_iff {reg : Register} {T : StringType} {c c' : List Nat} {a b : List Elem}
+    (h : Der reg T c a) (h' : Der reg T c' b) : c = c' ↔ a = b :=
+  ⟨by rintro rfl; exact h.value_unique h', by rintro rfl; exact h.coding_unique h'⟩
+
+/-- A string of characters without control sequences has one DER coding. -/
+theorem Der.unique_of_plain {reg : Register} {T : StringType} {c c' : List Nat}
+    {a b : List Elem} (h : Der reg T c a) (h' : Der reg T c' b) (hs : SameString a b)
+    (hp : ∀ x ∈ a, x.isControlSequence = false) : c = c' := by
+  have := hs.eq_of_plain hp
+  subst this
+  exact h.coding_unique h'
+
+/-- The code state after an element does not depend on how a control
+sequence is spelled, nor does whether the element can be coded. -/
+theorem derStep_same (reg : Register) (T : StringType) (st : State) {x y : Elem}
+    (h : x.Same y) :
+    (derStep reg T st x).map (·.2) = (derStep reg T st y).map (·.2) := by
+  cases x with
+  | controlSequence r ps is f =>
+    cases y with
+    | controlSequence r' ps' is' f' =>
+      simp only [Elem.Same, Elem.character, Character.function.injEq] at h
+      obtain ⟨rfl, rfl, rfl, _⟩ := h
+      simp only [derStep]
+      cases controlSet reg T st r with
+      | none => rfl
+      | some p =>
+        obtain ⟨pre, st'⟩ := p
+        dsimp only
+        cases st'.octet? reg (r, .csi) <;> rfl
+    | _ => simp [Elem.Same, Elem.character] at h
+  | _ =>
+    have := h.eq_of_plain rfl
+    subst this
+    rfl
+
+/-- Two spellings of one string of characters both have a DER coding, or
+neither has. -/
+theorem derCoding_same (reg : Register) (T : StringType) :
+    ∀ (a b : List Elem) (st : State), SameString a b →
+      (derCoding reg T st a).isSome = (derCoding reg T st b).isSome
+  | [], [], _, _ => rfl
+  | [], _ :: _, _, h => by simp [SameString] at h
+  | _ :: _, [], _, h => by simp [SameString] at h
+  | x :: a, y :: b, st, h => by
+    simp only [SameString, List.map_cons, List.cons.injEq] at h
+    have hs := derStep_same reg T st (x := x) (y := y) h.1
+    simp only [derCoding]
+    cases hx : derStep reg T st x with
+    | none =>
+      cases hy : derStep reg T st y with
+      | none => rfl
+      | some q => simp [hx, hy] at hs
+    | some p =>
+      cases hy : derStep reg T st y with
+      | none => simp [hx, hy] at hs
+      | some q =>
+        obtain ⟨o1, s1⟩ := p
+        obtain ⟨o2, s2⟩ := q
+        simp only [hx, hy, Option.map_some, Option.some.injEq] at hs
+        subst hs
+        simp only [Option.isSome_map]
+        exact derCoding_same reg T a b s1 h.2
+
+/-- T.61 3.3.3.4: "all terminals must be able to receive text containing
+SHS with parameter value "0" and SHS without a parameter value." SHS is CSI
+Ps 2/0 4/11 (4.2.4.2), and CSI is 9/11 of registration 107. Both spellings
+are DER contents of a TeletexString, of one character each, and the two
+values are the same string of characters. So this value has two DER
+codings. -/
+theorem teletex_shs_spellings :
+    let omitted := [Elem.controlSequence 107 [] [0x20] 0x4B]
+    let written := [Elem.controlSequence 107 [0x30] [0x20] 0x4B]
+    Der held teletex [0x9B, 0x20, 0x4B] omitted ∧
+      Der held teletex [0x9B, 0x30, 0x20, 0x4B] written ∧
+      SameString omitted written ∧ omitted ≠ written ∧
+      omitted.length = 1 ∧ written.length = 1 := by
+  decide +kernel
+
 /-! ## Examples -/
+
+/-- SHS with another parameter value (1) is another character, and SHS with
+a leading zero is not Teletex coding (T.61 4.2.3.1 c), note). -/
+example : ¬ SameString [Elem.controlSequence 107 [] [0x20] 0x4B]
+      [Elem.controlSequence 107 [0x31] [0x20] 0x4B] ∧
+    IsDer held teletex [0x9B, 0x31, 0x20, 0x4B] ∧
+    ¬ IsBer held teletex [0x9B, 0x30, 0x30, 0x20, 0x4B] := by decide +kernel
 
 /-- "Jones" as its ISO 646 octets (the value of the EXAMPLE of X.690 8.23). -/
 def jones : List Nat := [0x4A, 0x6F, 0x6E, 0x65, 0x73]
