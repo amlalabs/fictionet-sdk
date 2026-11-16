@@ -18,7 +18,10 @@ Scope: everything a QPACK encoder and decoder inside an HTTP/3 stack does.
   absolute, relative and post-Base indexing).
 * Section 4.1: prefixed integers (with the 62-bit decoding floor) and N-bit
   prefix string literals, Huffman included.
-* Section 4.2: the two stream types, the at-most-one rule, the closure rule.
+* Section 4.2: the two stream types; the receiver's errors for a second
+  stream and for closure; and the endpoint's own obligations
+  (`EndpointStreamActionsOk`): at most one stream of each type, never closing
+  its own, never asking the peer to close the peer's.
 * Section 4.3: all four encoder instructions, their decoding, their effect,
   their errors, and what an encoder may send (capacity limit, evictability,
   no instructions when the maximum capacity is zero).
@@ -37,9 +40,10 @@ Scope: everything a QPACK encoder and decoder inside an HTTP/3 stack does.
 * Section 6: the three error codes, and the stream or connection scope of
   each error where the RFC states one.
 * Sections 4.5.4 and 7.1.3: a never-indexed field line must stay a literal
-  with the N bit set, and its name and value may never be added to the
-  dynamic table (stated through `FieldLine.neverIndex` and
-  `EncoderState.neverIndexed`).
+  with the N bit set, and an insert may not add it to the dynamic table
+  (`FieldLine.neverIndex`, `EncoderState.addsNeverIndexed`). The rule is tied
+  to the field lines that carry the N bit: a separate field line with the
+  same name and value without the N bit may be indexed (Section 2.1).
 * Section 2.2.1: a stream stays blocked until the insert count reaches the
   Required Insert Count of every section started on it, so sections on one
   stream decode in order (`decodeSection`, `resumeSection`).
@@ -68,12 +72,6 @@ Left out, with the reason for each:
 * What makes a field name or value valid HTTP (RFC 9110 and RFC 9114
   Section 4.2): QPACK carries any octets as names and values; HTTP/3 rejects
   malformed fields after QPACK decoding. That check belongs to the HTTP/3 spec.
-* Section 4.2, "the receiver MUST NOT request that the sender close either
-  of these streams": that request is a QUIC STOP_SENDING on the stream, an
-  action of the HTTP/3 stream layer with no QPACK octets. The parts of
-  Section 4.2 that do decide QPACK behavior (stream types, a second stream,
-  closure, the peer's right to open both streams) are stated. An endpoint's
-  freedom not to open its own encoder or decoder stream needs no rule.
 * The HTTP/3 frames that carry encoded field sections (HEADERS,
   PUSH_PROMISE): framing is RFC 9114. Here an encoded field section is the
   complete frame payload.
@@ -180,6 +178,33 @@ def onCriticalStreamOpened (alreadyOpen : Bool) : Option QpackError :=
 /-- Section 4.2: closure of an encoder or decoder stream is a connection error
 of type H3_CLOSED_CRITICAL_STREAM. The sender MUST NOT close either stream. -/
 def onCriticalStreamClosed : QpackError := ⟨.h3ClosedCriticalStream, .connection⟩
+
+/-- Section 4.2: the two QPACK stream types. -/
+inductive CriticalStream where
+  | encoder
+  | decoder
+  deriving DecidableEq, Repr
+
+/-- Section 4.2: what an endpoint does to the QPACK streams of a connection.
+* `open k`: it initiates its own stream of type `k`.
+* `close k`: it closes its own stream of type `k`.
+* `requestClose k`: it asks its peer to close the peer's stream of type `k`
+  (in HTTP/3 over QUIC, a STOP_SENDING on that stream). -/
+inductive StreamAction where
+  | open (k : CriticalStream)
+  | close (k : CriticalStream)
+  | requestClose (k : CriticalStream)
+  deriving DecidableEq, Repr
+
+/-- Section 4.2: the actions an endpoint may take over a whole connection.
+"Each endpoint MUST initiate, at most, one encoder stream and, at most, one
+decoder stream"; "The sender MUST NOT close either of these streams, and the
+receiver MUST NOT request that the sender close either of these streams".
+Opening neither stream is allowed ("MAY avoid creating"). -/
+def EndpointStreamActionsOk (actions : List StreamAction) : Prop :=
+  (∀ k, actions.count (.open k) ≤ 1) ∧
+  (∀ k, StreamAction.close k ∉ actions) ∧
+  (∀ k, StreamAction.requestClose k ∉ actions)
 
 /-- Section 3.2.3: the maximum table capacity an encoder starts from. A client
 using 0-RTT uses the remembered value of the server's setting (zero if none
@@ -1044,8 +1069,16 @@ where
             | none => need
           go f (line :: acc) need rest'
 
-/-- The distinct stream IDs of the blocked sections. -/
+/-- The distinct stream IDs of the held sections. -/
 def streamIds (l : List BlockedSection) : List Nat := (l.map (·.streamId)).eraseDups
+
+/-- Section 2.2.1: the streams that are blocked at insert count `ic`. A stream
+is blocked while some section the decoder has started reading on it has a
+Required Insert Count above the insert count; a stream whose held sections
+are all covered is unblocked, even before they are resumed, and does not
+count toward SETTINGS_QPACK_BLOCKED_STREAMS (Section 2.1.2). -/
+def blockedStreamIds (l : List BlockedSection) (ic : Nat) : List Nat :=
+  streamIds (l.filter fun b => decide (b.ric > ic))
 
 /-- Decoding the representations of a section whose stream is not blocked,
 with Required Insert Count `ric` and Base `base`. Every representation is
@@ -1069,8 +1102,11 @@ complete payload of the frame that carries it).
    stream becomes unblocked only when the insert count reaches the RIC of
    "all encoded field sections the decoder has started reading from the
    stream" (Section 2.2.1), so a later section never overtakes an earlier
-   one. If blocking makes more blocked streams than the decoder's
-   SETTINGS_QPACK_BLOCKED_STREAMS, it is a connection error of type
+   one. The section is then held. Only streams with a held section whose
+   RIC is above the insert count are blocked (`blockedStreamIds`); a held
+   stream already unblocked by the insert count is not. If this section's
+   RIC is above the insert count and that makes more blocked streams than the
+   decoder's SETTINGS_QPACK_BLOCKED_STREAMS, it is a connection error of type
    QPACK_DECOMPRESSION_FAILED (Section 2.1.2).
 4. Otherwise the representations are decoded by `decodeBody`. -/
 def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid : Nat)
@@ -1093,9 +1129,10 @@ def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid 
             match decodeBase ric (b1.toNat ≥ 0x80) delta with
             | none => .error dfEither
             | some base =>
-              let ids := streamIds st.blocked
-              if ric > st.table.insertCount ∨ sid ∈ ids then
-                let ids := if sid ∈ ids then ids else sid :: ids
+              let ic := st.table.insertCount
+              if ric > ic ∨ sid ∈ streamIds st.blocked then
+                let ids := blockedStreamIds st.blocked ic
+                let ids := if ric > ic ∧ sid ∉ ids then sid :: ids else ids
                 if ids.length > st.blockedStreams then .error dfConnection
                 else .blocked ⟨sid, ric, base, r3⟩
               else decodeBody lim pol st.table ric base r3
@@ -1212,7 +1249,12 @@ structure Outstanding where
   permitted to add this field line to the dynamic table on subsequent hops";
   Section 7.1.3: it "MUST NOT re-encode a value that uses a literal
   representation with the 'N' bit set with another representation that would
-  index it". -/
+  index it".
+* `indexable`: the name and value of every field line the encoder has been
+  given without `neverIndex`. The N bit belongs to one field line
+  (Section 4.5.4), so a separate field line with the same name and value
+  that arrived without it may be added to the table (Section 2.1: "An
+  encoder MAY insert any entry in the dynamic table it chooses"). -/
 structure EncoderState where
   maxTableCapacity : Nat
   blockedStreams : Nat
@@ -1220,14 +1262,26 @@ structure EncoderState where
   knownReceived : Nat := 0
   outstanding : List Outstanding := []
   neverIndexed : List Entry := []
+  indexable : List Entry := []
   deriving DecidableEq, Repr
 
-/-- The encoder is given field lines to encode: each one with `neverIndex`
-set is recorded, so it can never be added to the dynamic table
-(Sections 4.5.4, 7.1.3). -/
+/-- The encoder is given field lines to encode: each one is recorded with
+whether it carries `neverIndex` (Sections 2.1, 4.5.4, 7.1.3). -/
 def EncoderState.given (st : EncoderState) (lines : List FieldLine) : EncoderState :=
-  { st with neverIndexed := st.neverIndexed ++
-      (lines.filter (·.neverIndex)).map fun l => ⟨l.name, l.value⟩ }
+  { st with
+    neverIndexed := st.neverIndexed ++
+      (lines.filter (·.neverIndex)).map fun l => ⟨l.name, l.value⟩
+    indexable := st.indexable ++
+      (lines.filter (!·.neverIndex)).map fun l => ⟨l.name, l.value⟩ }
+
+/-- Sections 2.1, 4.5.4, 7.1.3: an insert or duplicate that produces entry
+`e` would add a never-indexed field line to the dynamic table exactly when
+`e` is the name and value of a field line given with the N bit and of no
+field line given without it. Any other entry is the encoder's free choice
+(Section 2.1), including one it was never given: the restriction is tied to
+the field lines that carry the N bit and to nothing else. -/
+def EncoderState.addsNeverIndexed (st : EncoderState) (e : Entry) : Prop :=
+  e ∈ st.neverIndexed ∧ e ∉ st.indexable
 
 /-- Sections 2.1.1, 2.2.2.2: an entry is evictable once its insertion is
 acknowledged (absolute index below the Known Received Count) and no
@@ -1245,8 +1299,8 @@ def EncoderState.evictable (st : EncoderState) (a : Nat) : Prop :=
   2.2.3), the new entry fits the capacity (Section 3.2.2), and every entry it
   evicts is evictable (Sections 2.1.1, 3.2.2: "the encoder MUST NOT insert
   that entry ... (including duplicates of existing entries)"), and the new
-  entry is not the name and value of a never-indexed field line
-  (Sections 4.5.4, 7.1.3). -/
+  entry does not add a never-indexed field line (`addsNeverIndexed`,
+  Sections 2.1, 4.5.4, 7.1.3). -/
 def EncoderMaySend (st : EncoderState) (i : EncoderInstr) : Prop :=
   st.maxTableCapacity ≠ 0 ∧
   match i with
@@ -1254,7 +1308,7 @@ def EncoderMaySend (st : EncoderState) (i : EncoderInstr) : Prop :=
     c ≤ st.maxTableCapacity ∧ ∀ a ∈ st.table.evictedFor c, st.evictable a
   | _ =>
     ∃ e, insertedEntry st.table i = some e ∧ e.size ≤ st.table.capacity ∧
-      e ∉ st.neverIndexed ∧
+      ¬ st.addsNeverIndexed e ∧
       ∀ a ∈ st.table.evictedFor (st.table.capacity - e.size), st.evictable a
 
 /-- The encoder's table after sending an allowed instruction: the same update
@@ -1487,17 +1541,17 @@ example :
 raises the Known Received Count to 2. -/
 example : parseDecoderInstr floorLimits [0x84] = .ok (.sectionAck 4, []) := by decide +kernel
 example :
-    applyDecoderInstr ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], []⟩ (.sectionAck 4) =
-    some ⟨220, 0, b2Table, 2, [], []⟩ := by decide +kernel
+    applyDecoderInstr ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], [], []⟩ (.sectionAck 4) =
+    some ⟨220, 0, b2Table, 2, [], [], []⟩ := by decide +kernel
 /-- A second acknowledgment for stream 4 is a decoder stream error. -/
 example :
-    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], []⟩ [0x84, 0x84] =
+    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], [], []⟩ [0x84, 0x84] =
     .error decoderStreamError := by decide +kernel
 /-- A Stream Cancellation for stream 4 followed by a Section Acknowledgment
 for it is not an error: the cancelled section was never acknowledged. -/
 example :
-    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], []⟩ [0x44, 0x84] =
-    .ok ⟨220, 0, b2Table, 2, [], []⟩ [.streamCancel 4, .sectionAck 4] [] := by decide +kernel
+    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], [], []⟩ [0x44, 0x84] =
+    .ok ⟨220, 0, b2Table, 2, [], [], []⟩ [.streamCancel 4, .sectionAck 4] [] := by decide +kernel
 /-- After the cancellation the section's references no longer hold its
 entries. -/
 example :
@@ -1525,6 +1579,19 @@ example :
     resumeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 4 =
     none := by decide +kernel
 
+/-- Section 2.1.2 with SETTINGS_QPACK_BLOCKED_STREAMS = 1: stream 4 holds a
+section with Required Insert Count 2 and both inserts have arrived, so stream
+4 is unblocked though not yet resumed. A section on stream 8 that needs a
+third insert blocks stream 8 alone: one blocked stream, which is allowed. -/
+example :
+    decodeSection floorLimits strictPolicy ⟨220, 1, b2Table, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 8
+      [0x04, 0x00, 0x80] = .blocked ⟨8, 3, 3, [0x80]⟩ := by decide +kernel
+/-- With stream 4 still blocked (empty table), the same section on stream 8
+would be a second blocked stream: a connection error. -/
+example :
+    decodeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 8
+      [0x04, 0x00, 0x80] = .error dfConnection := by decide +kernel
+
 /-- Sections 2.2.2.2, 4.4.2: a decoder may cancel only a stream it reset or
 abandoned, and with a non-zero maximum capacity it must. -/
 example : ¬ DecoderMaySend ({ maxTableCapacity := 220, blockedStreams := 1 } : DecoderState)
@@ -1539,6 +1606,17 @@ example : (({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table } :
     (.decoded 2 [])).owes (.sectionAck 4) := by
   simp [DecoderState.owes, DecoderState.afterSection]
 
+/-- Section 4.2: one stream of each type is fine; a second encoder stream, a
+closure, or a request to close is not. -/
+example : EndpointStreamActionsOk [.open .encoder, .open .decoder] := by
+  refine ⟨?_, ?_, ?_⟩ <;> intro k <;> cases k <;> decide
+example : ¬ EndpointStreamActionsOk [.open .encoder, .open .encoder] := by
+  rintro ⟨h, _, _⟩; exact absurd (h .encoder) (by decide)
+example : ¬ EndpointStreamActionsOk [.open .encoder, .close .encoder] := by
+  rintro ⟨_, h, _⟩; exact h .encoder (by decide)
+example : ¬ EndpointStreamActionsOk [.requestClose .decoder] := by
+  rintro ⟨_, _, h⟩; exact h .decoder (by decide)
+
 /-- Sections 4.5.4, 7.1.3: a never-indexed field line may not be inserted. -/
 example :
     ¬ EncoderMaySend
@@ -1548,7 +1626,22 @@ example :
   rintro ⟨_, e, h, _, hn, _⟩
   simp only [insertedEntry, Option.some.injEq] at h
   subst h
-  exact hn (List.mem_singleton.mpr rfl)
+  exact hn ⟨List.mem_singleton.mpr rfl, List.not_mem_nil⟩
+/-- Section 2.1: the same name and value, also given as a separate field line
+without the N bit, may be inserted. -/
+example :
+    EncoderMaySend
+      ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table,
+         neverIndexed := [⟨ascii "custom-key", ascii "custom-value"⟩],
+         indexable := [⟨ascii "custom-key", ascii "custom-value"⟩] } : EncoderState)
+      (.insertLiteral (ascii "custom-key") (ascii "custom-value")) := by
+  refine ⟨by decide, ⟨ascii "custom-key", ascii "custom-value"⟩, rfl, by decide, ?_, ?_⟩
+  · rintro ⟨_, h⟩; exact h (List.mem_singleton.mpr rfl)
+  · intro a ha
+    have : b2Table.evictedFor
+        (b2Table.capacity - Entry.size ⟨ascii "custom-key", ascii "custom-value"⟩) = [] := by
+      decide +kernel
+    simp [this] at ha
 
 /-- Appendix B.3: Insert with Literal Name `custom-key=custom-value`, then an
 Insert Count Increment of 1. -/
@@ -1563,10 +1656,10 @@ example : processEncoderStream floorLimits 220 b2Table
 example : b3Table.size = 160 := by decide +kernel
 example : parseDecoderInstr floorLimits [0x01] = .ok (.insertCountIncrement 1, []) := by decide +kernel
 /-- An increment past the encoder's insert count is a decoder stream error. -/
-example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], []⟩ [0x02] =
+example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], [], []⟩ [0x02] =
     .error decoderStreamError := by decide +kernel
 /-- An increment of zero is a decoder stream error. -/
-example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], []⟩ [0x00] =
+example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], [], []⟩ [0x00] =
     .error decoderStreamError := by decide +kernel
 
 /-- Appendix B.4: Duplicate relative index 2 (absolute 0), then on stream 8 a
