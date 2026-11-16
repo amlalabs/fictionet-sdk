@@ -35,41 +35,6 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
   eq := core.array.equality.PartialEqArray.eq cmpPartialEqInst
 }
 
-/-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
-axiom Shared0T.Insts.CoreConvertAsRef.as_ref
-  {T : Type _} {U : Type _} (AsRefInst : core.convert.AsRef T U) :
-  T → Result U
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
-def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
-  core.convert.AsRef T U) : core.convert.AsRef T U := {
-  as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
-}
-
-/-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
-axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
-  {T : Type _} : Slice T → Result (Slice T)
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
-def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
-  T) (Slice T) := {
-  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
-}
-
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u16}::try_from]:
     Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u16, usize, core::num::error::TryFromIntError>}::try_from]
@@ -91,17 +56,6 @@ axiom Usize.Insts.CoreConvertTryFromU32TryFromIntError.try_from
   :
   Std.U32 → Result (core.result.Result Std.Usize
     core.num.error.TryFromIntError)
-
-/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish"]
-axiom core.fmt.Formatter.debug_tuple_field2_finish
-  :
-  core.fmt.Formatter → Str → Dyn (fun _dyn => core.fmt.Debug _dyn) → Dyn
-    (fun _dyn => core.fmt.Debug _dyn) → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
 
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
@@ -148,14 +102,6 @@ axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
 
-/-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
-axiom core.result.Result.ok
-  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
-
 /-- [fictionet_proto_tls::tls::Error]
     Source: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -188,35 +134,6 @@ def tls.Error.Insts.CoreCloneClone : core.clone.Clone tls.Error := {
 @[reducible]
 def tls.Error.Insts.CoreMarkerCopy : core.marker.Copy tls.Error := {
   cloneInst := tls.Error.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Error}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Error.Insts.CoreFmtDebug.fmt
-  (self : tls.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tls.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | tls.Error.Value => core.fmt.Formatter.write_str f (toStr "Value")
-  | tls.Error.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | tls.Error.Compression =>
-    core.fmt.Formatter.write_str f (toStr "Compression")
-  | tls.Error.Count => core.fmt.Formatter.write_str f (toStr "Count")
-  | tls.Error.DuplicateExtension =>
-    core.fmt.Formatter.write_str f (toStr "DuplicateExtension")
-  | tls.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreFmtDebug : core.fmt.Debug tls.Error := {
-  fmt := tls.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Error}]
@@ -291,44 +208,6 @@ def tls.Error.Insts.CoreConvertFromFlaw.from
 def tls.Error.Insts.CoreConvertFromFlaw : core.convert.From tls.Error
   fictionet_codec.error.Flaw := {
   «from» := tls.Error.Insts.CoreConvertFromFlaw.from
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Display for fictionet_proto_tls::tls::Error}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Error.Insts.CoreFmtDisplay.fmt
-  (self : tls.Error) (out : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tls.Error.Length =>
-    core.fmt.Formatter.write_str out (toStr "invalid TLS length")
-  | tls.Error.Value =>
-    core.fmt.Formatter.write_str out (toStr "invalid TLS field")
-  | tls.Error.Version =>
-    core.fmt.Formatter.write_str out (toStr "invalid TLS version")
-  | tls.Error.Compression =>
-    core.fmt.Formatter.write_str out (toStr "invalid TLS compression")
-  | tls.Error.Count =>
-    core.fmt.Formatter.write_str out (toStr "invalid TLS entry count")
-  | tls.Error.DuplicateExtension =>
-    core.fmt.Formatter.write_str out (toStr "duplicate TLS extension")
-  | tls.Error.Shape error =>
-    fictionet_codec.error.Flaw.Insts.CoreFmtDisplay.fmt error out
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Display for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreFmtDisplay : core.fmt.Display tls.Error := {
-  fmt := tls.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::error::Error for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreErrorError : core.error.Error tls.Error := {
-  fmtDebugInst := tls.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := tls.Error.Insts.CoreFmtDisplay
 }
 
 /-- [fictionet_proto_tls::tls::Uint24]
@@ -1375,26 +1254,6 @@ def tls.RecordHeader.Insts.CoreMarkerCopy : core.marker.Copy tls.RecordHeader
   cloneInst := tls.RecordHeader.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RecordHeader}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RecordHeader.Insts.CoreFmtDebug.fmt
-  (self : tls.RecordHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.content_type
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.legacy_version
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.length
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "RecordHeader") (toStr
-    "content_type") dyn (toStr "legacy_version") dyn1 (toStr "length") dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RecordHeader}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.RecordHeader.Insts.CoreFmtDebug : core.fmt.Debug tls.RecordHeader := {
-  fmt := tls.RecordHeader.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::RecordHeader}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -2218,30 +2077,6 @@ def tls.PlaintextRecord.Insts.CoreCloneClone : core.clone.Clone
 def tls.PlaintextRecord.Insts.CoreMarkerCopy : core.marker.Copy
   tls.PlaintextRecord := {
   cloneInst := tls.PlaintextRecord.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PlaintextRecord}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PlaintextRecord.Insts.CoreFmtDebug.fmt
-  (self : tls.PlaintextRecord) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.content_type
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.legacy_version
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.fragment
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "PlaintextRecord")
-    (toStr "content_type") dyn (toStr "legacy_version") dyn1 (toStr "fragment")
-    dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PlaintextRecord}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PlaintextRecord.Insts.CoreFmtDebug : core.fmt.Debug tls.PlaintextRecord
-  := {
-  fmt := tls.PlaintextRecord.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PlaintextRecord}]
@@ -3234,29 +3069,6 @@ def tls.Ciphertext13.Insts.CoreMarkerCopy : core.marker.Copy tls.Ciphertext13
   cloneInst := tls.Ciphertext13.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Ciphertext13}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Ciphertext13.Insts.CoreFmtDebug.fmt
-  (self : tls.Ciphertext13) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.opaque_type
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.legacy_version
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.encrypted_record
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Ciphertext13") (toStr
-    "opaque_type") dyn (toStr "legacy_version") dyn1 (toStr "encrypted_record")
-    dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Ciphertext13.Insts.CoreFmtDebug : core.fmt.Debug tls.Ciphertext13 := {
-  fmt := tls.Ciphertext13.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Ciphertext13}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -4149,27 +3961,6 @@ def tls.Handshake.Insts.CoreMarkerCopy : core.marker.Copy tls.Handshake := {
   cloneInst := tls.Handshake.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Handshake}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Handshake.Insts.CoreFmtDebug.fmt
-  (self : tls.Handshake) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.kind
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.body
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Handshake") (toStr
-    "kind") dyn (toStr "body") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Handshake}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Handshake.Insts.CoreFmtDebug : core.fmt.Debug tls.Handshake := {
-  fmt := tls.Handshake.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Handshake}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -4826,26 +4617,6 @@ def tls.HandshakeHeader.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.HandshakeHeader.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HandshakeHeader}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.HandshakeHeader.Insts.CoreFmtDebug.fmt
-  (self : tls.HandshakeHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.kind
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.length
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "HandshakeHeader")
-    (toStr "kind") dyn (toStr "length") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HandshakeHeader}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.HandshakeHeader.Insts.CoreFmtDebug : core.fmt.Debug tls.HandshakeHeader
-  := {
-  fmt := tls.HandshakeHeader.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::HandshakeHeader}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -5441,25 +5212,6 @@ def tls.Alert.Insts.CoreMarkerCopy : core.marker.Copy tls.Alert := {
   cloneInst := tls.Alert.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Alert}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Alert.Insts.CoreFmtDebug.fmt
-  (self : tls.Alert) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.level
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.description
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Alert") (toStr
-    "level") dyn (toStr "description") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Alert}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Alert.Insts.CoreFmtDebug : core.fmt.Debug tls.Alert := {
-  fmt := tls.Alert.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Alert}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -6025,25 +5777,6 @@ def tls.ChangeCipherSpec.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ChangeCipherSpec.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ChangeCipherSpec}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ChangeCipherSpec.Insts.CoreFmtDebug.fmt
-  (self : tls.ChangeCipherSpec) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ChangeCipherSpec")
-    (toStr "value") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ChangeCipherSpec}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ChangeCipherSpec.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ChangeCipherSpec := {
-  fmt := tls.ChangeCipherSpec.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ChangeCipherSpec}]
     Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -6404,27 +6137,6 @@ def tls.Extension.Insts.CoreCloneClone : core.clone.Clone tls.Extension := {
 @[reducible]
 def tls.Extension.Insts.CoreMarkerCopy : core.marker.Copy tls.Extension := {
   cloneInst := tls.Extension.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Extension}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Extension.Insts.CoreFmtDebug.fmt
-  (self : tls.Extension) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.kind
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Extension") (toStr
-    "kind") dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Extension}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Extension.Insts.CoreFmtDebug : core.fmt.Debug tls.Extension := {
-  fmt := tls.Extension.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Extension}]
@@ -7068,27 +6780,6 @@ def tls.Extensions.Insts.CoreCloneClone : core.clone.Clone tls.Extensions := {
 @[reducible]
 def tls.Extensions.Insts.CoreMarkerCopy : core.marker.Copy tls.Extensions := {
   cloneInst := tls.Extensions.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Extensions}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Extensions.Insts.CoreFmtDebug.fmt
-  (self : tls.Extensions) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.Extension))
-      self.entries
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Extensions") (toStr
-    "entries") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Extensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Extensions.Insts.CoreFmtDebug : core.fmt.Debug tls.Extensions := {
-  fmt := tls.Extensions.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Extensions}]
@@ -7959,48 +7650,6 @@ def tls.ClientHello12.Insts.CoreCloneClone : core.clone.Clone tls.ClientHello12
 def tls.ClientHello12.Insts.CoreMarkerCopy : core.marker.Copy tls.ClientHello12
   := {
   cloneInst := tls.ClientHello12.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientHello12}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientHello12.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientHello12) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.version
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 32#usize core.fmt.DebugU8) self.random
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.session_id
-  let dyn3 :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be))
-      self.cipher_suites
-  let dyn4 :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug Std.U8)
-      self.compression_methods
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.Extensions))
-      self.extensions
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "version", toStr "random", toStr "session_id", toStr
-        "cipher_suites", toStr "compression_methods", toStr "extensions"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "ClientHello12") s
-    values
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientHello12}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientHello12.Insts.CoreFmtDebug : core.fmt.Debug tls.ClientHello12
-  := {
-  fmt := tls.ClientHello12.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientHello12}]
@@ -9700,49 +9349,6 @@ def tls.ClientHello13.Insts.CoreMarkerCopy : core.marker.Copy tls.ClientHello13
   cloneInst := tls.ClientHello13.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientHello13}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientHello13.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientHello13) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.legacy_version
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 32#usize core.fmt.DebugU8) self.random
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.legacy_session_id
-  let dyn3 :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be))
-      self.cipher_suites
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.compression_length
-  let dyn5 := Dyn.mk _ core.fmt.DebugU8 self.compression_method
-  let dyn6 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.Extensions.Insts.CoreFmtDebug)
-      self.extensions
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "legacy_version", toStr "random", toStr "legacy_session_id",
-        toStr "cipher_suites", toStr "compression_length", toStr
-        "compression_method", toStr "extensions"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "ClientHello13") s
-    values
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientHello13}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientHello13.Insts.CoreFmtDebug : core.fmt.Debug tls.ClientHello13
-  := {
-  fmt := tls.ClientHello13.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientHello13}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -11364,43 +10970,6 @@ def tls.ServerHello12.Insts.CoreMarkerCopy : core.marker.Copy tls.ServerHello12
   cloneInst := tls.ServerHello12.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerHello12}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerHello12.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerHello12) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.version
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 32#usize core.fmt.DebugU8) self.random
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.session_id
-  let dyn3 := Dyn.mk _ core.fmt.DebugU16 self.cipher_suite
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.compression_method
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.Extensions))
-      self.extensions
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "version", toStr "random", toStr "session_id", toStr
-        "cipher_suite", toStr "compression_method", toStr "extensions"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "ServerHello12") s
-    values
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerHello12}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerHello12.Insts.CoreFmtDebug : core.fmt.Debug tls.ServerHello12
-  := {
-  fmt := tls.ServerHello12.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerHello12}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -12591,44 +12160,6 @@ def tls.ServerHello13.Insts.CoreCloneClone : core.clone.Clone tls.ServerHello13
 def tls.ServerHello13.Insts.CoreMarkerCopy : core.marker.Copy tls.ServerHello13
   := {
   cloneInst := tls.ServerHello13.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerHello13}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerHello13.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerHello13) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.legacy_version
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 32#usize core.fmt.DebugU8) self.random
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.legacy_session_id_echo
-  let dyn3 := Dyn.mk _ core.fmt.DebugU16 self.cipher_suite
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.legacy_compression_method
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.Extensions.Insts.CoreFmtDebug)
-      self.extensions
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "legacy_version", toStr "random", toStr "legacy_session_id_echo",
-        toStr "cipher_suite", toStr "legacy_compression_method", toStr
-        "extensions"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "ServerHello13") s
-    values
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerHello13}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerHello13.Insts.CoreFmtDebug : core.fmt.Debug tls.ServerHello13
-  := {
-  fmt := tls.ServerHello13.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerHello13}]
@@ -13826,26 +13357,6 @@ def tls.HelloRequest.Insts.CoreMarkerCopy : core.marker.Copy tls.HelloRequest
   cloneInst := tls.HelloRequest.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HelloRequest}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.HelloRequest.Insts.CoreFmtDebug.fmt
-  (self : tls.HelloRequest) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-      core.fmt.DebugU8)) self.empty
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "HelloRequest") (toStr
-    "empty") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HelloRequest}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.HelloRequest.Insts.CoreFmtDebug : core.fmt.Debug tls.HelloRequest := {
-  fmt := tls.HelloRequest.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::HelloRequest}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -14336,27 +13847,6 @@ def tls.ServerHelloDone.Insts.CoreCloneClone : core.clone.Clone
 def tls.ServerHelloDone.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerHelloDone := {
   cloneInst := tls.ServerHelloDone.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerHelloDone}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerHelloDone.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerHelloDone) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-      core.fmt.DebugU8)) self.empty
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ServerHelloDone")
-    (toStr "empty") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerHelloDone}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerHelloDone.Insts.CoreFmtDebug : core.fmt.Debug tls.ServerHelloDone
-  := {
-  fmt := tls.ServerHelloDone.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerHelloDone}]
@@ -14861,27 +14351,6 @@ def tls.EndOfEarlyData.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.EndOfEarlyData.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EndOfEarlyData}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EndOfEarlyData.Insts.CoreFmtDebug.fmt
-  (self : tls.EndOfEarlyData) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-      core.fmt.DebugU8)) self.empty
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EndOfEarlyData")
-    (toStr "empty") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EndOfEarlyData}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EndOfEarlyData.Insts.CoreFmtDebug : core.fmt.Debug tls.EndOfEarlyData
-  := {
-  fmt := tls.EndOfEarlyData.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EndOfEarlyData}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -15377,27 +14846,6 @@ def tls.EncryptedExtensions.Insts.CoreCloneClone : core.clone.Clone
 def tls.EncryptedExtensions.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EncryptedExtensions := {
   cloneInst := tls.EncryptedExtensions.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EncryptedExtensions}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncryptedExtensions.Insts.CoreFmtDebug.fmt
-  (self : tls.EncryptedExtensions) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared tls.Extensions.Insts.CoreFmtDebug)
-      self.extensions
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EncryptedExtensions")
-    (toStr "extensions") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EncryptedExtensions}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EncryptedExtensions.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.EncryptedExtensions := {
-  fmt := tls.EncryptedExtensions.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EncryptedExtensions}]
@@ -15902,27 +15350,6 @@ def tls.CertificateEntry12.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateEntry12.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateEntry12 := {
   cloneInst := tls.CertificateEntry12.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateEntry12}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateEntry12.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateEntry12) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.certificate
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "CertificateEntry12")
-    (toStr "certificate") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateEntry12}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateEntry12.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateEntry12 := {
-  fmt := tls.CertificateEntry12.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateEntry12}]
@@ -16527,29 +15954,6 @@ def tls.CertificateEntry13.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateEntry13.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateEntry13 := {
   cloneInst := tls.CertificateEntry13.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateEntry13}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateEntry13.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateEntry13) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.certificate
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.Extensions.Insts.CoreFmtDebug)
-      self.extensions
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "CertificateEntry13")
-    (toStr "certificate") dyn (toStr "extensions") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateEntry13}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateEntry13.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateEntry13 := {
-  fmt := tls.CertificateEntry13.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateEntry13}]
@@ -17243,28 +16647,6 @@ def tls.Certificate12.Insts.CoreMarkerCopy : core.marker.Copy tls.Certificate12
   cloneInst := tls.Certificate12.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Certificate12}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Certificate12.Insts.CoreFmtDebug.fmt
-  (self : tls.Certificate12) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.CertificateEntry12))
-      self.certificates
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Certificate12")
-    (toStr "certificates") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Certificate12}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Certificate12.Insts.CoreFmtDebug : core.fmt.Debug tls.Certificate12
-  := {
-  fmt := tls.Certificate12.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Certificate12}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -17777,30 +17159,6 @@ def tls.Certificate13.Insts.CoreCloneClone : core.clone.Clone tls.Certificate13
 def tls.Certificate13.Insts.CoreMarkerCopy : core.marker.Copy tls.Certificate13
   := {
   cloneInst := tls.Certificate13.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Certificate13}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Certificate13.Insts.CoreFmtDebug.fmt
-  (self : tls.Certificate13) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.request_context
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.CertificateEntry13))
-      self.certificates
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Certificate13")
-    (toStr "request_context") dyn (toStr "certificates") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Certificate13}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Certificate13.Insts.CoreFmtDebug : core.fmt.Debug tls.Certificate13
-  := {
-  fmt := tls.Certificate13.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Certificate13}]
@@ -18483,27 +17841,6 @@ def tls.DistinguishedName.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.DistinguishedName.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::DistinguishedName}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.DistinguishedName.Insts.CoreFmtDebug.fmt
-  (self : tls.DistinguishedName) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.name
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "DistinguishedName")
-    (toStr "name") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::DistinguishedName}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.DistinguishedName.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.DistinguishedName := {
-  fmt := tls.DistinguishedName.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::DistinguishedName}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -19131,36 +18468,6 @@ def tls.CertificateRequest12.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateRequest12.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateRequest12 := {
   cloneInst := tls.CertificateRequest12.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateRequest12}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateRequest12.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateRequest12) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug Std.U8)
-      self.certificate_types
-  let dyn1 :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be))
-      self.signature_algorithms
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.DistinguishedName))
-      self.authorities
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr
-    "CertificateRequest12") (toStr "certificate_types") dyn (toStr
-    "signature_algorithms") dyn1 (toStr "authorities") dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateRequest12}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateRequest12.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateRequest12 := {
-  fmt := tls.CertificateRequest12.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateRequest12}]
@@ -20434,30 +19741,6 @@ def tls.CertificateRequest13.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.CertificateRequest13.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateRequest13}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateRequest13.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateRequest13) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.request_context
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.Extensions.Insts.CoreFmtDebug)
-      self.extensions
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "CertificateRequest13") (toStr "request_context") dyn (toStr "extensions")
-    dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateRequest13}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateRequest13.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateRequest13 := {
-  fmt := tls.CertificateRequest13.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateRequest13}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -21154,28 +20437,6 @@ def tls.CertificateVerify.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateVerify.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateVerify := {
   cloneInst := tls.CertificateVerify.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateVerify}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateVerify.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateVerify) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.algorithm
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.signature
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "CertificateVerify")
-    (toStr "algorithm") dyn (toStr "signature") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateVerify}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateVerify.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateVerify := {
-  fmt := tls.CertificateVerify.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateVerify}]
@@ -21880,30 +21141,6 @@ def tls.ServerDhParameters.Insts.CoreCloneClone : core.clone.Clone
 def tls.ServerDhParameters.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerDhParameters := {
   cloneInst := tls.ServerDhParameters.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerDhParameters}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerDhParameters.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerDhParameters) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.prime
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.generator
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "ServerDhParameters")
-    (toStr "prime") dyn (toStr "generator") dyn1 (toStr "public_key") dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerDhParameters}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerDhParameters.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerDhParameters := {
-  fmt := tls.ServerDhParameters.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerDhParameters}]
@@ -22890,28 +22127,6 @@ def tls.ServerDhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ServerDhKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerDhKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerDhKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerDhKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ tls.ServerDhParameters.Insts.CoreFmtDebug self.parameters
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.CertificateVerify.Insts.CoreFmtDebug)
-      self.signed
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "ServerDhKeyExchange")
-    (toStr "parameters") dyn (toStr "signed") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerDhKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerDhKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerDhKeyExchange := {
-  fmt := tls.ServerDhKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerDhKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -23543,27 +22758,6 @@ def tls.ServerAnonymousDhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ServerAnonymousDhKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerAnonymousDhKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerAnonymousDhKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerAnonymousDhKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared tls.ServerDhParameters.Insts.CoreFmtDebug)
-      self.parameters
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "ServerAnonymousDhKeyExchange") (toStr "parameters") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerAnonymousDhKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerAnonymousDhKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerAnonymousDhKeyExchange := {
-  fmt := tls.ServerAnonymousDhKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerAnonymousDhKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -24127,30 +23321,6 @@ def tls.ServerEcdhParameters.Insts.CoreCloneClone : core.clone.Clone
 def tls.ServerEcdhParameters.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerEcdhParameters := {
   cloneInst := tls.ServerEcdhParameters.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerEcdhParameters}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerEcdhParameters.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerEcdhParameters) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.curve_type
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.named_group
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr
-    "ServerEcdhParameters") (toStr "curve_type") dyn (toStr "named_group") dyn1
-    (toStr "public_key") dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerEcdhParameters}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerEcdhParameters.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerEcdhParameters := {
-  fmt := tls.ServerEcdhParameters.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerEcdhParameters}]
@@ -24973,29 +24143,6 @@ def tls.ServerEcdhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ServerEcdhKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerEcdhKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerEcdhKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerEcdhKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ tls.ServerEcdhParameters.Insts.CoreFmtDebug self.parameters
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.CertificateVerify.Insts.CoreFmtDebug)
-      self.signed
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "ServerEcdhKeyExchange") (toStr "parameters") dyn (toStr "signed") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerEcdhKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerEcdhKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerEcdhKeyExchange := {
-  fmt := tls.ServerEcdhKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerEcdhKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -25624,27 +24771,6 @@ def tls.ServerAnonymousEcdhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ServerAnonymousEcdhKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerAnonymousEcdhKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerAnonymousEcdhKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared tls.ServerEcdhParameters.Insts.CoreFmtDebug)
-      self.parameters
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "ServerAnonymousEcdhKeyExchange") (toStr "parameters") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerAnonymousEcdhKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerAnonymousEcdhKeyExchange := {
-  fmt := tls.ServerAnonymousEcdhKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -26194,28 +25320,6 @@ def tls.ClientRsaKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 def tls.ClientRsaKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ClientRsaKeyExchange := {
   cloneInst := tls.ClientRsaKeyExchange.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientRsaKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientRsaKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientRsaKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug)
-      self.encrypted_premaster_secret
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "ClientRsaKeyExchange") (toStr "encrypted_premaster_secret") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientRsaKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientRsaKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientRsaKeyExchange := {
-  fmt := tls.ClientRsaKeyExchange.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientRsaKeyExchange}]
@@ -26826,27 +25930,6 @@ def tls.ClientDhKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 def tls.ClientDhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ClientDhKeyExchange := {
   cloneInst := tls.ClientDhKeyExchange.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientDhKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientDhKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientDhKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ClientDhKeyExchange")
-    (toStr "public_key") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientDhKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientDhKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientDhKeyExchange := {
-  fmt := tls.ClientDhKeyExchange.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientDhKeyExchange}]
@@ -27461,27 +26544,6 @@ def tls.ClientEcdhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ClientEcdhKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientEcdhKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientEcdhKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientEcdhKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "ClientEcdhKeyExchange") (toStr "public_key") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientEcdhKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientEcdhKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientEcdhKeyExchange := {
-  fmt := tls.ClientEcdhKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientEcdhKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -28091,27 +27153,6 @@ def tls.ClientImplicitKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ClientImplicitKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientImplicitKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientImplicitKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientImplicitKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-      core.fmt.DebugU8)) self.empty
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "ClientImplicitKeyExchange") (toStr "empty") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientImplicitKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientImplicitKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientImplicitKeyExchange := {
-  fmt := tls.ClientImplicitKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientImplicitKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -28641,26 +27682,6 @@ def tls.Finished.Insts.CoreMarkerCopy : core.marker.Copy tls.Finished := {
   cloneInst := tls.Finished.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Finished}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Finished.Insts.CoreFmtDebug.fmt
-  (self : tls.Finished) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.verify_data
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Finished") (toStr
-    "verify_data") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Finished}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Finished.Insts.CoreFmtDebug : core.fmt.Debug tls.Finished := {
-  fmt := tls.Finished.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Finished}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -29126,26 +28147,6 @@ def tls.MessageHash.Insts.CoreCloneClone : core.clone.Clone tls.MessageHash
 def tls.MessageHash.Insts.CoreMarkerCopy : core.marker.Copy tls.MessageHash
   := {
   cloneInst := tls.MessageHash.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::MessageHash}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.MessageHash.Insts.CoreFmtDebug.fmt
-  (self : tls.MessageHash) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.hash
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "MessageHash") (toStr
-    "hash") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::MessageHash}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.MessageHash.Insts.CoreFmtDebug : core.fmt.Debug tls.MessageHash := {
-  fmt := tls.MessageHash.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::MessageHash}]
@@ -29627,28 +28628,6 @@ def tls.NewSessionTicket12.Insts.CoreCloneClone : core.clone.Clone
 def tls.NewSessionTicket12.Insts.CoreMarkerCopy : core.marker.Copy
   tls.NewSessionTicket12 := {
   cloneInst := tls.NewSessionTicket12.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::NewSessionTicket12}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.NewSessionTicket12.Insts.CoreFmtDebug.fmt
-  (self : tls.NewSessionTicket12) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.lifetime_hint
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.ticket
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "NewSessionTicket12")
-    (toStr "lifetime_hint") dyn (toStr "ticket") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::NewSessionTicket12}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.NewSessionTicket12.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.NewSessionTicket12 := {
-  fmt := tls.NewSessionTicket12.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::NewSessionTicket12}]
@@ -30359,33 +29338,6 @@ def tls.NewSessionTicket13.Insts.CoreCloneClone : core.clone.Clone
 def tls.NewSessionTicket13.Insts.CoreMarkerCopy : core.marker.Copy
   tls.NewSessionTicket13 := {
   cloneInst := tls.NewSessionTicket13.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::NewSessionTicket13}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.NewSessionTicket13.Insts.CoreFmtDebug.fmt
-  (self : tls.NewSessionTicket13) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.lifetime
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.age_add
-  let dyn2 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.nonce
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.ticket
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.Extensions.Insts.CoreFmtDebug)
-      self.extensions
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "NewSessionTicket13")
-    (toStr "lifetime") dyn (toStr "age_add") dyn1 (toStr "nonce") dyn2 (toStr
-    "ticket") dyn3 (toStr "extensions") dyn4
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::NewSessionTicket13}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.NewSessionTicket13.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.NewSessionTicket13 := {
-  fmt := tls.NewSessionTicket13.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::NewSessionTicket13}]
@@ -31460,25 +30412,6 @@ def tls.KeyUpdate.Insts.CoreMarkerCopy : core.marker.Copy tls.KeyUpdate := {
   cloneInst := tls.KeyUpdate.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::KeyUpdate}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyUpdate.Insts.CoreFmtDebug.fmt
-  (self : tls.KeyUpdate) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.request_update
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "KeyUpdate") (toStr
-    "request_update") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::KeyUpdate}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyUpdate.Insts.CoreFmtDebug : core.fmt.Debug tls.KeyUpdate := {
-  fmt := tls.KeyUpdate.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::KeyUpdate}]
     Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -31821,27 +30754,6 @@ def tls.EmptyExtension.Insts.CoreCloneClone : core.clone.Clone
 def tls.EmptyExtension.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EmptyExtension := {
   cloneInst := tls.EmptyExtension.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EmptyExtension}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EmptyExtension.Insts.CoreFmtDebug.fmt
-  (self : tls.EmptyExtension) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-      core.fmt.DebugU8)) self.empty
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EmptyExtension")
-    (toStr "empty") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EmptyExtension}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EmptyExtension.Insts.CoreFmtDebug : core.fmt.Debug tls.EmptyExtension
-  := {
-  fmt := tls.EmptyExtension.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EmptyExtension}]
@@ -32377,45 +31289,6 @@ def tls.ServerName.Insts.CoreCloneClone : core.clone.Clone tls.ServerName := {
 @[reducible]
 def tls.ServerName.Insts.CoreMarkerCopy : core.marker.Copy tls.ServerName := {
   cloneInst := tls.ServerName.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HostName}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.HostName.Insts.CoreFmtDebug.fmt
-  (self : tls.HostName) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.name
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "HostName") (toStr
-    "name") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HostName}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.HostName.Insts.CoreFmtDebug : core.fmt.Debug tls.HostName := {
-  fmt := tls.HostName.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerName}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerName.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerName) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let ⟨ __self_0 ⟩ := self
-  let __self_01 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.HostName.Insts.CoreFmtDebug) __self_0
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "HostName") __self_01
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerName}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerName.Insts.CoreFmtDebug : core.fmt.Debug tls.ServerName := {
-  fmt := tls.ServerName.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerName}]
@@ -33729,27 +32602,6 @@ def tls.ServerNames.Insts.CoreMarkerCopy : core.marker.Copy tls.ServerNames
   cloneInst := tls.ServerNames.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerNames}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerNames.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerNames) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.ServerName))
-      self.names
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ServerNames") (toStr
-    "names") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerNames}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerNames.Insts.CoreFmtDebug : core.fmt.Debug tls.ServerNames := {
-  fmt := tls.ServerNames.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerNames}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -34406,25 +33258,6 @@ def tls.MaxFragmentLength.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.MaxFragmentLength.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::MaxFragmentLength}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.MaxFragmentLength.Insts.CoreFmtDebug.fmt
-  (self : tls.MaxFragmentLength) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.code
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "MaxFragmentLength")
-    (toStr "code") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::MaxFragmentLength}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.MaxFragmentLength.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.MaxFragmentLength := {
-  fmt := tls.MaxFragmentLength.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::MaxFragmentLength}]
     Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -34842,45 +33675,6 @@ def tls.TrustedAuthority.Insts.CoreCloneClone : core.clone.Clone
 def tls.TrustedAuthority.Insts.CoreMarkerCopy : core.marker.Copy
   tls.TrustedAuthority := {
   cloneInst := tls.TrustedAuthority.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::TrustedAuthority}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.TrustedAuthority.Insts.CoreFmtDebug.fmt
-  (self : tls.TrustedAuthority) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tls.TrustedAuthority.PreAgreed __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared tls.EmptyExtension.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PreAgreed")
-      __self_01
-  | tls.TrustedAuthority.KeyHash __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 20#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "KeyHash") __self_01
-  | tls.TrustedAuthority.Name __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared tls.DistinguishedName.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Name") __self_01
-  | tls.TrustedAuthority.CertificateHash __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 20#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "CertificateHash")
-      __self_01
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::TrustedAuthority}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.TrustedAuthority.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.TrustedAuthority := {
-  fmt := tls.TrustedAuthority.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::TrustedAuthority}]
@@ -35974,28 +34768,6 @@ def tls.TrustedAuthorities.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.TrustedAuthorities.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::TrustedAuthorities}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.TrustedAuthorities.Insts.CoreFmtDebug.fmt
-  (self : tls.TrustedAuthorities) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.TrustedAuthority))
-      self.authorities
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "TrustedAuthorities")
-    (toStr "authorities") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::TrustedAuthorities}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.TrustedAuthorities.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.TrustedAuthorities := {
-  fmt := tls.TrustedAuthorities.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::TrustedAuthorities}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -36655,26 +35427,6 @@ def tls.ResponderId.Insts.CoreMarkerCopy : core.marker.Copy tls.ResponderId
   cloneInst := tls.ResponderId.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ResponderId}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ResponderId.Insts.CoreFmtDebug.fmt
-  (self : tls.ResponderId) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.id
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ResponderId") (toStr
-    "id") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ResponderId}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ResponderId.Insts.CoreFmtDebug : core.fmt.Debug tls.ResponderId := {
-  fmt := tls.ResponderId.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ResponderId}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -37263,29 +36015,6 @@ def tls.OcspRequest.Insts.CoreCloneClone : core.clone.Clone tls.OcspRequest
 def tls.OcspRequest.Insts.CoreMarkerCopy : core.marker.Copy tls.OcspRequest
   := {
   cloneInst := tls.OcspRequest.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OcspRequest}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OcspRequest.Insts.CoreFmtDebug.fmt
-  (self : tls.OcspRequest) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.ResponderId)
-      self.responders
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.request_extensions
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "OcspRequest") (toStr
-    "responders") dyn (toStr "request_extensions") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OcspRequest}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OcspRequest.Insts.CoreFmtDebug : core.fmt.Debug tls.OcspRequest := {
-  fmt := tls.OcspRequest.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OcspRequest}]
@@ -38134,35 +36863,6 @@ def tls.StatusRequest.Insts.CoreCloneClone : core.clone.Clone tls.StatusRequest
 def tls.StatusRequest.Insts.CoreMarkerCopy : core.marker.Copy tls.StatusRequest
   := {
   cloneInst := tls.StatusRequest.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::StatusRequest}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequest.Insts.CoreFmtDebug.fmt
-  (self : tls.StatusRequest) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tls.StatusRequest.Ocsp __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared tls.OcspRequest.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Ocsp") __self_01
-  | tls.StatusRequest.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::StatusRequest}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequest.Insts.CoreFmtDebug : core.fmt.Debug tls.StatusRequest
-  := {
-  fmt := tls.StatusRequest.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::StatusRequest}]
@@ -39056,26 +37756,6 @@ def tls.OcspResponse.Insts.CoreMarkerCopy : core.marker.Copy tls.OcspResponse
   cloneInst := tls.OcspResponse.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OcspResponse}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OcspResponse.Insts.CoreFmtDebug.fmt
-  (self : tls.OcspResponse) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.response
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "OcspResponse") (toStr
-    "response") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OcspResponse}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OcspResponse.Insts.CoreFmtDebug : core.fmt.Debug tls.OcspResponse := {
-  fmt := tls.OcspResponse.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OcspResponse}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -39736,63 +38416,6 @@ def tls.CertificateStatus.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateStatus.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateStatus := {
   cloneInst := tls.CertificateStatus.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::MultipleOcspResponses}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.MultipleOcspResponses.Insts.CoreFmtDebug.fmt
-  (self : tls.MultipleOcspResponses) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      tls.OptionalOcspResponse)) self.responses
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "MultipleOcspResponses") (toStr "responses") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::MultipleOcspResponses}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.MultipleOcspResponses.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.MultipleOcspResponses := {
-  fmt := tls.MultipleOcspResponses.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateStatus}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateStatus.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateStatus) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tls.CertificateStatus.Ocsp __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared tls.OcspResponse.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Ocsp") __self_01
-  | tls.CertificateStatus.OcspMulti __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        tls.MultipleOcspResponses.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "OcspMulti")
-      __self_01
-  | tls.CertificateStatus.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateStatus}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateStatus.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateStatus := {
-  fmt := tls.CertificateStatus.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateStatus}]
@@ -41817,28 +40440,6 @@ def tls.Algorithms.Insts.CoreMarkerCopy : core.marker.Copy tls.Algorithms := {
   cloneInst := tls.Algorithms.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Algorithms}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Algorithms.Insts.CoreFmtDebug.fmt
-  (self : tls.Algorithms) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be)))
-      self.algorithms
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Algorithms") (toStr
-    "algorithms") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Algorithms}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Algorithms.Insts.CoreFmtDebug : core.fmt.Debug tls.Algorithms := {
-  fmt := tls.Algorithms.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Algorithms}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -42533,26 +41134,6 @@ def tls.PointFormats.Insts.CoreMarkerCopy : core.marker.Copy tls.PointFormats
   cloneInst := tls.PointFormats.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PointFormats}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PointFormats.Insts.CoreFmtDebug.fmt
-  (self : tls.PointFormats) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug Std.U8)) self.formats
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "PointFormats") (toStr
-    "formats") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PointFormats.Insts.CoreFmtDebug : core.fmt.Debug tls.PointFormats := {
-  fmt := tls.PointFormats.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PointFormats}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -43213,26 +41794,6 @@ def tls.ProtocolName.Insts.CoreMarkerCopy : core.marker.Copy tls.ProtocolName
   cloneInst := tls.ProtocolName.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ProtocolName}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ProtocolName.Insts.CoreFmtDebug.fmt
-  (self : tls.ProtocolName) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.name
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ProtocolName") (toStr
-    "name") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ProtocolName}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ProtocolName.Insts.CoreFmtDebug : core.fmt.Debug tls.ProtocolName := {
-  fmt := tls.ProtocolName.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ProtocolName}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -43817,28 +42378,6 @@ def tls.ProtocolNames.Insts.CoreCloneClone : core.clone.Clone tls.ProtocolNames
 def tls.ProtocolNames.Insts.CoreMarkerCopy : core.marker.Copy tls.ProtocolNames
   := {
   cloneInst := tls.ProtocolNames.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ProtocolNames}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ProtocolNames.Insts.CoreFmtDebug.fmt
-  (self : tls.ProtocolNames) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.ProtocolName))
-      self.protocols
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "ProtocolNames")
-    (toStr "protocols") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ProtocolNames}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ProtocolNames.Insts.CoreFmtDebug : core.fmt.Debug tls.ProtocolNames
-  := {
-  fmt := tls.ProtocolNames.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ProtocolNames}]
@@ -44515,28 +43054,6 @@ def tls.SelectedProtocol.Insts.CoreCloneClone : core.clone.Clone
 def tls.SelectedProtocol.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SelectedProtocol := {
   cloneInst := tls.SelectedProtocol.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedProtocol}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SelectedProtocol.Insts.CoreFmtDebug.fmt
-  (self : tls.SelectedProtocol) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.ProtocolName))
-      self.protocols
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "SelectedProtocol")
-    (toStr "protocols") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedProtocol}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SelectedProtocol.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.SelectedProtocol := {
-  fmt := tls.SelectedProtocol.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SelectedProtocol}]
@@ -45239,30 +43756,6 @@ def tls.UseSrtp.Insts.CoreCloneClone : core.clone.Clone tls.UseSrtp := {
 @[reducible]
 def tls.UseSrtp.Insts.CoreMarkerCopy : core.marker.Copy tls.UseSrtp := {
   cloneInst := tls.UseSrtp.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::UseSrtp}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.UseSrtp.Insts.CoreFmtDebug.fmt
-  (self : tls.UseSrtp) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be))
-      self.profiles
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.mki
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "UseSrtp") (toStr
-    "profiles") dyn (toStr "mki") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::UseSrtp}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.UseSrtp.Insts.CoreFmtDebug : core.fmt.Debug tls.UseSrtp := {
-  fmt := tls.UseSrtp.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::UseSrtp}]
@@ -46104,25 +44597,6 @@ def tls.HeartbeatMode.Insts.CoreMarkerCopy : core.marker.Copy tls.HeartbeatMode
   cloneInst := tls.HeartbeatMode.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HeartbeatMode}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.HeartbeatMode.Insts.CoreFmtDebug.fmt
-  (self : tls.HeartbeatMode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.mode
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "HeartbeatMode")
-    (toStr "mode") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::HeartbeatMode}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.HeartbeatMode.Insts.CoreFmtDebug : core.fmt.Debug tls.HeartbeatMode
-  := {
-  fmt := tls.HeartbeatMode.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::HeartbeatMode}]
     Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -46499,27 +44973,6 @@ def tls.CertificateTypes.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateTypes.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateTypes := {
   cloneInst := tls.CertificateTypes.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateTypes}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateTypes.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateTypes) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug Std.U8)) self.types
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "CertificateTypes")
-    (toStr "types") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateTypes}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateTypes.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateTypes := {
-  fmt := tls.CertificateTypes.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateTypes}]
@@ -47195,26 +45648,6 @@ def tls.SelectedCertificateType.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.SelectedCertificateType.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedCertificateType}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SelectedCertificateType.Insts.CoreFmtDebug.fmt
-  (self : tls.SelectedCertificateType) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.certificate_type
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "SelectedCertificateType") (toStr "certificate_type") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedCertificateType}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SelectedCertificateType.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.SelectedCertificateType := {
-  fmt := tls.SelectedCertificateType.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SelectedCertificateType}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -47724,24 +46157,6 @@ def tls.PaddingByte.Insts.CoreMarkerCopy : core.marker.Copy tls.PaddingByte
   cloneInst := tls.PaddingByte.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PaddingByte}::fmt]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PaddingByte.Insts.CoreFmtDebug.fmt
-  (self : tls.PaddingByte) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.zero
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "PaddingByte") (toStr
-    "zero") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PaddingByte}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PaddingByte.Insts.CoreFmtDebug : core.fmt.Debug tls.PaddingByte := {
-  fmt := tls.PaddingByte.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PaddingByte}]
     Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -48088,27 +46503,6 @@ def tls.Padding.Insts.CoreCloneClone : core.clone.Clone tls.Padding := {
 @[reducible]
 def tls.Padding.Insts.CoreMarkerCopy : core.marker.Copy tls.Padding := {
   cloneInst := tls.Padding.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Padding}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Padding.Insts.CoreFmtDebug.fmt
-  (self : tls.Padding) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.PaddingByte))
-      self.zeros
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Padding") (toStr
-    "zeros") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Padding}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Padding.Insts.CoreFmtDebug : core.fmt.Debug tls.Padding := {
-  fmt := tls.Padding.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Padding}]
@@ -48587,27 +46981,6 @@ def tls.SessionTicket.Insts.CoreCloneClone : core.clone.Clone tls.SessionTicket
 def tls.SessionTicket.Insts.CoreMarkerCopy : core.marker.Copy tls.SessionTicket
   := {
   cloneInst := tls.SessionTicket.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SessionTicket}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SessionTicket.Insts.CoreFmtDebug.fmt
-  (self : tls.SessionTicket) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.ticket
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "SessionTicket")
-    (toStr "ticket") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SessionTicket}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SessionTicket.Insts.CoreFmtDebug : core.fmt.Debug tls.SessionTicket
-  := {
-  fmt := tls.SessionTicket.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SessionTicket}]
@@ -49106,29 +47479,6 @@ def tls.SupportedVersions.Insts.CoreCloneClone : core.clone.Clone
 def tls.SupportedVersions.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SupportedVersions := {
   cloneInst := tls.SupportedVersions.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SupportedVersions}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupportedVersions.Insts.CoreFmtDebug.fmt
-  (self : tls.SupportedVersions) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be)))
-      self.versions
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "SupportedVersions")
-    (toStr "versions") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupportedVersions.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.SupportedVersions := {
-  fmt := tls.SupportedVersions.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupportedVersions}]
@@ -49839,25 +48189,6 @@ def tls.SelectedVersion.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.SelectedVersion.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedVersion}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SelectedVersion.Insts.CoreFmtDebug.fmt
-  (self : tls.SelectedVersion) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.version
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "SelectedVersion")
-    (toStr "version") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedVersion}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SelectedVersion.Insts.CoreFmtDebug : core.fmt.Debug tls.SelectedVersion
-  := {
-  fmt := tls.SelectedVersion.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SelectedVersion}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -50379,26 +48710,6 @@ def tls.Cookie.Insts.CoreCloneClone : core.clone.Clone tls.Cookie := {
 @[reducible]
 def tls.Cookie.Insts.CoreMarkerCopy : core.marker.Copy tls.Cookie := {
   cloneInst := tls.Cookie.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Cookie}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Cookie.Insts.CoreFmtDebug.fmt
-  (self : tls.Cookie) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.cookie
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Cookie") (toStr
-    "cookie") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::Cookie}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Cookie.Insts.CoreFmtDebug : core.fmt.Debug tls.Cookie := {
-  fmt := tls.Cookie.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Cookie}]
@@ -50971,26 +49282,6 @@ def tls.PskModes.Insts.CoreCloneClone : core.clone.Clone tls.PskModes := {
 @[reducible]
 def tls.PskModes.Insts.CoreMarkerCopy : core.marker.Copy tls.PskModes := {
   cloneInst := tls.PskModes.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PskModes}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskModes.Insts.CoreFmtDebug.fmt
-  (self : tls.PskModes) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug Std.U8)) self.modes
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "PskModes") (toStr
-    "modes") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PskModes}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskModes.Insts.CoreFmtDebug : core.fmt.Debug tls.PskModes := {
-  fmt := tls.PskModes.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PskModes}]
@@ -51638,27 +49929,6 @@ def tls.KeyShare.Insts.CoreCloneClone : core.clone.Clone tls.KeyShare := {
 @[reducible]
 def tls.KeyShare.Insts.CoreMarkerCopy : core.marker.Copy tls.KeyShare := {
   cloneInst := tls.KeyShare.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::KeyShare}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShare.Insts.CoreFmtDebug.fmt
-  (self : tls.KeyShare) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.group
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.key_exchange
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "KeyShare") (toStr
-    "group") dyn (toStr "key_exchange") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::KeyShare}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShare.Insts.CoreFmtDebug : core.fmt.Debug tls.KeyShare := {
-  fmt := tls.KeyShare.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::KeyShare}]
@@ -52337,27 +50607,6 @@ def tls.KeyShares.Insts.CoreMarkerCopy : core.marker.Copy tls.KeyShares := {
   cloneInst := tls.KeyShares.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::KeyShares}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.KeyShares.Insts.CoreFmtDebug.fmt
-  (self : tls.KeyShares) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.KeyShare))
-      self.shares
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "KeyShares") (toStr
-    "shares") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.KeyShares.Insts.CoreFmtDebug : core.fmt.Debug tls.KeyShares := {
-  fmt := tls.KeyShares.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::KeyShares}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -52987,26 +51236,6 @@ def tls.RetryKeyShare.Insts.CoreMarkerCopy : core.marker.Copy tls.RetryKeyShare
   cloneInst := tls.RetryKeyShare.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RetryKeyShare}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RetryKeyShare.Insts.CoreFmtDebug.fmt
-  (self : tls.RetryKeyShare) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.selected_group
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "RetryKeyShare")
-    (toStr "selected_group") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RetryKeyShare}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.RetryKeyShare.Insts.CoreFmtDebug : core.fmt.Debug tls.RetryKeyShare
-  := {
-  fmt := tls.RetryKeyShare.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::RetryKeyShare}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -53518,28 +51747,6 @@ def tls.PskIdentity.Insts.CoreCloneClone : core.clone.Clone tls.PskIdentity
 def tls.PskIdentity.Insts.CoreMarkerCopy : core.marker.Copy tls.PskIdentity
   := {
   cloneInst := tls.PskIdentity.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PskIdentity}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskIdentity.Insts.CoreFmtDebug.fmt
-  (self : tls.PskIdentity) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.identity
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32)
-      self.obfuscated_ticket_age
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PskIdentity") (toStr
-    "identity") dyn (toStr "obfuscated_ticket_age") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskIdentity.Insts.CoreFmtDebug : core.fmt.Debug tls.PskIdentity := {
-  fmt := tls.PskIdentity.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PskIdentity}]
@@ -54227,26 +52434,6 @@ def tls.PskBinder.Insts.CoreMarkerCopy : core.marker.Copy tls.PskBinder := {
   cloneInst := tls.PskBinder.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PskBinder}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.PskBinder.Insts.CoreFmtDebug.fmt
-  (self : tls.PskBinder) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.binder
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "PskBinder") (toStr
-    "binder") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::PskBinder}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.PskBinder.Insts.CoreFmtDebug : core.fmt.Debug tls.PskBinder := {
-  fmt := tls.PskBinder.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PskBinder}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -54823,30 +53010,6 @@ def tls.OfferedPsks.Insts.CoreCloneClone : core.clone.Clone tls.OfferedPsks
 def tls.OfferedPsks.Insts.CoreMarkerCopy : core.marker.Copy tls.OfferedPsks
   := {
   cloneInst := tls.OfferedPsks.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OfferedPsks}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OfferedPsks.Insts.CoreFmtDebug.fmt
-  (self : tls.OfferedPsks) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.PskIdentity)
-      self.identities
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.PskBinder))
-      self.binders
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "OfferedPsks") (toStr
-    "identities") dyn (toStr "binders") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OfferedPsks}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OfferedPsks.Insts.CoreFmtDebug : core.fmt.Debug tls.OfferedPsks := {
-  fmt := tls.OfferedPsks.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OfferedPsks}]
@@ -55803,24 +53966,6 @@ def tls.SelectedPsk.Insts.CoreMarkerCopy : core.marker.Copy tls.SelectedPsk
   cloneInst := tls.SelectedPsk.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedPsk}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SelectedPsk.Insts.CoreFmtDebug.fmt
-  (self : tls.SelectedPsk) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.identity
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "SelectedPsk") (toStr
-    "identity") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SelectedPsk}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SelectedPsk.Insts.CoreFmtDebug : core.fmt.Debug tls.SelectedPsk := {
-  fmt := tls.SelectedPsk.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SelectedPsk}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -56317,26 +54462,6 @@ def tls.EarlyDataLimit.Insts.CoreCloneClone : core.clone.Clone
 def tls.EarlyDataLimit.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EarlyDataLimit := {
   cloneInst := tls.EarlyDataLimit.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EarlyDataLimit}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EarlyDataLimit.Insts.CoreFmtDebug.fmt
-  (self : tls.EarlyDataLimit) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.max_early_data_size
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EarlyDataLimit")
-    (toStr "max_early_data_size") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EarlyDataLimit}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EarlyDataLimit.Insts.CoreFmtDebug : core.fmt.Debug tls.EarlyDataLimit
-  := {
-  fmt := tls.EarlyDataLimit.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EarlyDataLimit}]
@@ -56855,28 +54980,6 @@ def tls.CertificateAuthorities.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateAuthorities.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateAuthorities := {
   cloneInst := tls.CertificateAuthorities.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateAuthorities}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateAuthorities.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateAuthorities) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.DistinguishedName))
-      self.authorities
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "CertificateAuthorities") (toStr "authorities") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateAuthorities}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateAuthorities.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateAuthorities := {
-  fmt := tls.CertificateAuthorities.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateAuthorities}]
@@ -57577,27 +55680,6 @@ def tls.OidFilter.Insts.CoreCloneClone : core.clone.Clone tls.OidFilter := {
 @[reducible]
 def tls.OidFilter.Insts.CoreMarkerCopy : core.marker.Copy tls.OidFilter := {
   cloneInst := tls.OidFilter.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OidFilter}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilter.Insts.CoreFmtDebug.fmt
-  (self : tls.OidFilter) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.oid
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.values
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "OidFilter") (toStr
-    "oid") dyn (toStr "values") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OidFilter}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilter.Insts.CoreFmtDebug : core.fmt.Debug tls.OidFilter := {
-  fmt := tls.OidFilter.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OidFilter}]
@@ -58344,27 +56426,6 @@ def tls.OidFilters.Insts.CoreMarkerCopy : core.marker.Copy tls.OidFilters := {
   cloneInst := tls.OidFilters.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OidFilters}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OidFilters.Insts.CoreFmtDebug.fmt
-  (self : tls.OidFilters) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.OidFilter))
-      self.filters
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "OidFilters") (toStr
-    "filters") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OidFilters.Insts.CoreFmtDebug : core.fmt.Debug tls.OidFilters := {
-  fmt := tls.OidFilters.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OidFilters}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -58996,28 +57057,6 @@ def tls.RenegotiationInfo.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.RenegotiationInfo.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RenegotiationInfo}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RenegotiationInfo.Insts.CoreFmtDebug.fmt
-  (self : tls.RenegotiationInfo) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug)
-      self.renegotiated_connection
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "RenegotiationInfo")
-    (toStr "renegotiated_connection") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RenegotiationInfo}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.RenegotiationInfo.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.RenegotiationInfo := {
-  fmt := tls.RenegotiationInfo.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::RenegotiationInfo}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -59609,27 +57648,6 @@ def tls.EncodedTimestamp.Insts.CoreCloneClone : core.clone.Clone
 def tls.EncodedTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EncodedTimestamp := {
   cloneInst := tls.EncodedTimestamp.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EncodedTimestamp}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncodedTimestamp.Insts.CoreFmtDebug.fmt
-  (self : tls.EncodedTimestamp) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.timestamp
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EncodedTimestamp")
-    (toStr "timestamp") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EncodedTimestamp.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.EncodedTimestamp := {
-  fmt := tls.EncodedTimestamp.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EncodedTimestamp}]
@@ -60239,28 +58257,6 @@ def tls.SignedCertificateTimestamps.Insts.CoreCloneClone : core.clone.Clone
 def tls.SignedCertificateTimestamps.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SignedCertificateTimestamps := {
   cloneInst := tls.SignedCertificateTimestamps.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SignedCertificateTimestamps}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SignedCertificateTimestamps.Insts.CoreFmtDebug.fmt
-  (self : tls.SignedCertificateTimestamps) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.EncodedTimestamp))
-      self.timestamps
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "SignedCertificateTimestamps") (toStr "timestamps") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamps.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.SignedCertificateTimestamps := {
-  fmt := tls.SignedCertificateTimestamps.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SignedCertificateTimestamps}]
@@ -60989,34 +58985,6 @@ def tls.SignedCertificateTimestamp.Insts.CoreCloneClone : core.clone.Clone
 def tls.SignedCertificateTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SignedCertificateTimestamp := {
   cloneInst := tls.SignedCertificateTimestamp.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SignedCertificateTimestamp}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SignedCertificateTimestamp.Insts.CoreFmtDebug.fmt
-  (self : tls.SignedCertificateTimestamp) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.version
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 32#usize core.fmt.DebugU8) self.log_id
-  let dyn2 := Dyn.mk _ core.fmt.DebugU64 self.timestamp
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.extensions
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.CertificateVerify.Insts.CoreFmtDebug)
-      self.signed
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr
-    "SignedCertificateTimestamp") (toStr "version") dyn (toStr "log_id") dyn1
-    (toStr "timestamp") dyn2 (toStr "extensions") dyn3 (toStr "signed") dyn4
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SignedCertificateTimestamp.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.SignedCertificateTimestamp := {
-  fmt := tls.SignedCertificateTimestamp.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
@@ -62030,29 +59998,6 @@ def tls.CertificateCompressionAlgorithms.Insts.CoreMarkerCopy :
   cloneInst := tls.CertificateCompressionAlgorithms.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateCompressionAlgorithms}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateCompressionAlgorithms.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateCompressionAlgorithms) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be)))
-      self.algorithms
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "CertificateCompressionAlgorithms") (toStr "algorithms") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateCompressionAlgorithms}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateCompressionAlgorithms.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CertificateCompressionAlgorithms := {
-  fmt := tls.CertificateCompressionAlgorithms.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateCompressionAlgorithms}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -62796,30 +60741,6 @@ def tls.CompressedCertificate.Insts.CoreCloneClone : core.clone.Clone
 def tls.CompressedCertificate.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CompressedCertificate := {
   cloneInst := tls.CompressedCertificate.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CompressedCertificate}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CompressedCertificate.Insts.CoreFmtDebug.fmt
-  (self : tls.CompressedCertificate) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.algorithm
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.uncompressed_length
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.compressed
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr
-    "CompressedCertificate") (toStr "algorithm") dyn (toStr
-    "uncompressed_length") dyn1 (toStr "compressed") dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CompressedCertificate}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CompressedCertificate.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.CompressedCertificate := {
-  fmt := tls.CompressedCertificate.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CompressedCertificate}]
@@ -63622,25 +61543,6 @@ def tls.RecordSizeLimit.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.RecordSizeLimit.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RecordSizeLimit}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.RecordSizeLimit.Insts.CoreFmtDebug.fmt
-  (self : tls.RecordSizeLimit) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.limit
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "RecordSizeLimit")
-    (toStr "limit") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::RecordSizeLimit}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.RecordSizeLimit.Insts.CoreFmtDebug : core.fmt.Debug tls.RecordSizeLimit
-  := {
-  fmt := tls.RecordSizeLimit.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::RecordSizeLimit}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -64173,27 +62075,6 @@ def tls.ServerPskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 def tls.ServerPskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerPskKeyExchange := {
   cloneInst := tls.ServerPskKeyExchange.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerPskKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerPskKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerPskKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.identity_hint
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "ServerPskKeyExchange") (toStr "identity_hint") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerPskKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerPskKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerPskKeyExchange := {
-  fmt := tls.ServerPskKeyExchange.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerPskKeyExchange}]
@@ -64811,30 +62692,6 @@ def tls.ServerDhePskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 def tls.ServerDhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerDhePskKeyExchange := {
   cloneInst := tls.ServerDhePskKeyExchange.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerDhePskKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerDhePskKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerDhePskKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.identity_hint
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.ServerDhParameters.Insts.CoreFmtDebug)
-      self.parameters
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "ServerDhePskKeyExchange") (toStr "identity_hint") dyn (toStr "parameters")
-    dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerDhePskKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerDhePskKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerDhePskKeyExchange := {
-  fmt := tls.ServerDhePskKeyExchange.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerDhePskKeyExchange}]
@@ -65562,30 +63419,6 @@ def tls.ServerEcdhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ServerEcdhePskKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ServerEcdhePskKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.identity_hint
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared tls.ServerEcdhParameters.Insts.CoreFmtDebug)
-      self.parameters
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "ServerEcdhePskKeyExchange") (toStr "identity_hint") dyn (toStr
-    "parameters") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ServerEcdhePskKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ServerEcdhePskKeyExchange := {
-  fmt := tls.ServerEcdhePskKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -66303,27 +64136,6 @@ def tls.ClientPskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ClientPskKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientPskKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientPskKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientPskKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.identity
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "ClientPskKeyExchange") (toStr "identity") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientPskKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientPskKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientPskKeyExchange := {
-  fmt := tls.ClientPskKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientPskKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -66938,29 +64750,6 @@ def tls.ClientDhePskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 def tls.ClientDhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ClientDhePskKeyExchange := {
   cloneInst := tls.ClientDhePskKeyExchange.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientDhePskKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientDhePskKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientDhePskKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.identity
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "ClientDhePskKeyExchange") (toStr "identity") dyn (toStr "public_key") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientDhePskKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientDhePskKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientDhePskKeyExchange := {
-  fmt := tls.ClientDhePskKeyExchange.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientDhePskKeyExchange}]
@@ -67761,31 +65550,6 @@ def tls.ClientRsaPskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.ClientRsaPskKeyExchange.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientRsaPskKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientRsaPskKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.identity
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug)
-      self.encrypted_premaster_secret
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "ClientRsaPskKeyExchange") (toStr "identity") dyn (toStr
-    "encrypted_premaster_secret") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientRsaPskKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientRsaPskKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientRsaPskKeyExchange := {
-  fmt := tls.ClientRsaPskKeyExchange.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientRsaPskKeyExchange}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -68577,30 +66341,6 @@ def tls.ClientEcdhePskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 def tls.ClientEcdhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ClientEcdhePskKeyExchange := {
   cloneInst := tls.ClientEcdhePskKeyExchange.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientEcdhePskKeyExchange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.ClientEcdhePskKeyExchange.Insts.CoreFmtDebug.fmt
-  (self : tls.ClientEcdhePskKeyExchange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.identity
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "ClientEcdhePskKeyExchange") (toStr "identity") dyn (toStr "public_key")
-    dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::ClientEcdhePskKeyExchange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.ClientEcdhePskKeyExchange.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.ClientEcdhePskKeyExchange := {
-  fmt := tls.ClientEcdhePskKeyExchange.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientEcdhePskKeyExchange}]
@@ -69400,28 +67140,6 @@ def tls.StatusRequestItem.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.StatusRequestItem.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::StatusRequestItem}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequestItem.Insts.CoreFmtDebug.fmt
-  (self : tls.StatusRequestItem) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.status_type
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.request
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "StatusRequestItem")
-    (toStr "status_type") dyn (toStr "request") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::StatusRequestItem}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequestItem.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.StatusRequestItem := {
-  fmt := tls.StatusRequestItem.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::StatusRequestItem}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -70114,28 +67832,6 @@ def tls.StatusRequests.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.StatusRequests.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::StatusRequests}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.StatusRequests.Insts.CoreFmtDebug.fmt
-  (self : tls.StatusRequests) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.StatusRequestItem))
-      self.requests
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "StatusRequests")
-    (toStr "requests") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::StatusRequests}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.StatusRequests.Insts.CoreFmtDebug : core.fmt.Debug tls.StatusRequests
-  := {
-  fmt := tls.StatusRequests.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::StatusRequests}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -70815,28 +68511,6 @@ def tls.UrlAndHash.Insts.CoreCloneClone : core.clone.Clone tls.UrlAndHash := {
 @[reducible]
 def tls.UrlAndHash.Insts.CoreMarkerCopy : core.marker.Copy tls.UrlAndHash := {
   cloneInst := tls.UrlAndHash.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::UrlAndHash}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.UrlAndHash.Insts.CoreFmtDebug.fmt
-  (self : tls.UrlAndHash) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.url
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.padding
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 20#usize
-      core.fmt.DebugU8)) self.sha1_hash
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "UrlAndHash") (toStr
-    "url") dyn (toStr "padding") dyn1 (toStr "sha1_hash") dyn2
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::UrlAndHash}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.UrlAndHash.Insts.CoreFmtDebug : core.fmt.Debug tls.UrlAndHash := {
-  fmt := tls.UrlAndHash.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::UrlAndHash}]
@@ -71616,29 +69290,6 @@ def tls.CertificateUrl.Insts.CoreCloneClone : core.clone.Clone
 def tls.CertificateUrl.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateUrl := {
   cloneInst := tls.CertificateUrl.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateUrl}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.CertificateUrl.Insts.CoreFmtDebug.fmt
-  (self : tls.CertificateUrl) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.chain_type
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.UrlAndHash))
-      self.urls
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "CertificateUrl")
-    (toStr "chain_type") dyn (toStr "urls") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::CertificateUrl}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.CertificateUrl.Insts.CoreFmtDebug : core.fmt.Debug tls.CertificateUrl
-  := {
-  fmt := tls.CertificateUrl.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateUrl}]
@@ -72504,35 +70155,6 @@ def tls.DelegatedCredential.Insts.CoreCloneClone : core.clone.Clone
 def tls.DelegatedCredential.Insts.CoreMarkerCopy : core.marker.Copy
   tls.DelegatedCredential := {
   cloneInst := tls.DelegatedCredential.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::DelegatedCredential}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.DelegatedCredential.Insts.CoreFmtDebug.fmt
-  (self : tls.DelegatedCredential) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.valid_time
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.certificate_verify_algorithm
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.subject_public_key_info
-  let dyn3 := Dyn.mk _ core.fmt.DebugU16 self.algorithm
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.signature
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "DelegatedCredential")
-    (toStr "valid_time") dyn (toStr "certificate_verify_algorithm") dyn1 (toStr
-    "subject_public_key_info") dyn2 (toStr "algorithm") dyn3 (toStr
-    "signature") dyn4
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::DelegatedCredential}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.DelegatedCredential.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.DelegatedCredential := {
-  fmt := tls.DelegatedCredential.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::DelegatedCredential}]
@@ -73647,33 +71269,6 @@ def tls.EchOuter.Insts.CoreMarkerCopy : core.marker.Copy tls.EchOuter := {
   cloneInst := tls.EchOuter.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchOuter}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchOuter.Insts.CoreFmtDebug.fmt
-  (self : tls.EchOuter) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.kdf_id
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.aead_id
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.config_id
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.encapsulated_key
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.payload
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "EchOuter") (toStr
-    "kdf_id") dyn (toStr "aead_id") dyn1 (toStr "config_id") dyn2 (toStr
-    "encapsulated_key") dyn3 (toStr "payload") dyn4
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchOuter}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchOuter.Insts.CoreFmtDebug : core.fmt.Debug tls.EchOuter := {
-  fmt := tls.EchOuter.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchOuter}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -74738,32 +72333,6 @@ def tls.EncryptedClientHello.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.EncryptedClientHello.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EncryptedClientHello}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EncryptedClientHello.Insts.CoreFmtDebug.fmt
-  (self : tls.EncryptedClientHello) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | tls.EncryptedClientHello.Outer __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared tls.EchOuter.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Outer") __self_01
-  | tls.EncryptedClientHello.Inner __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared tls.EmptyExtension.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Inner") __self_01
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EncryptedClientHello}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EncryptedClientHello.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.EncryptedClientHello := {
-  fmt := tls.EncryptedClientHello.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EncryptedClientHello}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -75683,27 +73252,6 @@ def tls.EchConfirmation.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.EchConfirmation.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchConfirmation}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchConfirmation.Insts.CoreFmtDebug.fmt
-  (self : tls.EchConfirmation) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 8#usize
-      core.fmt.DebugU8)) self.confirmation
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EchConfirmation")
-    (toStr "confirmation") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchConfirmation}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchConfirmation.Insts.CoreFmtDebug : core.fmt.Debug tls.EchConfirmation
-  := {
-  fmt := tls.EchConfirmation.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchConfirmation}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -76207,27 +73755,6 @@ def tls.EchConfig.Insts.CoreCloneClone : core.clone.Clone tls.EchConfig := {
 @[reducible]
 def tls.EchConfig.Insts.CoreMarkerCopy : core.marker.Copy tls.EchConfig := {
   cloneInst := tls.EchConfig.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchConfig}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchConfig.Insts.CoreFmtDebug.fmt
-  (self : tls.EchConfig) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.version
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.contents
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "EchConfig") (toStr
-    "version") dyn (toStr "contents") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchConfig}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchConfig.Insts.CoreFmtDebug : core.fmt.Debug tls.EchConfig := {
-  fmt := tls.EchConfig.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchConfig}]
@@ -76897,28 +74424,6 @@ def tls.EchRetryConfigs.Insts.CoreCloneClone : core.clone.Clone
 def tls.EchRetryConfigs.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EchRetryConfigs := {
   cloneInst := tls.EchRetryConfigs.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchRetryConfigs}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchRetryConfigs.Insts.CoreFmtDebug.fmt
-  (self : tls.EchRetryConfigs) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug tls.EchConfig))
-      self.configs
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EchRetryConfigs")
-    (toStr "configs") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchRetryConfigs}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchRetryConfigs.Insts.CoreFmtDebug : core.fmt.Debug tls.EchRetryConfigs
-  := {
-  fmt := tls.EchRetryConfigs.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchRetryConfigs}]
@@ -77604,29 +75109,6 @@ def tls.EchOuterExtensions.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := tls.EchOuterExtensions.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchOuterExtensions}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.EchOuterExtensions.Insts.CoreFmtDebug.fmt
-  (self : tls.EchOuterExtensions) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be)))
-      self.types
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EchOuterExtensions")
-    (toStr "types") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::EchOuterExtensions}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.EchOuterExtensions.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.EchOuterExtensions := {
-  fmt := tls.EchOuterExtensions.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchOuterExtensions}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -78294,27 +75776,6 @@ def
 inductive tls.OptionalOcspResponse.CODEC.At where
 | response : tls.OptionalOcspResponse.CODEC.At
 
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OptionalOcspResponse}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.OptionalOcspResponse.Insts.CoreFmtDebug.fmt
-  (self : tls.OptionalOcspResponse) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.response
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr
-    "OptionalOcspResponse") (toStr "response") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::OptionalOcspResponse}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.OptionalOcspResponse.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.OptionalOcspResponse := {
-  fmt := tls.OptionalOcspResponse.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OptionalOcspResponse}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
 @[reducible]
@@ -78448,28 +75909,6 @@ def tls.SupplementalDataEntry.Insts.CoreCloneClone : core.clone.Clone
 def tls.SupplementalDataEntry.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SupplementalDataEntry := {
   cloneInst := tls.SupplementalDataEntry.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SupplementalDataEntry}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalDataEntry.Insts.CoreFmtDebug.fmt
-  (self : tls.SupplementalDataEntry) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.data_type
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "SupplementalDataEntry") (toStr "data_type") dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SupplementalDataEntry}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalDataEntry.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.SupplementalDataEntry := {
-  fmt := tls.SupplementalDataEntry.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupplementalDataEntry}]
@@ -79172,28 +76611,6 @@ def tls.SupplementalData.Insts.CoreCloneClone : core.clone.Clone
 def tls.SupplementalData.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SupplementalData := {
   cloneInst := tls.SupplementalData.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SupplementalData}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.SupplementalData.Insts.CoreFmtDebug.fmt
-  (self : tls.SupplementalData) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      tls.SupplementalDataEntry)) self.entries
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "SupplementalData")
-    (toStr "entries") dyn
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::fmt::Debug for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.SupplementalData.Insts.CoreFmtDebug : core.fmt.Debug
-  tls.SupplementalData := {
-  fmt := tls.SupplementalData.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupplementalData}]

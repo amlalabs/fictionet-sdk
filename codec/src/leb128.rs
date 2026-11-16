@@ -34,10 +34,8 @@ impl Leb128 {
         if self.have >= self.most_bytes.min(10) || (self.have == 9 && byte > 1) {
             return Err(Leb128Error::Large);
         }
-        let digit = u64::from(byte & 0x7f)
-            .checked_shl(u32::from(self.have).saturating_mul(7))
-            .ok_or(Leb128Error::Large)?;
-        self.value |= digit;
+        // The check above keeps `have` below 10, so the shift is below 64.
+        self.value |= u64::from(byte & 0x7f) << (u32::from(self.have) * 7);
         self.have = self.have.saturating_add(1);
         if byte & 0x80 != 0 {
             return Ok(None);

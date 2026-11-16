@@ -1,6 +1,6 @@
 //! Checksums over consecutive bytes, with equivalent byte and word transitions.
 
-use crate::parse::{Bytewise, pull};
+use crate::parse::{Borrowed, Bytewise, pull};
 use fictionet_core::{Piece, SM, Source, Time};
 
 /// The one's-complement checksum of big-endian words from RFC 1071.
@@ -52,6 +52,9 @@ impl Bytewise for Internet {
         }
     }
 
+    // `first` translates to an axiom, and a joined `&& let` copies the rest of
+    // the function into each branch of the translation.
+    #[allow(clippy::collapsible_if, clippy::get_first)]
     #[inline]
     fn run(&mut self, bytes: &[u8]) -> usize {
         let mut at = 0usize;
@@ -92,7 +95,7 @@ impl SM<u8> for Internet {
 #[inline]
 pub fn internet(bytes: &[u8]) -> u16 {
     let mut state = Internet::new();
-    state.step(Time(0), &mut Piece::new(bytes));
+    state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
     state.value()
 }
 
@@ -189,10 +192,20 @@ impl<const POLY: u32> Bytewise for Crc<POLY> {
     fn run(&mut self, bytes: &[u8]) -> usize {
         let [t0, t1, t2, t3, t4, t5, t6, t7] = &Self::TABLES;
         let mut state = self.state;
-        let (words, tail) = bytes.as_chunks::<8>();
-        for &[a, b, c, d, e, f, g, h] in words {
-            let low = u32::from_le_bytes([a, b, c, d]) ^ state;
-            let high = u32::from_le_bytes([e, f, g, h]);
+        let mut at = 0usize;
+        while let Some(block) = span_at(bytes, at, 8) {
+            let low = u32::from_le_bytes([
+                byte_in(block, 0),
+                byte_in(block, 1),
+                byte_in(block, 2),
+                byte_in(block, 3),
+            ]) ^ state;
+            let high = u32::from_le_bytes([
+                byte_in(block, 4),
+                byte_in(block, 5),
+                byte_in(block, 6),
+                byte_in(block, 7),
+            ]);
             state = entry(t7, low)
                 ^ entry(t6, low >> 8)
                 ^ entry(t5, low >> 16)
@@ -201,10 +214,12 @@ impl<const POLY: u32> Bytewise for Crc<POLY> {
                 ^ entry(t2, high >> 8)
                 ^ entry(t1, high >> 16)
                 ^ entry(t0, high >> 24);
+            at = at.saturating_add(8);
         }
         self.state = state;
-        for &byte in tail {
+        while let Some(&byte) = bytes.get(at) {
             self.byte(byte);
+            at = at.saturating_add(1);
         }
         bytes.len()
     }
@@ -229,7 +244,7 @@ fn entry(table: &[u32; 256], index: u32) -> u32 {
 #[inline]
 pub fn crc32(bytes: &[u8]) -> u32 {
     let mut state = Crc32::new();
-    state.step(Time(0), &mut Piece::new(bytes));
+    state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
     state.value()
 }
 
@@ -237,18 +252,32 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 #[inline]
 pub fn crc32c(bytes: &[u8]) -> u32 {
     let mut state = Crc32c::new();
-    state.step(Time(0), &mut Piece::new(bytes));
+    state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
     state.value()
+}
+
+/// The `count` bytes from `at`, if there are that many.
+#[inline]
+fn span_at(bytes: &[u8], at: usize, count: usize) -> Option<&[u8]> {
+    match at.checked_add(count) {
+        Some(end) => bytes.get(at..end),
+        None => None,
+    }
+}
+
+/// The byte at `at` of a span known to be long enough.
+#[inline]
+fn byte_in(span: &[u8], at: usize) -> u8 {
+    match span.get(at) {
+        Some(&byte) => byte,
+        None => 0,
+    }
 }
 
 /// The four bytes from `at`, if there are that many.
 #[inline]
 fn word_at(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
-    let part = match at.checked_add(4) {
-        Some(end) => bytes.get(at..end),
-        None => None,
-    };
-    match part {
+    match span_at(bytes, at, 4) {
         Some(part) => {
             let mut word = [0u8; 4];
             word.copy_from_slice(part);
