@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.heap_Before
+public import FictionetCore.Groups.heap_place
 public import FictionetCore.Groups.heap_swap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,15 +27,15 @@ namespace fictionet_core
 /-- [fictionet_core::heap::earlier]:
     Source: 'core/src/heap.rs' -/
 def heap.earlier
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
-  (rows : Array (Option T) N) (a : Std.Usize) (b : Std.Usize) :
+  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
+  (a : Std.Usize) (b : Std.Usize) :
   Result Bool
   := do
-  let o ← Array.index_usize rows a
+  let o ← Slice.index_usize rows a
   match o with
   | none => ok false
   | some item =>
-    let o1 ← Array.index_usize rows b
+    let o1 ← Slice.index_usize rows b
     match o1 with
     | none => ok true
     | some second => BeforeInst.before item second
@@ -43,20 +44,23 @@ def heap.earlier
     Source: 'core/src/heap.rs' -/
 @[rust_loop_body]
 def heap.push_loop.body
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T) (start : Std.Usize)
-  (rows : Array (Option T) N) («at» : Std.Usize) :
-  Result (ControlFlow ((Array (Option T) N) × Std.Usize) (Array (Option T) N))
+  {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
+  («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (Option T)) × Std.Usize) (alloc.vec.Vec
+    (Option T)))
   := do
   if «at» > 0#usize
   then
     let i ← «at» - 1#usize
     let parent ← i / 2#usize
-    let i1 ← start + «at»
-    let i2 ← start + parent
-    let b ← heap.earlier BeforeInst rows i1 i2
+    let s := alloc.vec.Vec.deref rows
+    let b ← heap.earlier BeforeInst s «at» parent
     if b
-    then let rows1 ← heap.swap rows i1 i2
-         ok (cont (rows1, parent))
+    then
+      let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut rows)
+      let s2 ← heap.swap s1 «at» parent
+      let rows1 := deref_mut_back s2
+      ok (cont (rows1, parent))
     else ok (done rows)
   else ok (done rows)
 
@@ -64,47 +68,36 @@ def heap.push_loop.body
     Source: 'core/src/heap.rs' -/
 @[rust_loop]
 def heap.push_loop
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
-  (rows : Array (Option T) N) (start : Std.Usize) («at» : Std.Usize) :
-  Result (Array (Option T) N)
+  {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
+  («at» : Std.Usize) :
+  Result (alloc.vec.Vec (Option T))
   := do
   loop
-    (fun (rows1, at1) => heap.push_loop.body BeforeInst start rows1 at1)
+    (fun (rows1, at1) => heap.push_loop.body BeforeInst rows1 at1)
     (rows, «at»)
 
 /-- [fictionet_core::heap::push]:
     Source: 'core/src/heap.rs' -/
 def heap.push
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
-  (rows : Array (Option T) N) (start : Std.Usize) (len : Std.Usize) (item : T)
-  :
-  Result (Array (Option T) N)
+  {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
+  (len : Std.Usize) (item : T) :
+  Result (alloc.vec.Vec (Option T))
   := do
-  let i ← start + len
-  massert ((i >= N) || (i < N))
-  if i >= N
-  then ok rows
-  else
-    let (o, index_mut_back) ← Array.index_mut_usize rows i
-    let rows1 := index_mut_back o
-    let a ← Array.update rows1 i (some item)
-    heap.push_loop BeforeInst a start len
+  let rows1 ← heap.place rows len item
+  heap.push_loop BeforeInst rows1 len
 
 /-- [fictionet_core::heap::smaller]:
     Source: 'core/src/heap.rs' -/
 def heap.smaller
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
-  (rows : Array (Option T) N) (start : Std.Usize) (len : Std.Usize)
-  (left : Std.Usize) :
+  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
+  (len : Std.Usize) (left : Std.Usize) :
   Result Std.Usize
   := do
   let right ← left + 1#usize
   if right >= len
   then ok left
   else
-    let i ← start + right
-    let i1 ← start + left
-    let b ← heap.earlier BeforeInst rows i i1
+    let b ← heap.earlier BeforeInst rows right left
     if b
     then ok right
     else ok left
@@ -113,21 +106,19 @@ def heap.smaller
     Source: 'core/src/heap.rs' -/
 @[rust_loop_body]
 def heap.pop_loop.body
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T) (start : Std.Usize)
-  (rest : Std.Usize) (rows : Array (Option T) N) («at» : Std.Usize) :
-  Result (ControlFlow ((Array (Option T) N) × Std.Usize) (Array (Option T) N))
+  {T : Type _} (BeforeInst : heap.Before T) (rest : Std.Usize)
+  (rows : Slice (Option T)) («at» : Std.Usize) :
+  Result (ControlFlow ((Slice (Option T)) × Std.Usize) (Slice (Option T)))
   := do
   let i ← 2#usize * «at»
   let i1 ← i + 1#usize
   if i1 < rest
   then
-    let left ← i + 1#usize
-    let child ← heap.smaller BeforeInst rows start rest left
-    let i2 ← start + child
-    let i3 ← start + «at»
-    let b ← heap.earlier BeforeInst rows i2 i3
+    let i2 ← i + 1#usize
+    let child ← heap.smaller BeforeInst rows rest i2
+    let b ← heap.earlier BeforeInst rows child «at»
     if b
-    then let rows1 ← heap.swap rows i3 i2
+    then let rows1 ← heap.swap rows «at» child
          ok (cont (rows1, child))
     else ok (done rows)
   else ok (done rows)
@@ -136,36 +127,30 @@ def heap.pop_loop.body
     Source: 'core/src/heap.rs' -/
 @[rust_loop]
 def heap.pop_loop
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
-  (rows : Array (Option T) N) (start : Std.Usize) (rest : Std.Usize)
-  («at» : Std.Usize) :
-  Result (Array (Option T) N)
+  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
+  (rest : Std.Usize) («at» : Std.Usize) :
+  Result (Slice (Option T))
   := do
   loop
-    (fun (rows1, at1) => heap.pop_loop.body BeforeInst start rest rows1 at1)
+    (fun (rows1, at1) => heap.pop_loop.body BeforeInst rest rows1 at1)
     (rows, «at»)
 
 /-- [fictionet_core::heap::pop]:
     Source: 'core/src/heap.rs' -/
 def heap.pop
-  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
-  (rows : Array (Option T) N) (start : Std.Usize) (len : Std.Usize) :
-  Result ((Option T) × (Array (Option T) N))
+  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
+  (len : Std.Usize) :
+  Result ((Option T) × (Slice (Option T)))
   := do
   if len = 0#usize
   then ok (none, rows)
   else
-    let i ← start + len
-    if i > N
-    then ok (none, rows)
-    else
-      let last ← i - 1#usize
-      let rows1 ← heap.swap rows start last
-      let (o, index_mut_back) ← Array.index_mut_usize rows1 last
-      let (least, o1) := core.option.Option.take o
-      let rest ← len - 1#usize
-      let a := index_mut_back o1
-      let rows2 ← heap.pop_loop BeforeInst a start rest 0#usize
-      ok (least, rows2)
+    let last ← len - 1#usize
+    let rows1 ← heap.swap rows 0#usize last
+    let (o, index_mut_back) ← Slice.index_mut_usize rows1 last
+    let (least, o1) := core.option.Option.take o
+    let s := index_mut_back o1
+    let rows2 ← heap.pop_loop BeforeInst s last 0#usize
+    ok (least, rows2)
 
 end fictionet_core

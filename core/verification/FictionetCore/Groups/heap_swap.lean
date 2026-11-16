@@ -24,23 +24,20 @@ namespace fictionet_core
 /-- [fictionet_core::heap::swap]:
     Source: 'core/src/heap.rs' -/
 def heap.swap
-  {T : Type _} {N : Std.Usize} (rows : Array (Option T) N) (a : Std.Usize)
-  (b : Std.Usize) :
-  Result (Array (Option T) N)
+  {T : Type _} (rows : Slice (Option T)) (a : Std.Usize) (b : Std.Usize) :
+  Result (Slice (Option T))
   := do
-  let (o, index_mut_back) ← Array.index_mut_usize rows a
+  let (o, index_mut_back) ← Slice.index_mut_usize rows a
   let (first, o1) := core.option.Option.take o
   let rows1 := index_mut_back o1
-  let (o2, index_mut_back1) ← Array.index_mut_usize rows1 b
+  let (o2, index_mut_back1) ← Slice.index_mut_usize rows1 b
   let (second, o3) := core.option.Option.take o2
-  massert (a < N)
   let rows2 := index_mut_back1 o3
-  let (o4, index_mut_back2) ← Array.index_mut_usize rows2 a
+  let (o4, index_mut_back2) ← Slice.index_mut_usize rows2 a
   let rows3 := index_mut_back2 o4
-  let rows4 ← Array.update rows3 a second
-  massert (b < N)
-  let (o5, index_mut_back3) ← Array.index_mut_usize rows4 b
+  let rows4 ← Slice.update rows3 a second
+  let (o5, index_mut_back3) ← Slice.index_mut_usize rows4 b
   let rows5 := index_mut_back3 o5
-  Array.update rows5 b first
+  Slice.update rows5 b first
 
 end fictionet_core

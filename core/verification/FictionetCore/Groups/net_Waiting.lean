@@ -29,5 +29,6 @@ structure net.Waiting (P : Type _) where
   source : Std.Usize
   target : Std.Usize
   base : Std.U128
+  pair : Std.Usize
 
 end fictionet_core

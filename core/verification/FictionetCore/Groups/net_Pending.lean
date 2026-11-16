@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.net_setup_Condition
+public import FictionetCore.Groups.net_setup_Rule
 public import FictionetCore.Groups.table_Fold
 public import FictionetCore.Groups.net_setup_sooner
 @[expose] public section
@@ -27,30 +27,28 @@ noncomputable section
 namespace fictionet_core
 /-- [fictionet_core::net::Pending]
     Source: 'core/src/net.rs' -/
-structure net.Pending (PORTS : Std.Usize) where
+structure net.Pending where
   now : Time
-  pairs : Array (Array Std.Usize PORTS) PORTS
+  waiting : Slice Std.Usize
 
-/-- [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0, PORTS>}::row]:
+/-- [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0>}::row]:
     Source: 'core/src/net.rs' -/
-def net.Pending.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
-  {PORTS : Std.Usize} (self : net.Pending PORTS) (best : Option Time)
-  (window : net.setup.Window) (_ : Unit) :
+def net.Pending.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
+  (self : net.Pending) (best : Option Time) (rule : net.setup.Rule) (_ : Unit)
+  :
   Result (Option Time)
   := do
-  let a ← Array.index_usize self.pairs window.from
-  let i ← Array.index_usize a window.to
+  let i ← Slice.index_usize self.waiting rule.pair
   if i = 0#usize
   then ok best
-  else net.setup.after window self.now best
+  else net.setup.after rule.window self.now best
 
-/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0, PORTS>}]
+/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0>}]
     Source: 'core/src/net.rs' -/
 @[reducible]
-def net.Pending.Insts.Fictionet_coreTableFoldWindowTupleOptionTime (PORTS :
-  Std.Usize) : table.Fold (net.Pending PORTS) net.setup.Window Unit (Option
-  Time) := {
-  row := net.Pending.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
+def net.Pending.Insts.Fictionet_coreTableFoldRuleTupleOptionTime : table.Fold
+  net.Pending net.setup.Rule Unit (Option Time) := {
+  row := net.Pending.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
 }
 
 end fictionet_core
