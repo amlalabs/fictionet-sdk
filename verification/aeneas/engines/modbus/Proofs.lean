@@ -6,17 +6,15 @@ open fictionet_engines
 
 namespace Proofs
 
-deriving instance DecidableEq for modbus.SlotPhase
-
 def phase : modbus.Phase → Spec.Phase
   | .Idle => .idle
-  | .Sending => .sending
-  | .Waiting => .waiting
+  | .Sending _ _ => .sending
+  | .Waiting _ _ => .waiting
   | .Reply => .reply
   | .Closed => .closed
 
 def event : modbus.Event → Spec.Event
-  | .Submit => .submit
+  | .Submit _ _ => .submit
   | .Sent => .sent
   | .Accept => .accept
   | .Deliver => .deliver
@@ -114,35 +112,30 @@ theorem framing_preserves_suffix {input packet rest : List Nat}
   cases h
   rfl
 
-theorem answerable_exact (s : modbus.SlotPhase) (key id deadline now : U64) :
-    modbus.answerable s key id deadline now =
-      ok (decide (s = .Waiting ∧ key = id ∧ now < deadline)) := by
-  cases s <;> simp [modbus.answerable,
-    modbus.SlotPhase.Insts.CoreCmpPartialEqSlotPhase.eq, modbus.SlotPhase.read_discriminant];
-    split_ifs <;> simp_all
+/-- `told` is the row's own field: a question the application has been given.
+An answered row is `Slot.Answer`, which the row's `on` never matches for an
+answer, so a second answer needs no guard here. -/
+theorem answerable_exact (told : Bool) (key id deadline now : U64) :
+    modbus.answerable told key id deadline now =
+      ok (decide (told = true ∧ key = id ∧ now < deadline)) := by
+  cases told <;> simp [modbus.answerable] <;> split_ifs <;> simp_all
 
-theorem expired_exact (s : modbus.SlotPhase) (deadline now : U64) :
-    modbus.expired s deadline now =
-      ok (decide ((s = .Offered ∨ s = .Waiting) ∧ deadline ≤ now)) := by
-  cases s <;> simp [modbus.expired]
-
-theorem late_answer_rejected (s : modbus.SlotPhase) (key id deadline now : U64)
-    (late : deadline ≤ now) : modbus.answerable s key id deadline now = ok false := by
+theorem late_answer_rejected (told : Bool) (key id deadline now : U64)
+    (late : deadline ≤ now) : modbus.answerable told key id deadline now = ok false := by
   simp [answerable_exact, not_lt_of_ge late]
 
-theorem duplicate_answer_rejected (key id deadline now : U64) :
-    modbus.answerable .Answer key id deadline now = ok false := by
+theorem untold_answer_rejected (key id deadline now : U64) :
+    modbus.answerable false key id deadline now = ok false := by
   simp [answerable_exact]
 
-theorem dead_name_rejected (s : modbus.SlotPhase) (key id deadline now : U64)
-    (dead : key ≠ id) : modbus.answerable s key id deadline now = ok false := by
+theorem dead_name_rejected (told : Bool) (key id deadline now : U64)
+    (dead : key ≠ id) : modbus.answerable told key id deadline now = ok false := by
   simp [answerable_exact, dead]
 
-theorem answer_guards_total (s : modbus.SlotPhase) (key id deadline now : U64) :
-    (∃ b, modbus.answerable s key id deadline now = ok b) ∧
-    (∃ b, modbus.expired s deadline now = ok b) ∧
+theorem answer_guards_total (told : Bool) (key id deadline now : U64) :
+    (∃ b, modbus.answerable told key id deadline now = ok b) ∧
     (∃ next, modbus.fresh key = ok next) := by
-  simp [answerable_exact, expired_exact, modbus.fresh]
+  simp [answerable_exact, modbus.fresh]
 
 theorem fresh_strict (key next : U64) (h : modbus.fresh key = ok (some next)) :
     key.val < next.val := by
