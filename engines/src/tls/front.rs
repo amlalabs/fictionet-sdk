@@ -1,6 +1,7 @@
 use super::*;
 use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::{Fed, Parse};
+use fictionet_protocols::tls as wire;
 
 pub(super) fn read<L: Layout>(bytes: &[u8]) -> Result<L::Value, Error> {
     let mut parser = L::parser();
