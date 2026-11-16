@@ -15,20 +15,24 @@ How the spec is organised
   sender's output must be `encodeMsg m` for an `m` that satisfies the rule.
 * Where the RFC leaves a choice, the spec states the set of allowed choices as
   a relation: packet padding (`SendPacket`), whether a receiver enforces the
-  sender's packet rules (`RecvPacketForm` versus `SendPacket`,
-  `PacketError.mustReject`), the receiver's packet-size limit (`RecvLimits`),
-  whether a receiver rejects content that breaks a sender rule (`RecvAllowed`,
-  `RefusalJustified`), which error a receiver reports when several rules fail
-  (`PacketRejects`), how identification lines end (`IdentMode`), zlib output
-  (`Prims.zlibOk`), and the server's replies to authentication requests
-  (`MethodReplyAllowed`, `ServerAuthStep`).
+  sender's packet rules (`RecvPacketForm` versus `SendPacket`), the
+  receiver's packet-size limit (`RecvLimits`), whether a receiver rejects
+  content that breaks a sender rule (`RecvAllowed`, `RefusalJustified`), how
+  identification lines end (`IdentMode`), the lines a server sends before its
+  identification (`ServerGreetingSendValid`), zlib output (`Prims.zlibOk`),
+  and the server's replies to authentication requests (`MethodReplyAllowed`,
+  `ServerAuthStep`).
 * Each direction's wire bytes are stated in full (`DirectionWire`): packets,
   compression, MAC and encryption per key epoch, with the algorithms and keys
   that each key exchange produces (`epochAt`, §6.2-§6.4, §7.2, §7.3).
 * One connection, seen from one party, is a `Conn`: its identification
   lines, its DH secrets, its local trace (`Trace`: what it sent and received,
   in its own order, and how it handled each received message) and the raw
-  payloads it received. `ConnOk` is the whole safety statement over it: every
+  payloads it received. `ConnOk` is the whole safety statement over it,
+  together with the raw bytes it sent and read: the identification lines on
+  both sides follow §4.2 and the peer's is the one actually read
+  (`GreetingSendValid`, `PeerIdentOk`), the receiver delivers every packet a
+  conforming sender can send within its limits (`RecvDirectionComplete`), every
   sent message is allowed in its context, every received payload decodes to
   what the trace says, every handling of a received message is one the RFCs
   allow (`HandlingOk`), the key exchange rules hold per exchange (guessed
@@ -96,6 +100,14 @@ Left out, each with its reason
   property of the bytes. Unregistered names never match in negotiation.
 * Timeouts and attempt limits (RFC 4252 §4) and re-keying intervals (RFC 4253
   §9): SHOULD-level and time-based, not message rules.
+* How a receiver applies the terminal dimensions of "pty-req" and
+  "window-change" (RFC 4254 §6.2: "Zero dimension parameters MUST be ignored.
+  The character/row dimensions override the pixel dimensions (when
+  nonzero)"). §6.2 also says "The dimension parameters are only
+  informational": they set local terminal state, and no message of the
+  protocol depends on them, so they have no effect on any byte a party sends
+  or on how it handles any message. The fields themselves are decoded and
+  encoded in full.
 * Algorithms and extensions from other RFCs that stock clients also use
   (aes*-ctr RFC 4344, hmac-sha2-* RFC 6668, curve25519-sha256 RFC 8731,
   ssh-ed25519 RFC 8709, rsa-sha2-* RFC 8332, ext-info RFC 8308,
@@ -104,8 +116,8 @@ Left out, each with its reason
   companion specs: such clients do not offer ssh-rsa (SHA-1) signatures, CBC
   ciphers or diffie-hellman-group1-sha1 by default, so no stock client
   completes a key exchange using only RFC 4253 algorithms. They pass through
-  this spec's
-  generic layer and each needs its own spec: algorithm names in KEXINIT,
+  this spec's generic layer and each needs its own spec: algorithm names in
+  KEXINIT,
   unknown auth methods (`AuthMethod.other`, with method-specific replies
   60-79), unknown global and channel requests and channel types, and
   extension messages (`Msg.unrecognized`: a number with no meaning in the
@@ -113,7 +125,10 @@ Left out, each with its reason
   This spec allows such messages to be sent (`Msg.SendValid`) and fixes only
   their framing; their content is the extension's. Packets under algorithms
   not defined in RFC 4253 have no wire form in this spec (`epochAt` is
-  `none`).
+  `none`). Signatures in "publickey" and "hostbased" authentication under a
+  public key algorithm defined outside RFC 4253 §6.6 are checked by
+  `Prims.otherSigVerify`, the verification function of that algorithm's own
+  spec.
 
 Readings of the RFC text that the spec fixes (each is cited where it is used)
 
@@ -137,6 +152,27 @@ Readings of the RFC text that the spec fixes (each is cited where it is used)
 * A party sends no channel data after it sent EOF or CLOSE on the channel
   (RFC 4254 §5.3: EOF is sent when "a party will no longer send more data to
   a channel"; CLOSE terminates the channel).
+* A party continues past the version exchange only with a peer whose
+  identification line follows §4.2 (form, characters, no null, at most 255
+  characters, protoversion "2.0", or "1.99" at a client, §5.1): a line that
+  breaks one of these rules is not "2.0" of this protocol, so the party reads
+  no binary packet after it (`PeerIdentOk`).
+* "MUST be able to process packets with an uncompressed payload length of
+  32768 bytes or less and a total packet size of 35000 bytes or less" (RFC
+  4253 §6.1) means the receiver delivers every packet a conforming sender
+  produces within the receiver's limits, until it stops reading the
+  connection: after it sends or receives DISCONNECT, after it refuses a
+  received message for a reason `RefusalJustified` allows, or after a payload
+  that does not decode (`RecvDirectionComplete`, `RecvStopped`).
+* RFC 4254 §5.2 "MUST NOT advertise a maximum packet size that would result
+  in transport packets larger than its transport layer is willing to
+  receive": under zlib the packet carrying a data message is counted at the
+  size of the data carried in DEFLATE stored blocks (RFC 1951 §3.2.4: at most
+  65535 bytes per block, 5 bytes of block header with the bits that align it,
+  plus 2 bytes for the zlib header of RFC 1950 §2.2 or for bits left over from
+  the previous packet), since a sender can always carry its data that way;
+  and the rule holds under every set of receive keys in force while the
+  channel is open, including those of later key re-exchanges (`MaxPacketAdvertOk`).
 * An "unprivileged port" (RFC 4254 §7.1) is 1024-65535: TCP ports are 16
   bits and ports below 1024 are the privileged (system) range.
 * RFC 4252 §5.1 "A client MUST NOT send a subsequent request if it has not
@@ -1379,6 +1415,12 @@ structure Prims where
   /-- OpenPGP verification (RFC 2440) for "pgp-sign-rsa" / "pgp-sign-dss":
   algorithm name, key blob, signature blob, signed data. -/
   pgpVerify : (alg keyBlob sigBlob data : Bytes) → Bool
+  /-- Signature verification for a public key algorithm defined outside RFC
+  4253 §6.6 (its own spec defines the key and signature formats and the
+  mathematics): algorithm name, key blob, signature, signed data. Used only
+  for "publickey" and "hostbased" authentication (RFC 4252 §7: "Any public
+  key algorithm may be offered for use in authentication"). -/
+  otherSigVerify : (alg key sig data : Bytes) → Bool
 
 /-! ## RFC 4253 §6.6 host key and signature blobs -/
 
@@ -1452,6 +1494,19 @@ def SignatureVerifies (P : Prims) (alg kS sig data : Bytes) : Prop :=
     ∃ keyData sigData, kS = encStr alg ++ keyData ∧ sig = encStr alg ++ sigData ∧
       P.pgpVerify alg kS sigData data = true
   else False
+
+/-- The public key algorithms whose key and signature formats RFC 4253 §6.6
+defines. -/
+def rfc4253KeyAlgs : List Bytes := [nm "ssh-dss", nm "ssh-rsa", nm "pgp-sign-rsa", nm "pgp-sign-dss"]
+
+/-- A signature in authentication (RFC 4252 §7 "a signature by the
+corresponding private key", §9 "a valid signature on the appropriate value by
+the given host key"): for the algorithms of RFC 4253 §6.6 it is exactly
+`SignatureVerifies`; for any other algorithm, its own spec's verification
+(`Prims.otherSigVerify`). -/
+def AuthSigVerifies (P : Prims) (alg key sig data : Bytes) : Prop :=
+  if alg ∈ rfc4253KeyAlgs then SignatureVerifies P alg key sig data
+  else P.otherSigVerify alg key sig data = true
 
 /-! ## RFC 4253 §4.2, §5.1 version exchange -/
 
@@ -1560,11 +1615,13 @@ def clientAccepts : List Bytes := [nm "2.0", nm "1.99"]
 /-- Protoversions a server accepts (compatibility mode is out of scope). -/
 def serverAccepts : List Bytes := [nm "2.0"]
 
-/-- One identification line from the front of the stream: body, raw line
-length with terminator, and the rest of the stream. -/
+/-- One identification line from the front of the stream: body and the rest
+of the stream. "The maximum length of the string is 255 characters, including
+the Carriage Return and Line Feed": a line is too long once 255 bytes have
+arrived without its LF, or when its LF is past byte 255. -/
 def takeIdentLine (mode : IdentMode) (s : Bytes) : Except IdentError (Bytes × Bytes) :=
   match splitLine s with
-  | none => .error .incomplete
+  | none => if 255 ≤ s.length then .error .tooLong else .error .incomplete
   | some (l, rest) =>
     if l.length + 1 > 255 then .error .tooLong
     else match stripCR mode l with
@@ -1590,17 +1647,17 @@ lines (without their CR LF or LF), the identification and the rest. -/
 def recvServerIdentAux (mode : IdentMode) : Nat → Bytes → Except IdentError (List Bytes × Ident × Bytes)
   | 0, _ => .error .incomplete
   | fuel + 1, s =>
-    match splitLine s with
-    | none => .error .incomplete
-    | some (l, rest) =>
-      if startsWithSSH l then
-        match takeIdentLine mode s with
+    if startsWithSSH s then
+      match takeIdentLine mode s with
+      | .error e => .error e
+      | .ok (body, rest') =>
+        match parseIdentBody clientAccepts body with
+        | .ok i => .ok ([], i, rest')
         | .error e => .error e
-        | .ok (body, rest') =>
-          match parseIdentBody clientAccepts body with
-          | .ok i => .ok ([], i, rest')
-          | .error e => .error e
-      else
+    else
+      match splitLine s with
+      | none => .error .incomplete
+      | some (l, rest) =>
         match recvServerIdentAux mode fuel rest with
         | .ok (ls, i, r) => .ok ((if l.getLast? = some 13 then l.dropLast else l) :: ls, i, r)
         | .error e => .error e
@@ -1620,6 +1677,32 @@ def ServerGreetingSendValid (pre : List (Bytes × Bool)) (i : Ident) (wire : Byt
 def ClientGreetingSendValid (i : Ident) (wire : Bytes) : Prop :=
   i.SendValid ∧ wire = identLine i
 
+/-- The bytes a party sends before its first binary packet: its greeting
+for its role, with identification `i`. -/
+def GreetingSendValid (side : Side) (i : Ident) (greeting : Bytes) : Prop :=
+  match side with
+  | .server => ∃ pre, ServerGreetingSendValid pre i greeting
+  | .client => ClientGreetingSendValid i greeting
+
+/-- §4.2 on the bytes a party has read (`recvBytes`, from the start of the
+connection), with receive mode `mode`: when the peer's identification has
+been read and is valid for this side (`recvClientIdent` at a server,
+`recvServerIdent` at a client), `peer` is exactly that identification (the
+V_C or V_S of the exchange hash, §8) and the binary packets are the bytes
+after it (`recvWire`); otherwise (the line is incomplete, or is rejected for
+any `IdentError`) the party reads no binary packet. -/
+def PeerIdentOk (side : Side) (mode : IdentMode) (recvBytes : Bytes) (peer : Ident)
+    (recvWire : Bytes) : Prop :=
+  match side with
+  | .server =>
+    match recvClientIdent mode recvBytes with
+    | .ok (i, rest) => peer = i ∧ recvWire = rest
+    | .error _ => recvWire = []
+  | .client =>
+    match recvServerIdent mode recvBytes with
+    | .ok (_, i, rest) => peer = i ∧ recvWire = rest
+    | .error _ => recvWire = []
+
 /-- RFC 4253 §4.2 example, checked. -/
 example :
     (match recvClientIdent .strict
@@ -1637,6 +1720,14 @@ example : (match recvClientIdent .lenient (nm "SSH-2.0-x\n") with
     | .ok (i, _) => decide (i = ⟨nm "2.0", nm "x", none⟩) | _ => false) = true := by decide
 example : (match recvClientIdent .strict (nm "SSH-1.5-x\r\n") with
     | .error (.versionNotSupported _) => true | _ => false) = true := by decide
+/-- A client skips the server's other lines and accepts "1.99" (§5.1). -/
+example : (match recvServerIdent .strict (nm "hi\r\nSSH-1.99-x\r\n") with
+    | .ok (ls, i, rest) => decide (ls = [nm "hi"] ∧ i = ⟨nm "1.99", nm "x", none⟩ ∧ rest = [])
+    | _ => false) = true := by decide
+-- 255 bytes without LF are already too long.
+set_option maxRecDepth 20000 in
+example : (match recvClientIdent .lenient (nm "SSH-2.0-" ++ List.replicate 247 120) with
+    | .error .tooLong => true | _ => false) = true := by decide
 
 /-! ## RFC 4253 §6 binary packet protocol -/
 
@@ -1693,86 +1784,20 @@ def SendPacket (f : Framing) (peerMax seq : Nat) (payload : Bytes) (unenc mac : 
     mac = f.mac seq unenc ∧ mac.length = f.macLen ∧
     unenc.length + mac.length ≤ peerMax
 
-/-- The rules a received (decrypted) packet can break. -/
-inductive PacketError where
-  /-- More bytes are needed. -/
-  | incomplete
-  /-- 4 + packet_length + mac_length exceeds the receiver's limit. -/
-  | tooLong
-  /-- 4 + packet_length is not a multiple of the alignment. -/
-  | misaligned
-  /-- 4 + packet_length is below 16 or the block size. -/
-  | tooShort
-  /-- padding_length < 4 ("There MUST be at least four bytes of padding"). -/
-  | paddingTooShort
-  /-- padding_length + 1 > packet_length, so n1 would be negative. -/
-  | paddingExceedsPacket
-  /-- No payload byte, so no message number. -/
-  | emptyPayload
-  /-- The MAC does not match. -/
-  | macMismatch
-  deriving DecidableEq, Repr
-
-/-- The fields of a candidate packet at the front of the (decrypted) stream. -/
-def pktLen (s : Bytes) : Nat := beVal (s.take 4)
-def pktPadLen (s : Bytes) : Nat := (s.getD 4 0).toNat
-
-/-- Each rule, as a predicate on the stream `s` (decrypted packet bytes, then
-the MAC, then later packets). -/
-def PacketViolates (f : Framing) (limit seq : Nat) (s : Bytes) : PacketError → Prop
-  | .incomplete => s.length < 4 ∨ (4 ≤ s.length ∧ s.length < 4 + pktLen s + f.macLen)
-  | .tooLong => 4 ≤ s.length ∧ 4 + pktLen s + f.macLen > limit
-  | .misaligned => 4 ≤ s.length ∧ (4 + pktLen s) % f.align ≠ 0
-  | .tooShort => 4 ≤ s.length ∧ 4 + pktLen s < max 16 f.blockSize
-  | .paddingTooShort => 5 ≤ s.length ∧ pktPadLen s < 4
-  | .paddingExceedsPacket => 5 ≤ s.length ∧ pktPadLen s + 1 > pktLen s
-  | .emptyPayload => 5 ≤ s.length ∧ pktPadLen s + 1 = pktLen s
-  | .macMismatch =>
-    4 + pktLen s + f.macLen ≤ s.length ∧
-    (s.drop (4 + pktLen s)).take f.macLen ≠ f.mac seq (s.take (4 + pktLen s))
-
-/-- Which broken rules oblige the receiver to reject the packet. The padding,
+/-- The packets a receiver may accept, as a relation like `SendPacket`: a
+payload with a message number, padding of at most 255 bytes (one length
+byte), a packet_length that fits a uint32, a matching MAC, and a total size
+within the receiver's limit. A packet over the receiver's own limit, one
+whose fields leave no payload byte (no message number), and one whose MAC
+does not match (§6.4, see the header) are never accepted. The padding,
 alignment and minimum-size rules are sender rules ("There MUST be at least
 four bytes of padding", "MUST be a multiple of the cipher block size or 8",
 "The minimum size of a packet is 16 (or the cipher block size, whichever is
 larger) bytes"); on the receive side §6.1 says only that implementations
 "SHOULD check that the packet length is reasonable", so a receiver may
-enforce them or not. A packet over the receiver's own limit, one whose
-fields do not leave a payload with a message number, and one whose MAC does
-not match (§6.4, see the header) are rejected. `incomplete` is not a
-rejection: the receiver waits for more bytes. -/
-def PacketError.mustReject : PacketError → Bool
-  | .incomplete => false
-  | .tooLong => true
-  | .misaligned => false
-  | .tooShort => false
-  | .paddingTooShort => false
-  | .paddingExceedsPacket => true
-  | .emptyPayload => true
-  | .macMismatch => true
-
-/-- A receiver may accept a packet when it is complete and breaks no rule
-that obliges a rejection; then its payload and the rest of the stream are
-determined. -/
-def PacketAccepts (f : Framing) (limit seq : Nat) (s : Bytes) (payload rest : Bytes) : Prop :=
-  ¬ PacketViolates f limit seq s .incomplete ∧
-  (∀ e, e.mustReject = true → ¬ PacketViolates f limit seq s e) ∧
-  payload = (s.drop 5).take (pktLen s - pktPadLen s - 1) ∧
-  rest = s.drop (4 + pktLen s + f.macLen)
-
-/-- A receiver may reject a packet with `e` when `e` is one of the broken
-rules. When several rules are broken the RFC does not fix which one is
-reported, and a receiver may report a length rule before the whole packet has
-arrived. It must reject when a `mustReject` rule is broken
-(`PacketAccepts` fails). -/
-def PacketRejects (f : Framing) (limit seq : Nat) (s : Bytes) (e : PacketError) : Prop :=
-  e ≠ .incomplete ∧ PacketViolates f limit seq s e
-
-/-- The packets a receiver may accept, as a relation like `SendPacket`: a
-payload with a message number, padding of at most 255 bytes (one length
-byte), a packet_length that fits a uint32, a matching MAC, and a total size
-within the receiver's limit. The sender's padding, alignment and minimum-size
-rules are not required here (`PacketError.mustReject`). -/
+enforce them or not, and they are not required here. That the receiver
+accepts every packet a conforming sender produces is
+`RecvDirectionComplete`. -/
 def RecvPacketForm (f : Framing) (limit seq : Nat) (payload : Bytes) (unenc mac : Bytes) : Prop :=
   ∃ padding : Bytes,
     padding.length ≤ 255 ∧ payload ≠ [] ∧
@@ -2411,8 +2436,12 @@ def RecvDirectionSound (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Lim
     (wire : Bytes) (delivered : List Bytes) : Prop :=
   ∃ used rest, wire = used ++ rest ∧ DirectionWire RecvPacketForm P dir kexes L delivered used
 
-/-- And it delivers every payload of every prefix that a conforming sender
-could have produced ("MUST be able to process"). -/
+/-- And it delivers every payload of every prefix of the wire that a
+conforming sender could have produced within the receiver's limits (§6.1:
+"All implementations MUST be able to process packets with an uncompressed
+payload length of 32768 bytes or less and a total packet size of 35000 bytes
+or less"; `RecvLimits L` makes `L` at least that). `ConnOk` requires this
+until the party stops reading (`RecvStopped`). -/
 def RecvDirectionComplete (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
     (wire : Bytes) (delivered : List Bytes) : Prop :=
   ∀ payloads used rest, wire = used ++ rest → DirectionWire SendPacket P dir kexes L payloads used →
@@ -2454,8 +2483,6 @@ structure AuthPolicy where
   the server does not support some algorithm, it MUST simply reject the
   request"). -/
   supportsPkAlg : Bytes → Bool
-  /-- signature verification by the named public key algorithm. -/
-  verify : (alg key sig data : Bytes) → Bool
   passwordCorrect : (user pw : Bytes) → Bool
   passwordExpired : (user : Bytes) → Bool
   /-- whether the server accepts a new password (§8 change). -/
@@ -2495,9 +2522,10 @@ not exist, the authentication request MUST NOT be accepted" (neither SUCCESS
 nor a partial success; the server "MAY send a bogus list of acceptable
 authentication 'method name' values"). A method that succeeds is answered
 with SUCCESS if that completes the authentication and with FAILURE with
-partial success TRUE otherwise (§5.1). -/
-def MethodReplyAllowed (P : AuthPolicy) (sid : Bytes) (acc : List Bytes) (user service : Bytes)
-    (m : AuthMethod) (reply : Msg) : Prop :=
+partial success TRUE otherwise (§5.1). Signatures are checked with
+`AuthSigVerifies` under the primitives `Pr`. -/
+def MethodReplyAllowed (Pr : Prims) (P : AuthPolicy) (sid : Bytes) (acc : List Bytes)
+    (user service : Bytes) (m : AuthMethod) (reply : Msg) : Prop :=
   let known := P.userExists user = true ∧ P.serviceExists service = true
   let succeeded :=
     if P.enough user service (acc ++ [methodName m]) then reply = .userauthSuccess
@@ -2526,9 +2554,9 @@ def MethodReplyAllowed (P : AuthPolicy) (sid : Bytes) (acc : List Bytes) (user s
   -- correct. If both checks succeed, this method is successful"; an
   -- unsupported algorithm is rejected.
   | .publickeySigned alg key sig =>
-    if known ∧ P.supportsPkAlg alg = true ∧ P.keyAuthorized user alg key = true ∧
-       P.verify alg key sig (publickeySignedData sid user service alg key) = true
-    then succeeded else isFailure false reply
+    let ok := known ∧ P.supportsPkAlg alg = true ∧ P.keyAuthorized user alg key = true ∧
+      AuthSigVerifies Pr alg key sig (publickeySignedData sid user service alg key)
+    (ok → succeeded) ∧ (¬ ok → isFailure false reply)
   -- §8: "the server MUST NOT allow an expired password to be used for
   -- authentication"; it SHOULD answer an expired password with
   -- PASSWD_CHANGEREQ.
@@ -2547,9 +2575,9 @@ def MethodReplyAllowed (P : AuthPolicy) (sid : Bytes) (acc : List Bytes) (user s
     else isFailure false reply
   -- §9: host key ownership, user permission and signature.
   | .hostbased alg key host cuser sig =>
-    if known ∧ P.hostbasedAuthorized user alg key host cuser = true ∧
-       P.verify alg key sig (hostbasedSignedData sid user service alg key host cuser) = true
-    then succeeded else isFailure false reply
+    let ok := known ∧ P.hostbasedAuthorized user alg key host cuser = true ∧
+      AuthSigVerifies Pr alg key sig (hostbasedSignedData sid user service alg key host cuser)
+    (ok → succeeded) ∧ (¬ ok → isFailure false reply)
   -- §5: "the server SHOULD simply reject requests that it does not
   -- recognize", and §5.1 "If the server rejects the authentication request,
   -- it MUST respond with SSH_MSG_USERAUTH_FAILURE". A method the server
@@ -2607,7 +2635,7 @@ def AuthState.start : AuthState := ⟨none, [], false⟩
   ignored or rejected with FAILURE, partial success FALSE ("MUST be FALSE if
   the request was not successfully processed") and without "none" (§5.2);
 * otherwise the reply follows `MethodReplyAllowed`. -/
-def ServerAuthStep (P : AuthPolicy) (sid : Bytes) (st : AuthState) (user service : Bytes)
+def ServerAuthStep (Pr : Prims) (P : AuthPolicy) (sid : Bytes) (st : AuthState) (user service : Bytes)
     (m : AuthMethod) (o : AuthOutcome) (st' : AuthState) : Prop :=
   let changed : Bool := st.prev.isSome && st.prev != some (user, service)
   let mustDisconnect : Bool := changed && !P.canFlush
@@ -2621,16 +2649,17 @@ def ServerAuthStep (P : AuthPolicy) (sid : Bytes) (st : AuthState) (user service
     mustDisconnect = false ∧
     if st.done then isFailure false r ∧ st' = st
     else
-      MethodReplyAllowed P sid acc user service m r ∧
+      MethodReplyAllowed Pr P sid acc user service m r ∧
       st' = ⟨some (user, service),
         (if r = .userauthSuccess ∨ isPartial r = true then acc ++ [methodName m] else acc),
         decide (r = .userauthSuccess)⟩
 
-def AuthStepsOk (P : AuthPolicy) (sid : Bytes) :
+def AuthStepsOk (Pr : Prims) (P : AuthPolicy) (sid : Bytes) :
     AuthState → List (Bytes × Bytes × AuthMethod) → List AuthOutcome → Prop
   | _, _, [] => True
   | _, [], _ :: _ => False
-  | st, (u, s, m) :: rs, o :: os => ∃ st', ServerAuthStep P sid st u s m o st' ∧ AuthStepsOk P sid st' rs os
+  | st, (u, s, m) :: rs, o :: os =>
+    ∃ st', ServerAuthStep Pr P sid st u s m o st' ∧ AuthStepsOk Pr P sid st' rs os
 
 /-- The USERAUTH_REQUESTs in a server's trace, with their positions: those it
 processed or ignored. A request it refused as an error (`HandlingOk`) has no
@@ -2673,7 +2702,8 @@ requests (RFC 4252 §5, §5.1):
 * a disconnect is the last outcome and the server sends nothing after it but
   a DISCONNECT;
 * each step follows `ServerAuthStep` from the start state. -/
-def ServerAuthTraceWith (P : AuthPolicy) (sid : Bytes) (t : Trace) (outs : List AuthOutcome) : Prop :=
+def ServerAuthTraceWith (Pr : Prims) (P : AuthPolicy) (sid : Bytes) (t : Trace)
+    (outs : List AuthOutcome) : Prop :=
   let reqs := authRequestsRecv t
   outs.length ≤ reqs.length ∧
   outs.filterMap AuthOutcome.replyAt = authFinalsSent t ∧
@@ -2687,10 +2717,10 @@ def ServerAuthTraceWith (P : AuthPolicy) (sid : Bytes) (t : Trace) (outs : List 
   (∀ (k : Nat), outs[k]? = some .disconnected →
     k + 1 = outs.length ∧ ∃ q u s a, reqs[k]? = some (q, u, s, a) ∧
       ∀ j, q < j → j < t.length → isDisconnectSendAt t j = true) ∧
-  AuthStepsOk P sid AuthState.start (reqs.map (fun (_, u, s, a) => (u, s, a))) outs
+  AuthStepsOk Pr P sid AuthState.start (reqs.map (fun (_, u, s, a) => (u, s, a))) outs
 
-def ServerAuthTraceOk (P : AuthPolicy) (sid : Bytes) (t : Trace) : Prop :=
-  ∃ outs, ServerAuthTraceWith P sid t outs
+def ServerAuthTraceOk (Pr : Prims) (P : AuthPolicy) (sid : Bytes) (t : Trace) : Prop :=
+  ∃ outs, ServerAuthTraceWith Pr P sid t outs
 
 /-- A server authentication message (51, 52, or method-specific 60-79). -/
 def isAuthResponse (m : Msg) : Bool :=
@@ -2717,6 +2747,20 @@ def ClientAuthTraceOk (multiStep : Bytes → Bool) (t : Trace) : Prop :=
     (authRequestSendPositions t)[k + 1]? = some j →
     (∃ u s n f, t[i]? = some (Ev.send (.userauthRequest u s (.other n f))) ∧ multiStep n = true) →
     ∃ p s m h, i < p ∧ p < j ∧ t[p]? = some (Ev.recv s m h) ∧ isAuthResponse m = true
+
+/-- RFC 4252 §7: "The value of 'signature' is a signature by the corresponding
+private key over the following data" (`publickeySignedData`, with this
+connection's session identifier `sid`); §9: "The value of 'signature' is a
+signature with the private host key of the following data"
+(`hostbasedSignedData`). Every signed request a client sends carries a
+signature that verifies, under the key it names, over exactly that data. -/
+def ClientAuthSigOk (Pr : Prims) (sid : Bytes) (t : Trace) : Prop :=
+  ∀ m ∈ sentMsgs t, match m with
+    | .userauthRequest u s (.publickeySigned alg key sig) =>
+      AuthSigVerifies Pr alg key sig (publickeySignedData sid u s alg key)
+    | .userauthRequest u s (.hostbased alg key host cuser sig) =>
+      AuthSigVerifies Pr alg key sig (hostbasedSignedData sid u s alg key host cuser)
+    | _ => True
 
 /-- The position of the request that resulted in SUCCESS: the last request
 the server processed before it sent SUCCESS (it processes each request
@@ -3102,12 +3146,6 @@ def AtMostOneProgramTraceOk (t : Trace) : Prop :=
     AtMostOneProgram (chanRequestsIn (chanLife t ci.c ci.pc ci.b) ci.c)
       (chanRepliesIn (chanLife t ci.c ci.pc ci.b) ci.pc)
 
-/-- RFC 4254 §6.2: "Zero dimension parameters MUST be ignored. The
-character/row dimensions override the pixel dimensions (when nonzero)." The
-effective terminal size in characters, if given. -/
-def effectiveCharSize (cols rows : UInt32) : Option Nat × Option Nat :=
-  (if cols = 0 then none else some cols.toNat, if rows = 0 then none else some rows.toNat)
-
 /-- The smallest transport packet (RFC 4253 §6) for a payload of
 `payloadLen` bytes under framing `f`: at least four bytes of padding, total
 a multiple of the alignment and at least 16 or the block size, plus the MAC. -/
@@ -3115,17 +3153,36 @@ def minPacketTotal (f : Framing) (payloadLen : Nat) : Nat :=
   let base := max (5 + payloadLen + 4) (max 16 f.blockSize)
   (base + f.align - 1) / f.align * f.align + f.macLen
 
+/-- The length of the compressed payload that carries `n` payload bytes under
+compression `z` (§6.2), for the sizing rule of RFC 4254 §5.2 (see the
+header): unchanged for "none"; for "zlib", the bytes in DEFLATE stored blocks
+(RFC 1951 §3.2.4: "LEN is the number of data bytes in the block", a 16-bit
+field, so at most 65535 per block; each block has 3 header bits, the bits
+that skip "to the next byte boundary", and the 4 bytes of LEN and NLEN, so 5
+bytes), plus 2 bytes: the 2-byte zlib header (RFC 1950 §2.2, CMF and FLG) in
+the first packet of a key epoch, or in a later packet at most one byte of
+bits left over from the previous packet. A stored block needs no empty block
+after it at the partial flush (§6.2: "If the current block is not a stored
+block, one or more empty blocks are added"). -/
+def compressedBound : CompAlg → Nat → Nat
+  | .none, n => n
+  | .zlib, n => 2 + n + 5 * max 1 ((n + 65534) / 65535)
+
 /-- RFC 4254 §5.2: "MUST NOT advertise a maximum packet size that would result
 in transport packets larger than its transport layer is willing to receive".
 A data packet of `maxPacket` bytes travels in at most a CHANNEL_EXTENDED_DATA
 payload of 13 + maxPacket bytes (number, recipient, data type code, string
-length); its uncompressed payload must fit the receiver's payload limit and
-its smallest transport packet under the receive framing in effect must fit
-the total limit. ("MUST NOT generate data packets larger than its transport
-layer is willing to send" holds through `SendDirectionOk`, which bounds every
+length); under the receive keys and algorithms `s`, its uncompressed payload
+must fit the receiver's payload limit (§6.1: the limit is on the
+uncompressed payload), and the smallest transport packet that carries it,
+compressed with `s`'s method (`compressedBound`; §6.2: "The 'packet_length'
+field and 'mac' will be computed from the compressed payload"), must fit the
+total limit. ("MUST NOT generate data packets larger than its transport layer
+is willing to send" holds through `SendDirectionOk`, which bounds every
 packet sent.) -/
-def MaxPacketAdvertOk (L : Limits) (f : Framing) (maxPacket : Nat) : Prop :=
-  13 + maxPacket ≤ L.payload ∧ minPacketTotal f (13 + maxPacket) ≤ L.total
+def MaxPacketAdvertOk (P : Prims) (L : Limits) (s : EpochState) (maxPacket : Nat) : Prop :=
+  13 + maxPacket ≤ L.payload ∧
+  minPacketTotal (s.framing P) (compressedBound s.comp (13 + maxPacket)) ≤ L.total
 
 def advertisedMax : Msg → Option UInt32
   | .channelOpen _ _ mp _ => some mp
@@ -3655,13 +3712,16 @@ def UnimplementedTraceOk (side : Side) (t : Trace) : Prop :=
 receive limits, the limits the peer's identification string indicates if
 any (§6.1: "unless the identification string indicates that the other party
 is able to process" more; the format of that indication is not defined),
-and its policies: the server's authentication policy and supported services,
+whether it requires CR before LF in the peer's identification line
+(`IdentMode`), and its policies: the server's authentication policy and
+supported services,
 the global and channel requests it supports, the channel types it
 understands, and the client's multi-step authentication methods. -/
 structure Env where
   P : Prims
   ownLimits : Limits
   peerIndicated : Option Limits
+  identMode : IdentMode
   auth : AuthPolicy
   services : Bytes → Bool
   globalSupported : GlobalReq → Bool
@@ -3669,21 +3729,53 @@ structure Env where
   knownChanType : Bytes → Bool
   multiStep : Bytes → Bool
 
-/-- RFC 4254 §5.2 advertising rule over the trace: each window and maximum
-packet size this party advertises fits the receive framing in effect. -/
+/-- RFC 4254 §5.2 advertising rule over the trace: each maximum packet size
+this party advertises fits the receive keys and algorithms in effect when it
+advertises, and, for a channel that opens, the ones in effect at every point
+of the channel's life (a later key re-exchange may change the MAC length,
+the block size or the compression; the advertisement still holds then). -/
 def MaxPacketAdvertTraceOk (P : Prims) (kexes : List KexOutput) (L : Limits) (c : Conn) : Prop :=
-  ∀ (j : Nat) m mp, c.trace[j]? = some (Ev.send m) → advertisedMax m = some mp →
-    ∃ s, epochAt P c.dirs.2 kexes (recvPositions (c.trace.take j) isNewkeysMsg).length = some s ∧
-      MaxPacketAdvertOk L (s.framing P) mp.toNat
+  let recvEpochAt := fun (j : Nat) =>
+    epochAt P c.dirs.2 kexes (recvPositions (c.trace.take j) isNewkeysMsg).length
+  (∀ (j : Nat) m mp, c.trace[j]? = some (Ev.send m) → advertisedMax m = some mp →
+    ∃ s, recvEpochAt j = some s ∧ MaxPacketAdvertOk P L s mp.toNat) ∧
+  (∀ ci, ChannelAt c.trace ci → ∀ j s, ci.b ≤ j → j ≤ lifeEnd c.trace ci → j ≤ c.trace.length →
+    recvEpochAt j = some s → MaxPacketAdvertOk P L s ci.ownMax.toNat)
 
-/-- The safety statement for one connection seen from one party, with the
-bytes it sent (`sendWire`, after its identification line) and the bytes it
-read (`recvWire`). -/
-def ConnOk (E : Env) (c : Conn) (sendWire recvWire : Bytes) : Prop :=
+/-- The party has stopped reading the connection: it sent or received
+DISCONNECT (RFC 4253 §11.1: "The sender MUST NOT send or receive any data
+after this message"), it refused a received message (`HandlingOk` allows a
+refusal only where `RefusalJustified` does), or a payload it received did not
+decode (`RecvMatches`: that payload is the last one it reads). -/
+def RecvStopped (c : Conn) : Prop :=
+  (∃ j, isDisconnectSendAt c.trace j = true) ∨
+  (∃ s m h, Ev.recv s m h ∈ c.trace ∧ (isDisconnectMsg m = true ∨ ∃ r, h = Handling.refused r)) ∨
+  (c.trace.filter isRecvEv).length < c.recvPayloads.length
+
+/-- The safety statement for one connection seen from one party, with all the
+bytes it sent (`sendBytes`) and all the bytes it has read and finished
+processing (`recvBytes`), both from the start of the connection:
+* what it sends is its greeting for its role (§4.2, `GreetingSendValid`)
+  followed by its binary packets (`sendWire`: "All packets following the
+  identification string SHALL use the binary packet protocol");
+* what it reads is the peer's identification, which is the peer
+  identification of `c` and valid for this side, followed by binary packets
+  (`recvWire`); if the peer's line is incomplete or rejected, it reads no
+  packet (`PeerIdentOk`);
+* the receive direction delivers only packets it may accept
+  (`RecvDirectionSound`) and, until it stops reading (`RecvStopped`), every
+  packet a conforming sender produces within its limits
+  (`RecvDirectionComplete`, §6.1 "MUST be able to process"). -/
+def ConnOk (E : Env) (c : Conn) (sendBytes recvBytes : Bytes) : Prop :=
   let t := c.trace
   let kexes := c.kexOutputs E.P
   let sid := (sessionId (kexes.map (·.H))).getD []
-  RecvLimits E.ownLimits ∧ c.ownIdent.SendValid ∧ RecvMatches c ∧
+  ∃ greeting sendWire recvWire,
+  -- the version exchange (§4.2, §5.1)
+  sendBytes = greeting ++ sendWire ∧ GreetingSendValid c.side c.ownIdent greeting ∧
+  PeerIdentOk c.side E.identMode recvBytes c.peerIdent recvWire ∧
+  (recvWire = [] → c.recvPayloads = []) ∧
+  RecvLimits E.ownLimits ∧ RecvMatches c ∧
   -- what it sends
   MaySendTraceOk c.side t ∧ KexWindowOk (sentMsgs t) ∧ BeforeFirstKexOk (sentMsgs t) ∧
   DisconnectRule t ∧
@@ -3696,10 +3788,11 @@ def ConnOk (E : Env) (c : Conn) (sendWire recvWire : Bytes) : Prop :=
   SendDirectionOk E.P c.dirs.1 kexes (E.peerIndicated.getD defaultPeerLimits)
     ((sentMsgs t).map encodeMsg) sendWire ∧
   RecvDirectionSound E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads ∧
+  (RecvStopped c ∨ RecvDirectionComplete E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads) ∧
   -- authentication and services
-  (c.side = .server → ServerAuthTraceOk E.auth sid t ∧ ServerAuthGateOk t ∧ BannerTraceOk t ∧
+  (c.side = .server → ServerAuthTraceOk E.P E.auth sid t ∧ ServerAuthGateOk t ∧ BannerTraceOk t ∧
     ServiceTraceOk E.services t) ∧
-  (c.side = .client → ClientAuthTraceOk E.multiStep t) ∧
+  (c.side = .client → ClientAuthTraceOk E.multiStep t ∧ ClientAuthSigOk E.P sid t) ∧
   -- connection protocol
   GlobalRepliesTraceOk E.globalSupported t ∧ ChanRepliesTraceOk E.chanSupported t ∧
   OpenRepliesTraceOk E.knownChanType t ∧ ChanSendOk t ∧ ChanNumberOk t ∧
@@ -3764,9 +3857,9 @@ def serviceObligation (side : Side) : Obligation where
 /-- RFC 4252 §5: "The server MUST process each request completely": every
 USERAUTH_REQUEST gets its outcome (a reply, abort by a later request, or
 silence after SUCCESS). -/
-def authObligation (side : Side) (A : AuthPolicy) : Obligation where
+def authObligation (side : Side) (Pr : Prims) (A : AuthPolicy) : Obligation where
   owed t i := side = .server ∧ ∃ u s a, (i, u, s, a) ∈ authRequestsRecv t
-  met t i := ∃ sid outs k u s a, ServerAuthTraceWith A sid t outs ∧
+  met t i := ∃ sid outs k u s a, ServerAuthTraceWith Pr A sid t outs ∧
     (authRequestsRecv t)[k]? = some (i, u, s, a) ∧ k < outs.length
 
 /-- RFC 4254 §4: a want-reply global request gets its reply. -/
@@ -3800,11 +3893,11 @@ def closeObligation : Obligation where
 /-- Every "MUST respond" of the RFCs, over the set of traces a party can
 produce. Together with `ConnOk` on each of its connections, this is what a
 conforming party satisfies. -/
-def PartyLive (side : Side) (A : AuthPolicy) (T : Party) : Prop :=
+def PartyLive (side : Side) (Pr : Prims) (A : AuthPolicy) (T : Party) : Prop :=
   T.Wf ∧ Obliged T (unimplementedObligation side) ∧ Obliged T kexinitObligation ∧
   Obliged T (negotiationObligation side) ∧ Obliged T (dhInitObligation side) ∧
   Obliged T (dhReplyObligation side) ∧ Obliged T (newkeysObligation side) ∧
-  Obliged T (serviceObligation side) ∧ Obliged T (authObligation side A) ∧
+  Obliged T (serviceObligation side) ∧ Obliged T (authObligation side Pr A) ∧
   Obliged T globalObligation ∧ Obliged T openObligation ∧
   Obliged T chanRequestObligation ∧ Obliged T closeObligation
 
