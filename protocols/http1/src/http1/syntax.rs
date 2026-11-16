@@ -11,11 +11,29 @@ pub(super) fn field_byte(byte: u8) -> bool {
     (byte == b'\t') | ((byte >= b' ') & (byte != 127))
 }
 
-pub(super) fn valid_target(method: &[u8], bytes: &[u8]) -> bool {
-    let mut target = Target::new(method == b"CONNECT", method == b"OPTIONS");
+fn same(bytes: &[u8], word: &[u8]) -> bool {
+    if bytes.len() != word.len() {
+        return false;
+    }
     let mut at = 0usize;
-    while let Some(byte) = bytes.get(at) {
-        target.take(*byte);
+    while at < bytes.len() {
+        if !super::same_byte(word.get(at), bytes.get(at), false) {
+            return false;
+        }
+        at = at.saturating_add(1);
+    }
+    true
+}
+
+pub(super) fn valid_target(method: &[u8], bytes: &[u8]) -> bool {
+    let mut target = Target::new(same(method, b"CONNECT"), same(method, b"OPTIONS"));
+    let mut at = 0usize;
+    while at < bytes.len() {
+        let byte = match bytes.get(at) {
+            Some(byte) => *byte,
+            None => return false,
+        };
+        target.take(byte);
         at = at.saturating_add(1);
     }
     target.result.is_ok() && target.end()
