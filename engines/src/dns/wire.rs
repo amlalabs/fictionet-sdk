@@ -93,22 +93,23 @@ fn answer(kind: u16, bytes: &[u8]) -> Option<Address> {
 }
 
 fn read_event<P: Parse, B: AsRef<[u8]>>(
+    now: Time,
     parser: &mut P,
     piece: &mut Piece<B>,
 ) -> Result<fictionet_codec::Fed<P::Out>, Failure> {
-    parser.step(Time(0), piece);
+    parser.step(now, piece);
     match parser.next() {
         Some(Ok(event)) => Ok(event),
         _ => Err(Failure::Message),
     }
 }
 
-pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Failure> {
+pub(crate) fn parse<B: AsRef<[u8]>>(now: Time, mut piece: Piece<B>) -> Result<Message, Failure> {
     if piece.start() != 0 || piece.len() > 512 {
         return Err(Failure::Message);
     }
     let mut parser = wire::Message::parser();
-    let first = read_event(&mut parser, &mut piece)?;
+    let first = read_event(now, &mut parser, &mut piece)?;
     if first.is_last() {
         return Err(Failure::Message);
     }
@@ -118,7 +119,7 @@ pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Fail
     if header.questions != 1 || header.flags & 0x7800 != 0 {
         return Err(Failure::Message);
     }
-    let question = read_event(&mut parser, &mut piece)?;
+    let question = read_event(now, &mut parser, &mut piece)?;
     let mut complete = question.is_last();
     let WireEvent::Question(question) = question.found() else {
         return Err(Failure::Message);
@@ -131,7 +132,7 @@ pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Fail
     let mut address = None;
     let mut valid = true;
     while !complete && valid {
-        match read_event(&mut parser, &mut piece) {
+        match read_event(now, &mut parser, &mut piece) {
             Ok(event) => {
                 complete = event.is_last();
                 if let WireEvent::Record(Section::Answer, record) = event.found() {
@@ -219,13 +220,13 @@ pub(crate) fn encode(
     })
 }
 
-fn hear<B: AsRef<[u8]>>(datagram: Datagram<B>) -> Heard {
+fn hear<B: AsRef<[u8]>>(now: Time, datagram: Datagram<B>) -> Heard {
     let Datagram::Packet {
         source,
         destination,
         bytes,
     } = datagram;
-    match parse(bytes) {
+    match parse(now, bytes) {
         Ok(message) => Heard::Message {
             source,
             destination,
@@ -245,7 +246,7 @@ impl<B: AsRef<[u8]>, const N: usize> Takes<Datagram<B>> for Authority<N> {
     }
 
     fn take(&mut self, now: Time, item: Datagram<B>) {
-        Takes::<Heard>::take(self, now, hear(item));
+        Takes::<Heard>::take(self, now, hear(now, item));
     }
 }
 
@@ -273,7 +274,7 @@ impl<B: AsRef<[u8]>> Takes<Datagram<B>> for Resolver {
     }
 
     fn take(&mut self, now: Time, item: Datagram<B>) {
-        Takes::<Heard>::take(self, now, hear(item));
+        Takes::<Heard>::take(self, now, hear(now, item));
     }
 }
 
