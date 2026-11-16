@@ -68,7 +68,7 @@ fn same_family(a: &Address, b: &Address) -> bool {
 }
 
 /// An endpoint: an address, or every local address (`None`), and a port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Binding {
     pub address: Option<Address>,
     pub port: u16,
@@ -101,6 +101,16 @@ impl Binding {
         }
     }
 }
+
+/// Written out: the derived `PartialEq` compares the `Option` field with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for Binding {
+    fn eq(&self, other: &Binding) -> bool {
+        self.same(other)
+    }
+}
+
+impl Eq for Binding {}
 
 /// A datagram IP passes up (RFC 768 IP Interface, RFC 1122 4.1.3.2,
 /// 4.1.3.5): the IP header's addresses, the specific destination, the
@@ -204,7 +214,7 @@ pub enum SendError {
     NoSourceAddress,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Answer {
     Bound {
         address: Option<Address>,
