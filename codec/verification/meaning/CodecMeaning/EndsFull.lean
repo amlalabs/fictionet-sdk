@@ -279,7 +279,7 @@ length parser reads `D`, a `Single` verdict that wants a byte at the start,
 that a length value `v` is the number `len v`, and a length refusal `e`
 becomes `flaw e`. -/
 theorem counted_ends_full {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C → error.Flaw}
-    (s0 : R) (hpar : L.parser = ok s0) (hR : (layoutParser L).Reads s0 D)
+    (s0 : R) (hpar : L.parser = ok s0) (hR : (layoutParser L).ReadsFrom s0 D)
     (hD : ∀ l, (D l).Single) (hopen : ∃ e, D [] = .short e)
     (hw : ∀ v, ∃ w : U64, number.wide v = ok w ∧ w.val = len v)
     (hi : ∀ e, L.coreconvertIntoInst.into e = ok (flaw e))
@@ -333,7 +333,7 @@ theorem counted_ends_full {D : Bytes → Verdict V C} {len : V → Nat} {flaw : 
       change (BC).byte c b = ok c' at hb
       rcases hc with hg' | ⟨hl, p, hp, hf⟩ | ⟨k, hl, hk⟩
       · rw [hg] at hg'; cases hg'
-      · rw [counted_byte_open L number lawP c b hg hl hf] at hb
+      · rw [counted_byte_open L number lawP c ((layoutParser L).reach_of_feed .start hp) b hg hl hf] at hb
         have hp' : (layoutParser L).feed s0 (p ++ [b]) = ((layoutParser L).byte c.length b, []) := by
           simp only [Parser.feed]
           rw [feed_append _ _ _ _ _ _ hp]
@@ -410,7 +410,7 @@ theorem counted_ends_full {D : Bytes → Verdict V C} {len : V → Nat} {flaw : 
       · cases hg : c.given with
         | true => rfl
         | false =>
-          have := fullMeaning_of_eq _ _ _ ((counted_full_open L number lawP c hg hl).trans
+          have := fullMeaning_of_eq _ _ _ ((counted_full_open L number lawP c ((layoutParser L).reach_of_feed .start hp) hg hl).trans
             (by rw [hf]))
           change (layoutParser PL).full c = false at this
           rw [this] at hfull; cases hfull
