@@ -1,2212 +1,1458 @@
-/-
-HTTP/1.1 engine specification: RFC 9112 (HTTP/1.1 message syntax, framing
-and connection management) and the parts of RFC 9110 (HTTP semantics) that
-one HTTP/1.1 connection needs. Section numbers without an RFC name are RFC
-9112; "9110 n" is RFC 9110 section n.
+/-!
+# HTTP/1 connection engine
 
-The engine is one end of one HTTP/1.1 connection, as a client (user agent)
-or as an origin server. It reads octets, frames messages, hands heads and
-body octets to the application, writes the application's messages, and
-decides when the connection persists or closes. The specification has five
-layers, each stated as the RFC states it:
+RFC 9112 and the connection-dependent rules of RFC 9110. Section numbers
+below always include the RFC number. This is a client (user agent) or origin
+server, including an origin that accepts CONNECT. A proxy's forwarding,
+second connection, authentication, caching and target selection are not the
+work of this endpoint. They belong to the corresponding intermediary or
+application (RFC 9110 3.3, 7.3, 7.6, 9.3.6; RFC 9111).
 
-1. Octets, lines and syntax (2.1, 2.2, 2.3, 3, 4, 5, 5.1, 5.2, 7.1, 7.1.1;
-   9110 5.5, 5.6). Where the RFC lets a recipient either reject or repair
-   (bare CR, bare LF, obs-fold, whitespace after the start-line, NUL and
-   other CTLs, whitespace before the colon, lenient start-line parsing),
-   each occurrence may take either path: `Fix` records the choice per line
-   and `ReadHead` ranges over every allowed choice. A recipient never
-   rejects a strictly valid head (`readHead` with no fixes).
-2. Field semantics: Host (3.2; 9110 7.2; RFC 3986 3.2.2, 3.2.3),
-   Content-Length (9110 8.6), Transfer-Encoding as a list over all its field
-   lines (6.1; 9110 5.2, 5.3, 10.1.4), Connection (9110 7.6.1; 9.3, 9.6) and
-   Expect (9110 10.1.1). Numbers are exact naturals, and a value above the
-   engine's configured bound is a named fault (9110 8.6, 7.1), never a
-   truncated value.
-3. Message body length (6.3) in the RFC's order of precedence, for requests
-   and responses separately, with each fault named (`Fault`) and mapped to
-   the status a server must send (`Fault.Status`).
-4. Connection behavior (`Move`, `Step`): the queue of outstanding requests
-   (9.2), pipelined requests at the server (9.3.2), 1xx responses before the
-   final one (9110 15.2), 100-continue (9110 10.1.1), persistence and close
-   (9.3, 9.6), CONNECT tunnels (9110 9.3.6), incomplete messages (8), and
-   what the engine writes (sender rules: 2.2, 3.2, 5.2, 6.1, 6.2, 6.3, 7.4,
-   9.5; 9110 5.3, 5.6.1.1, 6.2, 7.2, 8.6, 9.3.2, 9.3.6, 10.1.1, 15, 15.2).
-5. Liveness (`Liveness`): the obligations that the RFC states as
-   "ultimately" or "after", each with the fairness assumption it needs and
-   why the RFC places it there.
+## INTERFACE
 
-Errors. A request fault makes the server answer with the fault's status in
-request order and then close (3.2, 5.1, 5.2, 6.1, 6.3 rules 4 and 5, 2.2,
-9110 5.4, 8.6, 15.5.14, 15.5.15, 15.6.2, 15.6.6). A response fault makes the
-client report the error, discard the response and close (6.3 rule 5;
-9.2). An incomplete message is reported as incomplete (8; 6.3 rule 6),
-and so is a response whose chunked decoding fails, after its cause (8,
-`BodyFault`).
+* Below: an established reliable ordered duplex stream, optionally TLS.
+  Transport output is a FIFO; halfClose and close occur AFTER preceding
+  writes. Over TLS both operations send close_notify before transport
+  closure, and server close attempts the closure-alert exchange. The
+  transport reports EOF only after delivering all preceding data, and says
+  whether closure was clean (RFC 9112 9.1, 9.5, 9.6, 9.8).
+* Between stream and engine: the HTTP/1 protocol codec specified in
+  protocols/http1/verification/spec/Spec.lean. It supplies decoded Request
+  and Response heads (content and trailers initially empty), BodyKind, content Bytes, end-of-body with trailers, and diagnosed errors. It gets
+  the oldest outstanding request's method from decoderMethod when framing
+  a response. It must stop at every head/body boundary until the engine
+  supplies the next context, including when bytes and EOF arrive together.
+  Bytes after a switch are retained for the new protocol, never discarded
+  or speculatively interpreted as another HTTP message.
+  Handoff transfers that same codec and its buffered stream, after queued
+  HTTP writes. A server that sends an early 101 transfers its still-active
+  HTTP request-body context too: the adapter must finish that HTTP body
+  before treating subsequent incoming bytes as the new protocol. The new
+  protocol still owes the original request's response (RFC 9110 7.8).
+* Above: request/response heads, content, finish with trailers, processing
+  notifications, optional decisions about an early final response, and
+  connection closure. User outputs are a FIFO. Numbers identifying local
+  exchanges are local handles, never wire fields (RFC 9112 9.2).
+  Actual resource execution uses process/processed; merely parsing or
+  delivering a head is not processing. A final response ends that request's
+  processing. This distinguishes safe parallel execution from pipelined I/O.
+* The Request, Response, Version, Target, Authority, AbsUri, Field, TransferCoding and BodyKind below have the names and shapes of the
+  corresponding Http1Spec types. Body input/output is a streaming projection
+  of Request.content/Response.content and their trailers. These temporary
+  declarations are to be replaced by imports, not by a second parser.
+* Codec contract: incoming heads and bodies satisfy RecvRequestHead, RecvResponse, Framing and ReadBody for their current context, or yield the
+  applicable RequestError/FramingError instead. In particular the codec
+  enforces Host, target forms, limits, exact numeral conversion, chunking, field syntax and all allowed repairs. Content is the actual ordered
+  content after removing final chunked, with other transfer codings retained.
+  A chunked end is emitted only after the last chunk AND the complete
+  trailer section. Limits are fixed for the connection and support at least
+  8000-octet request lines. Errors cannot be invented for valid in-limit
+  messages. An engine must consume every codec event as described here.
+  EOF follows all complete body-end events, even when no further octets were
+  needed to detect the boundary. TLS errors cannot revoke completed messages.
+* Codec sender contract: a writeRequest/writeResponse plus its following
+  data and finish satisfy RequestSendOk/ResponseSendOk and the SHOULD-level
+  sender rules in the protocol spec. Sender context is supplied from this
+  state, not chosen to excuse a violation: peer version, original request, chosen body kind, actual content size when known, representation lengths
+  for HEAD/304, acceptable transfer codings from TE, and trailers. This
+  includes Host identity even for origin-form, valid fields with no reserved
+  Close field, Connection options for connection-specific fields and no
+  end-to-end options, Content-Length/Transfer-Encoding exclusivity, no 1xx
+  to HTTP/1.0, no forbidden framing fields on 1xx/204/CONNECT success, chunked exactly once and final where required, TE weights and no chunked
+  in TE, Upgrade in Connection, and trailer restrictions. Invalid application
+  messages are rejected by that codec before submission; invalid-command
+  handling has no wire effect. Per-message grammar is intentionally not
+  duplicated in this engine (RFC 9112 2-7; RFC 9110 2.2, 5, 6.5, 7.2, 7.6.1, 7.8, 8.6, 10.1.1, 10.1.4, 15).
 
-Conventions. A SHOULD is stated as a requirement unless the section below
-it says the deviation is an allowed choice. Where the RFC allows several
-outcomes, the relation allows all of them. Every rejection names the RFC
-rule it comes from, so an engine that accepts a valid message cannot reject
-it, and an engine that rejects everything does not satisfy `Step`.
+The boundary is not permission to pass arbitrary framing flags: BodyKind
+must be the protocol Framing result for the actual head and oldest method.
+For example, invalid Content-Length cannot become a length, requests cannot
+be close-delimited, HEAD/1xx/204/304 have no body, and CONNECT switches only
+at the successful response boundary. RFC 9112 6.3 precedence is the codec's
+job; connection consequences of that result are the engine's job.
 
-Left out, with the reason:
-- Upgrade and 101 (9110 7.8, 15.2.2): a server MAY ignore Upgrade, and this
-  engine always does; its clients never send Upgrade. So a 101 is never sent
-  and a received 101 answers a request that offered no protocol, which
-  9110 7.8 forbids (`Fault.switching`).
-- Client pipelining (9.3.2): a client MAY pipeline. This engine's client
-  sends a request only when no request is outstanding. The server side
-  accepts pipelined requests as the RFC requires.
-- Timeouts (9.5): the RFC states only SHOULDs for them and the engine has
-  no timers. The other 9.5 rule, ceasing a request body when the server
-  answers and closes, is stated (`ceaseBody`).
-  A client sending 100-continue therefore never waits for 100 (9110 10.1.1
-  lets it proceed at once).
-- Proxies, gateways and tunnels as intermediaries (3.2.2 proxy rules, 5.1
-  and 5.2 proxy rules, 6.3 rule 3 forwarding, 9110 7.6, 9.3.6 intermediary
-  rules): the engine is an endpoint. A client may be configured to send its
-  requests to a proxy (`Config.toProxy`); that changes only the
-  request-target form it sends (3.2.1, 3.2.2).
-- Target URI reconstruction (3.3) and resource semantics (9110 7, 9, 15):
-  the application's. The engine checks the request-target's form and
-  octets (3.2), the Host field (3.2) and the CONNECT port (9110 9.3.6).
-  Method semantics appear only where framing depends on them (HEAD,
-  CONNECT, OPTIONS). A method within the request-line limit passes through,
-  and a method the application does not implement is the application's to
-  answer (9110 9.1, 15.6.2). A method too long for any request-line within
-  the limit is longer than any the engine passes on, so the engine answers it with 501
-  itself (3, `Fault.methodTooLong`).
-- Transfer codings other than chunked (7.2, 7.3): decoding them is outside
-  the engine; `Config.decodes` says which the application can decode, and a
-  request using another gets 501 (6.1).
-- Trailer field semantics (9110 6.5): trailers are read and checked as
-  fields, then delivered separately or discarded, which 7.1.2 allows; they
-  are never merged into the header section (7.1.2 MUST NOT). The engine
-  writes no trailers and no chunk extensions.
-- Content-Length accuracy for HEAD and 304 responses the application writes
-  (9110 8.6): it depends on the representation, which only the application
-  knows. For the error responses the engine writes itself, the rule is
-  stated (`Wire.error`).
-- Host identity with the target URI for origin-form requests (3.2): the
-  target URI is the application's; the engine checks identity where the
-  request-target carries the authority (absolute-form).
-- message/http and application/http (10), caching (RFC 9111), TLS
-  initiation (9.7). TLS closure (9.8) enters as the `clean` flag of a peer
-  close: false when the transport reports an incomplete close.
+MUST and MUST NOT are premises or fixed results. SHOULD is required here.
+MAY and unspecified policies remain choices: pipelining, HTTP/1.0 keep-alive,
+early responses with drain or closure, Upgrade, timeout durations or no idle
+timeout, waiting for 100 or sending immediately, selective trailer retention,
+and arbitrary application closure. Ticks advance milliseconds; no wall clock
+or network I/O occurs here. Internal drive steps service already-enabled
+obligations, never wait for request content before sending a required 100.
+
+RFC 9112 3.3 URI reconstruction and RFC 9110 resource semantics, Date, content
+negotiation and representation metadata need the application. The engine
+delivers the protocol Request.hostInfo (absolute-form overrides Host) without
+rewriting it. The application supplies real resource facts for Upgrade and
+retry safety; a Boolean invented by an implementation is not such a fact.
+Connection establishment and concurrency across connections are the owner's
+job (RFC 9112 9.1, 9.4). Recovery below states the rules that owner must carry
+across connections. TLS initiation and alerts are the TLS engine's job;
+HTTP data goes only in TLS application data (RFC 9112 9.7-9.8). Media types
+message/http and application/http are content, not connection framing
+(RFC 9112 10). Registration procedures in RFC 9112 7.3 and RFC 9110 16 apply
+to specification authors, not this endpoint.
 -/
 
 namespace HttpSpec
 
-/-! ## Roles -/
+set_option autoImplicit false
 
-/-- Section 2.1: a client sends requests and reads responses; a server reads
-requests and sends responses. -/
-inductive Role where
-  | client | server
-  deriving DecidableEq, Repr
+/-! ## Protocol values, without wire grammar -/
 
-/-! ## Octets (RFC 5234 Appendix B.1; 9110 5.5, 5.6.2, 5.6.3, 5.6.4) -/
+/-- Http1Spec.Bytes: RFC 9112 2.2, octets rather than Unicode characters. -/
+abbrev Bytes := List UInt8
 
-abbrev Octets := List UInt8
+/-- ASCII constants for semantic comparisons only (RFC 9110 5.1). -/
+def bytes (s : String) : Bytes := s.toList.map (fun c => c.toNat.toUInt8)
 
-/-- The US-ASCII octets of a string literal (2.2: messages are parsed as
-octets in a superset of US-ASCII). -/
-def bytes (s : String) : Octets := s.toList.map (fun c => c.toNat.toUInt8)
-
-def SP : UInt8 := 32
-def HTAB : UInt8 := 9
-def CR : UInt8 := 13
-def LF : UInt8 := 10
-def NUL : UInt8 := 0
-def DQUOTE : UInt8 := 34
-def BACKSLASH : UInt8 := 92
-def COMMA : UInt8 := 44
-def SEMI : UInt8 := 59
-def COLON : UInt8 := 58
-def EQUALS : UInt8 := 61
-def DOT : UInt8 := 46
-def SLASH : UInt8 := 47
-def PERCENT : UInt8 := 37
-
-def inRange (lo hi b : UInt8) : Bool := decide (lo ≤ b) && decide (b ≤ hi)
-
-def isDigit (b : UInt8) : Bool := inRange 48 57 b
-def isAlpha (b : UInt8) : Bool := inRange 65 90 b || inRange 97 122 b
-def isHexDig (b : UInt8) : Bool := isDigit b || inRange 65 70 b || inRange 97 102 b
-def isVChar (b : UInt8) : Bool := inRange 0x21 0x7E b
-/-- 9110 5.5: obs-text = %x80-FF. -/
-def isObsText (b : UInt8) : Bool := inRange 0x80 0xFF b
-/-- 9110 5.6.3: OWS and RWS are made of SP and HTAB. -/
-def isWS (b : UInt8) : Bool := b == SP || b == HTAB
-def isCtl (b : UInt8) : Bool := inRange 0 0x1F b || b == 0x7F
-/-- 9110 5.6.2: tchar. -/
-def isTChar (b : UInt8) : Bool := isDigit b || isAlpha b || (bytes "!#$%&'*+-.^_`|~").contains b
-/-- 9110 5.6.2: token = 1*tchar. -/
-def isToken (s : Octets) : Bool := !s.isEmpty && s.all isTChar
-
-/-- Case folding for case-insensitive names and options (9110 5.1, 7.6.1,
-10.1.1; 7: transfer coding names). -/
-def lower (b : UInt8) : UInt8 := if inRange 65 90 b then b + 32 else b
-def lowerAll (s : Octets) : Octets := s.map lower
-
-def trimLeft (s : Octets) : Octets := s.dropWhile isWS
-def trimRight (s : Octets) : Octets := (s.reverse.dropWhile isWS).reverse
-/-- 5.1 and 9110 5.5: OWS before and after a field value is not part of it. -/
-def trim (s : Octets) : Octets := trimRight (trimLeft s)
-
-def splitWhen (p : UInt8 → Bool) : Octets → List Octets
-  | [] => [[]]
-  | x :: xs =>
-    if p x then [] :: splitWhen p xs
-    else match splitWhen p xs with
-      | [] => [[x]]
-      | w :: ws => (x :: w) :: ws
-
-def splitOn (sep : UInt8) (s : Octets) : List Octets := splitWhen (· == sep) s
-
-def joinWith (sep : UInt8) : List Octets → Octets
-  | [] => []
-  | [w] => w
-  | w :: ws => w ++ sep :: joinWith sep ws
-
-/-! ## Numerals (9110 8.6; 7.1) -/
-
-/-- 9110 8.6: Content-Length = 1*DIGIT, read as an exact natural number. -/
-def decimal (s : Octets) : Option Nat :=
-  if !s.isEmpty && s.all isDigit then some (s.foldl (fun n d => 10 * n + (d.toNat - 48)) 0)
-  else none
-
-def hexValue (b : UInt8) : Nat :=
-  if isDigit b then b.toNat - 48 else if inRange 65 70 b then b.toNat - 55 else b.toNat - 87
-
-/-- 7.1: chunk-size = 1*HEXDIG, read as an exact natural number. -/
-def hexadecimal (s : Octets) : Option Nat :=
-  if !s.isEmpty && s.all isHexDig then some (s.foldl (fun n d => 16 * n + hexValue d) 0)
-  else none
-
-/-! ## Quoted strings and lists (9110 5.6.1, 5.6.4) -/
-
-/-- 9110 5.6.4: qdtext. -/
-def isQdText (b : UInt8) : Bool :=
-  b == HTAB || b == SP || b == 0x21 || inRange 0x23 0x5B b || inRange 0x5D 0x7E b || isObsText b
-
-/-- The rest of a quoted-string after its opening DQUOTE (9110 5.6.4). -/
-def quotedRest : Octets → Bool
-  | [] => false
-  | b :: tl =>
-    if b == DQUOTE then tl.isEmpty
-    else if b == BACKSLASH then
-      match tl with
-      | [] => false
-      | c :: more => (c == HTAB || c == SP || isVChar c || isObsText c) && quotedRest more
-    else isQdText b && quotedRest tl
-
-def quotedString : Octets → Bool
-  | [] => false
-  | b :: tl => b == DQUOTE && quotedRest tl
-
-/-- Splits at `sep` outside quoted strings. -/
-def splitTopAux (sep : UInt8) : Bool → Bool → Octets → Octets → List Octets
-  | _, _, cur, [] => [cur.reverse]
-  | quoted, escaped, cur, b :: rest =>
-    if quoted then
-      if escaped then splitTopAux sep true false (b :: cur) rest
-      else if b == BACKSLASH then splitTopAux sep true true (b :: cur) rest
-      else if b == DQUOTE then splitTopAux sep false false (b :: cur) rest
-      else splitTopAux sep true false (b :: cur) rest
-    else if b == sep then cur.reverse :: splitTopAux sep false false [] rest
-    else if b == DQUOTE then splitTopAux sep true false (b :: cur) rest
-    else splitTopAux sep false false (b :: cur) rest
-
-def splitTop (sep : UInt8) (s : Octets) : List Octets := splitTopAux sep false false [] s
-
-/-- 9110 5.6.1.2: a recipient parses a list and ignores empty elements. -/
-def listMembers (v : Octets) : List Octets :=
-  ((splitTop COMMA v).map trim).filter (fun m => !m.isEmpty)
-
-/-- 9110 5.6.1.1: a sender does not generate empty list elements. -/
-def noEmptyMembers (v : Octets) : Bool :=
-  v.isEmpty || (splitTop COMMA v).all (fun m => !(trim m).isEmpty)
-
-/-! ## Lines (2.1, 2.2) -/
-
-/-- One received line: the octets before its LF, without a CR that comes
-right before the LF. `crlf` is false when the line ended in a bare LF. Any
-CR left in `body` is a bare CR (2.2). -/
-structure RawLine where
-  body : Octets
-  crlf : Bool
-  deriving DecidableEq, Repr
-
-def takeLine (s : Octets) : Option (RawLine × Octets) :=
-  match s.span (fun b => b != LF) with
-  | (_, []) => none
-  | (pre, _ :: rest) =>
-    match pre.getLast? with
-    | some c => if c == CR then some (⟨pre.dropLast, true⟩, rest) else some (⟨pre, false⟩, rest)
-    | none => some (⟨[], false⟩, rest)
-
-/-- Lines up to and including the first empty line (2.1: the header
-section ends at an empty line; 7.1.2: so does the trailer section). -/
-def takeSection : Nat → Octets → Option (List RawLine × Octets)
-  | 0, _ => none
-  | fuel + 1, s =>
-    match takeLine s with
-    | none => none
-    | some (l, rest) =>
-      if l.body.isEmpty then some ([l], rest)
-      else match takeSection fuel rest with
-        | none => none
-        | some (ls, r) => some (l :: ls, r)
-
-def takeHead (s : Octets) : Option (List RawLine × Octets) := takeSection (s.length + 1) s
-
-/-- Octets before the first LF, including a CR before it. -/
-def lineLength (s : Octets) : Nat := (s.takeWhile (fun b => b != LF)).length
-
-/-- The section starting at `s` is longer than `limit` octets, or has not
-ended within it. -/
-def sectionTooLong (limit : Nat) (s : Octets) : Bool :=
-  match takeHead s with
-  | none => decide (limit < s.length)
-  | some (_, rest) => decide (limit < s.length - rest.length)
-
-/-! ## Start lines (2.3, 3, 4; 9110 2.5, 6.2, 15) -/
-
+/-- Http1Spec.Version: RFC 9112 2.3. -/
 structure Version where
   major : Nat
   minor : Nat
   deriving DecidableEq, Repr
 
-/-- 9110 6.2: a recipient processes a higher 1.x minor version as the
-highest it implements, 1.1. -/
-def Version.atLeast11 (v : Version) : Bool := v.major == 1 && decide (1 ≤ v.minor)
+/-- RFC 9110 2.5, 6.2: higher minor versions retain compatible semantics. -/
+def Version.atLeast11 (v : Version) : Bool := v.major == 1 && 1 ≤ v.minor
 
-/-- 2.3: HTTP-version = "HTTP" "/" DIGIT "." DIGIT, case-sensitive. -/
-def parseVersion (s : Octets) : Option Version :=
-  if s.length == 8 && s.take 5 == bytes "HTTP/" then
-    match s.drop 5 with
-    | [d1, dot, d2] =>
-      if isDigit d1 && dot == DOT && isDigit d2 then some ⟨d1.toNat - 48, d2.toNat - 48⟩ else none
-    | _ => none
-  else none
-
-inductive StartLine where
-  | request (method target : Octets) (version : Version)
-  | status (version : Version) (code : Nat)
+/-- Http1Spec.Authority: RFC 3986 3.2; validated by the protocol codec. -/
+structure Authority where
+  userinfo : Option Bytes
+  host : Bytes
+  port : Option Bytes
   deriving DecidableEq, Repr
 
+/-- Http1Spec.AbsUri: RFC 3986 4.3; validated by the protocol codec. -/
+structure AbsUri where
+  scheme : Bytes
+  authority : Option Authority
+  path : Bytes
+  query : Option Bytes
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.Target: RFC 9112 3.2.1-3.2.4. -/
+inductive Target where
+  | origin (path : Bytes) (query : Option Bytes)
+  | absolute (uri : AbsUri)
+  | authority (host : Bytes) (port : Bytes)
+  | asterisk
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.Field: RFC 9110 5, preserving order and original values. -/
 structure Field where
-  name : Octets
-  value : Octets
+  name : Bytes
+  value : Bytes
   deriving DecidableEq, Repr
 
-structure Head where
-  start : StartLine
-  fields : List Field
+/-- Http1Spec.TransferCoding: RFC 9110 10.1.4, parameters already unquoted. -/
+structure TransferCoding where
+  name : Bytes
+  params : List (Bytes × Bytes)
   deriving DecidableEq, Repr
 
-/-- 3.2: no whitespace is allowed in the request-target. The request-line
-parser takes it as one run of visible characters; its grammar, by form, is
-checked afterwards (`targetFormOk`, a `badTarget` fault). -/
-def targetOctets (t : Octets) : Bool := !t.isEmpty && t.all isVChar
-
-/-- 3: request-line = method SP request-target SP HTTP-version. -/
-def parseRequestLine (body : Octets) : Option StartLine :=
-  match splitOn SP body with
-  | [m, t, v] => if isToken m && targetOctets t then (parseVersion v).map (StartLine.request m t) else none
-  | _ => none
-
-/-- 4: status-line = HTTP-version SP status-code SP [ reason-phrase ], with
-status-code = 3DIGIT and reason-phrase = 1*( HTAB / SP / VCHAR / obs-text ). -/
-def parseStatusLine (body : Octets) : Option StartLine :=
-  match parseVersion (body.take 8), body.drop 8 with
-  | some v, s1 :: c1 :: c2 :: c3 :: s2 :: reason =>
-    if s1 == SP && s2 == SP && isDigit c1 && isDigit c2 && isDigit c3 &&
-        reason.all (fun b => isWS b || isVChar b || isObsText b) then
-      some (.status v ((c1.toNat - 48) * 100 + (c2.toNat - 48) * 10 + (c3.toNat - 48)))
-    else none
-  | _, _ => none
-
-/-- 3 and 4: the whitespace a recipient MAY treat as SP: SP, HTAB, VT, FF
-and bare CR. -/
-def isLooseWS (b : UInt8) : Bool := b == SP || b == HTAB || b == 0x0B || b == 0x0C || b == CR
-
-def words (s : Octets) : List Octets := (splitWhen isLooseWS s).filter (fun w => !w.isEmpty)
-
-/-- 3 and 4 (MAY): parsing on whitespace-delimited word boundaries,
-ignoring leading and trailing whitespace. The result is the start-line with
-single SP separators; a status-line keeps the SP before its (possibly
-empty) reason. -/
-def normalizeStart (role : Role) (body : Octets) : Octets :=
-  match role, words body with
-  | .server, ws => joinWith SP ws
-  | .client, v :: c :: rest => v ++ [SP] ++ c ++ [SP] ++ joinWith SP rest
-  | .client, ws => joinWith SP ws
-
-/-! ## Reading a head (2.2, 5, 5.1, 5.2; 9110 5.5) -/
-
-/-- The repairs a recipient applies to one received line, each one a choice
-the RFC allows in place of rejecting:
-- `lf`: accept a bare LF as the line terminator (2.2 MAY).
-- `cr`: replace each bare CR with SP (2.2).
-- `nul`: replace each NUL in the field value with SP (9110 5.5).
-- `ctl`: retain other CTLs in the value of a field the engine does not
-  interpret, a safe context (9110 5.5 MAY; `valueOk`).
-- `colon`: drop whitespace between field name and colon; only a client may
-  (5.1: a server MUST reject).
-- `lenient`: whitespace-delimited start-line parsing (3, 4 MAY).
-- `skip`: ignore a whitespace-preceded line before the first field (2.2).
-- `join`: replace an obs-fold with SP (5.2); a client MUST (5.2). -/
-structure Fix where
-  lf : Bool := false
-  cr : Bool := false
-  nul : Bool := false
-  ctl : Bool := false
-  colon : Bool := false
-  lenient : Bool := false
-  skip : Bool := false
-  join : Bool := false
+/-- Http1Spec.BodyKind: RFC 9112 6.3; switched is RFC 9110 7.8. -/
+inductive BodyKind where
+  | none | tunnel | switched
+  | chunked (others : List TransferCoding)
+  | untilClose (codings : List TransferCoding)
+  | untilCloseOpaque
+  | length (n : Nat)
   deriving DecidableEq, Repr
 
-def Fix.strict : Fix := {}
-
-/-- What a server rejects with 400, and what makes a client reject a
-response (2.2, 3, 4, 5.1, 5.2; 9110 5.5). -/
-inductive SyntaxError where
-  | bareLF | bareCR | startLine | wsAfterStartLine | obsFold | spaceBeforeColon
-  | fieldName | fieldValue
+/-- Http1Spec.Request: RFC 9112 3, 6, 7.1.2. For head events, content and
+trailers are empty. hostInfo is already selected per RFC 9112 3.2.2. -/
+structure Request where
+  method : Bytes
+  target : Target
+  version : Version
+  headers : List Field
+  content : Bytes
+  codings : List TransferCoding
+  trailers : List Field
+  hostInfo : Option Bytes
   deriving DecidableEq, Repr
 
-def terminated (f : Fix) (l : RawLine) : Bool := l.crlf || f.lf
-
-/-- 2.2: a bare CR makes the element invalid, unless replaced with SP. -/
-def crFixed (f : Fix) (s : Octets) : Except SyntaxError Octets :=
-  if s.contains CR then
-    if f.cr then .ok (s.map (fun b => if b == CR then SP else b)) else .error .bareCR
-  else .ok s
-
-def parseStart (role : Role) (f : Fix) (l : RawLine) : Except SyntaxError StartLine :=
-  if !terminated f l then .error .bareLF else
-  let parsed : Except SyntaxError Octets :=
-    if f.lenient then .ok (normalizeStart role l.body) else crFixed f l.body
-  match parsed with
-  | .error e => .error e
-  | .ok body =>
-    let line := match role with
-      | .server => parseRequestLine body
-      | .client => parseStatusLine body
-    match line with
-    | some s => .ok s
-    | none => .error .startLine
-
-/-- The fields whose values the engine itself parses, for framing,
-persistence, the request-target's authority and 100-continue (3.2, 6.1,
-6.3, 7.4, 9.3, 9.6; 9110 7.2, 7.6.1, 8.6, 10.1.1). A value of one of them is
-never a safe context in the sense of 9110 5.5: the engine is the HTTP parser
-that processes it. -/
-def interpreted (name : Octets) : Bool :=
-  [bytes "connection", bytes "content-length", bytes "transfer-encoding", bytes "host",
-    bytes "expect", bytes "te"].contains (lowerAll name)
-
-/-- 9110 5.5: field-value = *field-content of VCHAR, obs-text, SP and HTAB.
-CR, LF and NUL are invalid. Other CTLs MAY be retained "when they appear
-within a safe context (e.g., an application-specific quoted string that will
-not be processed by any downstream HTTP parser)": only in the value of a
-field the engine does not interpret (`interpreted`). -/
-def valueOk (f : Fix) (name v : Octets) : Bool :=
-  v.all (fun b => isVChar b || isObsText b || isWS b ||
-    (f.ctl && !interpreted name && isCtl b && b != NUL && b != CR && b != LF))
-
-def fieldValue (f : Fix) (name post : Octets) : Except SyntaxError Octets :=
-  let fixed : Except SyntaxError Octets :=
-    if post.contains NUL then
-      if f.nul then .ok (post.map (fun b => if b == NUL then SP else b)) else .error .fieldValue
-    else .ok post
-  match fixed with
-  | .error e => .error e
-  | .ok p => if valueOk f name (trim p) then .ok (trim p) else .error .fieldValue
-
-/-- 5 and 5.1: field-line = field-name ":" OWS field-value OWS. -/
-inductive LineShape where
-  | field (name post : Octets)
-  | spaceBeforeColon (name post : Octets)
-  | continuation (text : Octets)
-  | malformed
+/-- Http1Spec.Response: RFC 9112 4, 6, 7.1.2. An opaque Transfer-Encoding
+retains codings = none, rather than pretending no coding was present. -/
+structure Response where
+  version : Version
+  status : Nat
+  reason : Bytes
+  headers : List Field
+  content : Bytes
+  codings : Option (List TransferCoding)
+  trailers : List Field
   deriving DecidableEq, Repr
 
-def lineShape (body : Octets) : LineShape :=
-  match body with
-  | [] => .malformed
-  | b :: _ =>
-    if isWS b then .continuation body else
-    match body.span (fun x => x != COLON) with
-    | (_, []) => .malformed
-    | (pre, _ :: post) =>
-      if !isToken (trimRight pre) then .malformed
-      else if (trimRight pre).length == pre.length then .field pre post
-      else .spaceBeforeColon (trimRight pre) post
+/-! ## Connection-relevant field semantics -/
 
-/-- 5.2: an obs-fold is replaced by SP. -/
-def joinFold (a : Field) (more : Octets) : Field := { a with value := trim (a.value ++ [SP] ++ more) }
+/-- RFC 9110 5.1, 7.6.1, 10.1.1: ASCII case-insensitive comparison. -/
+def lower (x : UInt8) : UInt8 := if 65 ≤ x && x ≤ 90 then x + 32 else x
 
-/-- The field lines up to the empty line, with the chosen repairs. A
-whitespace-preceded line before any field is the 2.2 case; after a field it
-is an obs-fold (5.2). -/
-def readFields : List (Fix × RawLine) → List Field → Except SyntaxError (List Field)
-  | [], _ => .error .fieldName
-  | (f, l) :: rest, acc =>
-    if !terminated f l then .error .bareLF else
-    match crFixed f l.body with
-    | .error e => .error e
-    | .ok body =>
-      if body.isEmpty then .ok acc.reverse else
-      match lineShape body with
-      | .continuation text =>
-        match acc with
-        | [] => if f.skip then readFields rest [] else .error .wsAfterStartLine
-        | a :: older =>
-          if f.join then
-            match fieldValue f a.name text with
-            | .error e => .error e
-            | .ok more => readFields rest (joinFold a more :: older)
-          else .error .obsFold
-      | .field name post =>
-        match fieldValue f name post with
-        | .error e => .error e
-        | .ok v => readFields rest (⟨name, v⟩ :: acc)
-      | .spaceBeforeColon name post =>
-        if f.colon then
-          match fieldValue f name post with
-          | .error e => .error e
-          | .ok v => readFields rest (⟨name, v⟩ :: acc)
-        else .error .spaceBeforeColon
-      | .malformed => .error .fieldName
+def ci (a b : Bytes) : Bool := a.map lower == b.map lower
 
-def readHead (role : Role) : List (Fix × RawLine) → Except SyntaxError Head
-  | [] => .error .startLine
-  | (f, l) :: rest =>
-    match parseStart role f l with
-    | .error e => .error e
-    | .ok s =>
-      match readFields rest [] with
-      | .error e => .error e
-      | .ok fs => .ok ⟨s, fs⟩
+/-- RFC 9110 5.2-5.3: all field lines, in order. -/
+def valuesOf (fs : List Field) (name : String) : List Bytes :=
+  (fs.filter (fun f => ci f.name (bytes name))).map (·.value)
 
-/-- Which repairs a recipient in `role` may choose (5.1, 5.2). -/
-def FixAllowed (role : Role) (f : Fix) : Prop :=
-  (role = .server → f.colon = false) ∧ (role = .client → f.join = true)
+def present (fs : List Field) (name : String) : Bool := !(valuesOf fs name).isEmpty
 
-/-- The outcomes the RFC allows for reading a received head: any allowed
-choice of repairs per line, then the grammar. A recipient in `role` reads
-requests (server) or responses (client). -/
-def ReadHead (role : Role) (lines : List RawLine) (r : Except SyntaxError Head) : Prop :=
-  ∃ fixes : List Fix, fixes.length = lines.length ∧ (∀ f ∈ fixes, FixAllowed role f) ∧
-    readHead role (fixes.zip lines) = r
+/-- RFC 9110 5.6.3: OWS has no semantic content at the ends of a member. -/
+def trim (v : Bytes) : Bytes :=
+  ((v.dropWhile (fun x => x == 32 || x == 9)).reverse.dropWhile
+    (fun x => x == 32 || x == 9)).reverse
 
-/-- 7.1.2: trailer-section = *( field-line CRLF ), read like header fields;
-2.2's skipping applies only after a start-line. -/
-def ReadTrailers (role : Role) (lines : List RawLine) (r : Except SyntaxError (List Field)) : Prop :=
-  ∃ fixes : List Fix, fixes.length = lines.length ∧
-    (∀ f ∈ fixes, FixAllowed role f ∧ f.skip = false ∧ f.lenient = false) ∧
-    readFields (fixes.zip lines) [] = r
+/-- RFC 9110 5.6.1, 5.6.4: separate list members only outside quoted strings.
+This interprets already-delimited field values; it is not a wire parser. -/
+def membersAux : Bool → Bool → Bytes → Bytes → List Bytes
+  | _, _, acc, [] => [trim acc.reverse]
+  | quoted, escaped, acc, x :: xs =>
+    if quoted then
+      if escaped then membersAux true false (x :: acc) xs
+      else if x == 92 then membersAux true true (x :: acc) xs
+      else if x == 34 then membersAux false false (x :: acc) xs
+      else membersAux true false (x :: acc) xs
+    else if x == 44 then trim acc.reverse :: membersAux false false [] xs
+    else membersAux (x == 34) false (x :: acc) xs
 
-def strictLines (lines : List RawLine) : List (Fix × RawLine) := lines.map (fun l => (Fix.strict, l))
+def members (fs : List Field) (name : String) : List Bytes :=
+  ((valuesOf fs name).flatMap (membersAux false false [])).filter (· != [])
 
-/-- What a sender writes for a head: octets that read back as that head with
-no repairs. This carries every sender MUST NOT of the syntax: no bare CR
-(2.2), no whitespace between the start-line and the first field (2.2), no
-obs-fold (5.2), no whitespace before a colon (5.1), field values without
-CR, LF, NUL or other CTLs (9110 5.5), the SP after the status code (4),
-CRLF line endings, and no extra CRLF before or after a request (2.2). -/
-def Serializes (reader : Role) (h : Head) (w : Octets) : Prop :=
-  ∃ lines, takeHead w = some (lines, []) ∧ readHead reader (strictLines lines) = .ok h
+/-- RFC 9110 7.6.1: Connection options are case-insensitive tokens. -/
+def option (fs : List Field) (name : String) : Bool :=
+  (members fs "connection").any (fun x => ci x (bytes name))
 
-/-! ## Host and request targets (3.2; 9110 7.2, 9.3.6; RFC 3986 3.2) -/
+/-- RFC 9110 10.1.1: 100-continue has no parameters. -/
+def expects100 (r : Request) : Bool :=
+  (members r.headers "expect").any (fun x => ci x (bytes "100-continue"))
 
-def isUnreserved (b : UInt8) : Bool := isAlpha b || isDigit b || (bytes "-._~").contains b
-def isSubDelim (b : UInt8) : Bool := (bytes "!$&'()*+,;=").contains b
+/-- RFC 9110 7.8: protocol-name comparison ignores case; version is exact. -/
+def sameProtocol (a b : Bytes) : Bool :=
+  let an := a.takeWhile (· != 47)
+  let bn := b.takeWhile (· != 47)
+  ci an bn && a.drop an.length == b.drop bn.length
 
-/-- RFC 3986 2.1: a run of octets each allowed by `ok` or a pct-encoded
-triplet "%" HEXDIG HEXDIG. -/
-def pctSeq (ok : UInt8 → Bool) : Octets → Bool
-  | [] => true
-  | b :: rest =>
-    if b == PERCENT then
-      match rest with
-      | h1 :: h2 :: more => isHexDig h1 && isHexDig h2 && pctSeq ok more
-      | _ => false
-    else ok b && pctSeq ok rest
+/-- RFC 9110 15: invalid codes are processed as 500. Known extensions may
+be added by the application, but all codes defined in RFC 9110 stay known. -/
+def effectiveStatus (extensionKnown : Nat → Bool) (s : Nat) : Nat :=
+  if s < 100 || 599 < s then 500
+  else if [100, 101, 200, 201, 202, 203, 204, 205, 206, 300, 301, 302, 303,
+      304, 305, 306, 307, 308, 400, 401, 402, 403, 404, 405, 406, 407,
+      408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 421, 422,
+      426, 500, 501, 502, 503, 504, 505].contains s || extensionKnown s then s
+  else s / 100 * 100
 
-/-- RFC 3986 3.2.2: reg-name = *( unreserved / pct-encoded / sub-delims ).
-An IPv4address is also a reg-name. -/
-def regName (s : Octets) : Bool := pctSeq (fun b => isUnreserved b || isSubDelim b) s
+/-- RFC 9110 15.2: informational responses do not consume the request. -/
+def informational (s : Nat) : Bool := 100 ≤ s && s < 200
 
-/-- RFC 3986 3.2.2: dec-octet. -/
-def decOctet (s : Octets) : Bool :=
-  match decimal s with
-  | some n => decide (n ≤ 255) && decide (s.length ≤ 3) && (s.length == 1 || s.head? != some 48)
-  | none => false
+/-- RFC 9110 9.3.6: every successful CONNECT switches connection behavior.
+RFC 9112 6.3 item 1 still gives 204 no HTTP message body; tunnel octets are
+not an HTTP message body. The two rules are therefore applied separately. -/
+def connectSuccess (request : Request) (status : Nat) : Bool :=
+  request.method == bytes "CONNECT" && 200 ≤ status && status < 300
 
-def ipv4 (s : Octets) : Bool :=
-  match splitOn DOT s with
-  | [a, b, c, d] => decOctet a && decOctet b && decOctet c && decOctet d
+/-- RFC 9112 6.3 items 1-2: the framing result supplied by the codec for
+a successful CONNECT, including the no-HTTP-body case of 204. -/
+def TunnelKind (status : Nat) (kind : BodyKind) : Prop :=
+  if status = 204 then kind = .none else kind = .tunnel
+
+/-- RFC 9112 6.3: these kinds have no ordinary content. -/
+def emptyBody : BodyKind → Bool
+  | .none | .length 0 => true
   | _ => false
 
-def h16 (s : Octets) : Bool := !s.isEmpty && decide (s.length ≤ 4) && s.all isHexDig
-
-/-- The number of 16-bit pieces in a run of h16 separated by colons; an
-IPv4address may end the run when `v4`, counting two (ls32). -/
-def pieces (v4 : Bool) (s : Octets) : Option Nat :=
-  if s.isEmpty then some 0 else
-  let gs := splitOn COLON s
-  match gs.getLast? with
-  | none => none
-  | some last =>
-    if gs.dropLast.all h16 then
-      if h16 last then some gs.length
-      else if v4 && ipv4 last then some (gs.length + 1)
-      else none
-    else none
-
-/-- The text before and after the first "::". -/
-def findDouble : Octets → Option (Octets × Octets)
-  | [] => none
-  | a :: tl =>
-    match tl with
-    | [] => none
-    | b :: rest =>
-      if a == COLON && b == COLON then some ([], rest)
-      else (findDouble tl).map (fun p => (a :: p.1, p.2))
-
-/-- RFC 3986 3.2.2: IPv6address. Its nine alternatives say exactly: without
-"::", eight pieces; with one "::", at most seven, where an IPv4address may
-only end the address and counts two. -/
-def ipv6 (s : Octets) : Bool :=
-  match findDouble s with
-  | none => pieces true s == some 8
-  | some (l, r) =>
-    (findDouble r).isNone &&
-      (match pieces false l, pieces true r with
-       | some a, some b => decide (a + b ≤ 7)
-       | _, _ => false)
-
-/-- RFC 3986 3.2.2: IPvFuture = "v" 1*HEXDIG "." 1*( unreserved / sub-delims / ":" ). -/
-def ipvFuture (s : Octets) : Bool :=
-  match s with
-  | [] => false
-  | v :: rest =>
-    (v == 118 || v == 86) &&
-      (match rest.span isHexDig with
-       | (hx, d :: tail) =>
-         !hx.isEmpty && d == DOT && !tail.isEmpty &&
-           tail.all (fun b => isUnreserved b || isSubDelim b || b == COLON)
-       | _ => false)
-
-/-- RFC 3986 3.2.2: IP-literal = "[" ( IPv6address / IPvFuture ) "]". -/
-def ipLiteral (s : Octets) : Bool :=
-  match s with
-  | [] => false
-  | b :: rest => b == 91 && rest.getLast? == some 93 && (ipv6 rest.dropLast || ipvFuture rest.dropLast)
-
-def uriHost (s : Octets) : Bool := ipLiteral s || regName s
-
-/-- Splits uri-host [ ":" port ]. -/
-def splitHostPort (v : Octets) : Option (Octets × Option Octets) :=
-  if v.head? == some 91 then
-    match v.span (fun b => b != 93) with
-    | (pre, _ :: post) =>
-      if post.isEmpty then some (pre ++ [93], none)
-      else if post.head? == some COLON then some (pre ++ [93], some (post.drop 1))
-      else none
-    | _ => none
-  else
-    match splitOn COLON v with
-    | [h] => some (h, none)
-    | [h, p] => some (h, some p)
-    | _ => none
-
-/-- 9110 7.2: Host = uri-host [ ":" port ], port = *DIGIT. The empty value is
-valid (3.2: sent when the target URI has no authority). -/
-def validHost (v : Octets) : Bool :=
-  match splitHostPort v with
-  | some (h, none) => uriHost h
-  | some (h, some p) => uriHost h && p.all isDigit
-  | none => false
-
-/-- 3.2.3 and 9110 9.3.6: authority-form = uri-host ":" port, with a port
-that is neither empty nor outside the TCP port range (9110 4.2.1). -/
-def authorityForm (t : Octets) : Bool :=
-  match splitHostPort t with
-  | some (h, some p) =>
-    uriHost h && (match decimal p with | some n => decide (n ≤ 65535) | none => false)
+def closeDelimited : BodyKind → Bool
+  | .untilClose _ | .untilCloseOpaque => true
   | _ => false
 
-/-- RFC 3986 3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ). -/
-def isScheme (s : Octets) : Bool :=
-  match s with
-  | [] => false
-  | a :: rest => isAlpha a && rest.all (fun b => isAlpha b || isDigit b || b == 43 || b == 45 || b == DOT)
+/-- RFC 9112 6.1: even a processed HTTP/1.0 Transfer-Encoding or a request
+with both framing fields forbids further reuse. Derived from actual fields. -/
+def faultyReuse (v : Version) (fs : List Field) (request : Bool) : Bool :=
+  present fs "transfer-encoding" &&
+    (v.minor == 0 || (request && present fs "content-length"))
 
-/-- RFC 3986 3.3: pchar = unreserved / pct-encoded / sub-delims / ":" / "@". -/
-def isPChar (b : UInt8) : Bool := isUnreserved b || isSubDelim b || b == COLON || b == 64
+/-- RFC 9112 9.3: choice exists only for HTTP/1.0 with keep-alive. -/
+def Persists (v : Version) (fs : List Field) (keep : Bool) : Prop :=
+  if option fs "close" then keep = false
+  else if v.atLeast11 then keep = true
+  else if v.major = 1 ∧ v.minor = 0 ∧ option fs "keep-alive" = true then True
+  else keep = false
 
-/-- RFC 3986 3.3: a run of segments, each *pchar, separated by "/". -/
-def pathOk (p : Octets) : Bool := pctSeq (fun b => isPChar b || b == SLASH) p
+/-! ## Time, errors, and local exchanges -/
 
-/-- RFC 3986 3.4: query = *( pchar / "/" / "?" ). -/
-def queryOk (q : Octets) : Bool := pctSeq (fun b => isPChar b || b == SLASH || b == 63) q
-
-/-- Splits at the first "?": no path or authority octet is a "?" (RFC 3986
-3.2, 3.3), so what follows it is the query. -/
-def splitQuery (t : Octets) : Octets × Option Octets :=
-  match t.span (fun b => b != 63) with
-  | (p, []) => (p, none)
-  | (p, _ :: q) => (p, some q)
-
-def queryPart : Option Octets → Bool
-  | none => true
-  | some q => queryOk q
-
-/-- RFC 3986 3.2: authority = [ userinfo "@" ] host [ ":" port ], with
-userinfo = *( unreserved / pct-encoded / sub-delims / ":" ). No part but the
-delimiter holds an "@". -/
-def authorityOk (a : Octets) : Bool :=
-  match a.span (fun b => b != 64) with
-  | (hp, []) => validHost hp
-  | (ui, _ :: hp) => pctSeq (fun b => isUnreserved b || isSubDelim b || b == COLON) ui && validHost hp
-
-/-- RFC 3986 3: hier-part = "//" authority path-abempty / path-absolute /
-path-rootless / path-empty. A hier-part not starting with "//" is one of the
-last three exactly when its octets are pchars and slashes. -/
-def hierPart (h : Octets) : Bool :=
-  if h.take 2 == bytes "//" then
-    match (h.drop 2).span (fun b => b != SLASH) with
-    | (a, p) => authorityOk a && pathOk p
-  else pathOk h
-
-/-- 3.2.2: absolute-form = absolute-URI; RFC 3986 4.3: absolute-URI = scheme
-":" hier-part [ "?" query ]. No fragment. -/
-def absoluteForm (t : Octets) : Bool :=
-  match t.span (fun b => b != COLON) with
-  | (sch, _ :: rest) => isScheme sch && hierPart (splitQuery rest).1 && queryPart (splitQuery rest).2
-  | _ => false
-
-/-- 3.2.1: origin-form = absolute-path [ "?" query ]; 9110 4.1:
-absolute-path = 1*( "/" segment ). No fragment. -/
-def originForm (t : Octets) : Bool :=
-  (splitQuery t).1.head? == some SLASH && pathOk (splitQuery t).1 && queryPart (splitQuery t).2
-
-/-- 3.2.4: asterisk-form = "*". -/
-def asteriskForm (t : Octets) : Bool := t == [42]
-
-/-- The authority component of an absolute-form target without userinfo
-(3.2; RFC 3986 3.2); empty when the URI has none. -/
-def authorityOf (t : Octets) : Octets :=
-  match t.span (fun b => b != COLON) with
-  | (_, _ :: rest) =>
-    if rest.take 2 == bytes "//" then
-      let a := (rest.drop 2).takeWhile (fun b => b != SLASH && b != 63 && b != 35)
-      if a.contains 64 then (a.reverse.takeWhile (fun b => b != 64)).reverse else a
-    else []
-  | _ => []
-
-/-! ## Methods and field semantics -/
-
-/-- The methods framing depends on (6.3, 3.2.3, 3.2.4); others pass through. -/
-inductive Method where
-  | head | connect | options | other
-  deriving DecidableEq, Repr
-
-/-- 3.1: methods are case-sensitive. -/
-def methodOf (m : Octets) : Method :=
-  if m == bytes "HEAD" then .head
-  else if m == bytes "CONNECT" then .connect
-  else if m == bytes "OPTIONS" then .options
-  else .other
-
-/-- 3.2.1 to 3.2.4: which request-target forms a server accepts for a method
-(3.2.2: "A server MUST accept the absolute-form"). -/
-def targetFormOk (m : Method) (t : Octets) : Bool :=
-  match m with
-  | .connect => authorityForm t
-  | .options => asteriskForm t || originForm t || absoluteForm t
-  | _ => originForm t || absoluteForm t
-
-/-- 3.2.1 to 3.2.4: the form a client sends: origin-form directly to an
-origin server, absolute-form to a proxy (3.2.2), both except for CONNECT
-(authority-form, 3.2.3) and server-wide OPTIONS ("*", 3.2.4). -/
-def clientTargetOk (toProxy : Bool) (m : Method) (t : Octets) : Bool :=
-  match m with
-  | .connect => authorityForm t
-  | .options => asteriskForm t || (if toProxy then absoluteForm t else originForm t)
-  | _ => if toProxy then absoluteForm t else originForm t
-
-/-- The method a request-line starts with, read as its first
-whitespace-delimited word, for a request whose head is not read (9110
-9.3.2: the error response to a HEAD request carries no content). -/
-def leadMethod (line : Octets) : Method := methodOf ((words line).headD [])
-
-def Head.version (h : Head) : Version :=
-  match h.start with
-  | .request _ _ v => v
-  | .status v _ => v
-
-def Head.method (h : Head) : Method :=
-  match h.start with
-  | .request m _ _ => methodOf m
-  | .status _ _ => .other
-
-def Head.target (h : Head) : Octets :=
-  match h.start with
-  | .request _ t _ => t
-  | .status _ _ => []
-
-def statusOf (h : Head) : Option Nat :=
-  match h.start with
-  | .status _ s => some s
-  | .request _ _ _ => none
-
-/-- 9110 5.1: field names are case-insensitive; `n` is given in lower case. -/
-def named (n : String) (f : Field) : Bool := lowerAll f.name == bytes n
-
-/-- The field line values of one field, in order (9110 5.2, 5.3). -/
-def valuesOf (n : String) (h : Head) : List Octets := (h.fields.filter (named n)).map (·.value)
-
-/-- The members of a list-based field over all its lines (9110 5.2, 5.3,
-5.6.1). -/
-def membersOf (n : String) (h : Head) : List Octets := (valuesOf n h).flatMap listMembers
-
-def present (n : String) (h : Head) : Bool := !(valuesOf n h).isEmpty
-
-/-- 9110 7.6.1: Connection = #connection-option; options are case-insensitive. -/
-def hasOption (o : String) (h : Head) : Bool := (membersOf "connection" h).any (fun m => lowerAll m == bytes o)
-
-/-- 9110 10.1.1: Expect is case-insensitive; "100-continue" is the only
-expectation defined. -/
-def expects100 (h : Head) : Bool := (membersOf "expect" h).any (fun m => lowerAll m == bytes "100-continue")
-
-/-- 9110 8.6 and 6.3 rule 5. -/
-inductive LengthField where
-  | absent
-  | valid (n : Nat)
-  /-- A list of equal valid values, over one or more lines. -/
-  | repeated (n : Nat)
-  | invalid
-  deriving DecidableEq, Repr
-
-def lengthField (h : Head) : LengthField :=
-  match valuesOf "content-length" h with
-  | [] => .absent
-  | vs =>
-    match (vs.flatMap listMembers).map decimal with
-    | [] => .invalid
-    | [some n] => .valid n
-    | some n :: more => if more.all (· == some n) then .repeated n else .invalid
-    | none :: _ => .invalid
-
-/-- 9110 10.1.4: transfer-coding = token *( OWS ";" OWS transfer-parameter ). -/
-structure Coding where
-  name : Octets
-  params : Bool
-  deriving DecidableEq, Repr
-
-/-- 9110 10.1.4: transfer-parameter = token BWS "=" BWS ( token / quoted-string ). -/
-def transferParam (p : Octets) : Bool :=
-  match p.span (fun b => b != EQUALS) with
-  | (k, _ :: v) => isToken (trim k) && (isToken (trim v) || quotedString (trim v))
-  | _ => false
-
-def parseCoding (m : Octets) : Option Coding :=
-  match splitTop SEMI m with
-  | [] => none
-  | n :: ps =>
-    if isToken (trim n) && ps.all (fun p => transferParam (trim p)) then
-      some ⟨lowerAll (trim n), !ps.isEmpty⟩
-    else none
-
-/-- 6.1: Transfer-Encoding = #transfer-coding, as one list over all its
-lines (9110 5.2, 5.3). `none` when a member is not a transfer-coding. -/
-def codingsOf (h : Head) : Option (List Coding) := (membersOf "transfer-encoding" h).mapM parseCoding
-
-def CHUNKED : Octets := bytes "chunked"
-
-/-- 6.3 rule 4: chunked is the final encoding. -/
-def chunkedFinal (cs : List Coding) : Bool :=
-  match cs.getLast? with
-  | some c => c.name == CHUNKED
-  | none => false
-
-def chunkedCount (cs : List Coding) : Nat := (cs.filter (fun c => c.name == CHUNKED)).length
-
-/-- 7.1 and 7.2: chunked and the compression codings define no parameters;
-their presence SHOULD be treated as an error. -/
-def paramFault (cs : List Coding) : Bool :=
-  cs.any (fun c => c.params &&
-    [CHUNKED, bytes "compress", bytes "x-compress", bytes "deflate", bytes "gzip", bytes "x-gzip"].contains c.name)
-
-/-- 9110 15.2: 1xx. -/
-def informational (s : Nat) : Bool := decide (100 ≤ s) && decide (s < 200)
-
-/-- 6.3 rule 1 and 9110 6.4.1: responses with no content. -/
-def bodiless (m : Method) (s : Nat) : Bool := m == .head || informational s || s == 204 || s == 304
-
-/-- 6.3 rule 2 and 9110 9.3.6: any 2xx to CONNECT makes a tunnel. -/
-def connectSuccess (m : Method) (s : Nat) : Bool := m == .connect && decide (200 ≤ s) && decide (s < 300)
-
-/-! ## Configuration -/
-
+/-- RFC 9112 9.5: idle timeout existence and duration are unrestricted.
+RFC 9110 10.1.1: waiting for 100 has a finite deadline, including zero. -/
 structure Config where
-  role : Role
-  /-- Longest start-line read, in octets without its terminator. -/
-  maxLine : Nat
-  /-- Longest header or trailer section read, in octets with terminators
-  (9110 5.4). -/
-  maxHead : Nat
-  /-- Longest chunk-size line, extensions included (7.1.1). -/
-  maxSizeLine : Nat
-  /-- Largest Content-Length or chunk-size the engine represents (9110 8.6,
-  7.1). -/
-  maxLength : Nat
-  /-- Transfer codings other than chunked that can be decoded (6.1, 7). -/
-  decodes : Octets → Bool
-  /-- Client: configuration says the server handles HTTP/1.1 (6.1, 6.3). -/
-  peer11 : Bool
-  /-- Client: requests go to a configured proxy rather than directly to the
-  origin server (3.2.1, 3.2.2). -/
-  toProxy : Bool
-  /-- Server: the content of the error response the engine writes with each
-  status to a request other than HEAD. A HEAD request gets the same head
-  with no content (9110 9.3.2, 8.6). -/
-  errorBody : Nat → Octets
+  idleTimeout : Option Nat := none
+  continueWait : Nat := 1000
+  peerKnown11 : Bool := false
+  extensionStatusKnown : Nat → Bool := fun _ => false
+  /-- RFC 9110 6.6.1: real UTC service supplied by the owner. none means
+  the origin lacks a clock, not permission to suppress an available Date. -/
+  dateAt : Nat → Option Bytes := fun _ => none
 
-/-- 3: senders and recipients are RECOMMENDED to support request-lines of at
-least 8000 octets. The other bounds are the engine's; acceptance of valid
-messages is stated for messages within them. -/
-def Config.Valid (c : Config) : Prop :=
-  8000 ≤ c.maxLine ∧ c.maxLine + 2 ≤ c.maxHead ∧ 3 ≤ c.maxSizeLine
-
-/-! ## Body length (6.3) -/
-
-inductive Body where
-  | fixed (n : Nat)
-  | chunked
-  | untilClose
-  | tunnel
+/-- RFC 9112 2.2-8: diagnoses from the protocol codec, not application
+choices. redirect includes the correctly encoded target, not an arbitrary
+Location. badTargetPort is RFC 9110 9.3.6. -/
+inductive Error where
+  | malformed | badHost | badTargetPort | invalidLength | nonfinalChunked
+  | bothFraming | oldTransferEncoding | repeatedLength | codingParameters
+  | unknownCoding | repeatedChunked | methodTooLong | targetTooLong
+  | fieldsTooLarge | extensionsTooLarge | contentTooLarge | brokenChunked
+  | unsupportedVersion | incomplete | unsolicited | invalidSwitch
+  | lengthRequired | expectationFailed
+  | redirect (location : Bytes)
   deriving DecidableEq, Repr
 
-/-- Each way a message can be rejected, by the RFC rule that rejects it. -/
-inductive Fault where
-  /-- 2.2, 3, 4, 5.1, 5.2; 9110 5.5. -/
-  | syntax (e : SyntaxError)
-  /-- 9110 6.2, 15.6.6: a major version other than 1. -/
-  | version
-  /-- 3.2: an HTTP/1.1 request without Host. -/
-  | noHost
-  /-- 3.2: more than one Host line, in any version. -/
-  | manyHosts
-  /-- 3.2: an invalid Host value. -/
-  | badHost
-  /-- 3.2.1 to 3.2.4; 9110 9.3.6: a target form the method may not use,
-  including CONNECT with an empty or invalid port. -/
-  | badTarget
-  /-- 6.3 rule 5. -/
-  | badLength
-  /-- 9110 8.6: a recipient MAY reject a list of equal values. -/
-  | repeatedLength
-  /-- 9110 8.6, 7.1, 15.5.14: a length beyond what the engine represents. -/
-  | tooLarge
-  /-- 6.1 and 6.3 rule 3: both Transfer-Encoding and Content-Length. -/
-  | bothFraming
-  /-- 6.1: an HTTP/1.0 message with Transfer-Encoding. -/
-  | transferIn10
-  /-- 6.1, 7.1, 7.2; 9110 10.1.4: a member that is not a transfer coding,
-  or parameters on chunked or a compression coding. -/
-  | badCoding
-  /-- 6.3 rule 4: a request whose final coding is not chunked. -/
-  | chunkedNotFinal
-  /-- 6.1: chunked applied more than once. -/
-  | chunkedTwice
-  /-- 6.1: a coding the server does not understand. -/
-  | unknownCoding
-  /-- 3: a request-line beyond the configured limit because its
-  request-target leaves no room for the request-line within it
-  (`linePart`). -/
-  | lineTooLong
-  /-- 3: a request-line beyond the configured limit because its method
-  leaves no room for a request-line within it: longer than any method the
-  engine passes on (`linePart`). -/
-  | methodTooLong
-  /-- 9110 5.4: a header or trailer section beyond the configured limit. -/
-  | headTooLarge
-  /-- 7.1.1: a chunk-size line (with its extensions) beyond the limit. -/
-  | chunkLineTooLong
-  /-- 7.1: a chunk-size line or chunk-data CRLF that breaks the grammar. -/
-  | badChunk
-  /-- 8 and 6.3 rule 6. -/
-  | incomplete
-  /-- 9.2: data on a connection with no outstanding request. -/
-  | unsolicited
-  /-- 9110 7.8: a 101 to a request that offered no Upgrade. -/
-  | switching
-  deriving DecidableEq, Repr
-
-/-- The status a server sends for each fault. -/
-def Fault.Status : Fault → Nat → Prop
-  /- 9110 15.6.6: "can send a 505"; 400 otherwise. -/
-  | .version, s => s = 505 ∨ s = 400
-  /- 3: "MUST respond with a 414". -/
-  | .lineTooLong, s => s = 414
-  /- 3: "A server that receives a method longer than any that it implements
-     SHOULD respond with a 501 (Not Implemented) status code." -/
-  | .methodTooLong, s => s = 501
-  /- 9110 5.4: "an appropriate 4xx". -/
-  | .headTooLarge, s => 400 ≤ s ∧ s < 500
-  /- 7.1.1: "an appropriate 4xx". -/
-  | .chunkLineTooLong, s => 400 ≤ s ∧ s < 500
-  /- 3.2: "Recipients of an invalid request-line SHOULD respond with either a
-     400 (Bad Request) error or a 301 (Moved Permanently) redirect with the
-     request-target properly encoded" (the redirect's Location: `Wire`). -/
-  | .syntax .startLine, s => s = 400 ∨ s = 301
-  | .badTarget, s => s = 400 ∨ s = 301
-  /- 9110 15.5.14. -/
-  | .tooLarge, s => s = 413
-  /- 6.1: "SHOULD respond with 501". -/
-  | .unknownCoding, s => s = 501
-  /- 3.2, 5.1, 5.2, 6.3 rules 4 and 5, 2.2, 9110 9.3.6: 400; 8: an incomplete
-     request MAY get an error response. -/
+/-- RFC 9112 2.2, 3, 3.2, 5.1-5.2, 6.1, 6.3, 7.1.1, 8 and RFC 9110
+5.4, 9.3.6, 15.5.14, 15.6.6. Protocol RequestError determines applicability;
+this relation determines which status the engine may place in the FIFO. -/
+def ErrorStatus : Error → Nat → Prop
+  | .lengthRequired, s => s = 411
+  | .expectationFailed, s => s = 417
+  | .methodTooLong, s | .unknownCoding, s => s = 501
+  | .targetTooLong, s => s = 414
+  | .fieldsTooLarge, s | .extensionsTooLarge, s => 400 ≤ s ∧ s < 500
+  | .contentTooLarge, s => s = 413
+  | .unsupportedVersion, s => s = 400 ∨ s = 505
+  | .redirect _, s => s = 301
   | _, s => s = 400
 
-inductive Outcome where
-  | body (b : Body) (closeAfter : Bool)
-  | fault (f : Fault)
-  deriving DecidableEq, Repr
-
-/-- The connection closes after the exchange (6.1). -/
-def Outcome.closing : Outcome → Outcome
-  | .body b _ => .body b true
-  | .fault f => .fault f
-
-/-- 6.3 rule 4 and 6.1 for a request with Transfer-Encoding. -/
-inductive TERequest (cfg : Config) (h : Head) : Outcome → Prop
-  | syntax : codingsOf h = none → TERequest cfg h (.fault .badCoding)
-  | notFinal (cs : List Coding) : codingsOf h = some cs → chunkedFinal cs = false →
-      TERequest cfg h (.fault .chunkedNotFinal)
-  | params (cs : List Coding) : codingsOf h = some cs → paramFault cs = true →
-      TERequest cfg h (.fault .badCoding)
-  | twice (cs : List Coding) : codingsOf h = some cs → 1 < chunkedCount cs →
-      TERequest cfg h (.fault .chunkedTwice)
-  | unknown (cs : List Coding) (c : Coding) : codingsOf h = some cs → chunkedFinal cs = true →
-      c ∈ cs → c.name ≠ CHUNKED → cfg.decodes c.name = false →
-      TERequest cfg h (.fault .unknownCoding)
-  | chunked (cs : List Coding) : codingsOf h = some cs → chunkedFinal cs = true →
-      paramFault cs = false → (∀ c ∈ cs, c.name ≠ CHUNKED → cfg.decodes c.name = true) →
-      TERequest cfg h (.body .chunked false)
-
-/-- 6.3 rule 4 and 6.1 for a response with Transfer-Encoding. A response
-whose final coding is not chunked is read until close. -/
-inductive TEResponse (h : Head) : Outcome → Prop
-  | syntaxReject : codingsOf h = none → TEResponse h (.fault .badCoding)
-  | syntaxClose : codingsOf h = none → TEResponse h (.body .untilClose false)
-  | notFinal (cs : List Coding) : codingsOf h = some cs → chunkedFinal cs = false →
-      TEResponse h (.body .untilClose false)
-  | params (cs : List Coding) : codingsOf h = some cs → paramFault cs = true →
-      TEResponse h (.fault .badCoding)
-  | twice (cs : List Coding) : codingsOf h = some cs → 1 < chunkedCount cs →
-      TEResponse h (.fault .chunkedTwice)
-  | chunked (cs : List Coding) : codingsOf h = some cs → chunkedFinal cs = true →
-      paramFault cs = false → TEResponse h (.body .chunked false)
-
-/-- 6.3 rules 5 to 8 for a message without Transfer-Encoding. -/
-inductive LengthRule (cfg : Config) (request : Bool) (h : Head) : Outcome → Prop
-  /- Rule 7. -/
-  | absentRequest : lengthField h = .absent → request = true →
-      LengthRule cfg request h (.body (.fixed 0) false)
-  /- Rule 8. -/
-  | absentResponse : lengthField h = .absent → request = false →
-      LengthRule cfg request h (.body .untilClose false)
-  /- Rule 5. -/
-  | invalid : lengthField h = .invalid → LengthRule cfg request h (.fault .badLength)
-  /- Rule 5 processes a list of equal values as one; 9110 8.6 MAY reject it. -/
-  | repeatedReject (n : Nat) : lengthField h = .repeated n →
-      LengthRule cfg request h (.fault .repeatedLength)
-  | repeated (n : Nat) : lengthField h = .repeated n → n ≤ cfg.maxLength →
-      LengthRule cfg request h (.body (.fixed n) false)
-  | repeatedLarge (n : Nat) : lengthField h = .repeated n → cfg.maxLength < n →
-      LengthRule cfg request h (.fault .tooLarge)
-  /- Rule 6. -/
-  | valid (n : Nat) : lengthField h = .valid n → n ≤ cfg.maxLength →
-      LengthRule cfg request h (.body (.fixed n) false)
-  | large (n : Nat) : lengthField h = .valid n → cfg.maxLength < n →
-      LengthRule cfg request h (.fault .tooLarge)
-
-/-- 6.3 for a request, in order of precedence (6: request framing does not
-depend on the method). -/
-inductive RequestFraming (cfg : Config) (h : Head) : Outcome → Prop
-  /- 6.1: a server MAY reject a request with both fields or process it by
-     Transfer-Encoding alone, and MUST close after responding. -/
-  | bothReject : present "transfer-encoding" h = true → present "content-length" h = true →
-      RequestFraming cfg h (.fault .bothFraming)
-  | both (o : Outcome) : present "transfer-encoding" h = true → present "content-length" h = true →
-      TERequest cfg h o → RequestFraming cfg h o.closing
-  /- 6.1: an HTTP/1.0 message with Transfer-Encoding is treated as faulty
-     framing, and the connection closes after processing it. -/
-  | oldReject : present "transfer-encoding" h = true → h.version.minor = 0 →
-      RequestFraming cfg h (.fault .transferIn10)
-  | old (o : Outcome) : present "transfer-encoding" h = true → h.version.minor = 0 →
-      TERequest cfg h o → RequestFraming cfg h o.closing
-  /- Rule 4. -/
-  | transfer (o : Outcome) : present "transfer-encoding" h = true →
-      present "content-length" h = false → h.version.minor ≠ 0 →
-      TERequest cfg h o → RequestFraming cfg h o
-  /- Rules 5 to 7. -/
-  | length (o : Outcome) : present "transfer-encoding" h = false →
-      LengthRule cfg true h o → RequestFraming cfg h o
-
-/-- 6.3 for a response to a request with method `m`, in order of precedence. -/
-inductive ResponseFraming (cfg : Config) (m : Method) (h : Head) : Outcome → Prop
-  /- Rule 2: a tunnel after the empty line; the client MUST ignore
-     Content-Length and Transfer-Encoding. -/
-  | tunnel (s : Nat) : statusOf h = some s → connectSuccess m s = true →
-      ResponseFraming cfg m h (.body .tunnel false)
-  /- Rule 1: ends at the empty line, whatever the fields. 6.1: an HTTP/1.0
-     message with Transfer-Encoding closes the connection after processing. -/
-  | bodiless (s : Nat) : statusOf h = some s → connectSuccess m s = false → bodiless m s = true →
-      ResponseFraming cfg m h
-        (.body (.fixed 0) (present "transfer-encoding" h && h.version.minor == 0))
-  /- Rule 3: both fields "ought to be handled as an error"; Transfer-Encoding
-     overrides Content-Length. -/
-  | bothReject (s : Nat) : statusOf h = some s → connectSuccess m s = false → bodiless m s = false →
-      present "transfer-encoding" h = true → present "content-length" h = true →
-      ResponseFraming cfg m h (.fault .bothFraming)
-  | both (s : Nat) (o : Outcome) (ca : Bool) : statusOf h = some s → connectSuccess m s = false →
-      bodiless m s = false → present "transfer-encoding" h = true →
-      present "content-length" h = true → TEResponse h o →
-      ResponseFraming cfg m h (if ca then o.closing else o)
-  /- 6.1: HTTP/1.0 with Transfer-Encoding. -/
-  | oldReject (s : Nat) : statusOf h = some s → connectSuccess m s = false → bodiless m s = false →
-      present "transfer-encoding" h = true → h.version.minor = 0 →
-      ResponseFraming cfg m h (.fault .transferIn10)
-  | old (s : Nat) (o : Outcome) : statusOf h = some s → connectSuccess m s = false →
-      bodiless m s = false → present "transfer-encoding" h = true → h.version.minor = 0 →
-      TEResponse h o → ResponseFraming cfg m h o.closing
-  /- Rule 4. -/
-  | transfer (s : Nat) (o : Outcome) : statusOf h = some s → connectSuccess m s = false →
-      bodiless m s = false → present "transfer-encoding" h = true →
-      present "content-length" h = false → h.version.minor ≠ 0 →
-      TEResponse h o → ResponseFraming cfg m h o
-  /- Rules 5, 6 and 8. -/
-  | length (s : Nat) (o : Outcome) : statusOf h = some s → connectSuccess m s = false →
-      bodiless m s = false → present "transfer-encoding" h = false →
-      LengthRule cfg false h o → ResponseFraming cfg m h o
-
-/-- Request faults other than framing (3.2, 3.2.1 to 3.2.4; 9110 6.2,
-9.3.6). -/
-inductive RequestFault (h : Head) : Fault → Prop
-  | version : h.version.major ≠ 1 → RequestFault h .version
-  | noHost : h.version.atLeast11 = true → valuesOf "host" h = [] → RequestFault h .noHost
-  | manyHosts : 2 ≤ (valuesOf "host" h).length → RequestFault h .manyHosts
-  | badHost (v : Octets) : valuesOf "host" h = [v] → validHost v = false → RequestFault h .badHost
-  | badTarget : targetFormOk h.method h.target = false → RequestFault h .badTarget
-
-/-! ## Chunked coding (7.1, 7.1.1) -/
-
-/-- 7.1.1: chunk-ext = *( BWS ";" BWS chunk-ext-name [ BWS "=" BWS
-chunk-ext-val ] ), chunk-ext-val = token / quoted-string. Unrecognized
-extensions are ignored. -/
-def chunkExtOk (ext : Octets) : Bool :=
-  match splitTop SEMI ext with
-  | [] => true
-  | first :: exts =>
-    (trim first).isEmpty && exts.all (fun x =>
-      match (trim x).span (fun b => b != EQUALS) with
-      | (name, []) => isToken name
-      | (name, _ :: v) => isToken (trim name) && (isToken (trim v) || quotedString (trim v)))
-
-inductive SizeLine where
-  | ok (n : Nat)
-  | bad
-  | tooLarge
-  deriving DecidableEq, Repr
-
-/-- 7.1: chunk-size [ chunk-ext ] CRLF, with last-chunk = 1*("0") [ chunk-ext ]
-CRLF. Body lines need CRLF: the bare-LF allowance of 2.2 covers only the
-start-line and fields. -/
-def readSizeLine (cfg : Config) (l : RawLine) : SizeLine :=
-  if !l.crlf then .bad else
-  match l.body.span isHexDig with
-  | (digits, ext) =>
-    match hexadecimal digits with
-    | none => .bad
-    | some n => if !chunkExtOk ext then .bad else if cfg.maxLength < n then .tooLarge else .ok n
-
-/-! ## Receiving: from octets to pieces -/
-
-/-- Which part of a request-line makes it run past the limit (3): the
-method, the request-target, or neither. `rest` means the method and the
-target, followed by SP and an 8-octet HTTP-version, would fit within the
-limit, so the line overflows only because octets follow where the
-request-line allows none (3: request-line = method SP request-target SP
-HTTP-version). -/
-inductive LinePart where
-  | method | target | rest
-  deriving DecidableEq, Repr
-
-def notLooseWS (b : UInt8) : Bool := !isLooseWS b
-
-/-- 3: the part of the request-line `l` (octets before its LF) that makes it
-run past `limit` octets, reading words as the lenient parser does (3 MAY),
-so no choice of parsing places the overflow in an earlier part. A
-request-line with method `m` and target `t` is at least `m + 1 + t + 9`
-octets (SP, then SP "HTTP/" DIGIT "." DIGIT). The method is too long when
-no request-line with it fits, even with a one-octet target (`m + 11`); it is
-then longer than any method the engine passes on. Otherwise the target is
-too long when the sum exceeds the limit, whatever follows. Only beyond a
-full request-line is the overflow in the grammar (3.2), never inside a
-valid one. -/
-def linePart (limit : Nat) (l : Octets) : LinePart :=
-  let s := l.dropWhile isLooseWS
-  let m := s.takeWhile notLooseWS
-  let t := ((s.drop m.length).dropWhile isLooseWS).takeWhile notLooseWS
-  if limit < m.length + 1 + 1 + 9 then .method
-  else if limit < m.length + 1 + t.length + 9 then .target
-  else .rest
-
-inductive Limit where
-  | line (part : LinePart) | head | sizeLine | trailers
-  deriving DecidableEq, Repr
-
-/-- What the engine takes from the received octets in one step. -/
-inductive Piece where
-  /-- An empty line where a start-line is expected (2.2, 9.2). -/
-  | blank
-  /-- A start-line and its field lines through the empty line (2.1). -/
-  | head (lines : List RawLine)
-  /-- A part of the message goes beyond a configured limit before it ends.
-  For a request head, `m` is the method its request-line starts with
-  (`leadMethod`), so a HEAD request's error response carries no content
-  (9110 9.3.2); `.other` for the other limits. -/
-  | overflow (l : Limit) (m : Method)
-  /-- A chunk-size line (7.1). -/
-  | sizeLine (l : RawLine)
-  /-- Body or tunnel octets. -/
-  | data (n : Nat)
-  /-- The two octets after chunk-data, which must be CRLF (7.1). -/
-  | dataEnd (octets : Octets)
-  /-- The trailer section through its empty line (7.1.2). -/
-  | trailers (lines : List RawLine)
-  deriving DecidableEq, Repr
-
-/-- How the current message body is being read. -/
-inductive Reading where
-  | fixed (remaining : Nat)
-  | size
-  | data (remaining : Nat)
-  | dataEnd
-  | trailers
-  | untilClose
-  deriving DecidableEq, Repr
-
-/-- Where reading goes when the current message ends. -/
-inductive After where
-  /-- The next start-line. -/
-  | start
-  /-- Server, after a CONNECT request: wait for its final response, which
-  decides whether what follows is a tunnel or the next request (9110 9.3.6). -/
-  | hold
-  /-- Server: no further requests are processed (9.3, 9.6). -/
-  | discard
-  /-- Client: close after this response (9.3, 9.6). -/
-  | close
-  deriving DecidableEq, Repr
-
-inductive Recv where
-  | start
-  | body (r : Reading) (after : After)
-  | hold
-  | tunnel
-  /-- Octets are read and dropped (9.6 staged close; no further requests). -/
-  | discard
-  /-- Nothing more is read. -/
-  | done
-  deriving DecidableEq, Repr
-
-/-- How the received octets `s` are cut into the next piece in each reading
-state, leaving `rest`. -/
-inductive NextPiece (cfg : Config) : Recv → Octets → Piece → Octets → Prop
-  | blank (s rest : Octets) (l : RawLine) : takeLine s = some (l, rest) → l.body = [] →
-      NextPiece cfg .start s .blank rest
-  | head (s rest : Octets) (lines : List RawLine) : takeHead s = some (lines, rest) →
-      (lines.head?.map (·.body)) ≠ some [] → lineLength s ≤ cfg.maxLine + 1 →
-      s.length - rest.length ≤ cfg.maxHead → NextPiece cfg .start s (.head lines) rest
-  | longLine (s : Octets) : cfg.maxLine + 1 < lineLength s →
-      NextPiece cfg .start s
-        (.overflow (.line (linePart cfg.maxLine (s.takeWhile (fun b => b != LF))))
-          (leadMethod (s.takeWhile (fun b => b != LF)))) []
-  | longHead (s : Octets) : lineLength s ≤ cfg.maxLine + 1 → sectionTooLong cfg.maxHead s = true →
-      NextPiece cfg .start s (.overflow .head (leadMethod (s.takeWhile (fun b => b != LF)))) []
-  /- 7.1.1: the limit counts the line's octets before its LF, a CR included,
-     against `maxSizeLine` plus one for that CR; the two cases are exact
-     complements, so every line is cut or overflows. A bare-LF line within
-     the bound is cut and then rejected by `readSizeLine` (7.1: CRLF). -/
-  | sizeLine (a : After) (s rest : Octets) (l : RawLine) : takeLine s = some (l, rest) →
-      lineLength s ≤ cfg.maxSizeLine + 1 → NextPiece cfg (.body .size a) s (.sizeLine l) rest
-  | longSizeLine (a : After) (s : Octets) : cfg.maxSizeLine + 1 < lineLength s →
-      NextPiece cfg (.body .size a) s (.overflow .sizeLine .other) []
-  | fixed (r : Nat) (a : After) (s : Octets) (k : Nat) : 0 < k → k ≤ r → k ≤ s.length →
-      NextPiece cfg (.body (.fixed r) a) s (.data k) (s.drop k)
-  | chunk (r : Nat) (a : After) (s : Octets) (k : Nat) : 0 < k → k ≤ r → k ≤ s.length →
-      NextPiece cfg (.body (.data r) a) s (.data k) (s.drop k)
-  | dataEnd (a : After) (s : Octets) : 2 ≤ s.length →
-      NextPiece cfg (.body .dataEnd a) s (.dataEnd (s.take 2)) (s.drop 2)
-  | trailers (a : After) (s rest : Octets) (lines : List RawLine) : takeHead s = some (lines, rest) →
-      s.length - rest.length ≤ cfg.maxHead → NextPiece cfg (.body .trailers a) s (.trailers lines) rest
-  | longTrailers (a : After) (s : Octets) : sectionTooLong cfg.maxHead s = true →
-      NextPiece cfg (.body .trailers a) s (.overflow .trailers .other) []
-  | untilClose (a : After) (s : Octets) (k : Nat) : 0 < k → k ≤ s.length →
-      NextPiece cfg (.body .untilClose a) s (.data k) (s.drop k)
-  | tunnel (s : Octets) (k : Nat) : 0 < k → k ≤ s.length → NextPiece cfg .tunnel s (.data k) (s.drop k)
-  | discard (s : Octets) (k : Nat) : 0 < k → k ≤ s.length → NextPiece cfg .discard s (.data k) (s.drop k)
-
-/-! ## Connection state -/
-
-/-- An outstanding request (9.2): received, at a server; sent, at a client. -/
-structure Exchange where
-  method : Method := .other
-  /-- The request's minor version (its major version is 1). -/
-  minor : Nat := 1
-  /-- The request carried the "close" option (9.6). -/
-  closeOpt : Bool := false
-  /-- 9.3: the connection persists after the response, judged from the request. -/
-  persist : Bool := true
-  /-- 6.1: framing faults processed anyway; close after responding. -/
-  closeAfter : Bool := false
-  /-- Server: 100 (Continue) or a final status is owed (9110 10.1.1), until
-  either is written or some of the request's content is taken
-  (`Conn.opened`). -/
-  expect : Bool := false
-  /-- Server: reading the request body failed; close after its response. -/
-  aborted : Bool := false
-  /-- Server: the engine answers this request with this status, then closes. -/
-  error : Option Nat := none
-  deriving DecidableEq, Repr
-
-inductive Writing where
-  | fixed (remaining : Nat)
-  | chunked
-  | untilClose
-  deriving DecidableEq, Repr
-
-inductive Send where
-  | ready
-  /-- Writing a message body; `closing` when the connection closes after it. -/
-  | body (w : Writing) (closing : Bool)
-  | tunnel
-  /-- The write side is closed. -/
-  | shut
-  deriving DecidableEq, Repr
-
-structure Conn where
-  recv : Recv
-  send : Send
-  /-- Requests without a final response, oldest first (9.2). -/
-  queue : List Exchange
-  /-- Client: no further requests are sent (9.3, 9.6). Server: no further
-  requests are processed (9.3, 9.6). -/
-  stop : Bool
-  /-- The peer sent an HTTP/1.1 (or later) message on this connection
-  (6.1, 6.3: what a client may know about the server). -/
-  peer11 : Bool
-  live : Bool
-  deriving DecidableEq, Repr
-
-def Conn.initial : Conn :=
-  { recv := .start, send := .ready, queue := [], stop := false, peer11 := false, live := true }
-
-def Conn.closed (c : Conn) : Conn := { c with recv := .done, send := .shut, queue := [], live := false }
-
-/-! ## Inputs and outputs -/
-
-inductive Command where
-  /-- Client: send a request head. -/
-  | request (h : Head)
-  /-- Server: send a response head, interim or final, to the oldest request. -/
-  | respond (h : Head)
-  /-- Server: send 100 (Continue) to the oldest request (9110 10.1.1). -/
-  | proceed
-  | data (n : Nat)
-  /-- End a chunked or close-delimited body. -/
-  | finish
-  /-- 9.5: close at any time. -/
-  | close
-  deriving DecidableEq, Repr
-
-inductive Input where
-  | piece (p : Piece)
-  /-- The peer closed. `clean` is false when the transport reports an
-  incomplete close (9.8). `leftover` when octets of an unfinished piece
-  remain. -/
-  | peerClosed (clean leftover : Bool)
-  | app (c : Command)
-  | idle
-  deriving DecidableEq, Repr
-
-inductive Out where
-  | writeHead (h : Head)
-  | writeData (n : Nat)
-  | writeChunk (n : Nat)
-  | writeLastChunk
-  /-- An engine-generated error response with this status and "close", to a
-  request with method `method`. -/
-  | writeError (status : Nat) (method : Method)
-  | deliverHead (h : Head)
-  | deliverInterim (h : Head)
-  | deliverData (n : Nat)
-  | deliverTrailers (fs : List Field)
-  | deliverEnd
-  | deliverError (f : Fault)
-  | deliverEof
-  /-- Close the write side: initiating closure (9.6). -/
-  | shutWrite
-  | close
-  deriving DecidableEq, Repr
-
-/-- 9110 5.6.1.1: no empty list elements in the list fields the engine reads;
-9110 5.3 and 8.6: Content-Length is a singleton holding one decimal. -/
-def fieldsOk (h : Head) : Bool :=
-  ["connection", "transfer-encoding", "te", "expect"].all (fun n => (valuesOf n h).all noEmptyMembers) &&
-  (match valuesOf "content-length" h with
-   | [] => true
-   | [v] => (decimal v).isSome
-   | _ => false)
-
-def Role.peer : Role → Role
-  | .client => .server
-  | .server => .client
-
-/-- The octets each write puts on the wire. Chunks carry no extensions and
-the last chunk no trailers (7.1). -/
-inductive Wire (cfg : Config) : Out → Octets → Prop
-  | head (h : Head) (w : Octets) : Serializes cfg.role.peer h w → Wire cfg (.writeHead h) w
-  | data (n : Nat) (w : Octets) : w.length = n → Wire cfg (.writeData n) w
-  | chunk (n : Nat) (digits w : Octets) : hexadecimal digits = some n → 0 < n → w.length = n →
-      Wire cfg (.writeChunk n) (digits ++ [CR, LF] ++ w ++ [CR, LF])
-  | lastChunk (zeros : Nat) : 0 < zeros →
-      Wire cfg .writeLastChunk (List.replicate zeros 48 ++ [CR, LF, CR, LF])
-  /- 9.6: "close" in the response; 6.2: a self-delimited body; 9110 9.3.2:
-     "the server MUST NOT send content in the response" to HEAD; 9110 8.6: a
-     response to HEAD carries no Content-Length, or the length the same
-     request with GET would have had as content ("MUST NOT send
-     Content-Length in such a response unless its field value equals the
-     decimal number of octets that would have been sent in the content of a
-     response if the same request had used the GET method"); 3.2: a 301
-     carries the request-target properly encoded, in Location (9110 15.4.2,
-     10.2.2). -/
-  | error (s : Nat) (m : Method) (h : Head) (w content : Octets) : cfg.role = .server →
-      h.start = .status ⟨1, 1⟩ s → hasOption "close" h = true →
-      present "transfer-encoding" h = false → fieldsOk h = true →
-      (m ≠ .head → content = cfg.errorBody s ∧ lengthField h = .valid content.length) →
-      (m = .head → content = [] ∧
-        (lengthField h = .absent ∨ lengthField h = .valid (cfg.errorBody s).length)) →
-      (s = 301 → ∃ v, valuesOf "location" h = [v] ∧ (originForm v || absoluteForm v) = true) →
-      Serializes .client h w → Wire cfg (.writeError s m) (w ++ content)
-
-/-- The outputs that put octets on the wire. -/
-def Out.writes : Out → Bool
-  | .writeHead _ | .writeData _ | .writeChunk _ | .writeLastChunk | .writeError _ _ => true
+/-- RFC 9112 2.2, 6.1, 6.3: faulty framing and unrepairable syntax cannot
+leave a reusable stream. Other rejections may drain a reliably framed body. -/
+def ErrorCloses : Error → Bool
+  | .malformed | .invalidLength | .nonfinalChunked | .bothFraming
+  | .oldTransferEncoding | .brokenChunked | .repeatedChunked => true
   | _ => false
 
-/-- The octets a step's outputs write, in order: each write as `Wire` says,
-and nothing for the other outputs. -/
-inductive Writes (cfg : Config) : List Out → Octets → Prop
-  | nil : Writes cfg [] []
-  | write (o : Out) (os : List Out) (w ws : Octets) :
-      Wire cfg o w → Writes cfg os ws → Writes cfg (o :: os) (w ++ ws)
-  | silent (o : Out) (os : List Out) (ws : Octets) :
-      o.writes = false → Writes cfg os ws → Writes cfg (o :: os) ws
+/-- RFC 9112 9.3.2: parsing a pipeline is distinct from processing it. -/
+inductive Work where
+  | waiting | running | finished
+  deriving DecidableEq, Repr
 
-/-! ## Sender rules -/
+/-- RFC 9112 9.2, 9.3, RFC 9110 10.1.1: the request is retained until a
+final response starts; completed content is retained for recovery. -/
+structure Exchange where
+  number : Nat
+  request : Request
+  body : BodyKind
+  persistent : Bool
+  mustClose : Bool
+  received : Bool
+  work : Work := .waiting
+  continueDue : Bool := false
+  sent100 : Bool := false
+  automaticRetry : Bool := false
+  error : Option (Error × Nat) := none
+  deriving DecidableEq, Repr
 
-/-- How the sender frames the body of the head it writes (6.3 from the
-sender's side). -/
-def outBody (m : Method) (h : Head) : Body :=
-  match h.start with
-  | .request _ _ _ =>
-    if present "transfer-encoding" h then .chunked
-    else match lengthField h with
-      | .valid n => .fixed n
-      | _ => .fixed 0
-  | .status _ s =>
-    if connectSuccess m s then .tunnel
-    else if bodiless m s then .fixed 0
-    else if present "transfer-encoding" h then
-      match codingsOf h with
-      | some cs => if chunkedFinal cs then .chunked else .untilClose
-      | none => .untilClose
-    else match lengthField h with
-      | .valid n => .fixed n
-      | _ => .untilClose
+/-- RFC 9112 6.3, 8: active reception remains attached to its exchange even
+after an early final response removes that exchange from the pending queue. -/
+structure Receiving where
+  exchange : Exchange
+  kind : BodyKind
+  count : Nat := 0
+  closeAfter : Bool := false
+  response : Option Response := none
+  discardContent : Bool := false
+  deriving DecidableEq, Repr
 
-/-- What a client may send as a request head. -/
-def RequestOk (cfg : Config) (c : Conn) (h : Head) : Prop :=
-  ∃ m t, h.start = .request m t ⟨1, 1⟩ ∧
-    /- 3.2; 9110 7.2: exactly one valid Host (9110 5.3: a singleton). -/
-    (∃ v, valuesOf "host" h = [v] ∧ validHost v = true) ∧
-    /- 9110 7.2: "A user agent that sends Host SHOULD send it as the first
-       field in the header section of a request." -/
-    (h.fields.head?.map (named "host")) = some true ∧
-    /- 3.2: Host is the target's authority when the target carries it. -/
-    (absoluteForm t = true → methodOf m ≠ .connect → valuesOf "host" h = [authorityOf t]) ∧
-    /- 3.2.1 to 3.2.4; 9110 9.3.6: origin-form to an origin server,
-       absolute-form to a proxy, authority-form with a port for CONNECT, "*"
-       for server-wide OPTIONS. -/
-    clientTargetOk cfg.toProxy (methodOf m) t = true ∧
-    fieldsOk h = true ∧
-    /- 6.1, 6.2, 6.3: Transfer-Encoding only to a server known to handle
-       HTTP/1.1, never with Content-Length, chunked final and applied once. -/
-    (present "transfer-encoding" h = true →
-      (cfg.peer11 = true ∨ c.peer11 = true) ∧ present "content-length" h = false ∧
-      ∃ cs, codingsOf h = some cs ∧ chunkedFinal cs = true ∧ chunkedCount cs = 1) ∧
-    /- 9110 10.1.1: no 100-continue in a request without content. -/
-    (expects100 h = true → outBody .other h ≠ .fixed 0) ∧
-    /- 9110 9.3.6: "A CONNECT request message does not have content." -/
-    (methodOf m = .connect → outBody .other h = .fixed 0) ∧
-    /- 7.4: no chunked in TE, and "TE" listed in Connection. 9110 10.1.4:
-       t-codings = "trailers" / ( transfer-coding [ weight ] ), so each
-       member is read as a coding name with parameters (a weight is one)
-       and the name compared. -/
-    (present "te" h = true →
-      (membersOf "te" h).all (fun x =>
-        match parseCoding x with
-        | some c => c.name != CHUNKED
-        | none => false) = true ∧ hasOption "te" h = true) ∧
-    /- Scope: the engine offers no Upgrade. -/
-    present "upgrade" h = false
+/-- RFC 9112 9.5-9.6 and RFC 9110 7.8: both directions have independent
+progress. paused retains bytes pending an Upgrade or CONNECT decision. -/
+inductive ReadState where
+  | head | body (r : Receiving) | paused | discard | ended
+  deriving DecidableEq, Repr
 
-/-- The server must close after the final response to this exchange (6.1,
-9.3, 9.6, 6.3: a close-delimited body). -/
-def mustClose (e : Exchange) (b : Body) : Bool :=
-  e.closeOpt || !e.persist || e.closeAfter || e.aborted || b == .untilClose
+/-- RFC 9112 6.3, 9.5: an outgoing message can overlap reception. waiting
+is advisory to the body producer; sending immediately is always permitted. -/
+structure Sending where
+  exchange : Exchange
+  kind : BodyKind
+  count : Nat := 0
+  closing : Bool := false
+  waiting : Option Nat := none
+  finalResponse : Bool := false
+  /-- RFC 9110 15.3.6: 205 cannot carry content, even with body framing. -/
+  contentAllowed : Bool := true
+  deriving DecidableEq, Repr
 
-/-- What a server may send as a response head to exchange `e`. -/
-def ResponseOk (e : Exchange) (h : Head) : Prop :=
-  ∃ s, h.start = .status ⟨1, 1⟩ s ∧
-    /- 9110 15: valid codes are 100 to 599. Scope: no 101. -/
-    100 ≤ s ∧ s ≤ 599 ∧ s ≠ 101 ∧
-    /- 9110 15.2: no 1xx to an HTTP/1.0 client. -/
-    (informational s = true → 1 ≤ e.minor) ∧
-    /- 6.1; 9110 8.6, 9.3.6: no Transfer-Encoding or Content-Length in 1xx,
-       204, or 2xx to CONNECT. -/
-    ((informational s = true ∨ s = 204 ∨ connectSuccess e.method s = true) →
-      present "transfer-encoding" h = false ∧ present "content-length" h = false) ∧
-    /- 6.1, 6.2: Transfer-Encoding only to an HTTP/1.1 request, never with
-       Content-Length, chunked at most once and only valid codings. -/
-    (present "transfer-encoding" h = true →
-      1 ≤ e.minor ∧ present "content-length" h = false ∧
-      ∃ cs, codingsOf h = some cs ∧ chunkedCount cs ≤ 1) ∧
-    fieldsOk h = true ∧
-    /- 9.6: a server that will close sends "close" in its final response. -/
-    (informational s = false → outBody e.method h ≠ .tunnel →
-      mustClose e (outBody e.method h) = true → hasOption "close" h = true)
+inductive WriteState where
+  | ready | body (w : Sending) | ended
+  deriving DecidableEq, Repr
 
-def continueHead : Head := ⟨.status ⟨1, 1⟩ 100, []⟩
+/-- RFC 9110 7.8, 9.3.6: transfer ownership including any still-framed
+request content; the upgraded protocol must honor the original semantics. -/
+inductive Handoff where
+  | upgrade (protocols : List Bytes) (request : Request)
+  | tunnel (request : Request)
+  deriving DecidableEq, Repr
 
-/-! ## Persistence (9.3) -/
+/-- RFC 9112 9.3.1-9.3.2 and RFC 9110 9.2.2: enough history for the
+connection owner to recover without replaying a known final response. -/
+structure Recovery where
+  unanswered : List Exchange
+  wasPipelined : Bool
+  failedPipeline : Bool
+  explicitlyClosed : Bool
+  deriving DecidableEq, Repr
 
-/-- 9.3, from a received request: close option, then HTTP/1.1, then
-HTTP/1.0 with keep-alive if the server wishes to honor it. -/
-inductive ServerPersist (h : Head) : Bool → Prop
-  | close : hasOption "close" h = true → ServerPersist h false
-  | current : hasOption "close" h = false → h.version.atLeast11 = true → ServerPersist h true
-  | keepAlive (p : Bool) : hasOption "close" h = false → h.version.minor = 0 →
-      hasOption "keep-alive" h = true → ServerPersist h p
-  | old : hasOption "close" h = false → h.version.minor = 0 →
-      hasOption "keep-alive" h = false → ServerPersist h false
+/-- RFC 9112 2-9: these commands go to the protocol codec/transport in order.
+No data length stands in place of actual content bytes. -/
+inductive TransportOut where
+  | writeRequest (r : Request) (kind : BodyKind)
+  | writeResponse (r : Response) (kind : BodyKind)
+  | data (content : Bytes)
+  | finish (trailers : List Field)
+  | halfClose | close
+  deriving DecidableEq, Repr
 
-/-- 9.3 and 9.6, from a final response to `e`: the client closes after its
-own "close", after a received "close", after a close-delimited body, after a
-6.1 framing fault, and after HTTP/1.0 without keep-alive; HTTP/1.0 with
-keep-alive persists if the client wishes. -/
-inductive ClientPersist (e : Exchange) (h : Head) (b : Body) (ca : Bool) : Bool → Prop
-  | forced : (ca = true ∨ e.closeOpt = true ∨ hasOption "close" h = true ∨ b = .untilClose) →
-      ClientPersist e h b ca false
-  | current : ca = false → e.closeOpt = false → hasOption "close" h = false → b ≠ .untilClose →
-      h.version.atLeast11 = true → ClientPersist e h b ca true
-  | keepAlive (p : Bool) : ca = false → e.closeOpt = false → hasOption "close" h = false →
-      b ≠ .untilClose → h.version.minor = 0 → hasOption "keep-alive" h = true →
-      ClientPersist e h b ca p
-  | old : ca = false → e.closeOpt = false → hasOption "close" h = false → b ≠ .untilClose →
-      h.version.minor = 0 → hasOption "keep-alive" h = false → ClientPersist e h b ca false
+/-- RFC 9112 8-9 and RFC 9110 15: applications see raw and effective status,
+and always know when a response is incomplete or a connection is lost. -/
+inductive UserOut where
+  | requestHead (number : Nat) (r : Request)
+  | responseHead (number : Nat) (r : Response) (effective : Nat)
+  | interim (number : Nat) (r : Response) (effective : Nat)
+  | content (number : Nat) (data : Bytes)
+  | endMessage (number : Nat) (trailers : List Field)
+  | error (number : Nat) (reason : Error)
+  | bodyMayProceed (number : Nat)
+  | stoppedBody (number : Nat)
+  /-- RFC 9112 6.3: surplus bytes may be inspected as possible excess
+  content of the previous message, never as a separate response. -/
+  | extraData (data : Bytes)
+  | handedOff (h : Handoff) (reading : ReadState) (writing : WriteState)
+  | recovery (r : Recovery)
+  | repeatWithoutExpect (number : Nat) (original : Request)
+  | closed
+  deriving DecidableEq, Repr
 
-/-! ## Transitions -/
+/-- RFC 9112 9: one established connection. A close barrier stops new
+processing immediately, while previously owed responses remain ordered. -/
+structure State where
+  server : Bool
+  read : ReadState := .head
+  write : WriteState := .ready
+  pending : List Exchange := []
+  nextNumber : Nat := 0
+  stopRequests : Bool := false
+  /-- Receiving close still allows its own and earlier requests to be
+  processed; sending close stops all new processing (RFC 9112 9.6). -/
+  processLimit : Option Nat := none
+  stopProcessing : Bool := false
+  peer11 : Bool := false
+  peerEnded : Bool := false
+  live : Bool := true
+  handoff : Option Handoff := none
+  pendingHandoff : Option Handoff := none
+  now : Nat := 0
+  lastActivity : Nat := 0
+  transport : List TransportOut := []
+  user : List UserOut := []
+  /-- Recovery from a failed pipeline: wait for the first final response
+  before pipelining again (RFC 9112 9.3.2). -/
+  recoveryGate : Bool := false
+  sourceRecovery : Option Recovery := none
+  /-- RFC 9112 8: incomplete responses whose request left pending when
+  their final status arrived. -/
+  abandoned : List Exchange := []
+  lastCompleteClosed : Bool := false
+  /-- Whether this connection has ever pipelined (RFC 9112 9.3.2). -/
+  pipelined : Bool := false
+  deriving DecidableEq, Repr
 
-def errorExchange (m : Method) (s : Nat) : Exchange :=
-  { method := m, persist := false, closeAfter := true, error := some s }
+/-- RFC 9112 9.1: construction after establishment; recoveryGate comes only
+from Recovery.failedPipeline, not an application-selected bypass. -/
+def initial (server : Bool) (recovery : Option Recovery := none) : State :=
+  { server, recoveryGate := recovery.any (·.failedPipeline), sourceRecovery := recovery }
 
-/-- Server: a request fault in a request with method `m`. Reading stops; the
-error response is sent in request order, then the connection closes. -/
-def Conn.failServer (c : Conn) (m : Method) (s : Nat) : Conn :=
-  { c with recv := .discard, queue := c.queue ++ [errorExchange m s], stop := true }
+/-- RFC 9112 9.2: response decoder context is the first unanswered method. -/
+def decoderMethod (s : State) : Option Bytes :=
+  if s.server then none else s.pending.head?.map (·.request.method)
 
-def After.next : After → Recv
-  | .start => .start
-  | .hold => .hold
-  | .discard => .discard
-  | .close => .done
+/-- RFC 9112 9.2: update only the exchange named by body/processing state. -/
+def update (s : State) (n : Nat) (f : Exchange → Exchange) : State :=
+  { s with pending := s.pending.map (fun e => if e.number = n then f e else e) }
 
-def reading : Body → Reading
-  | .fixed n => .fixed n
-  | .chunked => .size
-  | _ => .untilClose
+/-- Queuing is lossless and preserves order (RFC 9112 9). -/
+def emit (s : State) (wire : List TransportOut := []) (user : List UserOut := []) : State :=
+  { s with transport := s.transport ++ wire, user := s.user ++ user }
 
-def writing : Body → Writing
-  | .fixed n => .fixed n
-  | .chunked => .chunked
-  | _ => .untilClose
+/-- RFC 9112 9.5: activity is transport activity, including writes to its FIFO. -/
+def active (s : State) : State := { s with lastActivity := s.now }
 
-def afterRequest (m : Method) (persist : Bool) : After :=
-  if m = .connect then .hold else if persist then .start else .discard
+/-- RFC 9112 9.5-9.6: on client cancellation, bytes that the transport
+has already taken cannot be recalled; unsent HTTP writes are canceled. -/
+def cancelRequests (s : State) : State :=
+  { s with transport := s.transport.filter (fun out => match out with
+    | .writeRequest _ _ | .data _ | .finish _ => false
+    | _ => true) }
 
-/-- 9110 10.1.1: 100-continue counts for an HTTP/1.1 request with content;
-a server ignores it in HTTP/1.0. -/
-def requestExchange (h : Head) (b : Body) (ca p : Bool) : Exchange :=
-  { method := h.method, minor := h.version.minor, closeOpt := hasOption "close" h, persist := p,
-    closeAfter := ca, expect := h.version.atLeast11 && expects100 h && b != .fixed 0 }
+/-- RFC 9112 9.6: retain already queued writes before transport closure.
+Every unanswered client exchange is exposed to the owner for recovery. -/
+def close (s : State) : State :=
+  let s := if s.server then s else cancelRequests s
+  let current := if s.server then [] else match s.read with
+    | .body rd => [rd.exchange]
+    | _ => []
+  let recovery := if s.server then [] else
+    [UserOut.recovery {
+      unanswered := s.abandoned ++ current ++ s.pending
+      wasPipelined := s.pipelined
+      failedPipeline := s.pipelined && !s.lastCompleteClosed
+      explicitlyClosed := s.lastCompleteClosed }]
+  emit { s with live := false, read := .ended, write := .ended, pending := [], stopRequests := true }
+    [.close] (recovery ++ [.closed])
 
-def acceptRequest (c : Conn) (h : Head) (b : Body) (ca p : Bool) : Conn :=
-  { c with
-    recv := if b = .fixed 0 then (afterRequest h.method p).next else .body (reading b) (afterRequest h.method p),
-    queue := c.queue ++ [requestExchange h b ca p],
-    stop := !p,
-    peer11 := c.peer11 || h.version.atLeast11 }
+/-- RFC 9112 9.6: initiate graceful closure, then keep draining peer bytes.
+This also blocks processing already parsed later requests immediately. -/
+def halfClose (s : State) : State :=
+  emit { s with write := .ended, read := if s.peerEnded then .ended else .discard, stopRequests := true, stopProcessing := true }
+    (if s.write == .ended then [] else [.halfClose])
 
-def acceptOut (h : Head) (b : Body) : List Out :=
-  if b = .fixed 0 then [.deliverHead h, .deliverEnd] else [.deliverHead h]
+/-- RFC 9112 9.6: graceful closure may finish after peer EOF or after the
+transport confirms delivery of all final-response data to the peer. -/
+def finishClosure (s : State) : State :=
+  if s.peerEnded && s.write == .ended then close s else s
 
-/-- The end of a received message. -/
-def endMessage (role : Role) (c : Conn) (a : After) : List Out × Conn :=
-  match role, a with
-  | .client, .close => ([.close], c.closed)
-  | _, _ => ([], { c with recv := a.next })
+/-! ## Request admission and body accounting -/
 
-def markLast (g : Exchange → Exchange) (q : List Exchange) : List Exchange :=
-  match q.reverse with
-  | [] => []
-  | x :: xs => (g x :: xs).reverse
+/-- RFC 9110 9.2.1: the safe methods defined by that RFC. An extension's
+semantics belongs to its defining specification and application. -/
+def safe (m : Bytes) : Bool :=
+  [bytes "GET", bytes "HEAD", bytes "OPTIONS", bytes "TRACE"].contains m
 
-/-- A fault in a body already delivered. A server stops processing requests
-and closes after the response to this request.
+/-- RFC 9110 9.2.2: standard idempotent methods. -/
+def idempotent (m : Bytes) : Bool := safe m || m == bytes "PUT" || m == bytes "DELETE"
 
-While the faulty request still awaits its final response (it is then the
-last in the queue), the server answers it with the fault's status itself
-(`replace`): 2.2 (400, a SHOULD stated as a requirement), 9110 5.4 ("MUST
-respond with an appropriate 4xx") for a trailer section beyond the limit,
-7.1.1 (4xx) for a chunk line beyond it, 9110 15.5.14 (413) for a size it
-cannot represent. The error response waits for earlier responses (9.2,
-9.3.2). Only once the final response to it has begun (the queue is empty)
-can no status be sent, and the server marks the exchange aborted (`abort`).
-For an incomplete request, 8 makes the error response a MAY ("MAY send an
-error response prior to closing the connection"), so `abort` is allowed
-then too.
+/-- RFC 9112 9.3.2: application-proved extension safety can justify the
+optional wider policies. The knowledge is about the actual request's
+semantics, never an unconstrained wire or parser flag. -/
+structure ApplicationFacts where
+  safeRequest : Request → Prop
+  idempotentRequest : Request → Prop
+  partialFailureRecovery : List Request → Prop
+  notApplied : Exchange → Prop
+  upgradeHonors : Request → List Bytes → Prop
 
-A client reports the error, discards the response and closes (6.3 rule 5).
-8: "A client that receives an incomplete response message, which can occur
-when a connection is closed prematurely or when decoding a supposedly
-chunked transfer coding fails, MUST record the message as incomplete": every
-body fault at a client is one of those, so the client reports the message as
-incomplete, after the cause when the cause is another fault. -/
-inductive BodyFault (cfg : Config) (c : Conn) (f : Fault) : List Out → Conn → Prop
-  | abort : cfg.role = .server → (c.queue = [] ∨ f = .incomplete) →
-      BodyFault cfg c f [.deliverError f]
-        { c with recv := .discard, stop := true, queue := markLast (fun e => { e with aborted := true }) c.queue }
-  | replace (s : Nat) : cfg.role = .server → f.Status s → c.queue ≠ [] →
-      BodyFault cfg c f [.deliverError f]
-        { c with recv := .discard, stop := true, queue := markLast (fun e => { e with error := some s }) c.queue }
-  | client : cfg.role = .client →
-      BodyFault cfg c f
-        ((if f = .incomplete then [] else [.deliverError f]) ++ [.deliverError .incomplete, .close]) c.closed
+/-- RFC 9112 9.3.2: standard method classification cannot be weakened by
+application facts; extra safe methods must have safe semantics. -/
+def SafeRequest (facts : ApplicationFacts) (r : Request) : Prop :=
+  safe r.method = true ∨
+    (¬ [bytes "POST", bytes "PUT", bytes "DELETE", bytes "CONNECT"].contains r.method = true ∧
+      facts.safeRequest r)
 
-/-- Server: the final response to the oldest request is fully written.
-9.6: after a response with "close", initiate closure and process no
-further requests. -/
-def finishFinal (closing : Bool) (c : Conn) : List Out × Conn :=
-  if closing then
-    ([.shutWrite], { c with send := .shut, queue := [], recv := if c.recv = .done then .done else .discard })
-  else ([], { c with send := .ready })
+def IdempotentRequest (facts : ApplicationFacts) (r : Request) : Prop :=
+  idempotent r.method = true ∨ facts.idempotentRequest r
 
-def completeSend (role : Role) (closing : Bool) (c : Conn) : List Out × Conn :=
-  match role with
-  | .server => finishFinal closing c
-  | .client => ([], { c with send := .ready })
+def CanPipeline (facts : ApplicationFacts) (s : State) : Prop :=
+  (s.recoveryGate = true → s.pending = []) ∧
+  ((∀ e ∈ s.pending, IdempotentRequest facts e.request) ∨
+    facts.partialFailureRecovery (s.pending.map (·.request)))
 
-/-- Server: a final response to the held CONNECT request that is not 2xx;
-what follows is the next request (9110 9.3.6). -/
-def releaseHold (c : Conn) : Conn :=
-  if c.recv = .hold then { c with recv := if c.stop then .discard else .start } else c
+/-- RFC 9112 9.3.2: overlap only safe processing; replies still use the FIFO. -/
+def CanProcess (facts : ApplicationFacts) (s : State) (e : Exchange) : Prop :=
+  s.stopProcessing = false ∧ (∀ limit, s.processLimit = some limit → e.number ≤ limit) ∧
+  e.work = .waiting ∧ e.error = none ∧
+  (∀ earlier ∈ s.pending, earlier.number < e.number →
+    earlier.work = .finished ∨
+      (SafeRequest facts earlier.request ∧ SafeRequest facts e.request)) ∧
+  (∀ other ∈ s.pending, other.work = .running →
+    SafeRequest facts other.request ∧ SafeRequest facts e.request)
 
-/-- Server: after every step, write any error response that is next in
-order (3.2, 6.3, 9.2, 9.3.2), and initiate closure when no request is left
-to answer and none will be read (9.6; 9.6: a client half-close does not end
-interest in responses, so outstanding ones are still sent). -/
-def settleQueue (role : Role) (c : Conn) : List Out × Conn :=
-  match role with
-  | .client => ([], c)
-  | .server =>
-    if c.live && c.send == .ready then
-      match c.queue with
-      | e :: _ =>
-        match e.error with
-        | some s =>
-          ([.writeError s e.method, .shutWrite],
-            { c with send := .shut, queue := [], recv := if c.recv = .done then .done else .discard })
-        | none => ([], c)
-      | [] =>
-        if c.recv == .done || c.recv == .discard then ([.shutWrite], { c with send := .shut }) else ([], c)
-    else ([], c)
+/-- RFC 9112 6.3: content events cannot cross a fixed boundary or occur
+for a head-only message. Chunk validation belongs to the protocol codec. -/
+def CanTakeData (kind : BodyKind) (count size : Nat) : Prop :=
+  0 < size ∧ match kind with
+  | .length n => count + size ≤ n
+  | .chunked _ | .untilClose _ | .untilCloseOpaque => True
+  | _ => False
 
-/-- Both directions are finished: close (9.6). -/
-def settleClose (c : Conn) : List Out × Conn :=
-  if c.live && c.send == .shut && c.recv == .done then ([.close], c.closed) else ([], c)
+/-- RFC 9112 6.3, 7.1.2: fixed messages have exactly their length and no
+trailers; chunked end means its final trailer section was fully decoded. -/
+def CanEnd (kind : BodyKind) (count : Nat) (trailers : List Field) : Prop :=
+  match kind with
+  | .length n => count = n ∧ trailers = []
+  | .none => count = 0 ∧ trailers = []
+  | .chunked _ => True
+  | _ => False
 
-def settle (role : Role) (c : Conn) : List Out × Conn :=
-  let p := settleQueue role c
-  let q := settleClose p.2
-  (p.1 ++ q.1, q.2)
+/-- RFC 9112 9.3, 9.6: framing and the request determine reuse. -/
+def exchange (s : State) (r : Request) (kind : BodyKind) (persist : Bool) : Exchange :=
+  { number := s.nextNumber
+    request := r
+    body := kind
+    persistent := persist
+    mustClose := faultyReuse r.version r.headers true || !persist
+    received := emptyBody kind
+    continueDue := r.version.atLeast11 && expects100 r && !emptyBody kind }
 
-/-- 9110 10.1.1: "A server MAY omit sending a 100 (Continue) response if it
-has already received some or all of the content for the corresponding
-request." The request being read is the last in the queue (an earlier one's
-content ended before it was read; a request whose final response was sent
-has left the queue). A body piece is cut from octets already received
-(`NextPiece`), so a server that takes one has received some of that
-request's content, and the 100 it owed becomes optional: taking the piece
-clears `expect`. Until then the 100 or a final status is owed without
-waiting for content that has not arrived (`ContinueLive`). -/
-def Conn.opened (cfg : Config) (c : Conn) : Conn :=
-  match cfg.role with
-  | .server => { c with queue := markLast (fun e => { e with expect := false }) c.queue }
-  | .client => c
+/-- RFC 9112 3.2, 6.3, 8: a rejection without a recoverable head retains
+only the actual method needed to frame its error response. The synthetic
+request below is never delivered, processed, or sent as a request. -/
+def rejectedExchange (s : State) (method : Bytes) (reason : Error) (status : Nat) : Exchange :=
+  { number := s.nextNumber
+    request := {
+      method, target := .asterisk, version := ⟨1, 1⟩, headers := []
+      content := [], codings := [], trailers := [], hostInfo := none }
+    body := .none
+    persistent := false
+    mustClose := true
+    received := true
+    error := some (reason, status) }
 
-/-- 9.5: "If the client sees a response that indicates the server does not
-wish to receive the message body and is closing the connection, the client
-SHOULD immediately cease transmitting the body and close its side of the
-connection." A final response arriving while the request body is still being
-written was decided without the rest of that body; it says the server is
-closing when it carries "close" (9.6), is HTTP/1.0 without keep-alive (9.3),
-or is close-delimited (6.3 rule 8). -/
-def ceaseBody (c : Conn) (h : Head) (b : Body) : Bool :=
-  (match c.send with | .body _ _ => true | _ => false) &&
-    (hasOption "close" h || (h.version.minor == 0 && !hasOption "keep-alive" h) || b == .untilClose)
+/-- RFC 9110 9.3.6: do not parse a possible tunnel as another request. An
+Upgrade offer may be ignored, so ordinary subsequent requests remain legal. -/
+def afterRequest (e : Exchange) : ReadState :=
+  if e.mustClose || option e.request.headers "close" then .discard
+  else if e.request.method == bytes "CONNECT" then .paused else .head
 
-/-- One move of the engine, before settling. -/
-inductive Move (cfg : Config) : Conn → Input → List Out → Conn → Prop
-  /- ### Server: reading requests -/
-  /- 2.2: SHOULD ignore an empty line before the request-line. -/
-  | serverBlank (c : Conn) : cfg.role = .server → c.recv = .start → Move cfg c (.piece .blank) [] c
-  /- 9110 5.3: the request goes to the application only once its header
-     section is complete. A request with no fault is accepted. -/
-  | serverAccept (c : Conn) (lines : List RawLine) (h : Head) (b : Body) (ca p : Bool) :
-      cfg.role = .server → c.recv = .start → ReadHead .server lines (.ok h) →
-      (∀ f, ¬ RequestFault h f) → RequestFraming cfg h (.body b ca) → ServerPersist h p →
-      Move cfg c (.piece (.head lines)) (acceptOut h b) (acceptRequest c h b ca p)
-  | serverSyntax (c : Conn) (lines : List RawLine) (e : SyntaxError) (s : Nat) :
-      cfg.role = .server → c.recv = .start → ReadHead .server lines (.error e) →
-      (Fault.syntax e).Status s →
-      Move cfg c (.piece (.head lines)) [] (c.failServer (leadMethod ((lines.head?.map (·.body)).getD [])) s)
-  | serverFault (c : Conn) (lines : List RawLine) (h : Head) (f : Fault) (s : Nat) :
-      cfg.role = .server → c.recv = .start → ReadHead .server lines (.ok h) →
-      RequestFault h f → f.Status s → Move cfg c (.piece (.head lines)) [] (c.failServer h.method s)
-  | serverFraming (c : Conn) (lines : List RawLine) (h : Head) (f : Fault) (s : Nat) :
-      cfg.role = .server → c.recv = .start → ReadHead .server lines (.ok h) →
-      RequestFraming cfg h (.fault f) → f.Status s →
-      Move cfg c (.piece (.head lines)) [] (c.failServer h.method s)
-  /- 3: 414 for a request-target that leaves no room for a request-line
-     within the limit, 501 for a method that does; when both fit with the
-     SP and HTTP-version after them, the octets past the limit follow a full
-     request-line, which breaks its grammar (400 or 301, 3.2; `linePart`).
-     9110 5.4: 4xx for fields. -/
-  | serverOverflow (c : Conn) (l : Limit) (m : Method) (f : Fault) (s : Nat) :
-      cfg.role = .server → c.recv = .start →
-      ((l = .line .target ∧ f = .lineTooLong) ∨ (l = .line .method ∧ f = .methodTooLong) ∨
-        (l = .line .rest ∧ f = .syntax .startLine) ∨ (l = .head ∧ f = .headTooLarge)) → f.Status s →
-      Move cfg c (.piece (.overflow l m)) [] (c.failServer m s)
-  /- 8: a server MAY send an error response to an incomplete request. A
-     client half-close leaves earlier responses owed (9.6). The partial
-     request's method is not known, so its error response is the one for
-     HEAD, without content (9110 9.3.2). -/
-  | serverEofStart (c : Conn) (clean left : Bool) :
-      cfg.role = .server → c.recv = .start →
-      Move cfg c (.peerClosed clean left) [] { c with recv := .done, stop := true }
-  | serverEofPartial (c : Conn) (clean : Bool) :
-      cfg.role = .server → c.recv = .start →
-      Move cfg c (.peerClosed clean true) [] { c.failServer .head 400 with recv := .done }
-  | serverEofHold (c : Conn) (clean left : Bool) :
-      cfg.role = .server → c.recv = .hold →
-      Move cfg c (.peerClosed clean left) [] { c with recv := .done, stop := true }
-  | eofDiscard (c : Conn) (clean left : Bool) :
-      c.recv = .discard → Move cfg c (.peerClosed clean left) [] { c with recv := .done }
-  | discardData (c : Conn) (k : Nat) : c.recv = .discard → Move cfg c (.piece (.data k)) [] c
+/-- RFC 9112 9.3: read the whole request before reusing its bytes. -/
+def receiveRequest (s : State) (r : Request) (kind : BodyKind) (persist : Bool) : State :=
+  let e := exchange s r kind persist
+  emit (active { s with
+    pending := s.pending ++ [e]
+    nextNumber := s.nextNumber + 1
+    peer11 := s.peer11 || r.version.atLeast11
+    read := if emptyBody kind then afterRequest e else .body { exchange := e, kind }
+    processLimit := if e.mustClose || option r.headers "close" then some e.number else s.processLimit
+    stopRequests := s.stopRequests || e.mustClose || option r.headers "close" }) []
+    ([.requestHead e.number r] ++ if emptyBody kind then [.endMessage e.number []] else [])
 
-  /- ### Bodies (7.1, 6.3), both roles
-     Each body piece is content already received, so a server that takes
-     one may omit the 100 it owed (9110 10.1.1; `Conn.opened`). -/
-  | fixedMore (c : Conn) (r k : Nat) (a : After) :
-      c.recv = .body (.fixed r) a → k < r →
-      Move cfg c (.piece (.data k)) [.deliverData k] { Conn.opened cfg c with recv := .body (.fixed (r - k)) a }
-  | fixedLast (c : Conn) (r : Nat) (a : After) :
-      c.recv = .body (.fixed r) a →
-      Move cfg c (.piece (.data r)) (.deliverData r :: .deliverEnd :: (endMessage cfg.role (Conn.opened cfg c) a).1)
-        (endMessage cfg.role (Conn.opened cfg c) a).2
-  | sizeZero (c : Conn) (l : RawLine) (a : After) :
-      c.recv = .body .size a → readSizeLine cfg l = .ok 0 →
-      Move cfg c (.piece (.sizeLine l)) [] { Conn.opened cfg c with recv := .body .trailers a }
-  | sizeSome (c : Conn) (l : RawLine) (n : Nat) (a : After) :
-      c.recv = .body .size a → readSizeLine cfg l = .ok n → 0 < n →
-      Move cfg c (.piece (.sizeLine l)) [] { Conn.opened cfg c with recv := .body (.data n) a }
-  | sizeBad (c : Conn) (l : RawLine) (a : After) (o : List Out) (c' : Conn) :
-      c.recv = .body .size a → readSizeLine cfg l = .bad → BodyFault cfg (Conn.opened cfg c) .badChunk o c' →
-      Move cfg c (.piece (.sizeLine l)) o c'
-  /- 7.1 and 9110 8.6: a size the engine cannot represent is a fault, never a
-     truncated boundary. -/
-  | sizeLarge (c : Conn) (l : RawLine) (a : After) (o : List Out) (c' : Conn) :
-      c.recv = .body .size a → readSizeLine cfg l = .tooLarge → BodyFault cfg (Conn.opened cfg c) .tooLarge o c' →
-      Move cfg c (.piece (.sizeLine l)) o c'
-  | chunkMore (c : Conn) (r k : Nat) (a : After) :
-      c.recv = .body (.data r) a → k < r →
-      Move cfg c (.piece (.data k)) [.deliverData k] { Conn.opened cfg c with recv := .body (.data (r - k)) a }
-  | chunkLast (c : Conn) (r : Nat) (a : After) :
-      c.recv = .body (.data r) a →
-      Move cfg c (.piece (.data r)) [.deliverData r] { Conn.opened cfg c with recv := .body .dataEnd a }
-  | chunkEnd (c : Conn) (a : After) :
-      c.recv = .body .dataEnd a →
-      Move cfg c (.piece (.dataEnd [CR, LF])) [] { Conn.opened cfg c with recv := .body .size a }
-  | chunkEndBad (c : Conn) (a : After) (octets : Octets) (o : List Out) (c' : Conn) :
-      c.recv = .body .dataEnd a → octets ≠ [CR, LF] → BodyFault cfg (Conn.opened cfg c) .badChunk o c' →
-      Move cfg c (.piece (.dataEnd octets)) o c'
-  /- 7.1.2: trailer fields MAY be retained (separately from the header
-     section, never merged) or discarded. -/
-  | trailers (c : Conn) (lines : List RawLine) (fs : List Field) (a : After) (keep : Bool) :
-      c.recv = .body .trailers a → ReadTrailers cfg.role lines (.ok fs) →
-      Move cfg c (.piece (.trailers lines))
-        ((if keep then [.deliverTrailers fs] else []) ++ .deliverEnd :: (endMessage cfg.role (Conn.opened cfg c) a).1)
-        (endMessage cfg.role (Conn.opened cfg c) a).2
-  | trailersBad (c : Conn) (lines : List RawLine) (e : SyntaxError) (a : After) (o : List Out) (c' : Conn) :
-      c.recv = .body .trailers a → ReadTrailers cfg.role lines (.error e) →
-      BodyFault cfg (Conn.opened cfg c) (.syntax e) o c' → Move cfg c (.piece (.trailers lines)) o c'
-  | bodyOverflow (c : Conn) (r : Reading) (a : After) (l : Limit) (m : Method) (f : Fault) (o : List Out)
-      (c' : Conn) :
-      c.recv = .body r a →
-      ((l = .sizeLine ∧ f = .chunkLineTooLong) ∨ (l = .trailers ∧ f = .headTooLarge)) →
-      BodyFault cfg (Conn.opened cfg c) f o c' → Move cfg c (.piece (.overflow l m)) o c'
-  | untilCloseData (c : Conn) (k : Nat) (a : After) :
-      c.recv = .body .untilClose a → Move cfg c (.piece (.data k)) [.deliverData k] c
-  /- 8 and 6.3 rule 6: a peer close before the body ends leaves the message
-     incomplete; the connection closes. -/
-  | bodyEof (c : Conn) (r : Reading) (a : After) (clean left : Bool) (o : List Out) (c' : Conn) :
-      c.recv = .body r a → r ≠ .untilClose → BodyFault cfg c .incomplete o c' →
-      Move cfg c (.peerClosed clean left) o { c' with recv := .done }
-  /- 6.3 rule 8, 8 and 9.8: a close-delimited body is complete at a clean
-     close, incomplete otherwise. -/
-  | untilCloseEnd (c : Conn) (a : After) (left : Bool) :
-      c.recv = .body .untilClose a →
-      Move cfg c (.peerClosed true left) [.deliverEnd, .close] c.closed
-  | untilCloseCut (c : Conn) (a : After) (left : Bool) :
-      c.recv = .body .untilClose a →
-      Move cfg c (.peerClosed false left) [.deliverError .incomplete, .close] c.closed
+/-- RFC 9112 9.6: adding close preserves all other connection options. -/
+def withClose (r : Response) : Response :=
+  if option r.headers "close" then r
+  else { r with headers := r.headers ++ [⟨bytes "Connection", bytes "close"⟩] }
 
-  /- ### Tunnels (9110 9.3.6) -/
-  | tunnelData (c : Conn) (k : Nat) : c.recv = .tunnel → Move cfg c (.piece (.data k)) [.deliverData k] c
-  | tunnelEof (c : Conn) (clean left : Bool) :
-      c.recv = .tunnel → Move cfg c (.peerClosed clean left) [.deliverEof] { c with recv := .done }
-  | tunnelSend (c : Conn) (n : Nat) : c.send = .tunnel → 0 < n → Move cfg c (.app (.data n)) [.writeData n] c
+/-- RFC 9112 6.1, 9.3, 9.6: closure obligation is fixed before the body. -/
+def closesResponse (e : Exchange) (r : Response) (kind : BodyKind) : Bool :=
+  e.mustClose || option e.request.headers "close" || option r.headers "close" ||
+    closeDelimited kind || faultyReuse r.version r.headers false
 
-  /- ### Client: reading responses -/
-  /- 9.2: data with no outstanding request is not a response; the client
-     closes, except that empty lines are discarded. -/
-  | clientIdleBlank (c : Conn) : cfg.role = .client → c.recv = .start → c.queue = [] →
-      Move cfg c (.piece .blank) [] c
-  | clientUnsolicited (c : Conn) (p : Piece) : cfg.role = .client → c.recv = .start → c.queue = [] →
-      p ≠ .blank → Move cfg c (.piece p) [.deliverError .unsolicited, .close] c.closed
-  /- An empty line before a status-line is outside the grammar; ignoring it
-     is the robustness of 2.2. Either is allowed. -/
-  | clientBlankIgnore (c : Conn) : cfg.role = .client → c.recv = .start → c.queue ≠ [] →
-      Move cfg c (.piece .blank) [] c
-  | clientBlankReject (c : Conn) : cfg.role = .client → c.recv = .start → c.queue ≠ [] →
-      Move cfg c (.piece .blank) [.deliverError (.syntax .startLine), .close] c.closed
-  | clientOverflow (c : Conn) (l : Limit) (m : Method) : cfg.role = .client → c.recv = .start → c.queue ≠ [] →
-      Move cfg c (.piece (.overflow l m)) [.deliverError .headTooLarge, .close] c.closed
-  | clientSyntax (c : Conn) (lines : List RawLine) (e : SyntaxError) :
-      cfg.role = .client → c.recv = .start → c.queue ≠ [] → ReadHead .client lines (.error e) →
-      Move cfg c (.piece (.head lines)) [.deliverError (.syntax e), .close] c.closed
-  | clientVersion (c : Conn) (lines : List RawLine) (h : Head) :
-      cfg.role = .client → c.recv = .start → c.queue ≠ [] → ReadHead .client lines (.ok h) →
-      h.version.major ≠ 1 → Move cfg c (.piece (.head lines)) [.deliverError .version, .close] c.closed
-  | clientSwitching (c : Conn) (lines : List RawLine) (h : Head) :
-      cfg.role = .client → c.recv = .start → c.queue ≠ [] → ReadHead .client lines (.ok h) →
-      statusOf h = some 101 → Move cfg c (.piece (.head lines)) [.deliverError .switching, .close] c.closed
-  /- 9110 15.2: a client parses any number of 1xx before the final response
-     and MAY ignore them; they do not end the exchange (9.2). -/
-  | clientInterim (c : Conn) (lines : List RawLine) (h : Head) (e : Exchange) (rest : List Exchange)
-      (s : Nat) (shown : Bool) :
-      cfg.role = .client → c.recv = .start → c.queue = e :: rest → ReadHead .client lines (.ok h) →
-      h.version.major = 1 → statusOf h = some s → informational s = true → s ≠ 101 →
-      ResponseFraming cfg e.method h (.body (.fixed 0) false) →
-      Move cfg c (.piece (.head lines)) (if shown then [.deliverInterim h] else [])
-        { c with peer11 := c.peer11 || h.version.atLeast11 }
-  /- 6.1: an interim HTTP/1.0 response with Transfer-Encoding: close after it. -/
-  | clientInterimClose (c : Conn) (lines : List RawLine) (h : Head) (e : Exchange) (rest : List Exchange)
-      (s : Nat) :
-      cfg.role = .client → c.recv = .start → c.queue = e :: rest → ReadHead .client lines (.ok h) →
-      h.version.major = 1 → statusOf h = some s → informational s = true → s ≠ 101 →
-      ResponseFraming cfg e.method h (.body (.fixed 0) true) →
-      Move cfg c (.piece (.head lines)) [.deliverInterim h, .deliverError .incomplete, .close] c.closed
-  /- The final response to the oldest request (9.2). 9110 15: a status
-     outside 100 to 599 is processed as a 5xx, which these rules already do
-     for every code that is not 1xx, 204, 304 or 2xx. -/
-  | clientFinal (c : Conn) (lines : List RawLine) (h : Head) (e : Exchange) (rest : List Exchange)
-      (s : Nat) (b : Body) (ca p : Bool) :
-      cfg.role = .client → c.recv = .start → c.queue = e :: rest → ReadHead .client lines (.ok h) →
-      h.version.major = 1 → statusOf h = some s → informational s = false →
-      ResponseFraming cfg e.method h (.body b ca) → b ≠ .tunnel → b ≠ .fixed 0 →
-      ClientPersist e h b ca p →
-      Move cfg c (.piece (.head lines)) (.deliverHead h :: (if ceaseBody c h b then [.shutWrite] else []))
-        { c with recv := .body (reading b) (if p then .start else .close), queue := rest,
-                 send := if ceaseBody c h b then .shut else c.send,
-                 stop := c.stop || !p, peer11 := c.peer11 || h.version.atLeast11 }
-  /- clientFinalEmpty: a response that says the server is closing makes `p`
-     false, so the client closes at once, which also ceases the body (9.5). -/
-  | clientFinalEmpty (c : Conn) (lines : List RawLine) (h : Head) (e : Exchange) (rest : List Exchange)
-      (s : Nat) (ca p : Bool) :
-      cfg.role = .client → c.recv = .start → c.queue = e :: rest → ReadHead .client lines (.ok h) →
-      h.version.major = 1 → statusOf h = some s → informational s = false →
-      ResponseFraming cfg e.method h (.body (.fixed 0) ca) → ClientPersist e h (.fixed 0) ca p →
-      Move cfg c (.piece (.head lines))
-        (if p then [.deliverHead h, .deliverEnd] else [.deliverHead h, .deliverEnd, .close])
-        (if p then { c with queue := rest, peer11 := c.peer11 || h.version.atLeast11 } else c.closed)
-  /- 9110 9.3.6: after a 2xx to CONNECT both directions are a tunnel. -/
-  | clientTunnel (c : Conn) (lines : List RawLine) (h : Head) (e : Exchange) (rest : List Exchange)
-      (s : Nat) :
-      cfg.role = .client → c.recv = .start → c.queue = e :: rest → ReadHead .client lines (.ok h) →
-      h.version.major = 1 → statusOf h = some s → informational s = false →
-      ResponseFraming cfg e.method h (.body .tunnel false) →
-      Move cfg c (.piece (.head lines)) [.deliverHead h]
-        { c with recv := .tunnel, send := .tunnel, queue := rest }
-  | clientFraming (c : Conn) (lines : List RawLine) (h : Head) (e : Exchange) (rest : List Exchange)
-      (s : Nat) (f : Fault) :
-      cfg.role = .client → c.recv = .start → c.queue = e :: rest → ReadHead .client lines (.ok h) →
-      h.version.major = 1 → statusOf h = some s → s ≠ 101 →
-      ResponseFraming cfg e.method h (.fault f) →
-      Move cfg c (.piece (.head lines)) [.deliverError f, .close] c.closed
-  /- 8: a close before the response is complete leaves it incomplete. -/
-  | clientEofStart (c : Conn) (clean left : Bool) :
-      cfg.role = .client → c.recv = .start → c.queue ≠ [] →
-      Move cfg c (.peerClosed clean left) [.deliverError .incomplete, .close] c.closed
-  | clientEofIdle (c : Conn) (clean left : Bool) :
-      cfg.role = .client → c.recv = .start → c.queue = [] →
-      Move cfg c (.peerClosed clean left) [.close] c.closed
+/-- RFC 9110 7.8: selected protocols were offered (case-insensitive names,
+exact versions). Layer order and honoring semantics belong to the actual
+new protocol, captured by upgradeHonors, not a freely supplied success bit. -/
+def UpgradeAllowed (facts : ApplicationFacts) (e : Exchange) (r : Response) : Prop :=
+  e.request.version.atLeast11 = true ∧ r.status = 101 ∧
+  option e.request.headers "upgrade" = true ∧ option r.headers "upgrade" = true ∧
+  members r.headers "upgrade" ≠ [] ∧
+  (∀ p ∈ members r.headers "upgrade", ∃ q ∈ members e.request.headers "upgrade", sameProtocol p q = true) ∧
+  facts.upgradeHonors e.request (members r.headers "upgrade") ∧
+  (expects100 e.request = true → e.sent100 = true)
 
-  /- ### Client: writing requests -/
-  /- Scope: no pipelining; a request is sent when none is outstanding, and
-     never after "close" was sent or received (9.3, 9.6). -/
-  | clientRequest (c : Conn) (h : Head) :
-      cfg.role = .client → c.send = .ready → c.recv = .start → c.queue = [] → c.stop = false →
-      RequestOk cfg c h →
-      Move cfg c (.app (.request h)) [.writeHead h]
-        { c with
-          queue := [{ method := h.method, closeOpt := hasOption "close" h }],
-          send := if outBody .other h = .fixed 0 then .ready else .body (writing (outBody .other h)) false,
-          stop := hasOption "close" h }
+/-- RFC 9110 7.8: received switches must select only protocols actually
+offered. The client verifies negotiation; the server owes honored semantics. -/
+def UpgradeReceived (e : Exchange) (r : Response) : Prop :=
+  r.status = 101 ∧ option e.request.headers "upgrade" = true ∧
+  option r.headers "upgrade" = true ∧ members r.headers "upgrade" ≠ [] ∧
+  ∀ p ∈ members r.headers "upgrade", ∃ q ∈ members e.request.headers "upgrade", sameProtocol p q = true
 
-  /- ### Server: writing responses, in request order (9.2, 9.3.2)
-     A CONNECT request is answered once it has been read, since its final
-     response decides how the octets after it are read (9110 9.3.6). -/
-  | serverInterim (c : Conn) (h : Head) (e : Exchange) (rest : List Exchange) (s : Nat) :
-      cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none →
-      ResponseOk e h → statusOf h = some s → informational s = true →
-      Move cfg c (.app (.respond h)) [.writeHead h]
-        { c with queue := { e with expect := if s = 100 then false else e.expect } :: rest }
-  /- 9110 10.1.1: 100 (Continue) without waiting for the content. -/
-  | serverProceed (c : Conn) (e : Exchange) (rest : List Exchange) :
-      cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none → e.expect = true →
-      Move cfg c (.app .proceed) [.writeHead continueHead] { c with queue := { e with expect := false } :: rest }
-  /- 9110 10.1.1: the obligation is the origin server's, so the engine sends
-     100 itself when the application has not answered: an origin server "MUST
-     send either: an immediate response with a final status code ... or an
-     immediate 100 (Continue) response". -/
-  | serverContinue (c : Conn) (e : Exchange) (rest : List Exchange) :
-      cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none → e.expect = true →
-      Move cfg c .idle [.writeHead continueHead] { c with queue := { e with expect := false } :: rest }
-  | serverFinal (c : Conn) (h : Head) (e : Exchange) (rest : List Exchange) (s : Nat) :
-      cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none →
-      ResponseOk e h → statusOf h = some s → informational s = false →
-      (e.method = .connect → ∀ r a, c.recv ≠ .body r a) →
-      outBody e.method h ≠ .tunnel → outBody e.method h ≠ .fixed 0 →
-      Move cfg c (.app (.respond h)) [.writeHead h]
-        { (if e.method = .connect then releaseHold c else c) with
-          queue := rest, send := .body (writing (outBody e.method h)) (hasOption "close" h) }
-  | serverFinalEmpty (c : Conn) (h : Head) (e : Exchange) (rest : List Exchange) (s : Nat) :
-      cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none →
-      ResponseOk e h → statusOf h = some s → informational s = false →
-      (e.method = .connect → ∀ r a, c.recv ≠ .body r a) →
-      outBody e.method h = .fixed 0 →
-      Move cfg c (.app (.respond h))
-        (.writeHead h :: (finishFinal (hasOption "close" h)
-          { (if e.method = .connect then releaseHold c else c) with queue := rest }).1)
-        (finishFinal (hasOption "close" h) { (if e.method = .connect then releaseHold c else c) with queue := rest }).2
-  /- 9110 9.3.6: a 2xx to CONNECT, once the request is read, makes a tunnel. -/
-  | serverTunnel (c : Conn) (h : Head) (e : Exchange) (s : Nat) :
-      cfg.role = .server → c.send = .ready → c.queue = [e] → e.error = none → c.recv = .hold →
-      ResponseOk e h → statusOf h = some s → outBody e.method h = .tunnel →
-      Move cfg c (.app (.respond h)) [.writeHead h] { c with queue := [], send := .tunnel, recv := .tunnel }
+/-- RFC 9112 9.3.1-9.3.2, RFC 9110 9.2.2: the owner may automatically
+retry only an actually unanswered request with idempotent semantics or
+evidence it was never applied. A failed automatic retry is not automatically
+retried again. The content source must replay the complete original request,
+not merely the prefix the old connection managed to send. -/
+def MayRetry (facts : ApplicationFacts) (r : Recovery) (e : Exchange) : Prop :=
+  e ∈ r.unanswered ∧ e.automaticRetry = false ∧
+  (IdempotentRequest facts e.request ∨ facts.notApplied e)
 
-  /- ### Writing bodies, both roles (6.3, 7.1) -/
-  | sendMore (c : Conn) (r n : Nat) (cl : Bool) :
-      c.send = .body (.fixed r) cl → 0 < n → n < r →
-      Move cfg c (.app (.data n)) [.writeData n] { c with send := .body (.fixed (r - n)) cl }
-  | sendLast (c : Conn) (r : Nat) (cl : Bool) :
-      c.send = .body (.fixed r) cl → 0 < r →
-      Move cfg c (.app (.data r)) (.writeData r :: (completeSend cfg.role cl c).1) (completeSend cfg.role cl c).2
-  | sendChunk (c : Conn) (n : Nat) (cl : Bool) :
-      c.send = .body .chunked cl → 0 < n → Move cfg c (.app (.data n)) [.writeChunk n] c
-  | sendLastChunk (c : Conn) (cl : Bool) :
-      c.send = .body .chunked cl →
-      Move cfg c (.app .finish) (.writeLastChunk :: (completeSend cfg.role cl c).1) (completeSend cfg.role cl c).2
-  | sendRaw (c : Conn) (n : Nat) (cl : Bool) :
-      c.send = .body .untilClose cl → 0 < n → Move cfg c (.app (.data n)) [.writeData n] c
-  /- 6.1, 6.3 rule 8: a close-delimited body ends by closing. -/
-  | sendRawEnd (c : Conn) (cl : Bool) :
-      c.send = .body .untilClose cl →
-      Move cfg c (.app .finish) (completeSend cfg.role true c).1 (completeSend cfg.role true c).2
+/-! ## Sending, receiving, and closure helpers -/
 
-  /- 9.5: either side MAY close at any time. -/
-  | close (c : Conn) : Move cfg c (.app .close) [.close] c.closed
+/-- RFC 9110 15.2.1: 100 has no framing fields or content. -/
+def continueResponse : Response :=
+  { version := ⟨1, 1⟩, status := 100, reason := [], headers := [], content := [], codings := some [], trailers := [] }
 
-/-- A step: a move, then the settling that the RFC makes immediate. -/
-inductive Step (cfg : Config) : Conn → Input → List Out → Conn → Prop
-  | move (c c' : Conn) (i : Input) (o : List Out) :
-      c.live = true → Move cfg c i o c' → Step cfg c i (o ++ (settle cfg.role c').1) (settle cfg.role c').2
-  | idle (c : Conn) : Step cfg c .idle [] c
+/-- RFC 9110 10.1.1: expectation can be fulfilled without application input. -/
+def sendContinue (s : State) (e : Exchange) : State :=
+  emit (active (update s e.number (fun x => { x with continueDue := false, sent100 := true })))
+    [.writeResponse continueResponse .none]
 
-/-! ## Runs and liveness -/
+/-- RFC 9110 7.8: after an early 101 the client still finishes the original
+request before the new protocol can write; ownership includes that state. -/
+def handOver (s : State) (h : Handoff) : State :=
+  emit { s with live := false, handoff := some h, stopRequests := true }
+    [] ((if !s.server && !s.pending.isEmpty then
+      [.recovery { unanswered := s.pending, wasPipelined := s.pipelined, failedPipeline := false, explicitlyClosed := true }]
+      else []) ++ [.handedOff h s.read s.write])
 
-/-- A run of the engine against its environment: the octets buffered from
-the peer (`stream`), what arrives at each step (`arrive`), the octets the
-engine writes at each step (`wire`), and the inputs, outputs and states.
-Pieces come from the buffered octets (`NextPiece`); the written octets are
-the ones the step's outputs write (`Writes`, `Wire`), so every sender rule
-on octets binds the engine.
+/-- RFC 9110 7.8: an early 101 cannot make the client switch its sending
+direction in the middle of the HTTP request. Incoming upgraded bytes wait. -/
+def acceptUpgrade (s : State) (h : Handoff) : State :=
+  let s := { s with read := .paused, stopRequests := true, pendingHandoff := some h }
+  if s.write == .ready then handOver s h else s
 
-The peer's close comes after every octet it sent, so the engine takes the
-close only once no piece can be cut from the buffered octets: what is left
-is the start of an unfinished piece, or nothing. A complete request or
-response that arrives with the FIN is read as a message first (9.6: "a TCP
-connection that is half-closed by the client does not delimit a request
-message, nor does it imply that the client is no longer interested in a
-response"; 8: a message is incomplete only when its octets did not all
-arrive). -/
-structure Run (cfg : Config) where
-  conn : Nat → Conn
+/-- RFC 9112 9.6: close responses stop later processing as soon as their
+head is sent, not when their content eventually finishes. -/
+def startResponse (s : State) (e : Exchange) (rest : List Exchange)
+    (r : Response) (kind : BodyKind) : State :=
+  let cl := closesResponse e r kind
+  let response := if cl then withClose r else r
+  let base := active { s with pending := rest, stopRequests := s.stopRequests || cl, stopProcessing := s.stopProcessing || cl, read := if cl then .discard else s.read }
+  let written := emit base [.writeResponse response kind]
+  if emptyBody kind then
+    if cl then finishClosure (halfClose written) else written
+  else { written with write := .body { exchange := e, kind, closing := cl, finalResponse := true, contentAllowed := r.status != 205 } }
+
+/-- RFC 9112 9.3: an early final response may keep the connection only by
+continuing to drain its exact request body before parsing another request. -/
+def finishReceive (s : State) (rd : Receiving) (trailers : List Field) : State :=
+  let s := update s rd.exchange.number (fun e =>
+    { e with received := true, continueDue := false, request := { e.request with trailers } })
+  let next := if s.server then
+      if s.stopRequests then .discard
+      else if rd.exchange.request.method == bytes "CONNECT" &&
+          !(s.pending.any (fun e => e.number == rd.exchange.number)) then .head
+      else afterRequest { rd.exchange with received := true }
+    else if rd.closeAfter then .ended else .head
+  let explicitClose := if s.server then s.lastCompleteClosed
+    else rd.response.any (fun r => option r.headers "close")
+  let done := emit { s with read := next, lastCompleteClosed := explicitClose } []
+    (if rd.discardContent then [] else [.endMessage rd.exchange.number trailers])
+  if !s.server && rd.closeAfter then close done else done
+
+/-- RFC 9112 8: client body failure is always recorded as incomplete, even
+when its specific cause has another name. A server cannot send a second
+final response to a request it already answered. -/
+def failBody (s : State) (rd : Receiving) (reason : Error) (status : Nat) : State :=
+  if s.server then
+    let s := update s rd.exchange.number (fun e =>
+      { e with mustClose := true, continueDue := false, error := some (reason, status) })
+    emit { s with read := .discard, stopRequests := true } [] [.error rd.exchange.number reason]
+  else
+    let diagnosed := if reason = .incomplete then [] else [.error rd.exchange.number reason]
+    close (emit s [] (diagnosed ++ [.error rd.exchange.number .incomplete]))
+
+/-- RFC 9112 9.5: a closing early final response stops the outgoing body
+immediately, but the client keeps reading the response to its actual end. -/
+def stopBody (s : State) : State :=
+  let s := cancelRequests s
+  match s.write with
+  | .body w => emit { s with write := .ended } [.halfClose] [.stoppedBody w.exchange.number]
+  | _ => s
+
+/-- RFC 9112 8-9: explicit local abandonment cannot silently turn a partial
+response into a complete one. The transport still closes gracefully. -/
+def abandonResponse (s : State) : State :=
+  if s.server then s else match s.read with
+  | .body rd => emit { s with abandoned := s.abandoned ++ [rd.exchange] }
+      [] [.error rd.exchange.number .incomplete]
+  | _ => s
+
+/-- RFC 9112 9.2: a final response consumes exactly the oldest exchange.
+The current response remains active until its whole content is received. -/
+def receiveResponse (cfg : Config) (s : State) (e : Exchange) (rest : List Exchange)
+    (r : Response) (kind : BodyKind) (persist : Bool) : State :=
+  let cl := e.mustClose || option e.request.headers "close" || !persist ||
+    option r.headers "close" || closeDelimited kind || faultyReuse r.version r.headers false
+  let base := active { s with pending := rest, recoveryGate := false, stopRequests := s.stopRequests || cl, peer11 := s.peer11 || r.version.atLeast11 }
+  let base := if cl then stopBody base else base
+  let repeatAdvice := if r.status == 417 && expects100 e.request then
+      [.repeatWithoutExpect e.number e.request] else []
+  let base := emit base []
+    ([.responseHead e.number r (effectiveStatus cfg.extensionStatusKnown r.status)] ++ repeatAdvice)
+  let rd : Receiving := { exchange := e, kind, closeAfter := cl, response := some r }
+  if emptyBody kind then finishReceive base rd [] else { base with read := .body rd }
+
+/-- RFC 9110 10.1.1, 15.2.1: 100 releases any wait for that request even if
+the application chooses not to display informational responses. -/
+def receiveInterim (cfg : Config) (s : State) (e : Exchange) (r : Response)
+    (display : Bool) : State :=
+  let s := if r.status = 100 then
+      match s.write with
+      | .body w => if w.exchange.number = e.number then
+          emit { s with write := .body { w with waiting := none } } [] [.bodyMayProceed e.number]
+        else s
+      | _ => s
+    else s
+  emit (active { s with peer11 := s.peer11 || r.version.atLeast11, stopRequests := s.stopRequests || option r.headers "close" }) []
+    (if display then [.interim e.number r (effectiveStatus cfg.extensionStatusKnown r.status)] else [])
+
+/-- RFC 9112 9.5 and RFC 9110 10.1.1: tick advances time, releasing a
+finite 100 wait. Idle expiration enables graceful closure, not a reset. -/
+def tick (s : State) (elapsed : Nat) : State :=
+  let s := { s with now := s.now + elapsed }
+  match s.write with
+  | .body w => match w.waiting with
+    | some deadline => if deadline ≤ s.now then
+        emit { s with write := .body { w with waiting := none } } [] [.bodyMayProceed w.exchange.number]
+      else s
+    | none => s
+  | _ => s
+
+/-- RFC 9112 9.5: the optional configured idle timeout has expired. -/
+def TimedOut (cfg : Config) (s : State) : Prop :=
+  ∃ duration, cfg.idleTimeout = some duration ∧ s.lastActivity + duration ≤ s.now
+
+/-- RFC 9112 6.1, 6.3, 9.2-9.3.2 and RFC 9110 10.1.1: every request,
+including an automatic retry, passes the same connection-history guards.
+Pipelining may overlap reading a response, but response parsing itself
+cannot advance to the next response until its current body is consumed. -/
+def CanSendRequest (cfg : Config) (facts : ApplicationFacts) (s : State)
+    (r : Request) (kind : BodyKind) (wait : Bool) : Prop :=
+  s.server = false ∧ s.write = .ready ∧
+  (s.read = .head ∨ ∃ rd, s.read = .body rd) ∧ s.stopRequests = false ∧
+  CanPipeline facts s ∧ r.content = [] ∧ r.trailers = [] ∧
+  kind ≠ .tunnel ∧ kind ≠ .switched ∧ closeDelimited kind = false ∧
+  (wait = true → expects100 r = true) ∧
+  (expects100 r = true → emptyBody kind = false) ∧
+  (present r.headers "transfer-encoding" = true → cfg.peerKnown11 = true ∨ s.peer11 = true)
+
+/-- RFC 9112 9.2: one local exchange is created for each transmitted head. -/
+def beginRequest (cfg : Config) (s : State) (r : Request) (kind : BodyKind)
+    (wait automatic : Bool) : State :=
+  let e := { exchange s r kind true with automaticRetry := automatic }
+  let w : Sending := { exchange := e, kind, waiting := if wait then some (s.now + cfg.continueWait) else none }
+  emit (active { s with
+    pending := s.pending ++ [e]
+    nextNumber := s.nextNumber + 1
+    stopRequests := option r.headers "close"
+    pipelined := s.pipelined || !s.pending.isEmpty || (match s.read with | .body _ => true | _ => false)
+    write := if emptyBody kind then .ready else .body w }) [.writeRequest r kind]
+
+/-- RFC 9110 9.2.2: a replay uses the same operation. The owner retains a
+replayable original content source; request.content in recovery is only the
+prefix sent on the failed connection, not permission to truncate the replay. -/
+def ReplayHead (previous : Exchange) (r : Request) : Prop :=
+  r.method = previous.request.method ∧ r.target = previous.request.target ∧
+  r.headers = previous.request.headers ∧ r.codings = previous.request.codings ∧
+  r.hostInfo = previous.request.hostInfo
+
+/-- RFC 9112 6.3, 7.1.2, 9.6: ending an outgoing message initiates any
+announced close or completes a pending client Upgrade. finish has no wire
+octets for fixed-length content; for chunked it emits the final trailer section. -/
+def finishSending (s : State) (w : Sending) (trailers : List Field) : State :=
+  let sent := emit (active (if s.server then s else update s w.exchange.number (fun e =>
+    { e with received := true, request := { e.request with trailers } }))) [.finish trailers]
+  if w.closing then finishClosure (halfClose sent) else
+    let ready := { sent with write := .ready }
+    match ready.pendingHandoff with
+    | some h => handOver ready h
+    | none => ready
+
+/-- RFC 9112 6.3, 9.6: the final fixed-length octet completes a message
+without needing an additional application finish command. In particular,
+closure cannot wait for such a command after the response is complete. -/
+def sendContent (s : State) (w : Sending) (data : Bytes) : State :=
+  let count := w.count + data.length
+  let next := emit (active {
+    (if s.server then s else update s w.exchange.number (fun e =>
+      { e with request := { e.request with content := e.request.content ++ data } })) with
+    write := .body { w with count, waiting := none } }) [.data data]
+  match w.kind with
+  | .length n => if count = n then finishSending next { w with count } [] else next
+  | _ => next
+
+/-! ## Application commands and lower-layer events -/
+
+/-- RFC 9112 9: process/processed let implementations express safe parallel
+work without treating parsing as execution. EarlyFinal says whether the
+server drains unread content or explicitly stops reading it and closes. -/
+inductive Command where
+  | request (r : Request) (kind : BodyKind) (waitFor100 : Bool)
+  | retry (previous : Nat) (r : Request) (kind : BodyKind) (waitFor100 : Bool)
+  | response (r : Response) (kind : BodyKind) (drainRequest : Bool)
+  | content (data : Bytes)
+  | finish (trailers : List Field)
+  | process (number : Nat)
+  | processed (number : Nat)
+  | close
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 2.2, 6.3, 8-9: codec events are facts about the ordered stream.
+EOF.leftover means unfinished head bytes remain, not a freely chosen flag.
+deliveredAll is transport evidence that prior writes reached the peer.
+The engine never obtains this evidence from the application. -/
+inductive Input where
+  | requestHead (r : Request) (kind : BodyKind)
+  /-- A rejected head for which protocol headFrames still determines the
+  exact request boundary; used only when the rejection permits reuse. -/
+  | rejectedRequest (r : Request) (kind : BodyKind) (reason : Error)
+  | responseHead (r : Response) (kind : BodyKind)
+  | content (data : Bytes)
+  | endBody (trailers : List Field)
+  | rejectedHead (reason : Error) (method : Bytes)
+  | brokenBody (reason : Error)
+  | blank
+  | extra (data : Bytes)
+  | eof (clean leftover : Bool)
+  | deliveredAll
+  | tick (elapsed : Nat)
+  | app (command : Command)
+  | drive
+  | drainTransport
+  | drainUser
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 9: draining one FIFO does not acknowledge or erase the other. -/
+inductive Observation where
+  | silent
+  | transport (o : Option TransportOut)
+  | user (o : Option UserOut)
+  deriving DecidableEq, Repr
+
+/-! ## Transitions
+
+All head inputs and application write commands obey the codec contract in
+INTERFACE; this relation adds every rule that depends on connection history.
+No transition consumes a later head while an earlier body is being framed.
+-/
+
+/-- RFC 9112 9.2-9.6, RFC 9110 7.8, 10.1.1: ordinary live HTTP moves.
+FIFO draining is separate below, including after closure/handoff. -/
+inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → State → Prop
+  | serverHead (s : State) (r : Request) (kind : BodyKind) (persist : Bool) :
+      s.server = true → s.read = .head → s.stopRequests = false →
+      r.content = [] → r.trailers = [] → Persists r.version r.headers persist →
+      kind ≠ .tunnel → kind ≠ .switched → closeDelimited kind = false →
+      Move cfg facts s (.requestHead r kind) (receiveRequest s r kind persist)
+
+  /- RFC 9112 2.2: ignore leading empty request lines; do not invent errors. -/
+  | serverBlank (s : State) : s.server = true → s.read = .head →
+      Move cfg facts s .blank (active s)
+
+  /- RFC 9112 3.2, 5.1, 5.2, 6.3: errors wait behind earlier responses. -/
+  | serverRejected (s : State) (reason : Error) (method : Bytes) (status : Nat) :
+      s.server = true → s.read = .head → s.stopRequests = false → ErrorStatus reason status →
+      Move cfg facts s (.rejectedHead reason method)
+        { s with
+          read := .discard
+          stopRequests := true
+          nextNumber := s.nextNumber + 1
+          pending := s.pending ++ [rejectedExchange s method reason status] }
+
+  /- RFC 9112 9.3: a reliably framed rejected request can be drained when
+     its error permits reuse. Its content is not application resource work. -/
+  | serverRejectedFramed (s : State) (r : Request) (kind : BodyKind)
+      (reason : Error) (status : Nat) (persist closing : Bool) :
+      s.server = true → s.read = .head → s.stopRequests = false →
+      ErrorStatus reason status → Persists r.version r.headers persist →
+      (ErrorCloses reason = true → closing = true) →
+      kind ≠ .tunnel → kind ≠ .switched → closeDelimited kind = false →
+      Move cfg facts s (.rejectedRequest r kind reason)
+        (let e := { exchange s r kind persist with
+           mustClose := closing || !persist || faultyReuse r.version r.headers true, continueDue := false, error := some (reason, status) }
+         { s with pending := s.pending ++ [e], nextNumber := s.nextNumber + 1, read := if emptyBody kind then afterRequest e else
+             .body { exchange := e, kind, discardContent := true }, processLimit := if e.mustClose then some e.number else s.processLimit, stopRequests := e.mustClose })
+
+  /- RFC 9112 9.3.2: parsing is unrestricted; processing overlap is guarded. -/
+  | process (s : State) (e : Exchange) :
+      s.server = true → e ∈ s.pending → CanProcess facts s e →
+      Move cfg facts s (.app (.process e.number))
+        (update s e.number (fun x => { x with work := .running }))
+  | processed (s : State) (e : Exchange) :
+      s.server = true → e ∈ s.pending → e.work = .running →
+      Move cfg facts s (.app (.processed e.number))
+        (update s e.number (fun x => { x with work := .finished }))
+
+  /- RFC 9112 6.3, 9.3; RFC 9110 10.1.1: only content receipt can remove
+     the immediate-100 obligation. A chunk size line alone cannot do so. -/
+  | receiveData (s : State) (rd : Receiving) (data : Bytes) :
+      s.read = .body rd → CanTakeData rd.kind rd.count data.length →
+      Move cfg facts s (.content data)
+        (emit (active { (update s rd.exchange.number (fun e =>
+          { e with continueDue := false, request := { e.request with content := e.request.content ++ data } }))
+          with read := .body { rd with count := rd.count + data.length } })
+          [] (if rd.discardContent then [] else [.content rd.exchange.number data]))
+  | receiveEnd (s : State) (rd : Receiving) (trailers : List Field) :
+      s.read = .body rd → CanEnd rd.kind rd.count trailers →
+      Move cfg facts s (.endBody trailers) (finishReceive (active s) rd trailers)
+
+  /- RFC 9112 7.1.2: retention can be selective; delivery remains separate
+     from headers and in received order. The complete raw list is what
+     the protocol decoder supplied to endBody. -/
+  | receiveEndSelected (s : State) (rd : Receiving) (trailers kept : List Field) :
+      s.read = .body rd → CanEnd rd.kind rd.count trailers → kept.Sublist trailers →
+      Move cfg facts s (.endBody trailers) (finishReceive (active s) rd kept)
+
+  /- RFC 9112 8: malformed chunking or trailer syntax is an incomplete
+     response; server errors never target an unrelated earlier request. -/
+  | bodyFailure (s : State) (rd : Receiving) (reason : Error) (status : Nat) :
+      s.read = .body rd → ErrorStatus reason status →
+      Move cfg facts s (.brokenBody reason) (failBody s rd reason status)
+
+  /- RFC 9112 8, 9.6: EOF never delimits a request; prior complete requests
+     are still owed responses. Error response for a leftover head is MAY. -/
+  | serverEof (s : State) (clean leftover : Bool) :
+      s.server = true → s.read = .head →
+      Move cfg facts s (.eof clean leftover)
+        { s with read := .ended, peerEnded := true, stopRequests := true }
+  | serverPartialError (s : State) (clean : Bool) :
+      s.server = true → s.read = .head →
+      Move cfg facts s (.eof clean true)
+        { s with
+          read := .ended
+          peerEnded := true
+          stopRequests := true
+          nextNumber := s.nextNumber + 1
+          pending := s.pending ++ [rejectedExchange s (bytes "HEAD") .incomplete 400] }
+  | bodyEof (s : State) (rd : Receiving) (clean leftover : Bool) :
+      s.read = .body rd → closeDelimited rd.kind = false →
+      Move cfg facts s (.eof clean leftover)
+        { failBody s rd .incomplete 400 with read := .ended, peerEnded := true }
+  | serverBodyEofWithoutError (s : State) (rd : Receiving) (clean leftover : Bool) :
+      s.server = true → s.read = .body rd →
+      Move cfg facts s (.eof clean leftover)
+        (emit { s with read := .ended, peerEnded := true, stopRequests := true, pending := s.pending.filter (fun e => e.number != rd.exchange.number) }
+          [] [.error rd.exchange.number .incomplete])
+  | closeBodyEof (s : State) (rd : Receiving) :
+      s.server = false → s.read = .body rd → closeDelimited rd.kind = true →
+      Move cfg facts s (.eof true false)
+        (close (emit { s with peerEnded := true, read := .ended }
+          [] [.endMessage rd.exchange.number []]))
+  | closeBodyBroken (s : State) (rd : Receiving) :
+      s.server = false → s.read = .body rd → closeDelimited rd.kind = true →
+      Move cfg facts s (.eof false false)
+        (failBody { s with peerEnded := true } rd .incomplete 400)
+
+  /- RFC 9112 9.6: drain without processing after the closure barrier. -/
+  | discard (s : State) (data : Bytes) : s.read = .discard →
+      Move cfg facts s (.content data) (active s)
+  | discardEof (s : State) (clean leftover : Bool) : s.read = .discard →
+      Move cfg facts s (.eof clean leftover)
+        (finishClosure { s with read := .ended, peerEnded := true })
+  | pausedEof (s : State) (clean leftover : Bool) : s.read = .paused →
+      Move cfg facts s (.eof clean leftover)
+        { s with read := .ended, peerEnded := true, stopRequests := true }
+
+  /- RFC 9112 9.2, 9.3.2: client pipelining preserves the entire request FIFO.
+     A prior response body must be completely read before ordinary reuse;
+     requests pipelined before that response began are already in pending. -/
+  | clientRequest (s : State) (r : Request) (kind : BodyKind) (wait : Bool) :
+      CanSendRequest cfg facts s r kind wait →
+      Move cfg facts s (.app (.request r kind wait))
+        (beginRequest cfg s r kind wait false)
+
+  /- RFC 9112 9.3.2, RFC 9110 9.2.2: retry provenance survives replacement
+     connections, so a failed automatic retry cannot become fresh history. -/
+  | clientRetry (s : State) (previous : Exchange) (recovery : Recovery)
+      (r : Request) (kind : BodyKind) (wait : Bool) :
+      s.sourceRecovery = some recovery → MayRetry facts recovery previous →
+      (∀ earlier ∈ recovery.unanswered, earlier.number < previous.number →
+        ¬ MayRetry facts recovery earlier) →
+      ReplayHead previous r → CanSendRequest cfg facts s r kind wait →
+      Move cfg facts s (.app (.retry previous.number r kind wait))
+        (beginRequest cfg { s with sourceRecovery := some { recovery with
+          unanswered := recovery.unanswered.filter (fun e => e.number != previous.number) } }
+          r kind wait true)
+
+  /- RFC 9110 15.2: unexpected 1xx may be hidden, never mis-associated. -/
+  | clientInterim (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (display : Bool) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      informational r.status = true → r.status ≠ 101 →
+      Move cfg facts s (.responseHead r .none)
+        (if faultyReuse r.version r.headers false || option r.headers "close" then
+          close (emit { receiveInterim cfg s e r display with
+            lastCompleteClosed := option r.headers "close" } [] [.error e.number .incomplete])
+         else receiveInterim cfg s e r display)
+
+  /- RFC 9112 6.3, 9.2, 9.3, 9.5-9.6: the final response has its own
+     lifetime, distinct from the request whose final status just arrived. -/
+  | clientFinal (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (kind : BodyKind) (persist : Bool) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      informational r.status = false → kind ≠ .tunnel → kind ≠ .switched →
+      connectSuccess e.request r.status = false →
+      r.content = [] → r.trailers = [] → Persists r.version r.headers persist →
+      Move cfg facts s (.responseHead r kind) (receiveResponse cfg s e rest r kind persist)
+
+  /- RFC 9110 7.8: a received 101 waits for completion of the request's
+     sending direction. The handoff records that obligation explicitly. -/
+  | clientUpgrade (s : State) (e : Exchange) (rest : List Exchange) (r : Response) :
+      s.server = false → s.read = .head → s.pending = e :: rest → UpgradeReceived e r →
+      Move cfg facts s (.responseHead r .switched)
+        (acceptUpgrade (emit { s with pending := rest } []
+          [.interim e.number r 101]) (.upgrade (members r.headers "upgrade") e.request))
+  | clientInvalidUpgrade (s : State) (e : Exchange) (rest : List Exchange) (r : Response) :
+      s.server = false → s.read = .head → s.pending = e :: rest → r.status = 101 →
+      ¬ UpgradeReceived e r →
+      Move cfg facts s (.responseHead r .switched)
+        (close (emit s [] [.error e.number .invalidSwitch]))
+
+  /- RFC 9110 9.3.6: framing fields on a CONNECT success are ignored by
+     the protocol decoder; all bytes after the head belong to the tunnel. -/
+  | clientTunnel (s : State) (e : Exchange) (rest : List Exchange) (r : Response) (kind : BodyKind) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      e.request.method = bytes "CONNECT" → 200 ≤ r.status → r.status < 300 →
+      TunnelKind r.status kind →
+      Move cfg facts s (.responseHead r kind)
+        (handOver (emit { s with pending := rest, read := .paused } []
+          [.responseHead e.number r r.status]) (.tunnel e.request))
+
+  /- RFC 9112 6.3 rule 5, 8: reject/discard faulty responses and close;
+     do not continue parsing attacker-controlled later bytes as responses. -/
+  | clientRejected (s : State) (e : Exchange) (rest : List Exchange)
+      (reason : Error) (method : Bytes) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      Move cfg facts s (.rejectedHead reason method) (close (emit s [] [.error e.number reason]))
+  | clientEof (s : State) (clean leftover : Bool) :
+      s.server = false → s.read = .head →
+      Move cfg facts s (.eof clean leftover)
+        (close (emit { s with peerEnded := true } []
+          (s.pending.map (fun e => .error e.number .incomplete))))
+  | clientBlank (s : State) : s.server = false → s.read = .head →
+      Move cfg facts s .blank (active s)
+  | extra (s : State) (data : Bytes) (inspect : Bool) :
+      s.server = false → s.read = .head → s.pending = [] →
+      Move cfg facts s (.extra data)
+        (close (emit s [] (if inspect then [.extraData data] else [])))
+
+  /- RFC 9110 10.1.1, 15.2: informational responses are ordered and never
+     sent to an HTTP/1.0 client. Sending close takes effect immediately. -/
+  | serverInterim (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      e.request.version.atLeast11 = true → informational r.status = true → r.status ≠ 101 →
+      Move cfg facts s (.app (.response r .none drain))
+        (let base := update s e.number (fun x =>
+           { x with sent100 := x.sent100 || r.status == 100, continueDue := x.continueDue && r.status != 100 })
+         let written := emit (active base) [.writeResponse r .none]
+         if option r.headers "close" then finishClosure (halfClose written) else written)
+
+  /- RFC 9110 10.1.1: an origin server sends immediate 100 or an early
+     final response. drive never waits for application processing/content. -/
+  | continueNow (s : State) (e : Exchange) (rest : List Exchange) :
+      s.server = true → s.write = .ready → s.pending = e :: rest →
+      e.continueDue = true → e.error = none →
+      Move cfg facts s .drive (sendContinue s e)
+
+  /- RFC 9112 9.2, 9.3, 9.6: final responses are strictly ordered. Early
+     responses either keep draining the request or announce and perform close. -/
+  | serverFinal (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (kind : BodyKind) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      informational r.status = false → kind ≠ .tunnel → kind ≠ .switched →
+      connectSuccess e.request r.status = false →
+      Move cfg facts s (.app (.response r kind drain))
+        (let e := if !drain && !e.received then { e with mustClose := true } else e
+         let base := if s.read = .paused && e.request.method = bytes "CONNECT" then
+             { s with read := if s.stopRequests then .discard else .head } else s
+         startResponse base e rest r kind)
+
+  /- RFC 9110 7.8: 100 precedes 101 even if body receipt made the ordinary
+     100 obligation optional. Server handoff retains any unread request body. -/
+  | serverUpgrade (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      UpgradeAllowed facts e r →
+      Move cfg facts s (.app (.response r .switched drain))
+        (handOver (emit { s with pending := rest } [.writeResponse r .switched])
+          (.upgrade (members r.headers "upgrade") e.request))
+  | serverTunnel (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (kind : BodyKind) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      e.request.method = bytes "CONNECT" → 200 ≤ r.status → r.status < 300 →
+      TunnelKind r.status kind →
+      Move cfg facts s (.app (.response r kind drain))
+        (handOver (emit { s with pending := rest } [.writeResponse r kind]) (.tunnel e.request))
+
+  /- RFC 9112 6.3: actual bytes are written, never padded or silently lost.
+     The producer may proceed before receiving 100 (RFC 9110 10.1.1 MAY). -/
+  | sendData (s : State) (w : Sending) (data : Bytes) :
+      s.write = .body w → w.contentAllowed = true → CanTakeData w.kind w.count data.length →
+      Move cfg facts s (.app (.content data)) (sendContent s w data)
+  | sendEnd (s : State) (w : Sending) (trailers : List Field) :
+      s.write = .body w → CanEnd w.kind w.count trailers →
+      (s.server = false → expects100 w.exchange.request = true → 0 < w.count) →
+      Move cfg facts s (.app (.finish trailers)) (finishSending s w trailers)
+  | sendCloseDelimitedEnd (s : State) (w : Sending) :
+      s.server = true → s.write = .body w → closeDelimited w.kind = true →
+      Move cfg facts s (.app (.finish [])) (finishClosure (halfClose s))
+
+  /- RFC 9112 9.5: closure is always allowed, but graceful closure does
+     not wait for an application to manufacture the remainder of a body. -/
+  | applicationClose (s : State) :
+      Move cfg facts s (.app .close) (finishClosure (halfClose (abandonResponse s)))
+  | timeout (s : State) : TimedOut cfg s →
+      s.write ≠ .ended →
+      Move cfg facts s .drive (finishClosure (halfClose (abandonResponse s)))
+  | time (s : State) (elapsed : Nat) :
+      Move cfg facts s (.tick elapsed) (tick s elapsed)
+
+  /- RFC 9112 9.6: no response remains after a half-closed peer's pipeline
+     is answered, or after an early answered body subsequently fails. -/
+  | finishServer (s : State) : s.server = true → s.write = .ready →
+      s.pending = [] → (s.peerEnded = true ∨ s.read = .discard) →
+      Move cfg facts s .drive (finishClosure (halfClose s))
+  | finishTransport (s : State) : s.write = .ended →
+      Move cfg facts s .deliveredAll (close s)
+
+  /- RFC 9112 3.2, 6.3: an engine-generated empty error response honors
+     HEAD and has a known zero content length; redirect keeps its true Location. -/
+  | sendError (s : State) (e : Exchange) (rest : List Exchange) (reason : Error) (status : Nat) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = some (reason, status) →
+      Move cfg facts s .drive
+        (let location := match reason with
+           | .redirect uri => [Field.mk (bytes "Location") uri]
+           | _ => []
+         let date := match cfg.dateAt s.now with
+           | some utc => [Field.mk (bytes "Date") utc]
+           | none => []
+         let r : Response := {
+           version := ⟨1, 1⟩, status, reason := []
+           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ date
+           content := [], codings := some [], trailers := [] }
+         startResponse s e rest r
+           (if e.request.method == bytes "HEAD" then .none else .length 0))
+
+/-- RFC 9112 9: outputs are FIFO queues and remain drainable after closure
+or transfer of protocol ownership. Only live HTTP admits ordinary moves. -/
+inductive Transition (cfg : Config) (facts : ApplicationFacts) :
+    State → Input → Observation → State → Prop
+  | move (s t : State) (i : Input) : s.live = true → Move cfg facts s i t →
+      Transition cfg facts s i .silent t
+  | drainTransport (s : State) :
+      Transition cfg facts s .drainTransport (.transport s.transport.head?)
+        { s with transport := s.transport.drop 1 }
+  | drainUser (s : State) :
+      Transition cfg facts s .drainUser (.user s.user.head?) { s with user := s.user.drop 1 }
+
+/-! ## Recovery across connection boundaries -/
+
+/-- RFC 9110 10.1.1: 417 on an Expect request is specifically retried
+without 100-continue. This is a response-directed repeat, not an assertion
+that arbitrary failures of non-idempotent requests are safe to replay. -/
+def RepeatWithoutExpect (original : Request) (response : Response) (again : Request) : Prop :=
+  expects100 original = true ∧ response.status = 417 ∧ expects100 again = false ∧
+  again.method = original.method ∧ again.target = original.target ∧
+  again.content = original.content ∧ again.codings = original.codings ∧
+  again.trailers = original.trailers ∧ again.hostInfo = original.hostInfo ∧
+  (again.headers.filter (fun f => !ci f.name (bytes "Expect"))) =
+    original.headers.filter (fun f => !ci f.name (bytes "Expect"))
+
+/-- RFC 9112 9.3.2: retry unanswered requests in order; the first request
+on a replacement for a failed pipeline must get its final response before
+more requests are pipelined. The owner uses initial false (some r), marks
+every retried Exchange.automaticRetry true, and enforces MayRetry for each.
+It SHOULD retry eligible unanswered pipelined requests, and report the rest
+to the application instead of silently dropping them. RFC 9112 9.4 leaves
+the connection limit unspecified; the owner applies a finite chosen limit. -/
+def RetrySequence (facts : ApplicationFacts) (r : Recovery) (chosen : List Exchange) : Prop :=
+  chosen.Sublist r.unanswered ∧ (∀ e ∈ chosen, MayRetry facts r e) ∧
+  (r.wasPipelined = true → ∀ e ∈ r.unanswered, MayRetry facts r e → e ∈ chosen)
+
+/-! ## Runs and progress obligations -/
+
+/-- RFC 9112 9: execution starts on one established connection and records
+every input, state and FIFO observation. The stream/codec contract above is
+required of the environment, rather than re-proving the wire parser here. -/
+structure Run (cfg : Config) (facts : ApplicationFacts) where
+  state : Nat → State
   input : Nat → Input
-  out : Nat → List Out
-  stream : Nat → Octets
-  arrive : Nat → Octets
-  wire : Nat → Octets
-  init : conn 0 = Conn.initial ∧ stream 0 = []
-  step : ∀ n, Step cfg (conn n) (input n) (out n) (conn (n + 1))
-  written : ∀ n, Writes cfg (out n) (wire n)
-  feed : ∀ n,
-    (∀ p, input n = .piece p →
-      ∃ rest, NextPiece cfg (conn n).recv (stream n) p rest ∧ stream (n + 1) = rest ++ arrive n) ∧
-    ((∀ p, input n ≠ .piece p) → stream (n + 1) = stream n ++ arrive n) ∧
-    (∀ clean left, input n = .peerClosed clean left →
-      left = !(stream n).isEmpty ∧ ∀ p rest, ¬ NextPiece cfg (conn n).recv (stream n) p rest)
-  quiet : ∀ n m clean left, input n = .peerClosed clean left → n < m → arrive m = []
+  observation : Nat → Observation
+  start : ∃ server recovery, state 0 = initial server recovery
+  step : ∀ n, Transition cfg facts (state n) (input n) (observation n) (state (n + 1))
 
-def finalHead (h : Head) : Bool :=
-  match statusOf h with
-  | some s => !informational s
-  | none => false
+/-- RFC 9112 9.5: open connections are monitored; the environment must
+deliver stream events/EOF and advance time, and drain outputs it wants sent.
+The engine cannot make a peer send content or make an application read.
+Weak fairness means an enabled internal obligation is eventually serviced
+or made unnecessary by a real intervening event. -/
+def InternalLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n, (r.state n).live = true →
+    (∃ t, Move cfg facts (r.state n) .drive t) →
+    ∃ m, n ≤ m ∧ (r.input m = .drive ∨ (r.state m).live = false ∨
+      ¬ ∃ t, Move cfg facts (r.state m) .drive t)
 
-/-- A piece can be cut from the received octets and the engine has a move
-for it: the connection is live, `NextPiece` cuts a piece in the current
-reading state, and some `Move` takes that piece. -/
-def PieceReady (cfg : Config) (c : Conn) (s : Octets) : Prop :=
-  c.live = true ∧ ∃ p rest o c', NextPiece cfg c.recv s p rest ∧ Move cfg c (.piece p) o c'
+/-- RFC 9110 10.1.1: 100 or an immediate final response never depends on
+the application finishing a request whose body the client is withholding.
+An earlier response already in progress must finish before this response
+can be sent (RFC 9112 9.2). Only that producer progress is an assumption. -/
+def ContinueLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n e rest, (r.state n).server = true → (r.state n).pending = e :: rest →
+    e.continueDue = true →
+    ∃ m, n ≤ m ∧ ((r.state m).live = false ∨
+      ∀ x ∈ (r.state m).pending, x.number = e.number → x.continueDue = false)
 
-/-- Weak fairness on reading (2.2, 3.2, 9.2, 9.3.2): received octets the
-engine can take are taken. If a piece is ready at step `n`, then at some
-later step a piece is taken, or no piece is ready any more. Without it an
-engine that never reads would conform, and a complete request head could
-wait in the received octets forever without its response or its 400. This
-asks nothing of the peer or the application: the octets are already
-received and the move is the engine's own. -/
-def ReadLive {cfg : Config} (r : Run cfg) : Prop :=
-  ∀ n, PieceReady cfg (r.conn n) (r.stream n) →
-    ∃ m, n ≤ m ∧ ((∃ p, r.input m = .piece p) ∨ ¬ PieceReady cfg (r.conn m) (r.stream m))
+/-- RFC 9110 10.1.1: after sending 100 and receiving/processing content,
+the origin ultimately sends a final response unless prematurely closed.
+Application processing is an origin-server obligation, not a loophole that
+can be satisfied by never beginning to process a completely received request. -/
+def FinalLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n e, e ∈ (r.state n).pending → e.sent100 = true → e.received = true →
+    ∃ m, n ≤ m ∧ ((r.state m).live = false ∨
+      ∀ x ∈ (r.state m).pending, x.number ≠ e.number)
 
-/-- Server: the oldest outstanding request is completely received: a later
-request has been read after it, or its content is not being read (it had
-none, it ended, its reading failed, or it is a CONNECT waiting for its
-answer). -/
-def HeadComplete (c : Conn) : Prop :=
-  ∃ e rest, c.queue = e :: rest ∧ (rest ≠ [] ∨ ∀ r a, c.recv ≠ .body r a)
+/-- RFC 9112 3.2, 6.3: an applicable error is answered in order when the
+connection remains open; an earlier application response must make progress. -/
+def ErrorLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n e reason status, e ∈ (r.state n).pending → e.error = some (reason, status) →
+    ∃ m, n ≤ m ∧ ((r.state m).live = false ∨
+      ∀ x ∈ (r.state m).pending, x.number ≠ e.number)
 
-/-- Fairness of the application, which is part of the origin server and
-chooses each final response (9110 15): once a request has been completely
-received (9110 10.1.1: "once it receives and processes the request
-content"), the application eventually answers it with a final status, and
-it finishes each body it starts. Nothing is assumed about the peer: a
-request whose content never arrives is owed no answer by the application,
-and the engine's own obligations (100 below, error responses, closure,
-reading) do not rest on the application answering. -/
-def AppFair {cfg : Config} (r : Run cfg) : Prop :=
-  (∀ n e rest, (r.conn n).queue = e :: rest → e.error = none →
-    (rest ≠ [] ∨ ∀ rd a, (r.conn n).recv ≠ .body rd a) →
-    ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ ∃ h, r.input m = .app (.respond h) ∧ finalHead h = true)) ∧
-  (∀ n w cl, (r.conn n).send = .body w cl →
-    ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ (r.conn m).send = .ready ∨ (r.conn m).send = .shut))
+/-- RFC 9112 9.6: after announcing close, finishing its body must initiate
+closure. The body producer must finish or explicitly abandon its send. -/
+def ClosureLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n w, (r.state n).write = .body w → w.closing = true →
+    ∃ m, n ≤ m ∧ ((r.state m).write = .ended ∨ (r.state m).live = false)
 
-/-- 9110 10.1.1: an origin server that receives 100-continue sends 100 or a
-final status, without waiting for the content, unless it "has already
-received some or all of the content" (MAY omit the 100). The third
-disjunct is that choice: the server takes a body piece, octets of the
-content already received. While `expect` is set on the oldest request, no
-piece of its content has been taken (`Conn.opened` clears it), so it is the
-request being read and a body piece taken is its content. A client that
-waits for the 100 sends no content, no body piece can be cut, and only the
-100 or a final status meets this. This is the engine's obligation: the
-application's fairness gives no answer for a request whose content has not
-arrived, so the engine sends 100 itself (`serverContinue`) when the
-application does not answer. Only the second clause of `AppFair` is used: a
-response body already being written to an earlier request must end before
-the 100 (9.2, 9.3.2: responses in request order). -/
-def ContinueLive {cfg : Config} (r : Run cfg) : Prop :=
-  ∀ n e rest, (r.conn n).queue = e :: rest → e.expect = true →
-    ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨
-      (∃ h, Out.writeHead h ∈ r.out m ∧ (statusOf h = some 100 ∨ finalHead h = true)) ∨
-      ∃ p rd a, r.input m = .piece p ∧ (r.conn m).recv = .body rd a)
+/-- RFC 9112 9.5 and RFC 9110 10.1.1: progress required of an implementation.
+These are obligations on runs, not claims proved from fairness of an
+unrelated application operation. Timers need time to advance; output
+delivery needs transport/application FIFO draining; neither is fabricated. -/
+def Live {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  InternalLive r ∧ ContinueLive r ∧ FinalLive r ∧ ErrorLive r ∧ ClosureLive r
 
-/-- 9110 10.1.1: "A server that sends a 100 (Continue) response MUST
-ultimately send a final status code, once it receives and processes the
-request content, unless the connection is closed prematurely." The final
-status is owed once the request answered with 100 (the oldest outstanding
-one, which it stays until its final response) is completely received. -/
-def FinalLive {cfg : Config} (r : Run cfg) : Prop :=
-  ∀ n, Out.writeHead continueHead ∈ r.out n →
-    (∃ k, n ≤ k ∧ HeadComplete (r.conn k)) →
-    ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ (∃ h, Out.writeHead h ∈ r.out m ∧ finalHead h = true) ∨
-      ∃ s meth, Out.writeError s meth ∈ r.out m)
+/-! ## Executable boundary scenarios
 
-/-- 3.2, 6.1, 6.3 rules 4 and 5, 5.1, 5.2: a request fault is answered with
-its status, in request order. -/
-def ErrorLive {cfg : Config} (r : Run cfg) : Prop :=
-  ∀ n s, (∃ e ∈ (r.conn n).queue, e.error = some s) →
-    ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ ∃ meth, Out.writeError s meth ∈ r.out m)
+These check interactions that have previously been easy to confuse: receiving
+close versus sending it, final status versus completed response, a peer's
+half-close versus cancellation, and safe parsing versus safe processing.
+-/
 
-/-- 9.6: a server initiates closure after it sends a final response with
-"close"; 6.1: after responding to a request with framing faults. -/
-def ClosureLive {cfg : Config} (r : Run cfg) : Prop :=
-  ∀ n h, cfg.role = .server → Out.writeHead h ∈ r.out n → finalHead h = true → hasOption "close" h = true →
-    ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ Out.shutWrite ∈ r.out m)
+/-- RFC 9112 3.2.1: an ordinary request used in the scenarios below. -/
+private def getRequest : Request :=
+  { method := bytes "GET"
+    target := .origin (bytes "/") none
+    version := ⟨1, 1⟩
+    headers := [⟨bytes "Host", bytes "example.test"⟩]
+    content := [], codings := [], trailers := []
+    hostInfo := some (bytes "example.test") }
 
-/-- The liveness an engine owes: reading without any assumption, the rest
-under application fairness. -/
-def Liveness {cfg : Config} (r : Run cfg) : Prop :=
-  ReadLive r ∧ (AppFair r → ContinueLive r ∧ FinalLive r ∧ ErrorLive r ∧ ClosureLive r)
+/-- RFC 9112 4: an ordinary response used in the scenarios below. -/
+private def okResponse : Response :=
+  { version := ⟨1, 1⟩, status := 200, reason := [], headers := [], content := [], codings := some [], trailers := [] }
 
-/-- An engine conforms when every run it produces is a `Run` (each step a
-`Step`, pieces cut by `NextPiece`, the written octets as `Writes` and `Wire`
-say) and satisfies `Liveness`. -/
-def Conforms (cfg : Config) (runs : Run cfg → Prop) : Prop :=
-  cfg.Valid ∧ ∀ r, runs r → Liveness r
+/-- RFC 9110 9.2.1-9.2.2, 7.8: no extension knowledge is needed for
+standard safe/idempotent methods; none is invented for other operations. -/
+private def noFacts : ApplicationFacts :=
+  { safeRequest := fun _ => False, idempotentRequest := fun _ => False, partialFailureRecovery := fun _ => False, notApplied := fun _ => False, upgradeHonors := fun _ _ => False }
 
-/-! ## Checks on the statement -/
+/-- RFC 9112 9.6: the request carrying close still gets processed, while
+further heads cannot be accepted. -/
+example :
+    let request := { getRequest with headers := getRequest.headers ++
+      [⟨bytes "Connection", bytes "close"⟩] }
+    let s := receiveRequest (initial true) request .none false
+    s.stopRequests = true ∧ s.read = .discard ∧
+      CanProcess noFacts s (exchange (initial true) request .none false) := by
+  dsimp only
+  simp +decide [CanProcess, SafeRequest, noFacts]
 
-/-- 6.3 rule 2: a 2xx to CONNECT is a tunnel whatever its fields. -/
-theorem connect_success_is_tunnel (cfg : Config) (h : Head) (s : Nat)
-    (hs : statusOf h = some s) (ok : connectSuccess .connect s = true) :
-    ResponseFraming cfg .connect h (.body .tunnel false) :=
-  .tunnel s hs ok
-
-/-- 6.3 rule 1: a response to HEAD has no body, whatever its fields. -/
-theorem head_response_empty (cfg : Config) (h : Head) (o : Outcome)
-    (r : ResponseFraming cfg .head h o) : ∃ ca, o = .body (.fixed 0) ca := by
-  cases r with
-  | tunnel s _ ok => simp [connectSuccess] at ok
-  | bodiless s _ _ _ => exact ⟨_, rfl⟩
-  | bothReject s _ _ b => simp [bodiless] at b
-  | both s o ca _ _ b => simp [bodiless] at b
-  | oldReject s _ _ b => simp [bodiless] at b
-  | old s o _ _ b => simp [bodiless] at b
-  | transfer s o _ _ b => simp [bodiless] at b
-  | length s o _ _ b => simp [bodiless] at b
-
-/-- 6.3, note: requests are never close-delimited. -/
-theorem request_not_until_close (cfg : Config) (h : Head) (o : Outcome)
-    (r : RequestFraming cfg h o) (ca : Bool) : o ≠ .body .untilClose ca := by
-  have te : ∀ o', TERequest cfg h o' → ∀ ca', o' ≠ .body .untilClose ca' := by
-    intro o' t ca'
-    cases t <;> simp
-  have teClosing : ∀ o', TERequest cfg h o' → ∀ ca', o'.closing ≠ .body .untilClose ca' := by
-    intro o' t ca'
-    cases t <;> simp [Outcome.closing]
-  cases r with
-  | bothReject _ _ => simp
-  | both o _ _ t => exact teClosing o t ca
-  | oldReject _ _ => simp
-  | old o _ _ t => exact teClosing o t ca
-  | transfer o _ _ _ t => exact te o t ca
-  | length o _ l =>
-    cases l with
-    | absentRequest _ _ => simp
-    | absentResponse _ req => simp at req
-    | invalid _ => simp
-    | repeatedReject _ _ => simp
-    | repeated _ _ _ => simp
-    | repeatedLarge _ _ _ => simp
-    | valid _ _ _ => simp
-    | large _ _ _ => simp
-
-/-- 6.3 rule 4: a request whose final coding is not chunked is rejected,
-never read. -/
-theorem request_chunked_final (cfg : Config) (h : Head) (o : Outcome) (b : Body) (ca : Bool)
-    (r : RequestFraming cfg h o) (ob : o = .body b ca) (te : present "transfer-encoding" h = true) :
-    b = .chunked := by
-  have key : ∀ o, TERequest cfg h o → ∀ b' ca', (o = .body b' ca' ∨ o.closing = .body b' ca') →
-      b' = .chunked := by
-    intro o t b' ca' e
-    cases t <;> simp [Outcome.closing] at e <;> (rcases e with e | e <;> exact e.1.symm)
-  cases r with
-  | bothReject _ _ => simp at ob
-  | both o _ _ t => exact key o t b ca (.inr ob)
-  | oldReject _ _ => simp at ob
-  | old o _ _ t => exact key o t b ca (.inr ob)
-  | transfer o _ _ _ t => exact key o t b ca (.inl ob)
-  | length o nte _ => simp [te] at nte
-
-/-- 7.4 and 9110 10.1.4: a TE member with a weight still names its coding,
-so "chunked;q=0.5" names chunked. -/
-theorem te_weight_names_coding :
-    (parseCoding (bytes "chunked;q=0.5")).map (·.name) = some CHUNKED := by
+/-- RFC 9112 6.1: processing a TE/CL request does not authorize processing
+the octets after its chunked body as another request. -/
+example :
+    let request := { getRequest with headers := getRequest.headers ++
+      [⟨bytes "Transfer-Encoding", bytes "chunked"⟩, ⟨bytes "Content-Length", bytes "1"⟩] }
+    let s := receiveRequest (initial true) request (.chunked []) true
+    s.stopRequests = true ∧ (exchange (initial true) request (.chunked []) true).mustClose = true := by
   decide
 
-/-- 3: a request-line whose method alone runs past the limit overflows in
-its method (501), not its target (414). -/
-theorem long_method_part : linePart 3 (bytes "LONGMETHOD / HTTP/1.1") = .method := by
+/-- RFC 9112 9.3.2: an unprocessed unsafe request cannot be overtaken by
+processing a later safe request. Parsing both heads is still permitted. -/
+example :
+    let first := { getRequest with method := bytes "POST" }
+    let s := receiveRequest (receiveRequest (initial true) first .none true) getRequest .none true
+    ¬ CanProcess noFacts s { exchange (initial true) getRequest .none true with number := 1 } := by
+  dsimp only
+  simp +decide [CanProcess, SafeRequest, noFacts]
+
+/-- RFC 9112 9.6: sending a closing head forbids more processing before
+the response's still-unfinished body has been written. -/
+example :
+    let first := exchange (initial true) getRequest .none true
+    let later := { first with number := 1 }
+    let s := startResponse { initial true with pending := [first, later] } first [later]
+      (withClose okResponse) (.length 20)
+    s.stopProcessing = true ∧ ¬ CanProcess noFacts s later := by
+  dsimp only
+  simp +decide [CanProcess, SafeRequest, noFacts]
+
+/-- RFC 9112 9.6: EOF from a half-closed client preserves a server's
+unfinished response instead of closing the transport underneath it. -/
+example :
+    let e := exchange (initial true) getRequest .none true
+    let s := { initial true with peerEnded := true, write := .body { exchange := e, kind := .length 20, finalResponse := true } }
+    (finishClosure s).live = true ∧ (finishClosure s).transport = [] := by
   decide
 
-theorem long_target_part : linePart 20 (bytes "GET /longpath HTTP/1.1") = .target := by
+/-- RFC 9112 8, 9.3.1: a response cut after its final head remains eligible
+for recovery, before later unanswered requests. -/
+example :
+    let e := exchange (initial false) getRequest .none true
+    let later := { e with number := 1 }
+    let s := { initial false with read := .body { exchange := e, kind := .length 20 }, pending := [later], pipelined := true }
+    (close s).user.head? = some (.recovery { unanswered := [e, later], wasPipelined := true, failedPipeline := true, explicitlyClosed := false }) := by
   decide
 
-/-- 3: a grammatically valid request-line that overflows the limit by less
-than its " HTTP/1.1" tail overflows in its target (414), not in the grammar
-(400 or 301). -/
-theorem valid_line_overflow_is_target : linePart 21 (bytes "GET /longpath HTTP/1.1") = .target := by
+/-- RFC 9110 10.1.1: hiding 100 from the application does not prevent it
+from releasing the actual request-body producer. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with write := .body { exchange := e, kind := .length 20, waiting := some 1000 } }
+    let next := receiveInterim {} s e continueResponse false
+    next.user = [.bodyMayProceed e.number] ∧ next.write =
+      .body { exchange := e, kind := .length 20, waiting := none } := by
   decide
 
-/-- 3.2: octets after a full request-line are what overflows (400 or 301). -/
-theorem trailing_octets_part : linePart 22 (bytes "GET /longpath HTTP/1.1 x") = .rest := by
+/-- RFC 9110 7.8: an early 101 does not let a client send upgraded bytes
+before it finishes the outstanding HTTP request body. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with write := .body { exchange := e, kind := .length 20 } }
+    let next := acceptUpgrade s (.upgrade [bytes "example"] getRequest)
+    next.live = true ∧ next.read = .paused ∧ next.handoff = none := by
+  decide
+
+/-- RFC 9112 9.3.2: retrying the first member of a failed pipeline does
+not allow immediately queuing its second member. -/
+example :
+    let e := exchange (initial false) getRequest .none true
+    let recovery : Recovery := { unanswered := [e], wasPipelined := true, failedPipeline := true, explicitlyClosed := false }
+    let s := beginRequest {} (initial false (some recovery)) getRequest .none false true
+    ¬ CanPipeline noFacts s := by
+  dsimp only
+  simp +decide [CanPipeline, IdempotentRequest, noFacts]
+
+/-- RFC 9110 9.2.2: failed automatic retries are not retried automatically
+again, even when their method is idempotent. -/
+example :
+    let e := { exchange (initial false) getRequest .none true with automaticRetry := true }
+    let recovery : Recovery := { unanswered := [e], wasPipelined := false, failedPipeline := false, explicitlyClosed := false }
+    ¬ MayRetry noFacts recovery e := by
+  dsimp only
+  simp +decide [MayRetry, IdempotentRequest, noFacts]
+
+/-- RFC 9112 6.3, 7.1.2: fixed content cannot exceed its boundary, and
+close-delimited content cannot finish on an application-created body marker. -/
+example : ¬ CanTakeData (.length 10) 9 2 ∧ ¬ CanEnd (.untilClose []) 10 [] := by
+  simp +decide [CanTakeData, CanEnd]
+
+/-- RFC 9110 15: status interpretation is explicit, not inferred just from
+the framing rules for ordinary final responses. -/
+example : effectiveStatus (fun _ => false) 471 = 400 ∧
+    effectiveStatus (fun _ => false) 99 = 500 := by
+  decide
+
+/-- RFC 9112 6.3 item 1 and RFC 9110 9.3.6: CONNECT 204 has no HTTP
+message body and still switches the connection to tunnel behavior. -/
+example :
+    connectSuccess { getRequest with method := bytes "CONNECT" } 204 = true ∧
+      TunnelKind 204 .none := by
+  simp +decide [TunnelKind]
+
+/-- RFC 9112 9.5: ceasing a body cancels pending content writes while
+retaining the receive direction for the closing response. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with read := .body { exchange := e, kind := .length 10 }, write := .body { exchange := e, kind := .length 20 }, transport := [.data (bytes "unsent")] }
+    (stopBody s).transport = [.halfClose] ∧ (stopBody s).read = s.read := by
+  decide
+
+/-- RFC 9110 10.1.1: waiting for 100 cannot persist after its finite
+deadline even if the server has sent no informational response. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with write := .body { exchange := e, kind := .length 20, waiting := some 10 } }
+    (tick s 10).user = [.bodyMayProceed e.number] := by
+  decide
+
+/-- RFC 9112 9.6: writing the last fixed-length response octet immediately
+initiates announced closure, preserving data-before-shutdown ordering. -/
+example :
+    let e := exchange (initial true) getRequest .none true
+    let w : Sending := { exchange := e, kind := .length 3, closing := true, finalResponse := true }
+    let s := { initial true with write := .body w }
+    let next := sendContent s w (bytes "abc")
+    next.write = .ended ∧ next.transport = [.data (bytes "abc"), .finish [], .halfClose] := by
   decide
 
 end HttpSpec
