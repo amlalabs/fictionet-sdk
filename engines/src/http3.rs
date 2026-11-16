@@ -245,7 +245,9 @@ struct FieldState {
     regular: bool,
     pseudo: u8,
     connect: bool,
+    head: bool,
     length: Option<u64>,
+    status: Option<u64>,
 }
 
 fn token_valid(bytes: &[u8], lowercase: bool) -> bool {
@@ -297,6 +299,7 @@ fn field_valid(
                 return Err(code::MESSAGE_ERROR);
             }
             state.connect = field.value == b"CONNECT";
+            state.head = field.value == b"HEAD";
             1
         } else if name == b":scheme" && !response {
             2
@@ -309,6 +312,7 @@ fn field_valid(
             if field.value.len() != 3 || !(200..=599).contains(&status) {
                 return Err(code::MESSAGE_ERROR);
             }
+            state.status = Some(status);
             16
         } else {
             return Err(code::MESSAGE_ERROR);
@@ -339,12 +343,14 @@ fn field_valid(
 }
 
 // HTTP control data is validated before exposing a request to its author.
-fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<Option<u64>, u64> {
+fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<FieldState, u64> {
     let mut state = FieldState {
         regular: false,
         pseudo: 0,
         connect: false,
+        head: false,
         length: None,
+        status: None,
     };
     let mut position = 0usize;
     let mut error = None;
@@ -371,23 +377,10 @@ fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<Opti
     {
         return Err(code::MESSAGE_ERROR);
     }
-    let mut forbidden_length = false;
-    if response && state.length.is_some() {
-        let mut at = 0usize;
-        while at < fields.len() {
-            if let Some(field) = fields.get(at)
-                && field.name == b":status"
-                && field.value == b"204"
-            {
-                forbidden_length = true;
-            }
-            at = at.saturating_add(1);
-        }
-    }
-    if forbidden_length {
+    if response && state.length.is_some() && state.status == Some(204) {
         return Err(code::MESSAGE_ERROR);
     }
-    Ok(state.length)
+    Ok(state)
 }
 
 fn field_size(fields: &[Field]) -> Result<u64, u64> {
@@ -647,16 +640,11 @@ impl<B: Bytes> Http3<B> {
                         };
                         match validity {
                             Err(error) => slot.reset(error),
-                            Ok(length) => {
-                                slot.response_length = length;
-                                slot.body_allowed = !slot.head_request;
-                                for field in &fields {
-                                    if field.name == b":status"
-                                        && (field.value == b"204" || field.value == b"304")
-                                    {
-                                        slot.body_allowed = false;
-                                    }
-                                }
+                            Ok(valid) => {
+                                slot.response_length = valid.length;
+                                slot.body_allowed = !slot.head_request
+                                    && valid.status != Some(204)
+                                    && valid.status != Some(304);
                                 let section = encode(&fields, self.settings.buffer)?;
                                 frame(1, &section, &mut slot.tx, self.settings.buffer)?;
                                 slot.pending = false;

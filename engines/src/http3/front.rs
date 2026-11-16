@@ -417,14 +417,10 @@ impl<B: Bytes> Http3<B> {
             let trailers = slot.state == State::Trailers;
             let fields = decode(&slot.assembled, self.settings.buffer)?;
             match fields_valid(&fields, trailers, false) {
-                Ok(length) => {
+                Ok(valid) => {
                     if !trailers {
-                        slot.content_length = length;
-                        for field in &fields {
-                            if field.name == b":method" && field.value == b"HEAD" {
-                                slot.head_request = true;
-                            }
-                        }
+                        slot.content_length = valid.length;
+                        slot.head_request |= valid.head;
                     }
                     slot.fields = fields;
                     slot.request = !trailers;
