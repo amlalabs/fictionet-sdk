@@ -8,12 +8,12 @@ pub use state::State;
 use crate::shape::{Takes, Timed, drive};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_crypto::{Aead, Hash, tls13};
-use fictionet_protocols::tls as wire;
-use front::{equal, length24, put, read};
 use handshake::{Input as HandshakeInput, Output as HandshakeOutput, Space};
 use state::{application_allowed, delivery_allowed};
 
 mod front;
+#[cfg(test)]
+use front::put;
 
 enum Record {
     ChangeCipherSpec,
