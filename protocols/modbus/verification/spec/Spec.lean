@@ -985,6 +985,9 @@ inductive ResponseError where
   | objectAboveLevel
   /-- An object 0x00-0x06 whose value is not an ASCII string ([APP] 6.21). -/
   | notAscii
+  /-- An object id of 0x07-0x7F, which the [APP] 6.21 object table marks
+  "Reserved": not an object a device may define (`reservedObjectId`). -/
+  | reservedObjectId
   /-- Force Listen Only Mode: "No Response Returned" ([APP] 6.8.1). -/
   | noNormalResponseDefined
   /-- An MBAP Protocol Identifier other than 0x0000 in a response ([TCP]
@@ -1021,6 +1024,11 @@ def parseObjects : Nat → Bytes → Option (List (Nat × Bytes))
 /-- Objects 0x00-0x06 are "ASCII String" ([APP] 6.21 object table). -/
 def objectValueOk (o : Nat × Bytes) : Bool :=
   if o.1 ≤ 0x06 then o.2.all (·.toNat < 0x80) else true
+
+/-- Object ids 0x07-0x7F: "0x07 ... 0x7F Reserved" in the [APP] 6.21 object
+table. The defined ids are 0x00-0x06 (Basic and Regular) and the private
+range "[0x80 - 0xFF]" (Extended). -/
+def reservedObjectId (id : Nat) : Bool := decide (0x07 ≤ id ∧ id ≤ 0x7F)
 
 def conformityOk (n : Nat) : Bool :=
   n = 0x01 || n = 0x02 || n = 0x03 || n = 0x81 || n = 0x82 || n = 0x83
@@ -1174,7 +1182,8 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
           else match parseObjects num.toNat objs with
             | none => .error .lengthMismatch
             | some os =>
-                if code = .specific ∧
+                if os.any (fun o => reservedObjectId o.1) then .error .reservedObjectId
+                else if code = .specific ∧
                     ¬ (more.toNat = 0 ∧ os.map Prod.fst = [obj] ∧ 0x80 ≤ conf.toNat) then
                   .error .badIndividualAccess
                 else if code ≠ .specific ∧
@@ -1272,7 +1281,9 @@ structure DataModel.WellFormed (m : DataModel) : Prop where
   /-- "Basic Device Identification. All objects of this category are
   mandatory : VendorName, Product code, and revision number" ([APP] 6.21). -/
   basicObjects : ∀ i, i ≤ 2 → (m.deviceObjects i).isSome
-  objectIds : ∀ i, (m.deviceObjects i).isSome → i ≤ 0xFF
+  /-- Only defined ids: 0x00-0x06 and the private range 0x80-0xFF; "0x07 ...
+  0x7F Reserved" ([APP] 6.21 object table). -/
+  objectIds : ∀ i, (m.deviceObjects i).isSome → i ≤ 0xFF ∧ reservedObjectId i = false
   ascii : ∀ i v, i ≤ 0x06 → m.deviceObjects i = some v → ∀ b ∈ v, b.toNat < 0x80
   /-- "An object is indivisible, therefore any object must have a size
   consistent with the size of transaction response" ([APP] 6.21): one object
@@ -1332,11 +1343,32 @@ structure Capabilities where
   sub-function 02) that shows the overrun error flag, if the device keeps
   the flag there. -/
   overrunFlagBit : Option (Fin 16)
+  /-- "The maximum number of simultaneous MODBUS requests the server can
+  accept ... is called "NumberMaxOfSeverTransaction" and must be described
+  as one of the MODBUS server features" ([TCP] 4.4.2.1). -/
+  maxServerTransactions : Nat
+
+/-- "It may have a value from 1 to 16 depending on the device capabilities"
+([TCP] 4.4.2.1). -/
+structure Capabilities.WellFormed (c : Capabilities) : Prop where
+  maxServerTransactions : 1 ≤ c.maxServerTransactions ∧ c.maxServerTransactions ≤ 16
 
 structure Server where
   caps : Capabilities
   data : DataModel
   comm : CommState
+  /-- The MODBUS transactions held by other requests the server is serving
+  at the same time ([TCP] 4.4.2.1: "The MODBUS server can accept to serve
+  simultaneously several MODBUS requests"). Each holds one from its
+  instantiation ([TCP] figure 16 "Instantiate a MB Transaction") to its
+  response; see `TransactionInstantiated` and `TransactionReleased`. -/
+  openTransactions : Nat
+  /-- The function codes the server is at present "in the wrong state to
+  process a request of this type, for example because it is unconfigured
+  and is being asked to return register values" ([APP] 7, exception 01).
+  Which states these are is device defined; the device's own logic changes
+  it (`LocalStep`). -/
+  wrongStateFor : Nat → Bool
 
 /-- The items `start, start+1, ..., start+qty-1` of a table, if all exist. -/
 def readRange {α : Type} (t : Nat → Option α) (start qty : Nat) : Option (List α) :=
@@ -1798,9 +1830,11 @@ def RequestStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Pro
 code" first; [TCP] 4.4.2.2: "The function code is first controlled : in case
 of invalidity a MODBUS exception response is built (Exception code 1 :
 Invalid function)"). Function code 0 is invalid ([APP] 4.1) and gets 01. A
-function code of 128-255 gets no response or 01 (see the header). An empty
-or over-long PDU cannot pass the MBAP check ([TCP] figure 16) and gets no
-response. -/
+function code of 128-255 gets no response or 01 (see the header). A
+supported function code also gets 01 while the server is in the wrong state
+for it ([APP] 7: "It could also indicate that the server is in the wrong
+state to process a request of this type"). An empty or over-long PDU cannot
+pass the MBAP check ([TCP] figure 16) and gets no response. -/
 def RegularStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop :=
   match pdu with
   | [] => out = .silent ∧ NoAction s s'
@@ -1810,7 +1844,7 @@ def RegularStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop 
     else if fc = 0 then out = .exception .illegalFunction ∧ NoAction s s'
     else if 0x80 ≤ fc then
       (out = .silent ∨ out = .exception .illegalFunction) ∧ NoAction s s'
-    else if s.caps.supportsFunction fc = false then
+    else if s.caps.supportsFunction fc = false ∨ s.wrongStateFor fc = true then
       out = .exception .illegalFunction ∧ NoAction s s'
     else
       match decodeRequest pdu with
@@ -1933,29 +1967,54 @@ def LogStep (s : Server) (pdu : Bytes) (out : Outcome) (s' : Server) : Prop :=
      ((¬ ∃ cl, Restarted s pdu out s' cl) ∧ ¬ Entered s s' ∧
         s'.comm.eventLog = pushEvent snd log1))
 
-/-- The server. Besides the regular path, a server may answer any request
-with 06 SERVER DEVICE BUSY when it has no transaction free ([TCP] 4.4.2.2:
-"In case of no more transactions available, the server builds a MODBUS
-exception response (Exception code 6 : Server Busy)"), and a gateway with 0A
-or 0B ([APP] 7). Both come after the MBAP check, so only for a PDU of 1-253
-bytes. Every message updates the counters and the event log. The
-capabilities never change. -/
+/-- No transaction is available: the other requests the server is serving
+hold all `NumberMaxOfSeverTransaction` of them ([TCP] 4.4.2.1, figure 16
+"[No Transaction available]"). -/
+abbrev NoTransactionFree (s : Server) : Prop :=
+  s.caps.maxServerTransactions ≤ s.openTransactions
+
+/-- The server, for one request from its indication to its response. After
+the MBAP check (so only for a PDU of 1-253 bytes) the server instantiates a
+transaction ([TCP] figure 16). When none is free it answers 06 SERVER DEVICE
+BUSY and does nothing else ([TCP] 4.4.2.2: "In case of no more transactions
+available, the server builds a MODBUS exception response (Exception code 6 :
+Server Busy)"). Otherwise the request holds a transaction for the length of
+the step and releases it, and a gateway may answer 0A or 0B ([APP] 7) in
+place of the regular path. The other 06 case, a long-duration program
+command in progress, is in `ExecStep`. Every message updates the counters
+and the event log. The capabilities, the transactions held by other
+requests and the wrong-state function codes do not change. -/
 def ServerStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop :=
-  s'.caps = s.caps ∧ CounterStep s pdu out s' ∧ LogStep s pdu out s' ∧
+  s'.caps = s.caps ∧ s'.openTransactions = s.openTransactions ∧
+  s'.wrongStateFor = s.wrongStateFor ∧
+  CounterStep s pdu out s' ∧ LogStep s pdu out s' ∧
   if s.comm.listenOnly = true then ListenOnlyStep s pdu s' out
+  else if pdu ≠ [] ∧ pdu.length ≤ maxPduLength ∧ NoTransactionFree s then
+    out = .exception .serverDeviceBusy ∧ NoAction s s'
   else
-    (pdu ≠ [] ∧ pdu.length ≤ maxPduLength ∧ out = .exception .serverDeviceBusy ∧
-       NoAction s s') ∨
     (pdu ≠ [] ∧ pdu.length ≤ maxPduLength ∧ s.caps.isGateway = true ∧
        (out = .exception .gatewayPathUnavailable ∨
         out = .exception .gatewayTargetDeviceFailedToRespond) ∧ NoAction s s') ∨
     RegularStep s pdu s' out
 
+/-- Another request's indication passed the MBAP check and instantiated a
+transaction while a free one was left ([TCP] figure 16 "[Transaction
+available]"); it holds it until its response. Nothing else changes. -/
+def TransactionInstantiated (s s' : Server) : Prop :=
+  s.openTransactions < s.caps.maxServerTransactions ∧
+  s' = { s with openTransactions := s.openTransactions + 1 }
+
+/-- A request served at the same time sent its response and released its
+transaction. Nothing else changes. -/
+def TransactionReleased (s s' : Server) : Prop :=
+  0 < s.openTransactions ∧ s' = { s with openTransactions := s.openTransactions - 1 }
+
 /-- What the device's own logic may change between requests: the values of
 its data (inputs follow the process, and its program may write any item and
 the Run Indicator Status of [APP] 6.13), the busy status as program commands
-complete ([APP] 6.9), and the device-defined diagnostic register ([APP]
-6.8.1 sub-function 02). The items that exist, the identification objects,
+complete ([APP] 6.9), the device-defined diagnostic register ([APP]
+6.8.1 sub-function 02), and the function codes it is in the wrong state for
+([APP] 7 exception 01, for example as it becomes configured). The items that exist, the identification objects,
 the conformity level, the capabilities, the mode, the event counter, the
 Diagnostics counters, the event log, the delimiter and the overrun flag (a
 character overrun does not occur on TCP) change only with messages. -/
@@ -1969,7 +2028,8 @@ def LocalStep (s s' : Server) : Prop :=
   s'.data.deviceObjects = s.data.deviceObjects ∧ s'.data.conformity = s.data.conformity ∧
   s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.eventCounter = s.comm.eventCounter ∧
   s'.comm.counters = s.comm.counters ∧ s'.comm.eventLog = s.comm.eventLog ∧
-  s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ s'.comm.overrunFlag = s.comm.overrunFlag
+  s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ s'.comm.overrunFlag = s.comm.overrunFlag ∧
+  s'.openTransactions = s.openTransactions
 
 /-- Invariants of the communication state: 16-bit counters and register,
 "The event bytes field contains 0-64 bytes" ([APP] 6.10). -/
@@ -2392,6 +2452,10 @@ example : decodeResponse (.readDeviceIdentification .basic 0)
 example : decodeResponse (.readDeviceIdentification .specific 0)
     [0x2B, 0x0E, 0x04, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x41] =
     .error .badIndividualAccess := by rfl
+-- [APP] 6.21: object id 0x07 is reserved
+example : decodeResponse (.readDeviceIdentification .regular 7)
+    [0x2B, 0x0E, 0x02, 0x02, 0x00, 0x00, 0x01, 0x07, 0x01, 0x41] =
+    .error .reservedObjectId := by rfl
 example : decodeRequest [0x2B, 0x0E, 0x05, 0x00] = .error .illegalReadDevIdCode := by rfl
 example : decodeRequest [0x2B, 0x0E, 0x01] = .error .devIdLengthMismatch := by rfl
 -- [TCP] 4.4.2.2: function code 0 is answered 80 01
