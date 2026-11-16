@@ -15,7 +15,7 @@ an interface contract is not a proof about an implementation.
 |---|---|---|
 | 1034 3.1; 1035 2.3.3, 3.1 | Compare complete names without ASCII case; other octets match exactly | `foldCase`, `canon`, `sameName` |
 | 1034 3.6.2, 5.2.2 | Follow CNAMEs except for CNAME queries; detect loops and report errors | `answerIn`, `chase`, `classify` |
-| 1034 4.1 | Deploy at least two authoritative servers | Provisioning boundary of `Zone.Valid`; deployment is external |
+| 1034 4.1 | Deploy at least two authoritative servers | `ZoneAvailableOnTwoServers` (external deployment obligation) |
 | 1034 4.2, 4.3.2 | Serve only owned zones, use nearest zone and stop authority at cuts | `bestZone`, `Zone.cutFor`, `Zone.authoritative`, `authorityPlan` |
 | 1034 4.3.2 | Return matching records, referrals, name errors and negative SOAs | `answerIn`, `authorityPlan`, `answerQuestion` |
 | 1034 4.3.3 | Wildcards apply only below the closest existing ancestor, never over an existing name | `Zone.exists`, `ancestors`, `Zone.source`, `answerIn` |
@@ -50,7 +50,7 @@ an interface contract is not a proof about an implementation.
 | 3597 3, 4 | Preserve opaque RDATA and use decompressed relocatable known RDATA | `RData.unknown`, `RData.fields`; codec boundary `Dns.ReceiverDecodes`, `Dns.RDataTransparent` |
 | 2874 3.1.1 | Loaded A6 partial-octet padding is zero | `A6PadsOnLoad`, `Zone.Valid` |
 | 5452 9.1 | Match addresses, ports, transaction ID and complete question; reject mismatches | `Matches`, `ReplyMatches`, `Receive.unrelated` |
-| 5452 9.2, 10 | Unpredictable full-range independent IDs and source ports | Entropy boundary below; `FreshAttempt` checks collisions, not randomness |
+| 5452 9.2, 10 | Unpredictable full-range independent IDs and source ports | `QueryEntropyAssumption` (ideal entropy-source boundary); `FreshAttempt` separately checks collisions |
 | 6891 6.1.1 | Every request OPT gets response OPT; OPT is transaction control, never zone data | `responseOpt`, `queryOpt`, `Zone.Valid`, `Pending` |
 | 6891 6.1.1, 7 | Duplicate/malformed OPT produces FORMERR and preserves OPT evidence | Codec boundary `Dns.MustReplyFormErr`; `DecodeFailure`, `failureMessage`, `Transition.malformed` |
 | 6891 6.1.2, 6.1.4 | Ignore unknown options/flags; send reserved bits zero | `queryOpt`, `responseOpt`, `immediateError` |
@@ -63,8 +63,8 @@ an interface contract is not a proof about an implementation.
 | 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput` |
 | 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
 | 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll` |
-| 7766 6.2.2 | Minimize concurrent connections to one server | `hasConnection`, `hasOpening`, `ServiceOne`, `Establishment` |
-| 7766 6.2.3 | Minimize idle sessions; complete messages alone reset idle activity | `outstanding`, `idleDue`, `closeIdle`, `touch`, `Transition.partialRead` |
+| 7766 6.2.2 | Minimize concurrent connections to one server | `Dns.ConcurrentConnectionsMinimized` (operational objective); `hasConnection`, `hasOpening`, `ServiceOne`, `Establishment` |
+| 7766 6.2.3 | Minimize idle sessions; complete messages alone reset idle activity | `Dns.ClientIdleTimeMinimized` (operational objective); `outstanding`, `idleDue`, `closeIdle`, `touch`, `Transition.partialRead` |
 | 7766 6.2.4 | Never send pending replies after connection loss | `loseConnection`, `Output.uses`, `connected`, `Transition.closed` |
 | 7766 7 | Accept out-of-order replies; match TCP connection/ID and present question fields | `Matches`, `sameQuestion`, `ReplyMatches`, `Receive`, `finish` |
 | 7766 8 | Never close merely because a read is incomplete | `Transition.partialRead` |
@@ -485,6 +485,17 @@ def Zone.Valid (z : Zone) : Prop :=
       (∃ p, r.rdata = .mx p n)) →
     cnameTarget (atName z.records n z.rclass) = none)
 
+/-- RFC 1034 section 4.1: the zone is available authoritatively on two
+distinct deployed servers. `available` is the deployment's actual service
+relation, indexed by server identity, zone origin and class. Server identities
+are hosts, not NS names or interface addresses; two aliases for one server do
+not establish redundancy. Zone.Valid checks zone contents, not this external
+availability obligation. -/
+def ZoneAvailableOnTwoServers {Server : Type}
+    (available : Server → Name → Fin (2^16) → Prop) (z : Zone) : Prop :=
+  ∃ first second, first ≠ second ∧
+    available first z.origin z.rclass ∧ available second z.origin z.rclass
+
 /-- Conflicting primary zones cannot be installed. Glue differences between
 different zones are allowed; authoritative ownership is selected per class
 (RFC 2181 sections 5.4.1 and 6). -/
@@ -695,6 +706,52 @@ structure Attempt where
   opt : Option Opt
   sent : Nat
   deriving DecidableEq, Repr
+
+/-- RFC 5452 sections 9.2 and 10: an ideal entropy-source assumption for
+the driver. `practicable` describes all ports the platform can actually use,
+including administrative exclusions. `available` must contain exactly those
+legal practicable ports, not a hand-picked smaller range.
+
+`weight view id port` counts equally likely secret outcomes producing the next
+ID/port pair, conditioned on the attacker's observable history, including
+previous draws and incoming traffic. Equal positive conditional weights over
+all IDs and available ports give full-range, independent choices with no
+prediction advantage over guessing. Conditioning prevents a predictable
+counter with a random initial value from satisfying this contract. This is
+an ideal sufficient realization of the RFC's unpredictability requirement,
+not an assertion that FreshAttempt proves entropy or that the RFC requires
+a particular random generator. A real entropy adapter must justify its
+security model separately; the engine's transitions are unchanged. -/
+def QueryEntropyAssumption {Observation : Type}
+    (practicable available : Fin (2^16) → Prop)
+    (weight : Observation → Fin (2^16) → Fin (2^16) → Nat) : Prop :=
+  Nonempty Observation ∧ (∃ port, available port) ∧
+  (∀ port, available port ↔ practicable port ∧ (port.val = 53 ∨ 1024 ≤ port.val)) ∧
+  ∀ view, ∃ count, 0 < count ∧
+    ∀ id port, (available port → weight view id port = count) ∧
+      (¬ available port → weight view id port = 0)
+
+example : QueryEntropyAssumption (fun _ => True)
+    (fun port => port.val = 53 ∨ 1024 ≤ port.val)
+    (fun (_ : Unit) _ port => if port.val = 53 ∨ 1024 ≤ port.val then 1 else 0) := by
+  refine ⟨⟨()⟩, ⟨53, by decide⟩, ?_, ?_⟩
+  · intro port
+    simp
+  · intro view
+    refine ⟨1, by decide, ?_⟩
+    intro id port
+    constructor <;> intro h <;> simp [h]
+
+/-- A fixed ID cannot meet the source assumption even with collision-free
+bookkeeping and every legal port marked available. -/
+example : ¬ QueryEntropyAssumption (fun _ => True)
+    (fun port => port.val = 53 ∨ 1024 ≤ port.val)
+    (fun (_ : Unit) id port => if id = 0 ∧ port = 53 then 1 else 0) := by
+  intro h
+  obtain ⟨count, positive, equal⟩ := h.2.2.2 ()
+  have zero := (equal 1 53).1 (by decide)
+  simp only [show (1 : Fin (2^16)) ≠ 0 by decide, false_and, ↓reduceIte] at zero
+  exact (Nat.ne_of_gt positive) zero.symm
 
 /-- RFC 1035 section 7.1: all memory for one outstanding caller request. -/
 structure Pending where
@@ -1806,6 +1863,14 @@ private def rfcRoot : Zone := ⟨[], 1, nic,
   [rfcNs (domain ["EDU"]) nic, rfcNs (domain ["EDU"]) cisi] ++ nicAddresses ++
   [nicMail, nicInfo, uscAlias, rfcAddress aisi 0x1a030067, rfcAddress cisi 0x0a000034]⟩
 
+example : ZoneAvailableOnTwoServers
+    (fun (server : Nat) origin cls => server ∈ [0, 1] ∧ origin = rfcRoot.origin ∧ cls = 1)
+    rfcRoot := ⟨0, 1, by decide, by decide, by decide⟩
+
+example : ¬ ZoneAvailableOnTwoServers (fun (server : Nat) _ _ => server = 0) rfcRoot := by
+  rintro ⟨first, second, distinct, rfl, rfl⟩
+  exact distinct rfl
+
 /-- RFC 1034 section 6.2.1: both authoritative SRI-NIC addresses. -/
 example : authorityPlan [rfcRoot] 128 ⟨nic, 1, 1⟩ =
     ⟨true, 0, nicAddresses, []⟩ := by decide
@@ -1838,9 +1903,17 @@ private def isiZone : Zone := ⟨isi, 1, aisi,
 private def isiServers : List RR :=
   [rfcNs isi (domain ["VAXA", "ISI", "EDU"]) 172800,
    rfcNs isi aisi 172800, rfcNs isi (domain ["VENERA", "ISI", "EDU"]) 172800]
+private def isiGlueData : List (Name × Fin (2^32)) :=
+  [(domain ["VAXA", "ISI", "EDU"], 0x0a02001b),
+   (domain ["VAXA", "ISI", "EDU"], 0x80090021),
+   (domain ["VENERA", "ISI", "EDU"], 0x0a010034),
+   (domain ["VENERA", "ISI", "EDU"], 0x80090020),
+   (aisi, 0x1a030067)]
+private def isiGlue : List RR :=
+  isiGlueData.map fun (name, address) => rfcAddress name address 172800
 private def eduZone : Zone := ⟨domain ["EDU"], 1, nic,
   [⟨domain ["EDU"], 6, 1, 86400, .soa nic nic 870729 1800 300 604800 86400⟩,
-   rfcNs (domain ["EDU"]) nic, rfcNs (domain ["EDU"]) cisi] ++ isiServers⟩
+   rfcNs (domain ["EDU"]) nic, rfcNs (domain ["EDU"]) cisi] ++ isiServers ++ isiGlue⟩
 
 /-- RFC 1034 section 6.2.7: complete alias answer with local target authority,
 or an authoritative alias followed by the ISI delegation when only EDU is held. -/
@@ -1848,6 +1921,50 @@ example : authorityPlan [rfcRoot, isiZone] 128 ⟨usc, 1, 1⟩ =
     ⟨true, 0, [uscAlias, isiAddress], []⟩ ∧
     authorityPlan [rfcRoot, eduZone] 128 ⟨usc, 1, 1⟩ =
     ⟨true, 0, [uscAlias], isiServers⟩ := by decide
+
+/-- RFC 1034 sections 6.1 and 6.2.7: the response output supplies all five
+EDU glue addresses to additional processing, with their exact 172800 TTLs.
+Both primary zones hold A.ISI.EDU glue. The engine chooses the first source,
+so this fixture puts EDU first to select the copy used in the RFC reply. -/
+example :
+    let cfg : Config := { listeners := [], sources := [], unicastAddresses := [] }
+    let query : Message :=
+      ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, [⟨usc, 1, 1⟩], [], [], []⟩
+    let plan := authorityPlan [eduZone, rfcRoot] 128 ⟨usc, 1, 1⟩
+    serverOutput cfg (.tcp 7) query plan [eduZone, rfcRoot] =
+      .respond (.tcp 7)
+        ⟨⟨42, true, 0, true, false, false, false, 0, 0⟩,
+          query.question, [uscAlias], isiServers, []⟩ 65535
+        ([rfcAddress (domain ["VAXA", "ISI", "EDU"]) 0x0a02001b 172800,
+          rfcAddress (domain ["VAXA", "ISI", "EDU"]) 0x80090021 172800,
+          rfcAddress (domain ["VENERA", "ISI", "EDU"]) 0x0a010034 172800,
+          rfcAddress (domain ["VENERA", "ISI", "EDU"]) 0x80090020 172800,
+          rfcAddress aisi 0x1a030067 172800] ++
+          nicAddresses ++ [rfcAddress cisi 0x0a000034]) := by decide
+
+private def protocolIsiGlue : List Dns.RR :=
+  isiGlueData.map fun (name, address) => ⟨name, 1, 1, 172800, .a address⟩
+private def protocolReferral : Dns.Message :=
+  ⟨⟨42, true, 0, true, false, false, false, 0, 0⟩, [⟨usc, 1, 1⟩],
+    [⟨usc, 5, 1, 86400, .cname cisi⟩],
+    [⟨isi, 2, 1, 172800, .ns (domain ["VAXA", "ISI", "EDU"])⟩,
+     ⟨isi, 2, 1, 172800, .ns aisi⟩,
+     ⟨isi, 2, 1, 172800, .ns (domain ["VENERA", "ISI", "EDU"])⟩],
+    protocolIsiGlue.map Dns.AdditionalRecord.rr⟩
+
+/-- RFC 3596 section 3: all five relevant local A records appear in the
+additional section of the untruncated CNAME-referral reply. No AAAA records
+are held in this RFC 1034 fixture. -/
+example : protocolReferral.additionalRRs = protocolIsiGlue ∧
+    Dns.AdditionalAddresses protocolIsiGlue protocolReferral := by
+  constructor
+  · decide
+  · intro r hr n six target a ha names cls address
+    simp only [protocolIsiGlue, isiGlueData, List.map_cons, List.map_nil,
+      List.mem_cons, List.not_mem_nil, or_false] at ha
+    refine ⟨a, ?_, ?_⟩
+    · rcases ha with rfl | rfl | rfl | rfl | rfl <;> decide
+    · simp [Dns.SameRR, Dns.SameRRSet, Dns.Name.Equiv]
 
 /-- RFC 1034 section 6.2.8: the section's CNAME query does not chase its target. -/
 example : authorityPlan [rfcRoot, isiZone] 128 ⟨usc, 5, 1⟩ =
