@@ -132,7 +132,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             (
                 16u8,
                 if self.settings.role == Role::Server {
-                    self.settings.retry_id.as_ref().map(Id::bytes)
+                    match self.settings.retry_id.as_ref() {
+                        Some(id) => Some(id.bytes()),
+                        None => None,
+                    }
                 } else {
                     None
                 },
@@ -496,7 +499,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         let destination = self.settings.peer_id.bytes();
         let local = self.settings.local_id.bytes();
         let token = if space == Space::Initial {
-            self.initial_token.as_ref().map_or(&[][..], AsRef::as_ref)
+            match self.initial_token.as_ref() {
+                Some(token) => token.as_ref(),
+                None => &[][..],
+            }
         } else {
             &[][..]
         };
