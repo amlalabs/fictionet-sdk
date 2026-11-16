@@ -224,15 +224,6 @@ axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 @[rust_fun "core::slice::{[@T]}::last"]
 axiom core.slice.Slice.last {T : Type _} : Slice T → Result (Option T)
 
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
-
 /-- [fictionet_proto_http1::http1::emit::HEAD_END]
     Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
