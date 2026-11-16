@@ -160,23 +160,6 @@ axiom core.num.U64.checked_shl
 @[rust_fun "core::num::{u64}::saturating_mul"]
 axiom core.num.U64.saturating_mul : Std.U64 → Std.U64 → Result Std.U64
 
-/-- [core::ops::bit::{impl core::ops::bit::BitAnd<u32, u32> for &'_0 u32}::bitand]:
-    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
-    Name pattern: [core::ops::bit::{core::ops::bit::BitAnd<&'0 u32, u32, u32>}::bitand]
-    Visibility: public -/
-@[rust_fun
-  "core::ops::bit::{core::ops::bit::BitAnd<&'0 u32, u32, u32>}::bitand"]
-axiom Shared0U32.Insts.CoreOpsBitBitAndU32U32.bitand
-  : Std.U32 → Std.U32 → Result Std.U32
-
-/-- [core::ops::bit::{impl core::ops::bit::BitAnd<u8, u8> for &'_0 u8}::bitand]:
-    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
-    Name pattern: [core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand]
-    Visibility: public -/
-@[rust_fun "core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand"]
-axiom Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand
-  : Std.U8 → Std.U8 → Result Std.U8
-
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
     Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
@@ -49799,9 +49782,7 @@ def
         (ssh.DisconnectReason.CODEC.Emitter.IllegalUserName emitter))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | ssh.DisconnectReason.Other tag value1 =>
-    let i ←
-      Shared0U32.Insts.CoreOpsBitBitAndU32U32.bitand tag
-        ssh.DisconnectReason.CODEC.FLAG
+    let i ← lift (tag &&& ssh.DisconnectReason.CODEC.FLAG)
     if i != 0#u32
     then
       let f ←
@@ -57399,8 +57380,7 @@ def
       ok (core.result.Result.Ok (ssh.Message.CODEC.Emitter.NewKeys emitter))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | ssh.Message.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag ssh.Message.CODEC.FLAG
+    let i ← lift (tag &&& ssh.Message.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←

@@ -156,12 +156,13 @@ def ed25519Verify (cofactored : Bool) (pub msg sig : Bytes) : Bool :=
         if cofactored then edEq (edMul 4 8 lhs) (edMul 4 8 rhs) else edEq lhs rhs
     | _, _ => false
 
-/-- Ed25519 as a signature scheme. Signing is deterministic and ignores the
-random input. -/
-def ed25519 (cofactored : Bool) : SignatureScheme where
+/-- Ed25519 as a signature scheme. The private key is 32 octets (RFC 8032
+5.1.5); signing refuses any other length. Signing is deterministic and
+ignores the random input. -/
+def ed25519 (cofactored : Bool) : SignatureScheme Bytes Bytes where
   PrivateKeyOk priv := priv.length = 32
   publicKey := ed25519PublicKey
-  sign priv msg _ := ed25519Sign priv msg
+  sign priv msg _ := if priv.length = 32 then some (ed25519Sign priv msg) else none
   verify := ed25519Verify cofactored
 
 theorem length_edEncode (P : EdPoint) : (edEncode P).length = 32 := by simp [edEncode]
@@ -170,7 +171,12 @@ theorem length_edEncode (P : EdPoint) : (edEncode P).length = 32 := by simp [edE
 theorem ed25519_shape (cofactored : Bool) : (ed25519 cofactored).IsEd25519Shape where
   privateKeyOk _ := Iff.rfl
   length_publicKey _ _ := length_edEncode _
-  length_sign _ _ _ _ := by simp [ed25519, ed25519Sign, length_edEncode]
+  sign_accepts _ _ _ h := by simp [ed25519, h]
+  length_sign _ _ _ _ h := by
+    simp only [ed25519] at h
+    split at h
+    · obtain rfl := (Option.some.inj h).symm; simp [ed25519Sign, length_edEncode]
+    · cases h
   deterministic _ _ _ _ := rfl
   verify_length _ _ _ h := by simp [ed25519, ed25519Verify, h]
 
