@@ -136,7 +136,7 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
       some (hex "655e5cd55c41f69080575d7999c25a5bfb")
   /-- RFC 9001 5.8 and A.4: the Retry Integrity Tag is AEAD_AES_128_GCM of the
   empty plaintext. -/
-  aes128Gcm_retry_example : (c.aead .aes128Gcm).encrypt retryKey retryNonce [] retryExamplePseudoPacket =
+  aes128Gcm_retry_example : (c.aead .aes128Gcm).encrypt (retryKey .v1) (retryNonce .v1) [] retryExamplePseudoPacket =
     some retryExampleTag
   /-- RFC 9001 5.4.3: AES-128 and AES-256 block functions on 16-octet blocks. -/
   aes128_shape : c.aes128.Valid ∧ c.aes128.keyLen = 16 ∧ c.aes128.blockLen = 16

@@ -1,66 +1,93 @@
 import CryptoSpec.Tls13
 import CryptoSpec.Aead
 
-/-! # QUIC packet protection keys (RFC 9001 sections 5 and 6.1)
+/-! # QUIC packet protection keys (RFC 9001 sections 5, 6.1 and 6.6; RFC 9369 3.3)
 
 The secrets and keys of RFC 9001 5.1, 5.2, 5.8 and 6.1, built on the TLS 1.3
-HKDF-Expand-Label; the nonce is `xorNonce` (5.3). Header protection
-(5.4.3, 5.4.4) is stated over an AES block function and the raw ChaCha20
-function, which are parameters. Where the packet bits go (5.4.1, 5.4.2) is
-packet layout and belongs to the QUIC specification. -/
+HKDF-Expand-Label, for QUIC version 1 and for version 2, which changes only
+the salt, the labels and the Retry key (RFC 9369 3.3). The nonce is
+`xorNonce` (5.3). Header protection (5.4.3, 5.4.4) is stated over an AES
+block function and the raw ChaCha20 function, which are parameters. Where
+the packet bits go (5.4.1, 5.4.2) is packet layout and belongs to the QUIC
+specification. -/
 
 namespace CryptoSpec
 
 open Wire
 
+/-- The QUIC versions: 1 (RFC 9000) and 2 (RFC 9369). -/
+inductive QuicVersion where
+  | v1 | v2
+  deriving DecidableEq, Repr
+
+/-- RFC 9001 5.1, 6.1 and RFC 9369 3.3.2: the four packet protection labels,
+"quic key", "quic iv", "quic hp", "quic ku" for version 1 and "quicv2 key",
+"quicv2 iv", "quicv2 hp", "quicv2 ku" for version 2. -/
+def QuicVersion.prefix : QuicVersion → String
+  | .v1 => "quic "
+  | .v2 => "quicv2 "
+
+def QuicVersion.keyLabel (v : QuicVersion) : Bytes := ascii (v.prefix ++ "key")
+def QuicVersion.ivLabel (v : QuicVersion) : Bytes := ascii (v.prefix ++ "iv")
+def QuicVersion.hpLabel (v : QuicVersion) : Bytes := ascii (v.prefix ++ "hp")
+def QuicVersion.kuLabel (v : QuicVersion) : Bytes := ascii (v.prefix ++ "ku")
+
 /-- RFC 9001 5.1: the AEAD key, HKDF-Expand-Label(secret, "quic key", "",
 key length). "All uses of HKDF-Expand-Label in QUIC use a zero-length
 Context." -/
-def quicKey (H : HashFn) (secret : Bytes) (keyLen : Nat) : Bytes :=
-  expandLabel H secret (ascii "quic key") [] keyLen
+def quicKey (H : HashFn) (v : QuicVersion) (secret : Bytes) (keyLen : Nat) : Bytes :=
+  expandLabel H secret v.keyLabel [] keyLen
 
 /-- RFC 9001 5.1: the IV, "quic iv", whose length "is the minimum length of
 the AEAD nonce or 8 bytes if that is larger" (`ivLength`). -/
-def quicIv (H : HashFn) (secret : Bytes) (p : AeadParams) : Bytes :=
-  expandLabel H secret (ascii "quic iv") [] (ivLength p)
+def quicIv (H : HashFn) (v : QuicVersion) (secret : Bytes) (p : AeadParams) : Bytes :=
+  expandLabel H secret v.ivLabel [] (ivLength p)
 
 /-- RFC 9001 5.1: the header protection key, "quic hp", as long as the header
 protection algorithm's key. -/
-def quicHp (H : HashFn) (secret : Bytes) (hpKeyLen : Nat) : Bytes :=
-  expandLabel H secret (ascii "quic hp") [] hpKeyLen
+def quicHp (H : HashFn) (v : QuicVersion) (secret : Bytes) (hpKeyLen : Nat) : Bytes :=
+  expandLabel H secret v.hpLabel [] hpKeyLen
 
 /-- RFC 9001 6.1: secret_<n+1> = HKDF-Expand-Label(secret_<n>, "quic ku", "",
 Hash.length). The header protection key is not updated. -/
-def quicNextSecret (H : HashFn) (secret : Bytes) : Bytes :=
-  expandLabel H secret (ascii "quic ku") [] H.outLen
+def quicNextSecret (H : HashFn) (v : QuicVersion) (secret : Bytes) : Bytes :=
+  expandLabel H secret v.kuLabel [] H.outLen
 
-/-- RFC 9001 5.2: initial_salt for QUIC version 1. -/
-def initialSalt : Bytes := hex "38762cf7f55934b34d179ae6a4c80cadccbb7f0a"
+/-- RFC 9001 5.2 (version 1) and RFC 9369 3.3.1 (version 2): initial_salt. -/
+def initialSalt : QuicVersion → Bytes
+  | .v1 => hex "38762cf7f55934b34d179ae6a4c80cadccbb7f0a"
+  | .v2 => hex "0dede3def700a6db819381be6e269dcbf9bd2ed9"
 
 /-- RFC 9001 5.2: initial_secret = HKDF-Extract(initial_salt,
 client_dst_connection_id), with SHA-256. -/
-def initialSecret (dcid : Bytes) : Bytes := hkdfExtract sha256 (some initialSalt) dcid
+def initialSecret (v : QuicVersion) (dcid : Bytes) : Bytes :=
+  hkdfExtract sha256 (some (initialSalt v)) dcid
 
 /-- RFC 9001 5.2: client_initial_secret = HKDF-Expand-Label(initial_secret,
-"client in", "", Hash.length). -/
-def clientInitialSecret (dcid : Bytes) : Bytes :=
-  expandLabel sha256 (initialSecret dcid) (ascii "client in") [] sha256.outLen
+"client in", "", Hash.length). The label is the same in version 2. -/
+def clientInitialSecret (v : QuicVersion) (dcid : Bytes) : Bytes :=
+  expandLabel sha256 (initialSecret v dcid) (ascii "client in") [] sha256.outLen
 
 /-- RFC 9001 5.2: server_initial_secret, with "server in". -/
-def serverInitialSecret (dcid : Bytes) : Bytes :=
-  expandLabel sha256 (initialSecret dcid) (ascii "server in") [] sha256.outLen
+def serverInitialSecret (v : QuicVersion) (dcid : Bytes) : Bytes :=
+  expandLabel sha256 (initialSecret v dcid) (ascii "server in") [] sha256.outLen
 
-/-- RFC 9001 5.8: the secret the Retry Integrity Tag key and nonce come from;
-the key is its "quic key" (16 octets, AEAD_AES_128_GCM) and the nonce its
-"quic iv" (12 octets). -/
-def retrySecret : Bytes :=
-  hex "d9c9943e6101fd200021506bcc02814c73030f25c79d71ce876eca876e6fca8e"
+/-- RFC 9001 5.8 and RFC 9369 3.3.3: the secret the Retry Integrity Tag key
+and nonce come from; the key is its "quic key" (16 octets,
+AEAD_AES_128_GCM) and the nonce its "quic iv" (12 octets). -/
+def retrySecret : QuicVersion → Bytes
+  | .v1 => hex "d9c9943e6101fd200021506bcc02814c73030f25c79d71ce876eca876e6fca8e"
+  | .v2 => hex "c4dd2484d681aefa4ff4d69c2c20299984a765a5d3c31982f38fc74162155e9f"
 
-/-- RFC 9001 5.8: the Retry Integrity Tag key, 0xbe0c690b9f66575a1d766b54e368c84e. -/
-def retryKey : Bytes := hex "be0c690b9f66575a1d766b54e368c84e"
+/-- RFC 9001 5.8 and RFC 9369 3.3.3: the Retry Integrity Tag key. -/
+def retryKey : QuicVersion → Bytes
+  | .v1 => hex "be0c690b9f66575a1d766b54e368c84e"
+  | .v2 => hex "8fb4b01b56ac48e260fbcbcead7ccc92"
 
-/-- RFC 9001 5.8: the Retry Integrity Tag nonce, 0x461599d35d632bf2239825bb. -/
-def retryNonce : Bytes := hex "461599d35d632bf2239825bb"
+/-- RFC 9001 5.8 and RFC 9369 3.3.3: the Retry Integrity Tag nonce. -/
+def retryNonce : QuicVersion → Bytes
+  | .v1 => hex "461599d35d632bf2239825bb"
+  | .v2 => hex "d86969bc2d7c6d9990efb04a"
 
 /-! ## Header protection -/
 

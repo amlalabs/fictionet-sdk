@@ -218,39 +218,65 @@ def rfc9001Dcid : Bytes := hex "8394c8f03e515708"
 #guard hkdfLabel (ascii "quic key") [] 16 == hex "00100e746c7331332071756963206b657900"
 #guard hkdfLabel (ascii "quic iv") [] 12 == hex "000c0d746c733133207175696320697600"
 #guard hkdfLabel (ascii "quic hp") [] 16 == hex "00100d746c733133207175696320687000"
-#guard initialSecret rfc9001Dcid ==
+#guard initialSecret .v1 rfc9001Dcid ==
   hex "7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44"
-#guard clientInitialSecret rfc9001Dcid ==
+#guard clientInitialSecret .v1 rfc9001Dcid ==
   hex "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea"
-#guard quicKey sha256 (clientInitialSecret rfc9001Dcid) 16 == hex "1f369613dd76d5467730efcbe3b1a22d"
-#guard quicIv sha256 (clientInitialSecret rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+#guard quicKey sha256 .v1 (clientInitialSecret .v1 rfc9001Dcid) 16 == hex "1f369613dd76d5467730efcbe3b1a22d"
+#guard quicIv sha256 .v1 (clientInitialSecret .v1 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
   hex "fa044b2f42a3fd3b46fb255c"
-#guard quicHp sha256 (clientInitialSecret rfc9001Dcid) HpAlg.aes128.keyLen ==
+#guard quicHp sha256 .v1 (clientInitialSecret .v1 rfc9001Dcid) HpAlg.aes128.keyLen ==
   hex "9f50449e04a0e810283a1e9933adedd2"
-#guard serverInitialSecret rfc9001Dcid ==
+#guard serverInitialSecret .v1 rfc9001Dcid ==
   hex "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b"
-#guard quicKey sha256 (serverInitialSecret rfc9001Dcid) 16 == hex "cf3a5331653c364c88f0f379b6067e37"
-#guard quicIv sha256 (serverInitialSecret rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+#guard quicKey sha256 .v1 (serverInitialSecret .v1 rfc9001Dcid) 16 == hex "cf3a5331653c364c88f0f379b6067e37"
+#guard quicIv sha256 .v1 (serverInitialSecret .v1 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
   hex "0ac1493ca1905853b0bba03e"
-#guard quicHp sha256 (serverInitialSecret rfc9001Dcid) HpAlg.aes128.keyLen ==
+#guard quicHp sha256 .v1 (serverInitialSecret .v1 rfc9001Dcid) HpAlg.aes128.keyLen ==
   hex "c206b8d9b9f0f37644430b490eeaa314"
 -- 5.8: the Retry key and nonce are the "quic key" and "quic iv" of the retry secret.
-#guard quicKey sha256 retrySecret 16 == retryKey
-#guard quicIv sha256 retrySecret (AeadAlg.aes128Gcm.params) == retryNonce
+#guard quicKey sha256 .v1 (retrySecret .v1) 16 == retryKey .v1
+#guard quicIv sha256 .v1 (retrySecret .v1) (AeadAlg.aes128Gcm.params) == retryNonce .v1
 
 def rfc9001A5Secret : Bytes :=
   hex "9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b"
 
-#guard quicKey sha256 rfc9001A5Secret 32 ==
+#guard quicKey sha256 .v1 rfc9001A5Secret 32 ==
   hex "c6d98ff3441c3fe1b2182094f69caa2ed4b716b65488960a7a984979fb23e1c8"
-#guard quicIv sha256 rfc9001A5Secret (AeadAlg.chacha20Poly1305.params) ==
+#guard quicIv sha256 .v1 rfc9001A5Secret (AeadAlg.chacha20Poly1305.params) ==
   hex "e0459b3474bdd0e44a41c144"
-#guard quicHp sha256 rfc9001A5Secret HpAlg.chacha20.keyLen ==
+#guard quicHp sha256 .v1 rfc9001A5Secret HpAlg.chacha20.keyLen ==
   hex "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4"
-#guard quicNextSecret sha256 rfc9001A5Secret ==
+#guard quicNextSecret sha256 .v1 rfc9001A5Secret ==
   hex "1223504755036d556342ee9361d253421a826c9ecdf3c7148684b36b714881f9"
 -- A.5: the nonce of packet number 654360564.
 #guard xorNonce (hex "e0459b3474bdd0e44a41c144") 654360564 == hex "e0459b3474bdd0e46d417eb0"
+
+/-! ## QUIC version 2 (RFC 9369 Appendix A.1; 3.3.3) -/
+
+#guard hkdfLabel QuicVersion.v2.keyLabel [] 16 == hex "001010746c73313320717569637632206b657900"
+#guard hkdfLabel QuicVersion.v2.ivLabel [] 12 == hex "000c0f746c7331332071756963763220697600"
+#guard hkdfLabel QuicVersion.v2.hpLabel [] 16 == hex "00100f746c7331332071756963763220687000"
+#guard initialSecret .v2 rfc9001Dcid ==
+  hex "2062e8b3cd8d52092614b8071d0aa1fb7c2e3ac193f78b280e72d8f5751f6aba"
+#guard clientInitialSecret .v2 rfc9001Dcid ==
+  hex "14ec9d6eb9fd7af83bf5a668bc17a7e283766aade7ecd0891f70f9ff7f4bf47b"
+#guard quicKey sha256 .v2 (clientInitialSecret .v2 rfc9001Dcid) 16 ==
+  hex "8b1a0bc121284290a29e0971b5cd045d"
+#guard quicIv sha256 .v2 (clientInitialSecret .v2 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+  hex "91f73e2351d8fa91660e909f"
+#guard quicHp sha256 .v2 (clientInitialSecret .v2 rfc9001Dcid) HpAlg.aes128.keyLen ==
+  hex "45b95e15235d6f45a6b19cbcb0294ba9"
+#guard serverInitialSecret .v2 rfc9001Dcid ==
+  hex "0263db1782731bf4588e7e4d93b7463907cb8cd8200b5da55a8bd488eafc37c1"
+#guard quicKey sha256 .v2 (serverInitialSecret .v2 rfc9001Dcid) 16 ==
+  hex "82db637861d55e1d011f19ea71d5d2a7"
+#guard quicIv sha256 .v2 (serverInitialSecret .v2 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+  hex "dd13c276499c0249d3310652"
+#guard quicHp sha256 .v2 (serverInitialSecret .v2 rfc9001Dcid) HpAlg.aes128.keyLen ==
+  hex "edf6d05c83121201b436e16877593c3a"
+#guard quicKey sha256 .v2 (retrySecret .v2) 16 == retryKey .v2
+#guard quicIv sha256 .v2 (retrySecret .v2) (AeadAlg.aes128Gcm.params) == retryNonce .v2
 
 /-! ## X25519 and X448 (RFC 7748 5.2, 6.1, 6.2) -/
 

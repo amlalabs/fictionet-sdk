@@ -59,8 +59,8 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 8446 4.2.8.1, 4.2.8.2; RFC 7748 5 | peers MUST validate public values; X25519 and X448 values are 32 and 56 octets, other lengths are refused | `KeyAgreement.PeerOk`, `KeyAgreement.Valid.refuses`, `montgomeryAgree`, `montgomeryAgree_length` |
 | RFC 8446 7.4.2 | X25519, X448: public key is X(priv, base point); shared secret is X(priv, peer key), raw | `x25519Group`, `x448Group` |
 | RFC 8446 7.4.2 | MUST check for the all-zero shared secret and abort | `montgomeryAgree` with `zeroCheck = true` |
-| RFC 9001 5.1 | "quic key", "quic iv", "quic hp", zero-length Context; IV length max(8, N_MIN) | `quicKey`, `quicIv`, `quicHp` |
-| RFC 9001 5.2 | initial_salt; SHA-256; "client in", "server in"; TLS 1.3 HKDF-Expand-Label MUST be used | `initialSalt`, `initialSecret`, `clientInitialSecret`, `serverInitialSecret` |
+| RFC 9001 5.1; RFC 9369 3.3.2 | "quic key", "quic iv", "quic hp" ("quicv2 ..." in version 2), zero-length Context; IV length max(8, N_MIN) | `QuicVersion`, `QuicVersion.keyLabel`, `QuicVersion.ivLabel`, `QuicVersion.hpLabel`, `quicKey`, `quicIv`, `quicHp` |
+| RFC 9001 5.2; RFC 9369 3.3.1 | initial_salt of each version; SHA-256; "client in", "server in"; TLS 1.3 HKDF-Expand-Label MUST be used | `initialSalt`, `initialSecret`, `clientInitialSecret`, `serverInitialSecret` |
 | RFC 9001 5.3 | nonce = 62-bit packet number padded to the IV length XOR IV | `xorNonce`, `quic_packet_nonces_distinct` |
 | RFC 9001 5.3, 5.4.1 | a suite MUST NOT be negotiated without a header protection scheme; none for AES-128-CCM-8 | `AeadAlg.hpAlg`, `QuicAeadOk` |
 | RFC 9001 5.3, 6.6 | confidentiality and integrity limits of each AEAD QUIC uses; every one has both | `AeadAlg.confidentialityLimit`, `AeadAlg.integrityLimit`, `twoPow21_5`, `quicAeadOk_limits` |
@@ -68,8 +68,8 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 9001 5.4.2 | 16-octet samples | `hpSampleLen` |
 | RFC 9001 5.4.3 | mask = AES-ECB(hp_key, sample) | `aesMask`, `BlockCipher` |
 | RFC 9001 5.4.4 | counter = sample[0..3] little-endian, nonce = sample[4..15], mask = ChaCha20 of five zeros | `chachaMask`, `ChaCha20` |
-| RFC 9001 5.8 | Retry Integrity Tag key and nonce, from the retry secret | `retrySecret`, `retryKey`, `retryNonce` |
-| RFC 9001 6.1 | secret_<n+1> with "quic ku"; the header protection key is not updated | `quicNextSecret` |
+| RFC 9001 5.8; RFC 9369 3.3.3 | Retry Integrity Tag key and nonce of each version, from its retry secret | `retrySecret`, `retryKey`, `retryNonce` |
+| RFC 9001 6.1; RFC 9369 3.3.2 | secret_<n+1> with "quic ku" ("quicv2 ku"); the header protection key is not updated | `QuicVersion.kuLabel`, `quicNextSecret` |
 | RFC 4253 7.2 | the key exchange's hash MUST be used | the hash parameter of `sshKey` |
 | RFC 4253 7.2 | HASH(K \|\| H \|\| X \|\| session_id), X = "A" to "F", K as mpint | `SshKeyUse`, `SshKeyUse.letter`, `sshKey` |
 | RFC 4253 7.2 | key data MUST be taken from the beginning; extension by HASH(K \|\| H \|\| K1 \|\| ...) | `sshExtend`, `sshKey_short`, `sshKey_prefix`, `length_sshKey` |
