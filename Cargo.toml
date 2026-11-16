@@ -3,7 +3,7 @@ members = [
     "xtask",
     "core",
     "codec",
-    "protocols",
+    "protocols/*",
     "crypto",
     "quic",
     "smoltcp",
