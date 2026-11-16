@@ -706,6 +706,12 @@ impl<const N: usize> Http2<N> {
     pub fn new(role: Role, settings: Settings, timeout: u64) -> Self {
         let mut rx = Vec::new();
         let mut tx = Vec::new();
+        let mut sent = Vec::new();
+        sent.push(if settings.valid() {
+            settings
+        } else {
+            Settings::DEFAULT
+        });
         let mut i = 0usize;
         while i < N {
             rx.push(Vec::new());
@@ -721,11 +727,7 @@ impl<const N: usize> Http2<N> {
             remote_high: 0,
             peer: Settings::DEFAULT,
             local: Settings::DEFAULT,
-            sent: alloc::vec![if settings.valid() {
-                settings
-            } else {
-                Settings::DEFAULT
-            }],
+            sent,
             settings_written: 0,
             settings_acked: 0,
             acks_out: 0,
