@@ -1,9 +1,13 @@
 use fictionet_codec::Emit;
-use fictionet_proto_link::arp;
+use fictionet_proto_link::{arp, ethernet};
 use std::hint::black_box;
 
 fn main() {
     let case = std::env::args().nth(1).unwrap_or_else(|| "normal".into());
+    if case.starts_with("eth-") {
+        ethernet(&case);
+        return;
+    }
     if case.starts_with("encode-") {
         encode(&case);
         return;
@@ -31,6 +35,58 @@ fn main() {
         let _ = black_box(arp::decode(black_box(&bytes)));
     }
     println!("{case}: {iterations} decodes, {} input bytes", bytes.len());
+}
+
+fn ethernet(case: &str) {
+    let mut bytes = vec![0; 60];
+    bytes[6] = 1;
+    bytes[12..14].copy_from_slice(&0x800u16.to_be_bytes());
+    match case {
+        "eth-typed" => {}
+        "eth-llc" => bytes[12..14].copy_from_slice(&28u16.to_be_bytes()),
+        "eth-tagged" => bytes[12..18].copy_from_slice(&[0x81, 0, 0xff, 0xfe, 8, 0]),
+        "eth-empty" => bytes.clear(),
+        "eth-undefined" => bytes[12..14].copy_from_slice(&1501u16.to_be_bytes()),
+        "eth-mismatch" => bytes[12..14].copy_from_slice(&1500u16.to_be_bytes()),
+        "eth-reserved" => bytes[12..18].copy_from_slice(&[0x81, 0, 0xff, 0xff, 8, 0]),
+        "eth-maximum" => bytes.resize(1996, 17),
+        "eth-oversized" => bytes.resize(16 * 1024 * 1024, 17),
+        "eth-encode" | "eth-encode-tagged" | "eth-encode-maximum" | "eth-encode-invalid" => {
+            let data = [17; 1982];
+            let mut request = ethernet::Request {
+                destination: [255; 6],
+                source: [2; 6],
+                tag: None,
+                body: ethernet::Client::Typed(0x800),
+                data: &data[..28],
+            };
+            if case == "eth-encode-tagged" {
+                request.tag = Some(0xfffe);
+            }
+            if case == "eth-encode-maximum" {
+                request.data = &data;
+            }
+            if case == "eth-encode-invalid" {
+                request.source[0] = 1;
+            }
+            let mut out = [0; 1996];
+            for _ in 0..10_000_000 {
+                if let Some(mut emitter) = ethernet::encode(black_box(&request)) {
+                    black_box(emitter.emit(black_box(&mut out)));
+                }
+            }
+            println!(
+                "{case}: 10000000 encodes, {} client bytes",
+                request.data.len()
+            );
+            return;
+        }
+        _ => panic!("unknown input"),
+    }
+    for _ in 0..10_000_000 {
+        let _ = black_box(ethernet::decode(black_box(&bytes)));
+    }
+    println!("{case}: 10000000 decodes, {} input bytes", bytes.len());
 }
 
 fn encode(case: &str) {

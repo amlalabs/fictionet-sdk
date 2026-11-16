@@ -18,3 +18,13 @@ package linkProofs where
 @[default_target] lean_lib LinkWire
 
 @[default_target] lean_lib LinkArpEncode
+
+@[default_target] lean_lib LinkEthTag
+
+@[default_target] lean_lib LinkEthRead
+
+@[default_target] lean_lib LinkEthDecode
+
+@[default_target] lean_lib LinkEthFacts
+
+@[default_target] lean_lib LinkEthEncode
