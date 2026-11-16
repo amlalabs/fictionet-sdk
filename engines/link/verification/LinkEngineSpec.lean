@@ -1,6 +1,71 @@
+import LinkProtoSpec
+
 namespace LinkEngineSpec
 
 /-! # Host address resolution
+
+## Mandatory requirements
+
+Names below are relative to `LinkEngineSpec`. Wire validation and wire-only
+sender duties are indexed in the imported `LinkProtoSpec`. This instance is
+always a host: router advertisement scheduling, proxy service and router
+Redirect generation are outside its scope. IP source selection, receive
+delivery and cryptographic authentication belong to the interface described
+below. The Ethernet interface identifier is supplied in `Config.interfaceId`;
+this model combines that identifier with prefixes, rather than deriving it
+from the hardware address.
+
+| Standard section | MUST or MUST NOT obligation | Definition |
+| --- | --- | --- |
+| RFC 826, Packet Generation | Resolve a cache miss with a broadcast request carrying the local sender fields | `send4`, `serviceArp` |
+| RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp` |
+| RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `expireCaches`, `Action.arpFailure`, `step` |
+| RFC 1122 2.3.2.1 | Prevent ARP flooding, retaining per-destination history across invalidation | `Config.Valid`, `arpAllowed`, `markArp`, `serviceArp`, `validateArpEntry` |
+| RFC 2464 2 | Ignore MTUs above 1500 or a smaller configured value | `Config.Valid`, `raOption` |
+| RFC 2464 4, 5 | Ethernet SLAAC prefixes are 64 bits; form link-local using FE80::/64 and the supplied identifier | `autonomousPrefix`, `makeAddress`, `linkLocalAddress` |
+| RFC 2464 6, 7 | Use the current Ethernet address in ND options; map IPv6 multicast to Ethernet | `currentLinkAddress`, `emit`, `multicastMac` |
+| RFC 4861 6.1.1, 6.2.6 | Hosts silently discard Router Solicitations | `receiveNd` |
+| RFC 4861 6.2.4, 8.3 | Hosts never send RA or Redirect | `initial`, `step`, `serviceRs`, `receiveNs`, `serviceNeighbor`, `serviceDad`, `serviceAnnouncement` |
+| RFC 4861 6.3.4 | RA does not erase unrelated previous information | `receiveRa`, `raOption`, `onLinkPrefix`, `autonomousPrefix` |
+| RFC 4861 6.3.4 | Unspecified RA parameter values preserve current values rather than restoring defaults | `receiveRa` |
+| RFC 4861 6.3.4 | Bounded default-router retention accommodates at least two routers | `Config.Valid`, `receiveRa` |
+| RFC 4861 6.3.4 | RA sets IsRouter even without SLLA for an existing neighbor; new or changed link addresses become STALE | `receiveRa`, `learn` |
+| RFC 4861 4.6.2, 6.3.4 | L clear never withdraws on-link information | `onLinkPrefix` |
+| RFC 4861 6.3.5 | Removing an expired router forces next-hop determination for all dependent destinations | `expireCaches`, `removeRouter` |
+| RFC 4861 6.3.7 | After sending RS, a nonzero-lifetime RA stops further RS until reinitialization | `receiveRa`, `serviceRs`, `reinitialize` |
+| RFC 4861 7.2 | Messages without link address options do not create or change cache entries except the specified IsRouter update | `sourceMac`, `targetMac`, `receiveRa`, `receiveNs`, `receiveRedirect` |
+| RFC 4861 7.2.1 | Join all-nodes and each assigned address's solicited-node group; join and leave as addresses change | `initial`, `installAddress`, `serviceDad`, `removeAddress`, `reinitialize` |
+| RFC 4861 7.2.1 | Do not leave a solicited-node group still used by another assigned address | `removeAddress` |
+| RFC 4861 7.2.2 | Multicast resolution NS includes SLLA | `nsPacket`, `serviceNeighbor` |
+| RFC 4861 7.2.2 | Retain at least one queued packet per unresolved neighbor | `Config.Valid`, `enqueue`, `sendToHop` |
+| RFC 4861 7.2.2 | Resolution retransmissions are at most once per neighbor per RetransTimer | `nsAllowed`, `markNs`, `serviceNeighbor` |
+| RFC 4861 7.2.2 | After resolution fails, report Address Unreachable code three for every queued packet | `serviceNeighbor`, `failNeighbor` |
+| RFC 4861 7.2.3 | Silently ignore NS for targets neither assigned nor tentative | `receiveNs` |
+| RFC 4861 7.2.3 | New or changed source link addresses become STALE; preserve an existing IsRouter flag | `receiveNs`, `learn` |
+| RFC 4861 7.2.3 | Unspecified-source NS never creates or updates the neighbor cache | `receiveNs` |
+| RFC 4861 7.2.4 | NA Router flag is clear for this host; multicast NS responses carry TLLA | `receiveNs` |
+| RFC 4861 7.2.4 | For unspecified NS source send all-nodes NA with Solicited clear; otherwise unicast to source with Solicited set | `receiveNs` |
+| RFC 4861 7.2.5 | Conflicting non-Override NA only makes REACHABLE stale; otherwise do not change the entry | `receiveNa` |
+| RFC 4861 7.2.5 | Permitted NA updates install changed MAC, set REACHABLE for solicited or STALE for changed unsolicited MAC, otherwise preserve state | `receiveNa` |
+| RFC 4861 7.2.5 | Set IsRouter from accepted NA; router-to-host change removes router and dependent destinations | `receiveNa`, `removeRouter` |
+| RFC 4861 7.2.6 | Space unsolicited NA by RetransTimer seconds; clear Solicited and host Router flags | `serviceAnnouncement`, `linkAddressChanged` |
+| RFC 4861 7.3.1 | Unsolicited ND does not confirm forward reachability | `learn`, `receiveRa`, `receiveNs`, `receiveNa`, `receiveRedirect`, `confirm` |
+| RFC 4861 7.3.3 | All NS sends respect one per neighbor per RetransTimer | `nsAllowed`, `markNs`, `serviceNeighbor`, `serviceDad` |
+| RFC 4861 7.3.3 | Router-to-host detection purges router and dependent destination mappings | `receiveNa`, `removeRouter` |
+| RFC 4861 7.3.3 | Link failure advice never confirms reachability | `Action.linkFailure`, `failNeighbor`, `step` |
+| RFC 4861 8.1 | Reject Redirect not from the current first hop; do not require the target to match an advertised prefix | `receiveRedirect`, `currentHop` |
+| RFC 4861 8.3 | Redirect's new or changed target MAC is STALE | `receiveRedirect`, `learn` |
+| RFC 4861 8.3 | Target equal to destination is on-link; otherwise set target IsRouter | `receiveRedirect`, `determineHop` |
+| RFC 4861 9 | Unknown options do not suppress recognized options; option absence does not erase old state; process independently in received order | `receiveRa`, `raOption`, `sourceMac`, `targetMac`, `onLinkPrefix` |
+| RFC 4862 5.1 | Permit per-interface DAD transmit configuration | `Config.dupAddrDetectTransmits` |
+| RFC 4862 5.4 | Perform DAD before assigning each unicast address unless disabled; never DAD anycast; do not skip DAD based on a shared identifier | `installAddress`, `serviceDad`, `Action.install`, `initial`, `reinitialize` |
+| RFC 4862 5.4.1 | Discard invalid NS/NA before state processing | `Link.Nd.ReceivesInEthernet` at the input boundary described below |
+| RFC 4862 5.4.2 | Join all-nodes and solicited-node before DAD NS; receive during the randomized delay | `initial`, `installAddress`, `serviceDad`, `receiveNd` |
+| RFC 4862 5.4.3 | Never answer NS for a tentative address | `receiveNs`, `dadSolicitation` |
+| RFC 4862 5.4.5 | A duplicate tentative address is never assigned | `dadSolicitation`, `duplicateAddress`, `receiveNa` |
+| RFC 4862 5.5.3 | SLAAC defaults enabled; ignore prefix when prefix length plus identifier length is not 128 | `Config.autoconfigure`, `autonomousPrefix` |
+| RFC 4862 5.5.4 | Deprecated addresses remain usable; no default facility blocks their use | `assigned`, `send6`, `expireAddress`, `Output.deprecated`; IP delivery obligation below |
+| RFC 4862 5.5.4 | Invalid addresses cannot source outgoing packets or receive incoming unicast | `expireAddress`, `removeAddress`, `assigned`, `send6`; IP delivery obligation below |
 
 INTERFACE
 Inputs: decoded ARP and validated decoded Neighbor Discovery packets, outgoing
@@ -11,7 +76,7 @@ address-unreachable errors. One instance serves one Ethernet interface.
 Its ARP table serves IPv4: hardware type and protocol space are fixed to
 Ethernet and IPv4, so its key is the IPv4 next hop. RFC 826 Packet Reception
 rejects hardware and protocol spaces this instance does not support.
-Dependencies: protocols/link/verification/spec/Spec.lean supplies ARP decoding
+Dependencies: LinkProtoSpec supplies ARP decoding
 and ND wire validity, including option framing, checksum, hop limit, source
 scope, NS and NA flag checks. The receive action supplies its Message after
 those checks and retains every recognized option. This engine additionally
@@ -1223,5 +1288,170 @@ inductive Run : State → List Action → List (Option Output) → State → Pro
   | cons {s s' s'' : State} {a : Action} {as : List Action}
       {o : Option Output} {os : List (Option Output)} :
       Transition s a o s' → Run s' as os s'' → Run s (a :: as) (o :: os) s''
+
+/-! ## Standard examples and rejected runs -/
+
+namespace Examples
+
+def choices : Choices := ⟨fun _ _ => ⟨0, by omega⟩⟩
+
+/-- RFC 2464 section 4's example supplies the identifier used in section 5.
+Identifier derivation is an input to this engine, not a function it models. -/
+def config : Config := {
+  mac := Link.Examples.xMac, ipv4 := [Link.Examples.xIp],
+  interfaceId := #v[0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] }
+
+example : config.Valid := by
+  simp [Config.Valid, config, Link.Examples.xMac, Link.Examples.xIp]
+
+def start : State := initial config choices
+
+example : Initial start := ⟨config, choices, by
+  simp [Config.Valid, config, Link.Examples.xMac, Link.Examples.xIp], rfl⟩
+
+example : linkLocalAddress start =
+    #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] := by decide
+
+/-- RFC 826's An Example, with RFC 1122 section 2.3.2.2 retaining the
+unresolved data packet instead of discarding it. -/
+def data4 : Packet4 := ⟨Link.Examples.xIp, Link.Examples.yIp, [0x45, 0, 0, 20]⟩
+def request : ArpPacket := ⟨1, 0x0800, 1, config.mac.toList,
+  Link.Examples.xIp, List.replicate 6 0, Link.Examples.yIp⟩
+def reply : ArpPacket := ⟨1, 0x0800, 2, Link.Examples.yMac.toList,
+  Link.Examples.yIp, config.mac.toList, Link.Examples.xIp⟩
+def requested : State := { start with
+  arpPending := [data4], lastArp := [(Link.Examples.yIp, 0)],
+  out := start.out ++ [.arp (List.replicate 6 255) request] }
+def resolved : State := { requested with
+  arp := [⟨Link.Examples.yIp, Link.Examples.yMac.toList, 60000, 0⟩],
+  arpPending := [], out := requested.out ++ [.ipv4 Link.Examples.yMac.toList data4] }
+
+example : send4 start data4 = requested := by decide
+example : receiveArp requested reply = resolved := by decide
+example : send4 resolved data4 =
+    { resolved with out := resolved.out ++ [.ipv4 Link.Examples.yMac.toList data4] } := by decide
+
+/-- One named execution starts from a valid initial state, requests a
+translation, learns the reply and releases the saved data packet. -/
+example : Run start [.send4 data4, .arp reply] [none, none] resolved := by
+  apply Run.cons (s' := requested)
+  · exact ⟨choices, by decide⟩
+  · apply Run.cons (s' := resolved)
+    · exact ⟨choices, by decide⟩
+    · exact Run.nil resolved
+
+/-- The same inputs cannot end in the unresolved state; ARP has no
+nondeterministic choice permitting the receiver to forget the reply. -/
+example : ¬ Run start [.send4 data4, .arp reply] [none, none] requested := by
+  intro run
+  cases run with
+  | cons first rest =>
+    obtain ⟨c, first⟩ := first
+    have h : step start (.send4 data4) c = (none, requested) := by
+      change (none, send4 start data4) = (none, requested)
+      decide
+    have same := (h.symm.trans first)
+    cases Prod.mk.inj same with
+    | intro _ stateEq =>
+      subst stateEq
+      cases rest with
+      | cons second last =>
+        obtain ⟨c, second⟩ := second
+        have h : step requested (.arp reply) c = (none, resolved) := by
+          change (none, receiveArp requested reply) = (none, resolved)
+          decide
+        have same := h.symm.trans second
+        cases Prod.mk.inj same with
+        | intro _ stateEq =>
+          subst stateEq
+          cases last
+
+/-- RFC 1122 section 2.3.2.1 throttle history survives cache invalidation. -/
+example : serviceArp requested data4 = requested := by decide
+example : arpAllowed { requested with now := 999, arp := [] } Link.Examples.yIp = false ∧
+    arpAllowed { requested with now := 1000, arp := [] } Link.Examples.yIp = true := by decide
+example : receiveArp requested { reply with hrd := 2 } = requested := by decide
+
+/-- RFC 4861 Appendix C's concrete NUD cases: INCOMPLETE becomes REACHABLE
+on a solicited advertisement, and REACHABLE ages to STALE. -/
+def peer : Ip6 := #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+def localAddress : Ip6 := linkLocalAddress start
+def incomplete : State := { start with
+  neighbors := [{ address := peer, source := localAddress }] }
+def advertisement : NdMessage := {
+  body := .na false true true peer,
+  options := [.targetLinkAddr Link.Examples.yMac.toList] }
+def reachable : State := { incomplete with neighbors := [{
+  address := peer, source := localAddress, mac := some Link.Examples.yMac,
+  nud := .reachable, due := incomplete.reachableTime }] }
+
+example : receiveNa incomplete advertisement false true true peer choices = reachable := by decide
+example : (neighbor (serviceNeighbor { reachable with now := reachable.reachableTime } peer)
+    peer).map (·.nud) = some .stale := by decide
+example : (neighbor (receiveNa reachable { advertisement with body := .na false false true peer }
+    false false true peer choices) peer).map (·.nud) = some .reachable := by decide
+example : (neighbor (receiveNa reachable
+    { advertisement with options := [.targetLinkAddr config.mac.toList] }
+    false true false peer choices) peer).map (·.nud) = some .stale := by decide
+example : (neighbor (confirm incomplete peer) peer).map (·.nud) = some .incomplete := by decide
+
+/-- RFC 4861 Appendix C: sending through STALE enters DELAY, and expiry
+enters PROBE and sends the first unicast solicitation. Section 7.2.2
+reports every packet when three multicast attempts have failed. -/
+def data6 : Packet6 := ⟨localAddress, peer, .data [1, 2, 3]⟩
+def stale : State := { reachable with
+  neighbors := [{
+    address := peer, source := localAddress, mac := some Link.Examples.yMac, nud := .stale }],
+  addresses := [{ address := localAddress, status := .preferred, joined := true }] }
+def delayed : State := sendToHop stale data6 peer
+def failedResolution : State := { incomplete with
+  neighbors := [{
+    address := peer, source := localAddress, probes := 3,
+    queue := [data6, { data6 with content := .data [4] }] }] }
+
+example : (neighbor delayed peer).map (·.nud) = some .delay ∧
+    delayed.out = stale.out ++ [.ipv6 Link.Examples.yMac data6] := by decide
+example : (neighbor (serviceNeighbor { delayed with now := 5000 } peer) peer).map
+    (fun n => (n.nud, n.probes, n.due)) = some (.probe, 1, 6000) := by decide
+example : (serviceNeighbor failedResolution peer).neighbors = [] ∧
+    (serviceNeighbor failedResolution peer).out = incomplete.out ++
+      [.addressUnreachable data6 3,
+       .addressUnreachable { data6 with content := .data [4] } 3] := by decide
+
+/-- RFC 4861 section 12's renumbering example shortens an on-link lifetime
+from two months to a week, then withdraws it with lifetime zero. Durations
+are seconds in the option and absolute milliseconds in the state. -/
+def prefixInfo : PrefixInfo := {
+  prefixLength := 64, onLink := true, autonomous := false,
+  validLifetime := .seconds 60, preferredLifetime := .seconds 30,
+  prefixAddr := #v[0x20, 1, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+def oldPrefix : State := { start with
+  now := 0, prefixes := [⟨prefixInfo.prefixAddr, 64, some (61 * 86400 * 1000)⟩] }
+
+example : (onLinkPrefix oldPrefix { prefixInfo with validLifetime := .seconds (7 * 86400) }).prefixes =
+    [⟨prefixInfo.prefixAddr, 64, some (7 * 86400 * 1000)⟩] := by decide
+example : (onLinkPrefix oldPrefix { prefixInfo with validLifetime := .seconds 0 }).prefixes = [] := by decide
+example : onLinkPrefix oldPrefix { prefixInfo with onLink := false, validLifetime := .seconds 0 } =
+    oldPrefix := by decide
+
+/-- RFC 4862 section 5.5.3's two-hour lifetime protection, including the
+authenticated exception, and section 5.4.3's tentative-address rejection. -/
+example : updatedValid 0 (some 10000000) (.seconds 0) false = some 7200000 ∧
+    updatedValid 0 (some 3600000) (.seconds 0) false = some 3600000 ∧
+    updatedValid 0 (some 3600000) (.seconds 0) true = some 0 := by decide
+example : assigned start localAddress = false := by decide
+example : dadPacket localAddress =
+    ⟨unspecified, solicitedNode localAddress, .nd ⟨.ns localAddress, []⟩⟩ := by decide
+
+/-- RFC 4862 sections 5.4.3 and 5.4.5: another node's DAD solicitation
+for our tentative address removes it and never transmits an NA response. -/
+def dadIp : IpFields := ⟨unspecified, solicitedNode localAddress, 255, [], 0, none⟩
+def dadCollision : State := receiveNs start dadIp ⟨.ns localAddress, []⟩ localAddress choices
+
+example : dadCollision.addresses = [] ∧
+    dadCollision.out = start.out ++
+      [.leave (solicitedNode localAddress), .duplicate localAddress, .ipv6Disabled] := by decide
+
+end Examples
 
 end LinkEngineSpec
