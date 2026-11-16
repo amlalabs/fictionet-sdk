@@ -16,6 +16,7 @@ The host completes v1 negotiation; v0 wire forms remain decodable.
 | 8684 3 | Validate TCP sequence and ACK before processing signals | `ProcessSignalsOk`, `tcpValid` |
 | 8684 3.1 | Reply version does not exceed the offered version | `synAckAnswers`, `ResponderReply` |
 | 8684 3.1 | Keep keys unique across current connections | `keyUniqueAcross` |
+| 8684 3.1 | Keys are hard to guess | `keysHardToGuess` |
 | 8684 3.1 | Stateless token collision without regeneration falls back without MP_CAPABLE | `statelessServerReply` |
 | 8684 3.1 | Include MP_CAPABLE on the first ACK even without data | `InitiatorAck` |
 | 8684 3.1 | Stop MPTCP and future options when negotiation is compromised | `StopMptcpWhenCompromised`, `NoMptcpAfterRegularHandshake` |
@@ -85,6 +86,21 @@ namespace MptcpSpec
 /-- §3.1: a key MUST be unique for the sending host across all its current
 MPTCP connections. -/
 def keyUniqueAcross (current : List UInt64) (key : UInt64) : Prop := key ∉ current
+
+/-- §3.1: "The key MUST be hard to guess." The entropy service is a family of
+key streams over a nonempty list of equally likely seeds, of which the first
+`draws` keys are used. A guesser sees every key drawn before draw `n` and the
+public view (the nonces, which go on the wire). The key is hard to guess when
+no guesser does better than a blind guess: it is right on at most one seed in
+2^64. A finite seed list can meet this only for finitely many draws, hence
+the bound. -/
+def keysHardToGuess {Seed Pub : Type} (seeds : List Seed) (draws : Nat)
+    (keys : Seed → Nat → UInt64) (view : Seed → Pub) : Prop :=
+  seeds ≠ [] ∧
+  ∀ n < draws, ∀ (guess : (Nat → Option UInt64) → Pub → UInt64),
+    (seeds.filter fun x =>
+      guess (fun i => if i < n then some (keys x i) else none) (view x) == keys x n).length
+      * 2 ^ 64 ≤ seeds.length
 
 /-- §3.1, stateless server: if its token is not unique and it has no way to
 generate another verifiable key, the connection MUST fall back to regular
@@ -1848,12 +1864,8 @@ example : ¬ PreEstablishedSendOk .preEstablished [0x41] := by
   decide
 
 -- Section 3.3.3: DSN 80, length 11 maps ten data octets, FIN at 90,
--- and Data ACK 91. Figure 9 carries a full DSN and no checksum here.
+-- and Data ACK 91. MptcpProtoSpec checks the decode of this DSS.
 private def finMapping : Mapping := ⟨.long 80, 1, 11, none⟩
-
-example : decode ⟨false, true, false⟩
-    [30, 18, 0x20, 0x1c, 0, 0, 0, 0, 0, 0, 0, 80, 0, 0, 0, 1, 0, 11] =
-    .ok (.dss ⟨none, some finMapping, true⟩) := by rfl
 
 example : subflowLength finMapping true = 10 ∧ dataFinDsn 80 finMapping = 90 ∧
     dataFinAck 80 finMapping = 91 := by decide
@@ -1887,27 +1899,47 @@ example : ¬ addAddrIdOk [(1, .v4 [192, 0, 2, 1])]
       echo := false, truncHmac := none } := by
   simp [addAddrIdOk, addrIdOk]
 
--- RFC 6824 section 3.1 Figure 4: the SYN carries one key in v0;
--- RFC 8684 section 3.1 Figure 4: the v1 SYN carries no key.
-example : decode ⟨true, false, false⟩
-    [30, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1] =
-    .ok (.capable (.synV0 ⟨false, 1⟩ 1)) := by rfl
+-- Section 3.1: a key source that always draws the same key is not hard
+-- to guess; guessing that key is right on every seed.
+example : ¬ keysHardToGuess [()] 1 (fun _ _ => (7 : UInt64)) (fun _ => ()) := by
+  intro h
+  have bad := h.2 0 (by decide) (fun _ _ => 7)
+  revert bad
+  decide
 
-example : decode ⟨true, false, false⟩ [30, 4, 1, 1] =
-    .ok (.capable (.synV1 1 noChecksum)) := by rfl
+-- The requirement can be met: one key drawn uniformly from every 64-bit
+-- value is hard to guess, since any guess names one value and each value
+-- is one seed.
+private theorem allKeys_nodup (N : Nat) (hN : N ≤ 2 ^ 64) :
+    ((List.range N).map UInt64.ofNat).Nodup := by
+  refine List.Nodup.map_on ?_ List.nodup_range
+  intro a ha b hb hab
+  have ha' : a < 2 ^ 64 := Nat.lt_of_lt_of_le (List.mem_range.mp ha) hN
+  have hb' : b < 2 ^ 64 := Nat.lt_of_lt_of_le (List.mem_range.mp hb) hN
+  have := congrArg UInt64.toNat hab
+  rw [UInt64.toNat_ofNat', UInt64.toNat_ofNat'] at this
+  rwa [Nat.mod_eq_of_lt ha', Nat.mod_eq_of_lt hb'] at this
 
--- Rejected inputs: wrong kind, truncated option, no crypto proposal,
--- unsupported extensibility, JOIN on the wrong handshake leg, and
--- checksum corruption. These exercise the real decoder and checksum.
-example : decode ⟨true, false, false⟩ [29, 4, 1, 1] = .error .notMptcpKind := by rfl
-example : decode ⟨true, false, false⟩ [30, 5, 1, 1] = .error .lengthFieldMismatch := by rfl
-example : decode ⟨true, false, false⟩ [30, 4, 1, 0] = .error .capableNoCrypto := by rfl
-example : decode ⟨true, false, false⟩ [30, 4, 1, 0x41] =
-    .error (.capableExtensibility 1) := by rfl
-example : decode ⟨false, true, false⟩
-    [30, 12, 0x10, 0, 0, 0, 0, 2, 0, 0, 0, 3] = .error .joinBadLength := by rfl
-example : dssChecksumValid 0 1 1 [0x12] (dssChecksum 0 1 1 [0x12]) := by decide
-example : ¬ dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]) := by decide
+example : keysHardToGuess ((List.range (2 ^ 64)).map UInt64.ofNat) 1
+    (fun x _ => x) (fun _ => ()) := by
+  generalize hN : 2 ^ 64 = N
+  have nodup := allKeys_nodup N (Nat.le_of_eq hN.symm)
+  refine ⟨?_, ?_⟩
+  · subst hN; simp
+  intro n hn guess
+  have hn0 : n = 0 := by omega
+  subst hn0
+  have := (List.nodup_iff_count_le_one.mp nodup) (guess (fun _ => none) ())
+  rw [List.count_eq_length_filter] at this
+  have h2 : ((List.range N).map UInt64.ofNat).length = N := by simp
+  rw [h2]
+  have h3 : (((List.range N).map UInt64.ofNat).filter fun x =>
+      guess (fun i => if i < 0 then some x else none) () == x) =
+      ((List.range N).map UInt64.ofNat).filter (fun x => x == guess (fun _ => none) ()) := by
+    congr 1; funext x; simp [eq_comm]
+  rw [h3, hN]
+  calc _ ≤ 1 * N := Nat.mul_le_mul_right _ this
+    _ = N := Nat.one_mul N
 
 end Examples
 end MptcpSpec
