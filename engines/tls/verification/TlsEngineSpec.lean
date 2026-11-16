@@ -2097,7 +2097,8 @@ end
 /-! ## RFC examples
 
 The published wire examples are checked in TlsProtoSpec. These endpoint
-checks cover the corresponding record content and key-schedule framing.
+checks include a complete accepted handshake run, progress and transcript
+ordering, a rejected premature Finished run, and record/key-schedule framing.
 -/
 
 /-- RFC 8446 section 4.2.3: the certificate service enforces each RSAE
@@ -2139,5 +2140,589 @@ example : SharedSecretOk 23 (List.replicate 31 0 ++ [1]) ∧
     ¬ SharedSecretOk 29 (List.replicate 32 0) ∧
     ¬ SharedSecretOk 30 (List.replicate 56 0) := by
   simp [SharedSecretOk]
+
+/-! RFC 8446 section 2, Figure 1, with server authentication and no client
+authentication. The fixed services below are symbolic cryptographic fixtures:
+they test the endpoint relation, not cryptographic security. Handshake and
+record framing use the protocol encoders. RawPublicKey is negotiated so the
+certificate fixture needs only a DER SubjectPublicKeyInfo, not a PKI path.
+No endpoint acceptance or progress premise is supplied to the final checks. -/
+
+namespace HandshakeExample
+
+noncomputable section
+
+def publicValue (group : UInt16) : Bytes :=
+  if group = 23 then [4] ++
+    Tls.be 32 0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296 ++
+    Tls.be 32 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5
+  else List.replicate 32 0
+
+def spki : X509Spec.SubjectPublicKeyInfo :=
+  ⟨⟨[1, 3, 101, 112], none⟩,
+    ([0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7,
+      0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a,
+      0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25,
+      0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a] : Bytes).flatMap
+        (fun byte => X509Spec.octetBits byte.toNat)⟩
+
+def certificate : Certificate := ⟨[], [⟨spki.der.encode, []⟩]⟩
+def verify : CertificateVerify := ⟨0x0807, [1]⟩
+def finishedBytes : Bytes := List.replicate 32 0
+
+def clientHello : ClientHello :=
+  ⟨0x0303, List.replicate 32 0, [], [0x1301], [0], some [
+    ⟨43, [2, 3, 4]⟩, ⟨13, [0, 2, 8, 7]⟩, ⟨10, [0, 2, 0, 29]⟩,
+    ⟨51, [0, 36, 0, 29, 0, 32] ++ publicValue 29⟩, ⟨20, [1, 2]⟩]⟩
+
+def serverHello : ServerHello :=
+  ⟨0x0303, List.replicate 32 1, [], 0x1301, 0, some [
+    ⟨43, [3, 4]⟩, ⟨51, [0, 29, 0, 32] ++ publicValue 29⟩]⟩
+
+def encryptedExtensions : List Extension := [⟨20, [2]⟩]
+
+def protocolBody : Body → Tls.Body
+  | .clientHello ch => .clientHello ⟨ch.legacyVersion, ch.random, ch.legacySessionId,
+      ch.cipherSuites, ch.legacyCompressionMethods,
+      ch.extensions.map (List.map fun e => ⟨e.etype, e.data⟩)⟩
+  | .serverHello sh => .serverHello ⟨sh.legacyVersion, sh.random, sh.legacySessionIdEcho,
+      sh.cipherSuite, sh.legacyCompressionMethod,
+      sh.extensions.map (List.map fun e => ⟨e.etype, e.data⟩)⟩
+  | .encryptedExtensions es => .encryptedExtensions (es.map fun e => ⟨e.etype, e.data⟩)
+  | .certificateRequest cr => .certificateRequest ⟨cr.context,
+      cr.extensions.map fun e => ⟨e.etype, e.data⟩⟩
+  | .certificate cert => .certificate ⟨cert.context,
+      cert.certificateList.map fun e => ⟨e.certData, e.extensions.map fun x => ⟨x.etype, x.data⟩⟩⟩
+  | .certificateVerify cv => .certificateVerify ⟨cv.algorithm, cv.signature⟩
+  | .finished bytes => .finished bytes
+  | .endOfEarlyData => .endOfEarlyData
+  | .newSessionTicket t => .newSessionTicket ⟨t.ticketLifetime, t.ticketAgeAdd,
+      t.ticketNonce, t.ticket, t.extensions.map fun e => ⟨e.etype, e.data⟩⟩
+  | .keyUpdate request => .keyUpdate request
+
+def encode (m : Body) : Bytes :=
+  Tls.handshakeG.enc ⟨(protocolBody m).msgType, (protocolBody m).enc⟩
+
+def peerMessage (bytes : Bytes) : Decode :=
+  if bytes = encode (.serverHello serverHello) then .message (.serverHello serverHello) []
+  else if bytes = encode (.encryptedExtensions encryptedExtensions) then
+    .message (.encryptedExtensions encryptedExtensions) []
+  else if bytes = encode (.certificate certificate) then .message (.certificate certificate) []
+  else if bytes = encode (.certificateVerify verify) then .message (.certificateVerify verify) []
+  else if bytes = encode (.finished finishedBytes) then .message (.finished finishedBytes) []
+  else .malformed
+
+def extension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtValue :=
+  match place, kind with
+  | .ch, 43 => if bytes = [2, 3, 4] then some (.versions [0x0304]) else none
+  | .ch, 13 => if bytes = [0, 2, 8, 7] then some (.schemes [0x0807]) else none
+  | .ch, 10 => if bytes = [0, 2, 0, 29] then some (.groups [29]) else none
+  | .ch, 51 => if bytes = [0, 36, 0, 29, 0, 32] ++ publicValue 29 then
+      some (.shares [⟨29, publicValue 29⟩]) else none
+  | .ch, 20 => if bytes = [1, 2] then some (.certificateTypes [2]) else none
+  | .sh, 43 => if bytes = [3, 4] then some (.version 0x0304) else none
+  | .sh, 51 => if bytes = [0, 29, 0, 32] ++ publicValue 29 then some (.share ⟨29, publicValue 29⟩) else none
+  | .ee, 20 => if bytes = [2] then some (.certificateType 2) else none
+  | _, _ => none
+
+def recordBytes (r : TLSPlaintext) : Bytes :=
+  Tls.tlsPlaintextG.enc ⟨r.ctype, r.legacyRecordVersion, r.fragment⟩
+
+def peerRecord (m : Body) : TLSPlaintext :=
+  if m = .serverHello serverHello then ⟨22, 0x0303, encode m⟩
+  else ⟨23, 0x0303, inner 22 (encode m) 0⟩
+
+def codec : Codec where
+  encode := encode
+  encodable m := (protocolBody m).syn .sha256 ∧ (protocolBody m).enc.length < 2 ^ 24
+  decode := peerMessage
+  extension := extension
+  record bytes :=
+    if bytes = recordBytes (peerRecord (.serverHello serverHello)) then
+      some (peerRecord (.serverHello serverHello))
+    else if bytes = recordBytes (peerRecord (.encryptedExtensions encryptedExtensions)) then
+      some (peerRecord (.encryptedExtensions encryptedExtensions))
+    else if bytes = recordBytes (peerRecord (.certificate certificate)) then
+      some (peerRecord (.certificate certificate))
+    else if bytes = recordBytes (peerRecord (.certificateVerify verify)) then
+      some (peerRecord (.certificateVerify verify))
+    else if bytes = recordBytes (peerRecord (.finished finishedBytes)) then
+      some (peerRecord (.finished finishedBytes))
+    else none
+  recordBytes := recordBytes
+  header kind version length := [kind] ++ Tls.u16 version ++ Tls.be 2 length
+  alert _ := none
+  alertBytes a := [a.level, a.description]
+  label := HkdfLabelEncoding
+  counter width n := Tls.be width n
+  messageHash bytes := [254] ++ Tls.be 3 bytes.length ++ bytes
+  truncateHello _ := []
+  retryRandom := Tls.helloRetryRequestRandom
+
+def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 1024⟩
+
+open scoped Classical in
+def crypto : Crypto where
+  suite _ := some info
+  hash h _ := List.replicate h.length 0
+  hmac h _ _ := List.replicate h.length 0
+  expand _ _ _ length := List.replicate length 0
+  privateKey _ seed := seed
+  publicKey group _ := publicValue group
+  validPublic group bytes := decide (Tls.ShareValid group bytes)
+  agree group _ peer := if group = 29 ∧ Tls.ShareValid group peer then
+    some (List.replicate 31 0 ++ [1]) else none
+  sign _ _ _ := [1]
+  verify _ _ _ signature := signature == [1]
+  aeadSeal _ _ _ _ bytes := bytes
+  aeadOpen _ _ _ _ bytes := some bytes
+  certKey bytes := bytes
+  certScheme _ := none
+  signerKeyParameters _ := none
+  beginsPath _ := true
+  keyCompatible _ _ := true
+  signingAllowed _ := true
+  certificateSyntax kind bytes :=
+    if kind = 0 then decide (Tls.DerX509v3 bytes)
+    else if kind = 2 then decide (Tls.DerSubjectPublicKeyInfo bytes) else false
+  chain _ _ _ _ _ := .acceptable
+  issuedBy _ _ := true
+  certNames _ _ := true
+  issuerOf _ _ := true
+  oidRecognized _ := false
+  matchesFilter _ _ := true
+  filterWellFormed _ := true
+  ocsp _ _ _ := true
+  fresh _ length := List.replicate length 0
+
+def config : Config where
+  side := .client
+  suites := [0x1301, 0x1302, 0x1303]
+  groups := [23, 29]
+  signatureAlgorithms := [0x0804, 0x0403, 0x0807]
+  certificateAlgorithms := [0x0401, 0x0804, 0x0403]
+  credentials := []
+  psks := []
+  serverName := []
+  alpn := []
+  cachedSessionId := none
+  allowUnauthenticatedClient := true
+  earlySkipLimit := 0
+  ticketMaterialLifetime := 1
+  ticketAgeTolerance := 0
+
+theorem supported : Supported codec crypto config := by
+  simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
+  refine ⟨by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, ?_,
+    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl⟩
+  · intro s _
+    exact ⟨info, rfl, by decide, by decide, by decide, by decide, by decide, fun _ => by decide⟩
+  · intro group member
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl
+    all_goals
+      refine ⟨?_, ?_, ?_⟩
+      · intro peer valid
+        simpa only [crypto, decide_eq_true_eq] using valid
+      · intro seed
+        dsimp only [crypto]
+        simp +decide only [Tls.SentShareValid, Tls.ShareValid]
+        simp
+        all_goals
+          unfold Tls.UncompressedPoint Tls.OnCurve
+          decide +kernel
+      · intro privateValue peer secret agreement
+        simp only [crypto] at agreement
+        first
+        | contradiction
+        | split at agreement
+          next h =>
+            cases agreement
+            exact ⟨h.2, by simp [SharedSecretOk]⟩
+          next => contradiction
+  · constructor
+    · intro bytes
+      simp [crypto]
+    · constructor
+      · intro bytes
+        simp [crypto]
+      · intro certificate scheme hash pssKeyOid nonAnchor
+        contradiction
+
+def start : State := {}
+def shared : State :=
+  { start with localShares := [(29, List.replicate 64 0)], randomCounter := 1 }
+def afterHello : State :=
+  { shared with
+    firstHello := some clientHello, hello := some clientHello,
+    phase := .answerHello, randomCounter := 3, transcript := encode (.clientHello clientHello) }
+def afterServerHello : State :=
+  { afterHello with
+    serverHello := some serverHello, phase := .encryptedExtensions,
+    suite := 0x1301, randomCounter := 4, firstServerMessage := true, localShares := [],
+    clientHandshakeSecret := finishedBytes, serverHandshakeSecret := finishedBytes,
+    masterSecret := finishedBytes, read := ⟨.handshake, finishedBytes, 0⟩,
+    write := ⟨.handshake, finishedBytes, 0⟩,
+    transcript := afterHello.transcript ++ encode (.serverHello serverHello) }
+def afterExtensions : State :=
+  { afterServerHello with
+    phase := .serverAuth, peerCertificateType := 2,
+    read := ⟨.handshake, finishedBytes, 1⟩, earlySkipEnded := true,
+    transcript := afterServerHello.transcript ++ encode (.encryptedExtensions encryptedExtensions) }
+def afterCertificate : State :=
+  { afterExtensions with
+    phase := .serverVerify, peerCertificate := some certificate,
+    read := ⟨.handshake, finishedBytes, 2⟩,
+    transcript := afterExtensions.transcript ++ encode (.certificate certificate) }
+def afterVerify : State :=
+  { afterCertificate with
+    phase := .serverFinished, read := ⟨.handshake, finishedBytes, 3⟩,
+    transcript := afterCertificate.transcript ++ encode (.certificateVerify verify) }
+def afterFinished : State :=
+  { afterVerify with
+    phase := .clientStart, serverFinished := true,
+    serverHandshakeSecret := [], clientApplicationSecret := finishedBytes,
+    serverApplicationSecret := finishedBytes, exporterMaster := finishedBytes,
+    read := ⟨.application 0, finishedBytes, 0⟩,
+    transcript := afterVerify.transcript ++ encode (.finished finishedBytes) }
+def connected : State :=
+  { afterFinished with
+    phase := .connected, clientFinished := true, masterSecret := [],
+    clientHandshakeSecret := [], resumptionMaster := finishedBytes,
+    write := ⟨.application 0, finishedBytes, 0⟩,
+    transcript := afterFinished.transcript ++ encode (.finished finishedBytes),
+    initialTranscript := afterFinished.transcript ++ encode (.finished finishedBytes) }
+
+def states : Nat → State
+  | 0 => start | 1 => shared | 2 => afterHello | 3 => afterServerHello
+  | 4 => afterExtensions | 5 => afterCertificate | 6 => afterVerify
+  | 7 => afterFinished | _ => connected
+
+def inputs : Nat → Input
+  | 0 => .prepareShare 29
+  | 1 => .send (.clientHello clientHello)
+  | 2 => .record (recordBytes (peerRecord (.serverHello serverHello)))
+  | 3 => .record (recordBytes (peerRecord (.encryptedExtensions encryptedExtensions)))
+  | 4 => .record (recordBytes (peerRecord (.certificate certificate)))
+  | 5 => .record (recordBytes (peerRecord (.certificateVerify verify)))
+  | 6 => .record (recordBytes (peerRecord (.finished finishedBytes)))
+  | 7 => .send (.finished finishedBytes)
+  | _ => .tick 0
+
+def effects : Nat → List Effect
+  | 1 => [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)]
+  | 7 => [.wire (recordBytes ⟨23, 0x0303, inner 22 (encode (.finished finishedBytes)) 0⟩),
+      .parameters 0x1301 none [], .groups []]
+  | _ => []
+
+theorem spkiValid : Tls.DerSubjectPublicKeyInfo spki.der.encode := by
+  refine ⟨spki, (by change 1 ≤ 2 ∧ (1 < 2 → 3 < 40); decide), ?_, rfl⟩
+  change X509Spec.Der.WF (X509Spec.seqDer [spki.algorithm.der,
+    X509Spec.bitsDer spki.subjectPublicKey])
+  apply X509Spec.Der.WF.cons
+  · exact Or.inl (by decide +kernel)
+  · intro d member
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl
+    · apply X509Spec.Der.WF.cons
+      · exact Or.inl (by decide +kernel)
+      · intro d member
+        change d ∈ [X509Spec.oidDer [1, 3, 101, 112]] at member
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+        subst d
+        apply X509Spec.Der.WF.prim
+        · exact Or.inl (by decide +kernel)
+        · intro _
+          exact ⟨[1, 3, 101, 112], (by change 1 ≤ 2 ∧ (1 < 2 → 3 < 40); decide), rfl⟩
+      · simp [X509Spec.ConsOk, X509Spec.tU, X509Spec.universalConstructed]
+    · apply X509Spec.Der.WF.prim
+      · exact Or.inl (by decide +kernel)
+      · intro _
+        exact ⟨spki.subjectPublicKey, rfl⟩
+  · simp [X509Spec.ConsOk, X509Spec.tU, X509Spec.universalConstructed]
+
+theorem publicValid : Tls.ShareValid 29 (publicValue 29) := by
+  simp +decide [Tls.ShareValid, publicValue]
+
+theorem goodNil : Good [] := by
+  intro p member
+  cases member
+
+theorem goodCons (p : Prop) (a : UInt8) (rest : Checks) :
+    Good ((p, a) :: rest) ↔ p ∧ Good rest := by
+  constructor
+  · intro valid
+    exact ⟨valid (p, a) (List.mem_cons_self),
+      fun q member => valid q (List.mem_cons_of_mem _ member)⟩
+  · rintro ⟨first, valid⟩ q member
+    rcases List.mem_cons.mp member with equal | member
+    · cases equal
+      exact first
+    · exact valid q member
+
+theorem placeVersions (vs : List UInt16) : payloadPlace 43 (.versions vs) = .ch := rfl
+theorem placeGroups (gs : List UInt16) : payloadPlace 10 (.groups gs) = .ch := rfl
+theorem placeSchemes (ss : List UInt16) : payloadPlace 13 (.schemes ss) = .ch := rfl
+theorem placeShares (ks : List KeyShareEntry) : payloadPlace 51 (.shares ks) = .ch := rfl
+theorem placeCertificateTypes (ts : Bytes) : payloadPlace 20 (.certificateTypes ts) = .ch := rfl
+theorem placeVersion (v : UInt16) : payloadPlace 43 (.version v) = .sh := rfl
+theorem placeShare (entry : KeyShareEntry) : payloadPlace 51 (.share entry) = .sh := rfl
+theorem placeCertificateType (t : UInt8) : payloadPlace 20 (.certificateType t) = .ee := rfl
+
+attribute [local simp] config states inputs effects start shared afterHello
+  afterServerHello afterExtensions afterCertificate afterVerify afterFinished
+  connected readTraffic writeTraffic
+attribute [local simp]
+  recordTraffic trafficSuite helloOf serverOf earlyPsk selectedIdentity
+  selectedIndex selectedShare selectedPsk agreement extract derive expandLabel
+attribute [local simp]
+  zeros finished finishedBase authenticationTranscript authenticationCertificate
+  certificateType certificateExtensions certificateFailure requestFor
+attribute [local simp]
+  publicValid spkiValid codec crypto info clientHello serverHello
+  encryptedExtensions certificate verify finishedBytes
+  ClientHello.exts ServerHello.exts Side.peer
+attribute [local simp]
+  findExt Has ExtIs extension sigs certSigs offered grouped modes
+attribute [local simp] HashAlg.length
+attribute [local simp] placeVersions placeGroups placeSchemes placeShares
+  placeCertificateTypes placeVersion placeShare placeCertificateType
+attribute [local simp] goodNil goodCons
+attribute [local simp] handshakeChecks
+attribute [local simp] messageChecks
+attribute [local simp] helloChecks
+attribute [local simp] commonHelloChecks
+attribute [local simp] ServerChecks
+attribute [local simp] eeChecks
+attribute [local simp] certificateChecks
+attribute [local simp] cvChecks
+attribute [local simp] extChecks extTypes placements interpreted
+attribute [local simp]
+  Responses nextPhase SenderChecks SentHello legacySignature unallocatedSignature
+  sha1 recordChecks contentChecks boundaryMessage compatibilityEffects messageEffects nameOf
+
+theorem receiveChecks :
+    Good (handshakeChecks codec crypto config afterHello .server (.serverHello serverHello)) ∧
+    Good (handshakeChecks codec crypto config afterServerHello .server
+      (.encryptedExtensions encryptedExtensions)) ∧
+    Good (handshakeChecks codec crypto config afterExtensions .server (.certificate certificate)) ∧
+    Good (handshakeChecks codec crypto config afterCertificate .server (.certificateVerify verify)) ∧
+    Good (handshakeChecks codec crypto config afterVerify .server (.finished finishedBytes)) := by
+  dsimp
+  simp +decide
+
+theorem sendChecks :
+    Good (handshakeChecks codec crypto config shared .client (.clientHello clientHello)) ∧
+    SenderChecks codec crypto config shared.nowMs shared .client (.clientHello clientHello) ∧
+    Good (handshakeChecks codec crypto config afterFinished .client (.finished finishedBytes)) := by
+  dsimp
+  simp
+  intro i j a b _ atA _ sha
+  cases i with
+  | zero =>
+    have equal := Option.some.inj atA
+    subst a
+    simp +decide at sha
+  | succ i => simp at atA
+
+theorem helloStep : Step codec crypto config shared (inputs 1) afterHello (effects 1) := by
+  have chunk : SendChunks codec crypto config shared (encode (.clientHello clientHello))
+      shared [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)] := by
+    simpa only [List.append_nil] using
+      SendChunks.more shared shared shared (encode (.clientHello clientHello)) []
+        (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩) []
+        (by decide +kernel)
+        (SendRecord.plain shared 22 (encode (.clientHello clientHello)) 0x0301
+          (by simp) (by decide) (by decide +kernel) (by simp))
+        (SendChunks.done shared)
+  have step := Step.send shared shared (.clientHello clientHello) .answerHello
+    [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)]
+    (by rfl) (by rfl) (by rfl) (by simp) sendChecks.1 sendChecks.2.1
+    (by
+      dsimp only [codec, protocolBody, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
+        Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
+      simp +decide) chunk
+  simpa [commitMessage, append, installEarly] using step
+
+theorem finishedStep :
+    Step codec crypto config afterFinished (inputs 7) connected (effects 7) := by
+  let bumped := bumpWrite config afterFinished 22
+  let wire := recordBytes ⟨23, 0x0303, inner 22 (encode (.finished finishedBytes)) 0⟩
+  have record : SendRecord codec crypto config afterFinished 22
+      (encode (.finished finishedBytes)) bumped wire := by
+    apply SendRecord.encrypted (padding := 0) (info := info)
+    all_goals simp +decide
+  have chunk : SendChunks codec crypto config afterFinished (encode (.finished finishedBytes))
+      bumped [.wire wire] := by
+    simpa only [List.append_nil] using
+      SendChunks.more afterFinished bumped bumped (encode (.finished finishedBytes)) [] wire []
+        (by decide +kernel) record (SendChunks.done bumped)
+  have step := Step.send afterFinished bumped (.finished finishedBytes) .connected [.wire wire]
+    (by rfl) (by rfl) (by rfl) (by simp) sendChecks.2.2 (by trivial)
+    (by change finishedBytes.length = 32 ∧ finishedBytes.length < 2 ^ 24; decide) chunk
+  convert step using 1 <;>
+    simp [bumped, wire, commitMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
+
+/-- A successful record receive, including decoding, reassembly, record-key
+selection and handshake validation. This lemma only factors constructor use;
+the named run below supplies every premise with its concrete states. -/
+theorem receiveStep (c : State) (m : Body) (phase : Phase)
+    (ready : c.failed = false ∧ c.readClosed = false ∧ c.readCanceled = false ∧
+      c.incomingFragment = [] ∧ (readTraffic config c).epoch = .handshake ∧
+      c.suite = 0x1301 ∧ (readTraffic config c).sequence < 2 ^ 64)
+    (framed : codec.record (recordBytes (peerRecord m)) = some (peerRecord m) ∧
+      codec.decode (encode m) = .message m [] ∧ (peerRecord m).ctype = 23 ∧
+      (peerRecord m).fragment = inner 22 (encode m) 0 ∧
+      (inner 22 (encode m) 0).length ≤ 16385 ∧ encode m ≠ [])
+    (recordGood : Good (recordChecks config c (peerRecord m)))
+    (order : nextPhase codec (bumpRead config { c with earlySkipEnded := true }) .server m = some phase)
+    (checked : Good (handshakeChecks codec crypto config
+      (bumpRead config { c with earlySkipEnded := true }) .server m)) :
+    Step codec crypto config c (.record (recordBytes (peerRecord m)))
+      { commitMessage codec crypto config
+          (bumpRead config { c with earlySkipEnded := true }) .server m phase with incomingFragment := [] }
+      (messageEffects codec crypto config
+        (bumpRead config { c with earlySkipEnded := true }) .server m) := by
+  apply Step.receive _ _ _ (peerRecord m) _ ready.1 ready.2.1 framed.1
+  apply ReceiveRecord.encrypted (info := info) (clear := inner 22 (encode m) 0)
+    (content := encode m) (kind := 22)
+  · exact recordGood
+  · exact framed.2.2.1
+  · simp only [crypto, ready.2.2.2.2.2.1]
+  · simp only [ready.2.2.2.2.1, ne_eq, reduceCtorEq, not_false_eq_true]
+  · exact ready.2.2.2.2.2.2
+  · simp only [crypto, framed.2.2.2.1]
+  · exact framed.2.2.2.2.1
+  · simp [inner, splitInner]
+  · apply Deliver.handshake
+    · simpa [bumpRead] using ready.2.2.1
+    · simp [contentChecks, framed.2.2.2.2.2]
+    · rw [show (bumpRead config { c with earlySkipEnded := true }).incomingFragment ++ encode m =
+          encode m by simp [bumpRead, ready.2.2.2.1]]
+      convert Consume.message _ _ _ _ [] m _ [] framed.2.1
+        (ReceiveHandshake.accept _ m [] phase order checked (by simp)) (Consume.empty _) using 1 <;>
+          simp only [List.append_nil, config, Side.peer]
+
+theorem serverHelloStep :
+    Step codec crypto config afterHello (inputs 2) afterServerHello [] := by
+  have accept := ReceiveHandshake.accept (w := codec) (k := crypto) (cfg := config)
+    afterHello (.serverHello serverHello) [] .encryptedExtensions
+    (by simp +decide) receiveChecks.1 (by simp)
+  have consume := Consume.message afterHello _ _ (encode (.serverHello serverHello)) []
+    (.serverHello serverHello) [] [] (by decide +kernel) accept (Consume.empty _)
+  have deliver := Deliver.handshake (w := codec) (k := crypto) (cfg := config)
+    afterHello _ (encode (.serverHello serverHello)) [] (by rfl) (by simp +decide) consume
+  have record := ReceiveRecord.plain (w := codec) (k := crypto) (cfg := config)
+    afterHello _ (peerRecord (.serverHello serverHello)) []
+    (by decide +kernel) (by simp +decide) (by rfl)
+    (by simpa [peerRecord] using deliver)
+  have step := Step.receive afterHello _
+    (recordBytes (peerRecord (.serverHello serverHello))) (peerRecord (.serverHello serverHello)) []
+    (by rfl) (by rfl) (by decide +kernel) record
+  simpa +decide [commitMessage, installHandshake, append] using step
+
+theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
+    Step codec crypto config (states n) (inputs n) (states (n + 1)) (effects n) := by
+  intro n member
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl
+  · have step := receiveStep afterServerHello (.encryptedExtensions encryptedExtensions) .serverAuth
+      (by simp) (by decide +kernel) (by simp +decide)
+      (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
+    simpa [commitMessage, append, bumpRead, bump] using step
+  · have step := receiveStep afterExtensions (.certificate certificate) .serverVerify
+      (by simp) (by decide +kernel) (by
+        simp +decide [peerRecord]
+        decide +kernel)
+      (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
+    simpa [commitMessage, append, bumpRead, bump] using step
+  · have step := receiveStep afterCertificate (.certificateVerify verify) .serverFinished
+      (by simp) (by decide +kernel) (by simp +decide)
+      (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
+    simpa [commitMessage, append, bumpRead, bump] using step
+  · have step := receiveStep afterVerify (.finished finishedBytes) .clientStart
+      (by simp) (by decide +kernel) (by simp +decide)
+      (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
+    convert step using 1 <;>
+      simp [commitMessage, installApplication, setTraffic, append, bumpRead, bump, List.append_assoc]
+
+/-- RFC 8446 section 2, Figure 1: a complete client endpoint run, with
+one input per handshake message and idle clock inputs after connection. -/
+def acceptedRun : Run codec crypto config where
+  states := states
+  inputs := inputs
+  effects := effects
+  supported := supported
+  initial := rfl
+  step n := by
+    match n with
+    | 0 => exact Step.share start 29 rfl (Or.inl rfl) (by decide)
+    | 1 => exact helloStep
+    | 2 => exact serverHelloStep
+    | 3 => exact encryptedSteps 3 (by decide)
+    | 4 => exact encryptedSteps 4 (by decide)
+    | 5 => exact encryptedSteps 5 (by decide)
+    | 6 => exact encryptedSteps 6 (by decide)
+    | 7 => exact finishedStep
+    | n + 8 => simpa using Step.tick (w := codec) (k := crypto) (cfg := config) connected 0
+
+#print axioms acceptedRun
+
+/-- The full handshake reaches connection; each local turn makes progress,
+and no cancellation or outstanding client-auth request is left unanswered. -/
+example : Obligation codec crypto config acceptedRun ∧
+    (acceptedRun.states 8).phase = .connected ∧
+    (acceptedRun.states 8).clientFinished = true ∧
+    (acceptedRun.states 8).serverFinished = true := by
+  refine ⟨?_, rfl, rfl, rfl⟩
+  constructor
+  · intro n _ _ _ phase
+    by_cases h : n < 8
+    · refine ⟨8, h, Or.inr (Or.inr ?_)⟩
+      exact Ne.symm phase
+    · obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_gt h)
+      simp [acceptedRun, Nat.add_comm] at phase
+  · constructor
+    · intro n canceled
+      match n with
+      | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | _ + 8 => simp [acceptedRun] at canceled
+    · constructor
+      · intro n req _ member
+        match n with
+        | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | _ + 8 => simp [acceptedRun] at member
+      · intro n response _ active
+        match n with
+        | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | _ + 8 => simp [acceptedRun] at active
+
+/-- RFC 8446 section 4.4.1: this bad run tries to send client Finished
+where the server Certificate and CertificateVerify must still precede it. -/
+def badRun : (Nat → State) × (Nat → Input) :=
+  (states, fun n => if n = 4 then .send (.finished finishedBytes) else inputs n)
+
+example : ¬ ∃ r : Run codec crypto config, r.states = badRun.1 ∧ r.inputs = badRun.2 := by
+  have impossible : ∀ d effects, ¬ Step codec crypto config afterExtensions
+      (.send (.finished finishedBytes)) d effects := by
+    intro d effects step
+    cases step with
+    | send _ _ _ _ _ _ _ _ order => simp at order
+  rintro ⟨r, stateEq, inputEq⟩
+  have step := r.step 4
+  rw [stateEq, inputEq] at step
+  change Step codec crypto config afterExtensions (.send (.finished finishedBytes))
+    afterCertificate (r.effects 4) at step
+  exact impossible _ _ step
+
+/-- Section 4.4.1: the actual accepted run retains exactly the ordered
+handshake encodings, including their headers and excluding record headers. -/
+example : (acceptedRun.states 8).transcript =
+    [.clientHello clientHello, .serverHello serverHello,
+     .encryptedExtensions encryptedExtensions, .certificate certificate,
+     .certificateVerify verify, .finished finishedBytes,
+     .finished finishedBytes].flatMap codec.encode := by
+  simp [acceptedRun, List.append_assoc]
+
+end
+end HandshakeExample
 
 end TlsEngine
