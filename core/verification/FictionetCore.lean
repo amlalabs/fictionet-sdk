@@ -1090,33 +1090,33 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
 }
 
 /-- [fictionet_core::Time]
-    Source: 'core/src/lib.rs', lines 16:0-16:25
+    Source: 'core/src/lib.rs', lines 18:0-18:25
     Visibility: public -/
 @[reducible]
 def Time := Std.U64
 
 /-- [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}::clone]:
-    Source: 'core/src/lib.rs', lines 15:9-15:14
+    Source: 'core/src/lib.rs', lines 17:9-17:14
     Visibility: public -/
 def Time.Insts.CoreCloneClone.clone (self : Time) : Result Time := do
   ok self
 
 /-- Trait implementation: [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:9-15:14 -/
+    Source: 'core/src/lib.rs', lines 17:9-17:14 -/
 @[reducible]
 def Time.Insts.CoreCloneClone : core.clone.Clone Time := {
   clone := Time.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::Copy for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:16-15:20 -/
+    Source: 'core/src/lib.rs', lines 17:16-17:20 -/
 @[reducible]
 def Time.Insts.CoreMarkerCopy : core.marker.Copy Time := {
   cloneInst := Time.Insts.CoreCloneClone
 }
 
 /-- [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}::fmt]:
-    Source: 'core/src/lib.rs', lines 15:22-15:27
+    Source: 'core/src/lib.rs', lines 17:22-17:27
     Visibility: public -/
 def Time.Insts.CoreFmtDebug.fmt
   (self : Time) (f : core.fmt.Formatter) :
@@ -1126,41 +1126,41 @@ def Time.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
 
 /-- Trait implementation: [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:22-15:27 -/
+    Source: 'core/src/lib.rs', lines 17:22-17:27 -/
 @[reducible]
 def Time.Insts.CoreFmtDebug : core.fmt.Debug Time := {
   fmt := Time.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::StructuralPartialEq for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
+    Source: 'core/src/lib.rs', lines 17:29-17:38 -/
 @[reducible]
 def Time.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Time := {
 }
 
 /-- [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}::eq]:
-    Source: 'core/src/lib.rs', lines 15:29-15:38
+    Source: 'core/src/lib.rs', lines 17:29-17:38
     Visibility: public -/
 def Time.Insts.CoreCmpPartialEqTime.eq
   (self : Time) (other : Time) : Result Bool := do
   ok (self = other)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
+    Source: 'core/src/lib.rs', lines 17:29-17:38 -/
 @[reducible]
 def Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq Time Time := {
   eq := Time.Insts.CoreCmpPartialEqTime.eq
 }
 
 /-- [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}::assert_fields_are_eq]:
-    Source: 'core/src/lib.rs', lines 15:40-15:42
+    Source: 'core/src/lib.rs', lines 17:40-17:42
     Visibility: public -/
 def Time.Insts.CoreCmpEq.assert_fields_are_eq (self : Time) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:40-15:42 -/
+    Source: 'core/src/lib.rs', lines 17:40-17:42 -/
 @[reducible]
 def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1168,14 +1168,14 @@ def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
 }
 
 /-- [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}::cmp]:
-    Source: 'core/src/lib.rs', lines 15:56-15:59
+    Source: 'core/src/lib.rs', lines 17:56-17:59
     Visibility: public -/
 def Time.Insts.CoreCmpOrd.cmp
   (self : Time) (other : Time) : Result Ordering := do
   ok (core.cmp.impls.OrdU64.cmp self other)
 
 /-- [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}::partial_cmp]:
-    Source: 'core/src/lib.rs', lines 15:44-15:54
+    Source: 'core/src/lib.rs', lines 17:44-17:54
     Visibility: public -/
 def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   (self : Time) (other : Time) : Result (Option Ordering) := do
@@ -1183,7 +1183,7 @@ def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:44-15:54 -/
+    Source: 'core/src/lib.rs', lines 17:44-17:54 -/
 @[reducible]
 impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1193,7 +1193,7 @@ impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:56-15:59 -/
+    Source: 'core/src/lib.rs', lines 17:56-17:59 -/
 @[reducible]
 impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
   eqInst := Time.Insts.CoreCmpEq
@@ -1203,7 +1203,7 @@ impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
 }
 
 /-- [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}::hash]:
-    Source: 'core/src/lib.rs', lines 15:61-15:65
+    Source: 'core/src/lib.rs', lines 17:61-17:65
     Visibility: public -/
 def Time.Insts.CoreHashHash.hash
   {__H : Type _} (corehashHasherInst : core.hash.Hasher __H) (self : Time)
@@ -1213,7 +1213,7 @@ def Time.Insts.CoreHashHash.hash
   U64.Insts.CoreHashHash.hash corehashHasherInst self state
 
 /-- Trait implementation: [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:61-15:65 -/
+    Source: 'core/src/lib.rs', lines 17:61-17:65 -/
 @[reducible]
 def Time.Insts.CoreHashHash : core.hash.Hash Time := {
   hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
@@ -1221,7 +1221,7 @@ def Time.Insts.CoreHashHash : core.hash.Hash Time := {
 }
 
 /-- Trait declaration: [fictionet_core::Source]
-    Source: 'core/src/lib.rs', lines 19:0-31:1
+    Source: 'core/src/lib.rs', lines 21:0-33:1
     Visibility: public -/
 structure Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
@@ -1229,7 +1229,7 @@ structure Source (Self : Type _) (T : Type _) where
   skip : Self → Std.Usize → Result Self
 
 /-- [fictionet_core::Source::ready]:
-    Source: 'core/src/lib.rs', lines 23:4-25:5
+    Source: 'core/src/lib.rs', lines 25:4-27:5
     Visibility: public -/
 @[trait_default]
 def Source.ready.default
@@ -1237,7 +1237,7 @@ def Source.ready.default
   ok (Array.to_slice (Std.Array.empty T))
 
 /-- [fictionet_core::Source::skip]:
-    Source: 'core/src/lib.rs', lines 28:4-30:5
+    Source: 'core/src/lib.rs', lines 30:4-32:5
     Visibility: public -/
 @[trait_default]
 def Source.skip.default
@@ -1247,20 +1247,20 @@ def Source.skip.default
   ok self
 
 /-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 34:0-39:1
+    Source: 'core/src/lib.rs', lines 36:0-41:1
     Visibility: public -/
 structure SM (Self : Type _) (T : Type _) where
   step : forall {I : Type} (SourceInst : Source I T), Self → Time → I →
     Result ((Option Time) × Self × I)
 
 /-- [fictionet_core::FromIter]
-    Source: 'core/src/lib.rs', lines 42:0-42:30
+    Source: 'core/src/lib.rs', lines 44:0-44:30
     Visibility: public -/
 @[reducible]
 def FromIter (I : Type _) := I
 
 /-- [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}::next]:
-    Source: 'core/src/lib.rs', lines 45:4-47:5
+    Source: 'core/src/lib.rs', lines 47:4-49:5
     Visibility: public -/
 def FromIter.Insts.Fictionet_coreSource.next
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
@@ -1271,7 +1271,7 @@ def FromIter.Insts.Fictionet_coreSource.next
   ok (o, t)
 
 /-- Trait implementation: [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}]
-    Source: 'core/src/lib.rs', lines 44:0-48:1 -/
+    Source: 'core/src/lib.rs', lines 46:0-50:1 -/
 @[reducible]
 def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
   (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
@@ -1565,6 +1565,285 @@ def piece.take
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
         (piece.Piece B) residual
     ok (o1, held1)
+
+/-- Trait declaration: [fictionet_core::table::Matches]
+    Source: 'core/src/table.rs', lines 4:0-6:1
+    Visibility: public -/
+structure table.Matches (Self : Type _) (K : Type _) where
+  «matches» : Self → K → Result Bool
+
+/-- [fictionet_core::table::Table]
+    Source: 'core/src/table.rs', lines 13:0-15:1
+    Visibility: public -/
+structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
+  rows : Array (Option (K × V)) N
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}]
+    Source: 'core/src/table.rs', lines 27:39-27:47 -/
+@[reducible]
+def table.Table.new.closure (K : Type _) (V : Type _) (N : Std.Usize) := Unit
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_mut]:
+    Source: 'core/src/table.rs', lines 27:39-27:47 -/
+def
+  table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
+  {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)
+  (tupled_args : Std.Usize) :
+  Result ((Option (K × V)) × (table.Table.new.closure K V N))
+  := do
+  ok (none, c)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_once]:
+    Source: 'core/src/table.rs', lines 27:39-27:47 -/
+def
+  table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair.call_once
+  {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)
+  (i : Std.Usize) :
+  Result (Option (K × V))
+  := do
+  let (o, _) ←
+    table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
+      c i
+  ok o
+
+/-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
+    Source: 'core/src/table.rs', lines 27:39-27:47 -/
+@[reducible]
+def table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair (K
+  : Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnOnce
+  (table.Table.new.closure K V N) Std.Usize (Option (K × V)) := {
+  call_once :=
+    table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair.call_once
+}
+
+/-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
+    Source: 'core/src/table.rs', lines 27:39-27:47 -/
+@[reducible]
+def table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair (K :
+  Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnMut
+  (table.Table.new.closure K V N) Std.Usize (Option (K × V)) := {
+  FnOnceInst :=
+    table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair K V
+    N
+  call_mut :=
+    table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
+}
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new]:
+    Source: 'core/src/table.rs', lines 25:4-29:5
+    Visibility: public -/
+def table.Table.new
+  (K : Type _) (V : Type _) (N : Std.Usize) : Result (table.Table K V N) := do
+  let a ←
+    core.array.from_fn N
+      (table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair K
+      V N) ()
+  ok { rows := a }
+
+/-- [fictionet_core::table::{impl core::default::Default for fictionet_core::table::Table<K, V, N>}::default]:
+    Source: 'core/src/table.rs', lines 18:4-20:5
+    Visibility: public -/
+def table.Table.Insts.CoreDefaultDefault.default
+  (K : Type _) (V : Type _) (N : Std.Usize) : Result (table.Table K V N) := do
+  table.Table.new K V N
+
+/-- Trait implementation: [fictionet_core::table::{impl core::default::Default for fictionet_core::table::Table<K, V, N>}]
+    Source: 'core/src/table.rs', lines 17:0-21:1 -/
+@[reducible]
+def table.Table.Insts.CoreDefaultDefault (K : Type _) (V : Type _) (N :
+  Std.Usize) : core.default.Default (table.Table K V N) := {
+  default := table.Table.Insts.CoreDefaultDefault.default K V N
+}
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
+    Source: 'core/src/table.rs', lines 34:8-45:5
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.find_loop.body
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let found ←
+      match o with
+      | none => ok false
+      | some p => let (key, _) := p
+                  MatchesInst.«matches» wanted key
+    if found
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop 0:
+    Source: 'core/src/table.rs', lines 34:8-45:5
+    Visibility: public -/
+@[rust_loop]
+def table.Table.find_loop
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun at1 => table.Table.find_loop.body MatchesInst self wanted at1)
+    «at»
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]:
+    Source: 'core/src/table.rs', lines 32:4-45:5
+    Visibility: public -/
+@[reducible]
+def table.Table.find
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.find_loop MatchesInst self wanted 0#usize
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop body 0:
+    Source: 'core/src/table.rs', lines 50:8-57:5
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.vacant_loop.body
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let b := core.option.Option.is_none o
+    if b
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop 0:
+    Source: 'core/src/table.rs', lines 50:8-57:5
+    Visibility: public -/
+@[rust_loop]
+def table.Table.vacant_loop
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun at1 => table.Table.vacant_loop.body self at1)
+    «at»
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]:
+    Source: 'core/src/table.rs', lines 48:4-57:5
+    Visibility: public -/
+@[reducible]
+def table.Table.vacant
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.vacant_loop self 0#usize
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::key]:
+    Source: 'core/src/table.rs', lines 60:4-68:5
+    Visibility: public -/
+def table.Table.key
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (Option K)
+  := do
+  if «at» >= N
+  then ok none
+  else
+    let o ← Array.index_usize self.rows «at»
+    match o with
+    | none => ok none
+    | some p => let (key, _) := p
+                ok (some key)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get]:
+    Source: 'core/src/table.rs', lines 71:4-79:5
+    Visibility: public -/
+def table.Table.get
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (Option V)
+  := do
+  if «at» >= N
+  then ok none
+  else
+    let o ← Array.index_usize self.rows «at»
+    match o with
+    | none => ok none
+    | some p => let (_, value) := p
+                ok (some value)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get_mut]:
+    Source: 'core/src/table.rs', lines 82:4-90:5
+    Visibility: public -/
+def table.Table.get_mut
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result ((Option V) × (Option V → table.Table K V N))
+  := do
+  if «at» >= N
+  then let back := fun o => self
+       ok (none, back)
+  else
+    let (o, index_mut_back) ← Array.index_mut_usize self.rows «at»
+    match o with
+    | none =>
+      let back :=
+        fun o1 =>
+          let a := index_mut_back none
+          ({ rows := a } : table.Table K V N)
+      ok (none, back)
+    | some p =>
+      let (t, value) := p
+      let back :=
+        fun o1 =>
+          let t1 := match o1 with
+                    | some t2 => t2
+                    | _ => value
+          let a := index_mut_back (some (t, t1))
+          ({ rows := a } : table.Table K V N)
+      ok (some value, back)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::insert]:
+    Source: 'core/src/table.rs', lines 94:4-102:5
+    Visibility: public -/
+def table.Table.insert
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  (key : K) (value : V) :
+  Result ((core.result.Result Std.Usize (K × V)) × (table.Table K V N))
+  := do
+  let o ← table.Table.vacant self
+  match o with
+  | none => ok (core.result.Result.Err (key, value), self)
+  | some «at» =>
+    massert («at» < N)
+    let (o1, index_mut_back) ← Array.index_mut_usize self.rows «at»
+    let a := index_mut_back o1
+    let a1 ← Array.update a «at» (some (key, value))
+    ok (core.result.Result.Ok «at», { rows := a1 })
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::remove]:
+    Source: 'core/src/table.rs', lines 105:4-110:5
+    Visibility: public -/
+def table.Table.remove
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result ((Option (K × V)) × (table.Table K V N))
+  := do
+  if «at» >= N
+  then ok (none, self)
+  else
+    let (o, index_mut_back) ← Array.index_mut_usize self.rows «at»
+    let (o1, o2) := core.option.Option.take o
+    let a := index_mut_back o2
+    ok (o1, { rows := a })
 
 /-- Trait declaration: [fictionet_core::timers::Timers]
     Source: 'core/src/timers.rs', lines 15:0-28:1

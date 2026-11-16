@@ -5,10 +5,12 @@ extern crate alloc;
 
 mod entropy;
 mod piece;
+mod table;
 mod timers;
 
 pub use entropy::Stream;
 pub use piece::{Piece, take};
+pub use table::{Matches, Table};
 pub use timers::{TimerHeap, TimerList, Timers};
 
 /// A moment on the world's clock.

@@ -8,3 +8,5 @@ package coreProofs where
 
 @[default_target] lean_lib FictionetCore
 
+@[default_target] lean_lib Table
+
