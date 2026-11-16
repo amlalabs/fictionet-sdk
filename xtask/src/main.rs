@@ -1,9 +1,10 @@
 use std::collections::{HashMap, VecDeque};
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Error, ErrorKind, Read, Write};
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -23,38 +24,63 @@ fn main() -> ExitCode {
 fn run() -> io::Result<()> {
     let mut arguments = env::args_os().skip(1);
     let command = arguments.next();
-    if command.is_none()
-        || matches!(
-            command.as_ref().and_then(|s| s.to_str()),
-            Some("--help" | "-h")
-        )
-    {
-        return help();
-    }
-    if command.as_ref().and_then(|s| s.to_str()) != Some("aeneas") {
-        return Err(Error::other("expected aeneas; use --help for usage"));
-    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+    match command.as_ref().and_then(|s| s.to_str()) {
+        None | Some("--help" | "-h") => help(),
+        Some("aeneas") => {
+            let mut check = false;
+            let mut force = false;
+            let mut chosen = Vec::new();
+            for argument in arguments {
+                match argument.to_str() {
+                    Some("--check") if !check => check = true,
+                    Some("--force") if !force => force = true,
+                    Some("--help" | "-h") => return help(),
+                    _ => chosen.push(argument),
+                }
+            }
+            let crates = chosen_translations(root, chosen)?;
+            translate(root, &target()?, check, force, &crates)
+        }
+        Some("verify") => {
+            let mut chosen = Vec::new();
+            for argument in arguments {
+                match argument.to_str() {
+                    Some("--help" | "-h") => return help(),
+                    _ => chosen.push(argument),
+                }
+            }
+            let crates = chosen_translations(root, chosen)?;
+            verify(root, &target()?, &crates)
+        }
+        _ => Err(Error::other(
+            "expected aeneas or verify; use --help for usage",
+        )),
+    }
+}
+
+/// The crates named on the command line, or every crate if none is.
+fn chosen_translations(root: &Path, chosen: Vec<OsString>) -> io::Result<Vec<Translation>> {
     let mut crates = translations(root)?;
-    let mut check = false;
-    let mut force = false;
-    let mut chosen = Vec::new();
-    for argument in arguments {
+    let mut names = Vec::new();
+    for argument in chosen {
         match argument.to_str() {
-            Some("--check") if !check => check = true,
-            Some("--force") if !force => force = true,
-            Some("--help" | "-h") => return help(),
             Some(name) if crates.iter().any(|known| known.name == name) => {
-                chosen.push(name.to_owned())
+                names.push(name.to_owned())
             }
             _ => return Err(Error::other("unknown option; use --help for usage")),
         }
     }
-    if !chosen.is_empty() {
-        crates.retain(|known| chosen.contains(&known.name));
+    if !names.is_empty() {
+        crates.retain(|known| names.contains(&known.name));
     }
+    Ok(crates)
+}
+
+/// `CARGO_TARGET_DIR`, made absolute and created.
+fn target() -> io::Result<PathBuf> {
     let target = env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .ok_or_else(|| Error::other("set CARGO_TARGET_DIR before translating"))?;
@@ -64,11 +90,7 @@ fn run() -> io::Result<()> {
         env::current_dir()?.join(target)
     };
     fs::create_dir_all(&target)?;
-    let temporary = target.join(format!("aeneas-{}", std::process::id()));
-    fs::create_dir(&temporary)?;
-    let result = translate(root, &target, &temporary, check, force, &crates);
-    let cleanup = fs::remove_dir_all(&temporary);
-    result.and(cleanup)
+    Ok(target)
 }
 
 fn help() -> io::Result<()> {
@@ -91,12 +113,24 @@ fn help() -> io::Result<()> {
         AENEAS defaults to /home/souvik/tools/aeneas-xcrate (installation directory or executable),\n\
         the build that has -external-crate.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
-        Every translator runs detached in fictionet-build.slice under 8 GB."
+        Every translator runs detached in fictionet-build.slice under 8 GB.\n\
+        \n\
+        cargo xtask verify [core] [codec] [proto-<name>]...\n\
+        The merge bar for the crates named, or for every crate. It checks each crate's\n\
+        translation as aeneas --check does, runs lake build --wfail in the crate's\n\
+        verification folder, then in every Lean package that requires one of those\n\
+        folders, directly or through another package, as the lakefiles' require lines\n\
+        say. A package is built after the packages it requires, and is not built when\n\
+        one of them failed. Warnings fail a build, so a sorry does too. Each translation\n\
+        and package prints one line; any failure makes the command exit nonzero.\n\
+        LAKE defaults to $HOME/.elan/bin/lake. Every build runs in fictionet-build.slice\n\
+        under 16 GB, its log tail in $CARGO_TARGET_DIR/lake-logs/."
     )
 }
 
-/// Every crate translates in a few GB, so the runs go beside other jobs.
-fn scoped(executable: &Path) -> Command {
+/// Runs an executable in fictionet-build.slice under a memory cap, beside
+/// other jobs.
+fn scoped(executable: &Path, memory: &str) -> Command {
     let mut command = Command::new("nohup");
     command.args([
         "systemd-run",
@@ -105,9 +139,11 @@ fn scoped(executable: &Path) -> Command {
         "--quiet",
         "--slice=fictionet-build.slice",
         "-p",
-        "MemoryMax=8G",
     ]);
-    command.arg(executable).process_group(0);
+    command
+        .arg(format!("MemoryMax={memory}"))
+        .arg(executable)
+        .process_group(0);
     command
 }
 
@@ -401,6 +437,20 @@ impl Cached {
 fn translate(
     root: &Path,
     target: &Path,
+    check: bool,
+    force: bool,
+    crates: &[Translation],
+) -> io::Result<()> {
+    let temporary = target.join(format!("aeneas-{}", std::process::id()));
+    fs::create_dir(&temporary)?;
+    let result = translate_in(root, target, &temporary, check, force, crates);
+    let cleanup = fs::remove_dir_all(&temporary);
+    result.and(cleanup)
+}
+
+fn translate_in(
+    root: &Path,
+    target: &Path,
     temporary: &Path,
     check: bool,
     force: bool,
@@ -513,7 +563,7 @@ fn translate_crate(
     let llbc = run.target.join("aeneas-llbc");
     fs::create_dir_all(&llbc)?;
     let llbc = llbc.join(format!("{}.llbc", identifier(name)));
-    let mut extract = scoped(&run.charon);
+    let mut extract = scoped(&run.charon, "8G");
     extract
         .current_dir(root.join(folder))
         .env("TMPDIR", output)
@@ -596,7 +646,7 @@ fn translate_crate(
         }
         known = Some(new);
     }
-    let mut generate = scoped(&run.aeneas);
+    let mut generate = scoped(&run.aeneas, "8G");
     // A 32 MB minor heap per thread instead of 2 MB: on TLS this cut minor
     // collections 15x, CPU time by about 40%, and the output is unchanged
     // (crm/ideas/aeneas-speed-20261116.md).
@@ -621,6 +671,166 @@ fn translate_crate(
     };
     Cached::store(&cache, name, &extracted, &generated, &inputs)?;
     Ok((generated, false))
+}
+
+/// A Lean package: a folder in the workspace with a `lakefile.lean`.
+struct Package {
+    /// The folder, relative to the workspace root.
+    folder: PathBuf,
+    /// The workspace packages its lakefile requires, by folder.
+    requires: Vec<PathBuf>,
+}
+
+/// The workspace folders named by a lakefile's `require <name> from "<path>"`
+/// lines, for a lakefile in `folder`. An absolute path, such as the Aeneas
+/// library's, is outside the workspace and left out.
+fn requires(lakefile: &str, folder: &Path) -> Vec<PathBuf> {
+    lakefile
+        .lines()
+        .filter_map(|line| {
+            let (_, path) = line
+                .trim_start()
+                .strip_prefix("require ")?
+                .split_once(" from \"")?;
+            let (path, _) = path.split_once('"')?;
+            let path = Path::new(path);
+            if path.is_absolute() {
+                return None;
+            }
+            normal(&folder.join(path))
+        })
+        .collect()
+}
+
+/// A relative path with `.` and `..` folded away, or `None` if it climbs
+/// above where it starts.
+fn normal(path: &Path) -> Option<PathBuf> {
+    let mut folded = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir if folded.pop() => {}
+            Component::Normal(part) => folded.push(part),
+            _ => return None,
+        }
+    }
+    Some(folded)
+}
+
+/// Every Lean package in the workspace, outside hidden folders and `target`.
+fn packages(root: &Path) -> io::Result<Vec<Package>> {
+    let mut found = Vec::new();
+    let mut pending = vec![PathBuf::new()];
+    while let Some(folder) = pending.pop() {
+        for entry in fs::read_dir(root.join(&folder))? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if entry.file_type()?.is_dir() {
+                if !name.to_string_lossy().starts_with('.') && name != "target" {
+                    pending.push(folder.join(name));
+                }
+            } else if name == "lakefile.lean" {
+                let lakefile = fs::read_to_string(entry.path())?;
+                found.push(Package {
+                    requires: requires(&lakefile, &folder),
+                    folder: folder.clone(),
+                });
+            }
+        }
+    }
+    found.sort_by(|one, other| one.folder.cmp(&other.folder));
+    Ok(found)
+}
+
+/// The crates' own packages, then every package that requires one of them,
+/// directly or through another package.
+fn dependents<'a>(packages: &'a [Package], crates: &[Translation]) -> io::Result<Vec<&'a Package>> {
+    let mut chosen = Vec::new();
+    for translation in crates {
+        let folder = translation.folder.join("verification");
+        let package = packages
+            .iter()
+            .find(|package| package.folder == folder)
+            .ok_or_else(|| Error::other(format!("{} has no lakefile.lean", folder.display())))?;
+        chosen.push(package);
+    }
+    loop {
+        let before = chosen.len();
+        for package in packages {
+            let required = |chosen: &[&Package]| {
+                package
+                    .requires
+                    .iter()
+                    .any(|folder| chosen.iter().any(|known| known.folder == *folder))
+            };
+            if !chosen.iter().any(|known| known.folder == package.folder) && required(&chosen) {
+                chosen.push(package);
+            }
+        }
+        if chosen.len() == before {
+            return Ok(chosen);
+        }
+    }
+}
+
+/// The merge bar for the crates: each translation checked, each crate's Lean
+/// package built, then every package that requires one of them.
+fn verify(root: &Path, target: &Path, crates: &[Translation]) -> io::Result<()> {
+    // The translations print their own lines.
+    let mut failed = translate(root, target, true, false, crates).is_err();
+    let packages = packages(root)?;
+    let chosen = dependents(&packages, crates)?;
+    let lake = env::var_os("LAKE").map_or_else(
+        || {
+            let home = env::var_os("HOME").unwrap_or_default();
+            Path::new(&home).join(".elan/bin/lake")
+        },
+        PathBuf::from,
+    );
+    let logs = target.join("lake-logs");
+    fs::create_dir_all(&logs)?;
+    // Each chosen package's folder and whether it built, in build order.
+    let mut built: Vec<(&Path, bool)> = Vec::new();
+    while built.len() < chosen.len() {
+        let done = |folder: &Path| built.iter().any(|(known, _)| *known == folder);
+        let ready = chosen.iter().find(|package| {
+            !done(&package.folder)
+                && package.requires.iter().all(|folder| {
+                    done(folder) || !chosen.iter().any(|known| known.folder == *folder)
+                })
+        });
+        let package = ready.ok_or_else(|| Error::other("the lakefiles require each other"))?;
+        let folder = package.folder.as_path();
+        let broken = package
+            .requires
+            .iter()
+            .find(|required| built.contains(&(required.as_path(), false)));
+        let result = match broken {
+            Some(required) => Err(Error::other(format!(
+                "not built, {} failed",
+                required.display()
+            ))),
+            None => {
+                let mut build = scoped(&lake, "16G");
+                build
+                    .current_dir(root.join(folder))
+                    .args(["build", "--wfail"]);
+                let log = format!("{}.log", folder.to_string_lossy().replace('/', "-"));
+                execute(&mut build, &logs.join(log))
+            }
+        };
+        let _ = match &result {
+            Ok(()) => writeln!(io::stdout().lock(), "{}: builds", folder.display()),
+            Err(error) => writeln!(io::stderr().lock(), "{}: {error}", folder.display()),
+        };
+        failed |= result.is_err();
+        built.push((folder, result.is_ok()));
+    }
+    if failed {
+        Err(Error::other("verification failed"))
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -709,6 +919,65 @@ mod tests {
         // It uses another crate.
         let more = [("codec", Some(codec)), ("proto-asn1", Some(codec))];
         assert!(!unchanged(&stored, &inputs(command, &more)));
+    }
+
+    #[test]
+    fn every_required_folder_is_a_workspace_package() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+        let packages = packages(root)?;
+        for package in &packages {
+            for required in &package.requires {
+                assert!(
+                    packages.iter().any(|known| known.folder == *required),
+                    "{} requires {}, which has no lakefile.lean",
+                    package.folder.display(),
+                    required.display()
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dependents_come_through_other_packages() {
+        let package = |folder: &str, requires: &[&str]| Package {
+            folder: PathBuf::from(folder),
+            requires: requires.iter().map(PathBuf::from).collect(),
+        };
+        let packages = [
+            package("codec/verification", &["core/verification"]),
+            package("core/verification", &[]),
+            package("protocols/a/verification", &["codec/verification"]),
+            package("protocols/b/verification", &["protocols/a/verification"]),
+            package("protocols/c/verification", &["core/verification"]),
+        ];
+        let lakefile = "require aeneas from \"/opt/aeneas/backends/lean\"\n\
+            require protoA from \"../../a/verification\"\n";
+        assert_eq!(
+            requires(lakefile, Path::new("protocols/b/verification")),
+            [PathBuf::from("protocols/a/verification")]
+        );
+        let codec = Translation {
+            name: "codec".to_owned(),
+            folder: PathBuf::from("codec"),
+            uses: vec!["core".to_owned()],
+        };
+        let mut found: Vec<&Path> = dependents(&packages, &[codec])
+            .into_iter()
+            .flatten()
+            .map(|package| package.folder.as_path())
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                Path::new("codec/verification"),
+                Path::new("protocols/a/verification"),
+                Path::new("protocols/b/verification")
+            ]
+        );
     }
 
     #[test]
