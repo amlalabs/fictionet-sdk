@@ -66,7 +66,7 @@ fn questions_allow_one_valid_answer_and_drain_dead_commands() -> TestResult {
         server
             .slots
             .iter()
-            .any(|slot| slot.id == first_id && slot.phase == SlotPhase::Waiting)
+            .any(|slot| matches!(slot, Slot::Question { id, told: true, .. } if *id == first_id))
     );
     server.step(
         Time(2),
@@ -100,12 +100,7 @@ fn questions_allow_one_valid_answer_and_drain_dead_commands() -> TestResult {
         ),
     );
     assert!(Source::<WireOutput>::next(&mut server).is_none());
-    assert!(
-        server
-            .slots
-            .iter()
-            .all(|slot| slot.phase == SlotPhase::Empty)
-    );
+    assert!(server.slots.iter().all(|slot| matches!(slot, Slot::Empty)));
     Ok(())
 }
 
@@ -124,7 +119,10 @@ fn deadlines_retire_offered_and_delivered_questions_without_reusing_names() -> T
                 _ => return Err(Flaw::Cut.into()),
             }
         } else {
-            server.slots.first().ok_or(Flaw::Span)?.id
+            match server.slots.first() {
+                Some(Slot::Question { id, .. }) => *id,
+                _ => return Err(Flaw::Span.into()),
+            }
         };
         let next = server.step(
             Time(6),
@@ -145,9 +143,9 @@ fn deadlines_retire_offered_and_delivered_questions_without_reusing_names() -> T
         let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) else {
             return Err(Flaw::Cut.into());
         };
-        let frame = parse(Frame::parser(), packet.as_ref())?;
+        let frame = parse(Frame::parser(), Time(0), packet.as_ref())?;
         assert!(matches!(
-            parse(Response::parser(), frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?)?,
+            parse(Response::parser(), Time(0), frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?)?,
             Response::Exception(_, error) if error == Exception::ServerDeviceFailure.code()
         ));
         server.step(
@@ -315,10 +313,11 @@ fn exhausted_names_and_clock_boundaries_never_wrap() -> TestResult {
     let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) else {
         return Err(Flaw::Cut.into());
     };
-    let frame = parse(Frame::parser(), packet.as_ref())?;
+    let frame = parse(Frame::parser(), Time(0), packet.as_ref())?;
     assert!(matches!(
         parse(
             Response::parser(),
+            Time(0),
             frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?
         )?,
         Response::Exception(_, _)
@@ -542,8 +541,8 @@ fn independent_client_and_server_preserve_the_process_image() -> TestResult {
                 independent_server(&request, 9, &mut storage)?;
                 let expected = independent_server(&read, 9, &mut storage)?;
                 let actual = drive_server(&mut server, &mut image, &read)?;
-                let frame = parse(Frame::parser(), actual.as_ref())?;
-                let reference_frame = parse(Frame::parser(), &expected)?;
+                let frame = parse(Frame::parser(), Time(0), actual.as_ref())?;
+                let reference_frame = parse(Frame::parser(), Time(0), &expected)?;
                 assert!(frame.pdu.of(actual.as_ref()) == reference_frame.pdu.of(&expected));
             }
             let mut storage = ModbusStorageSmall::new();
@@ -568,8 +567,8 @@ fn same_transaction_does_not_authorize_an_unrelated_write_response() -> TestResu
             for field in [0usize, 6, 7, 8, 10] {
                 let mut response = request.clone();
                 *response.get_mut(field).ok_or(Flaw::Span)? ^= 1;
-                let original = parse(Frame::parser(), &request)?;
-                let altered = parse(Frame::parser(), &response)?;
+                let original = parse(Frame::parser(), Time(0), &request)?;
+                let altered = parse(Frame::parser(), Time(0), &response)?;
                 if field != 0 {
                     assert!(
                         original.transaction == altered.transaction,
@@ -579,7 +578,7 @@ fn same_transaction_does_not_authorize_an_unrelated_write_response() -> TestResu
                 let mut client = Client::new(100);
                 submit(&mut client, &request)?;
                 assert!(receive(&mut client, &response).is_none());
-                assert!(client.phase == Phase::Waiting);
+                assert!(matches!(client.phase, Phase::Waiting { .. }));
                 assert!(matches!(
                     receive(&mut client, &request),
                     Some(ClientEvent::Reply(_))
@@ -612,23 +611,19 @@ fn tcp_cuts_and_coalescing_preserve_transactions_and_backpressure() -> TestResul
         let mut ids = Vec::new();
         for _ in 0..6 {
             server.step(Time(0), &mut inputs);
-            if server
-                .slots
-                .iter()
-                .all(|slot| slot.phase != SlotPhase::Empty)
-            {
+            if server.slots.iter().all(|slot| !matches!(slot, Slot::Empty)) {
                 let before = inputs.0.len();
                 server.step(Time(0), &mut inputs);
                 assert!(inputs.0.len() == before);
             }
             answer_next(&mut server, &mut image, 3)?;
             if let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) {
-                ids.push(parse(Frame::parser(), packet.as_ref())?.transaction);
+                ids.push(parse(Frame::parser(), Time(0), packet.as_ref())?.transaction);
             }
         }
         let requested = [
-            parse(Frame::parser(), &first)?.transaction,
-            parse(Frame::parser(), &second)?.transaction,
+            parse(Frame::parser(), Time(0), &first)?.transaction,
+            parse(Frame::parser(), Time(0), &second)?.transaction,
         ];
         assert!(ids.iter().eq(requested.iter()));
         assert!(image.holdings.first() == Some(&written));
@@ -643,9 +638,9 @@ fn invalid_requests_do_not_mutate_storage_and_bad_headers_close() -> TestResult 
         let mut server = Server::<Vec<u8>, 1>::new(100);
         let mut image = ModbusStorage::<0, 0, 0, 0>::new();
         let response = drive_server(&mut server, &mut image, &request)?;
-        let frame = parse(Frame::parser(), response.as_ref())?;
+        let frame = parse(Frame::parser(), Time(0), response.as_ref())?;
         assert!(
-            matches!(parse(Response::parser(), frame.pdu.of(response.as_ref()).ok_or(Flaw::Span)?)?, Response::Exception(code, error) if code == function && error == Exception::IllegalDataAddress.code())
+            matches!(parse(Response::parser(), Time(0), frame.pdu.of(response.as_ref()).ok_or(Flaw::Span)?)?, Response::Exception(code, error) if code == function && error == Exception::IllegalDataAddress.code())
         );
     }
     let (_, valid) = make(16, 1, 3, 91, 13, 6)?;
@@ -731,12 +726,12 @@ fn read_confirmations_require_the_requested_count_and_zero_padding() -> TestResu
         let mut client = Client::new(100);
         submit(&mut client, &request)?;
         assert!(receive(&mut client, &response).is_none());
-        assert!(client.phase == Phase::Waiting);
+        assert!(matches!(client.phase, Phase::Waiting { .. }));
         let mut response = independent_server(&request, 9, &mut ModbusStorageSmall::new())?;
         if function <= 2 {
             *response.last_mut().ok_or(Flaw::Cut)? |= 0x80;
             assert!(receive(&mut client, &response).is_none());
-            assert!(client.phase == Phase::Waiting);
+            assert!(matches!(client.phase, Phase::Waiting { .. }));
         }
     }
     Ok(())

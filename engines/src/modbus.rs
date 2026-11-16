@@ -66,38 +66,8 @@ pub enum ServerEvent {
     Closed(Error),
 }
 
+/// What an answer must match, from the request it answers.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Idle,
-    Sending,
-    Waiting,
-    Reply,
-    Closed,
-}
-
-#[derive(Clone, Copy)]
-enum Event {
-    Submit,
-    Sent,
-    Accept,
-    Deliver,
-    Close,
-}
-
-// Messaging guide sections 4.4.1 and 4.4.2: a transaction is pending
-// between transmission and confirmation; connection loss terminates it.
-fn advance(phase: Phase, event: Event) -> Option<Phase> {
-    match (phase, event) {
-        (_, Event::Close) => Some(Phase::Closed),
-        (Phase::Idle, Event::Submit) => Some(Phase::Sending),
-        (Phase::Sending, Event::Sent) => Some(Phase::Waiting),
-        (Phase::Waiting, Event::Accept) => Some(Phase::Reply),
-        (Phase::Reply, Event::Deliver) => Some(Phase::Idle),
-        _ => None,
-    }
-}
-
-#[derive(Clone, Copy)]
 struct Pending {
     transaction: u16,
     unit: u8,
@@ -105,6 +75,23 @@ struct Pending {
     address: u16,
     quantity: u16,
     value: u16,
+}
+
+/// What a response ADU says, after syntax.
+#[derive(Clone, Copy)]
+struct Heard {
+    transaction: u16,
+    unit: u8,
+    function: u8,
+    body: Body,
+}
+
+#[derive(Clone, Copy)]
+enum Body {
+    Exception,
+    Bits { count: usize, last: u8 },
+    Registers(usize),
+    Written { address: u16, value: u16 },
 }
 
 fn matches_header(pending: Pending, transaction: u16, unit: u8, function: u8) -> bool {
@@ -117,22 +104,68 @@ fn matches_write(pending: Pending, address: u16, value: u16) -> bool {
     pending.address == address && pending.value == value
 }
 
+fn matches_bits(quantity: u16, count: usize, last: u8) -> bool {
+    let padding = quantity % 8;
+    count == usize::from(quantity.div_ceil(8)) && (padding == 0 || u16::from(last) >> padding == 0)
+}
+
+// Application protocol section 4.1 and messaging guide section 4.4.2: a
+// response answers a request when its header, function and data fit it.
+fn fits(pending: Pending, heard: Heard) -> bool {
+    matches_header(pending, heard.transaction, heard.unit, heard.function)
+        && match heard.body {
+            Body::Exception => true,
+            Body::Bits { count, last } => matches_bits(pending.quantity, count, last),
+            Body::Registers(count) => count == usize::from(pending.quantity),
+            Body::Written { address, value } => matches_write(pending, address, value),
+        }
+}
+
 fn packet(bytes: [u8; wire::MAX_FRAME], len: usize) -> Packet {
     let mut packet = Piece::new(bytes);
     packet.truncate(len);
     packet
 }
 
-impl Pending {
-    const fn empty() -> Self {
-        Self {
-            transaction: 0,
-            unit: 0,
-            function: 0,
-            address: 0,
-            quantity: 0,
-            value: 0,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Idle,
+    Sending { deadline: Time, pending: Pending },
+    Waiting { deadline: Time, pending: Pending },
+    Reply,
+    Closed,
+}
+
+#[derive(Clone, Copy)]
+enum Event {
+    Submit { deadline: Time, pending: Pending },
+    Sent,
+    Accept,
+    Deliver,
+    Close,
+}
+
+// Messaging guide sections 4.4.1 and 4.4.2: a transaction is pending
+// between transmission and confirmation; connection loss terminates it.
+fn advance(phase: Phase, event: Event) -> Option<Phase> {
+    match (phase, event) {
+        (_, Event::Close) => Some(Phase::Closed),
+        (Phase::Idle, Event::Submit { deadline, pending }) => {
+            Some(Phase::Sending { deadline, pending })
         }
+        (Phase::Sending { deadline, pending }, Event::Sent) => {
+            Some(Phase::Waiting { deadline, pending })
+        }
+        (Phase::Waiting { .. }, Event::Accept) => Some(Phase::Reply),
+        (Phase::Reply, Event::Deliver) => Some(Phase::Idle),
+        _ => None,
+    }
+}
+
+fn deadline(phase: Phase) -> Option<Time> {
+    match phase {
+        Phase::Sending { deadline, .. } | Phase::Waiting { deadline, .. } => Some(deadline),
+        _ => None,
     }
 }
 
@@ -142,35 +175,31 @@ enum Submitted {
     Close,
 }
 enum Reply {
-    Message { packet: Packet, accepted: bool },
+    Message { packet: Packet, heard: Heard },
     Close(Error),
 }
 
 pub struct Client<B> {
     phase: Phase,
     receiver: Receiver<B>,
-    pending: Pending,
     packet: Packet,
     rejected: Option<Error>,
     closed: Option<Error>,
     wire_notified: bool,
     app_notified: bool,
     timeout: u64,
-    deadline: Time,
 }
 impl<B: AsRef<[u8]>> Client<B> {
     pub fn new(timeout: u64) -> Self {
         Self {
             phase: Phase::Idle,
             receiver: Receiver::new(),
-            pending: Pending::empty(),
             packet: packet([0; wire::MAX_FRAME], 0),
             rejected: None,
             closed: None,
             wire_notified: false,
             app_notified: false,
             timeout,
-            deadline: Time(0),
         }
     }
     fn transition(&mut self, event: Event) {
@@ -187,11 +216,12 @@ impl<B: AsRef<[u8]>> Client<B> {
         self.rejected = None;
     }
     fn expire(&mut self, now: Time) -> bool {
-        if matches!(self.phase, Phase::Sending | Phase::Waiting) && now >= self.deadline {
-            self.close(Error::Timeout);
-            true
-        } else {
-            false
+        match deadline(self.phase) {
+            Some(deadline) if now >= deadline => {
+                self.close(Error::Timeout);
+                true
+            }
+            _ => false,
         }
     }
 }
@@ -203,9 +233,10 @@ impl<B: AsRef<[u8]>> Takes<Submitted> for Client<B> {
         match input {
             Submitted::Request { pending, packet } => {
                 self.packet = packet;
-                self.pending = pending;
-                self.deadline = Time(now.0.saturating_add(self.timeout));
-                self.transition(Event::Submit);
+                self.transition(Event::Submit {
+                    deadline: Time(now.0.saturating_add(self.timeout)),
+                    pending,
+                });
             }
             Submitted::Rejected(error) => self.rejected = Some(error),
             Submitted::Close => self.close(Error::Closed),
@@ -218,12 +249,13 @@ impl<B: AsRef<[u8]>> Takes<Reply> for Client<B> {
     }
     fn take(&mut self, _now: Time, reply: Reply) {
         match reply {
-            Reply::Message { packet, accepted } => {
-                if self.phase == Phase::Waiting && accepted {
+            Reply::Message { packet, heard } => match self.phase {
+                Phase::Waiting { pending, .. } if fits(pending, heard) => {
                     self.packet = packet;
                     self.transition(Event::Accept);
                 }
-            }
+                _ => {}
+            },
             Reply::Close(error) => self.close(error),
         }
     }
@@ -237,7 +269,7 @@ impl<B: AsRef<[u8]>> Source<WireOutput> for Client<B> {
             self.wire_notified = true;
             return Some(WireOutput::Closed(error));
         }
-        if self.phase != Phase::Sending {
+        if !matches!(self.phase, Phase::Sending { .. }) {
             return None;
         }
         self.transition(Event::Sent);
@@ -265,50 +297,38 @@ impl<B: AsRef<[u8]>> Source<ClientEvent> for Client<B> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SlotPhase {
-    Empty,
-    Offered,
-    Waiting,
-    Answer,
-}
-
+/// A response for the wire: an application's bytes, or an exception made
+/// from the request's header.
 #[derive(Clone, Copy)]
-struct Slot {
-    phase: SlotPhase,
-    id: u64,
-    deadline: Time,
-    pending: Pending,
-    bytes: [u8; wire::MAX_FRAME],
-    len: usize,
-    exception: Option<Exception>,
+enum Answer {
+    Bytes {
+        bytes: [u8; wire::MAX_FRAME],
+        len: usize,
+    },
+    Refused {
+        pending: Pending,
+        exception: Exception,
+    },
 }
 
-impl Slot {
-    const fn empty() -> Self {
-        Self {
-            phase: SlotPhase::Empty,
-            id: 0,
-            deadline: Time(0),
-            pending: Pending::empty(),
-            bytes: [0; wire::MAX_FRAME],
-            len: 0,
-            exception: None,
-        }
-    }
-
-    fn exception(&mut self, exception: Exception) {
-        self.exception = Some(exception);
-        self.phase = SlotPhase::Answer;
-    }
+/// One row of the server's table. A question waits for the application
+/// until its deadline; `told` once the application has been given it.
+#[derive(Clone, Copy)]
+enum Slot {
+    Empty,
+    Question {
+        id: u64,
+        deadline: Time,
+        told: bool,
+        pending: Pending,
+        bytes: [u8; wire::MAX_FRAME],
+        len: usize,
+    },
+    Answer(Answer),
 }
 
-fn answerable(phase: SlotPhase, name: u64, id: u64, deadline: u64, now: u64) -> bool {
-    phase == SlotPhase::Waiting && name == id && now < deadline
-}
-
-fn expired(phase: SlotPhase, deadline: u64, now: u64) -> bool {
-    matches!(phase, SlotPhase::Offered | SlotPhase::Waiting) && now >= deadline
+fn answerable(told: bool, name: u64, id: u64, deadline: u64, now: u64) -> bool {
+    told && name == id && now < deadline
 }
 
 fn fresh(name: u64) -> Option<u64> {
@@ -325,6 +345,7 @@ struct Asked {
 #[derive(Clone, Copy)]
 struct Answered {
     id: u64,
+    heard: Heard,
     bytes: [u8; wire::MAX_FRAME],
     len: usize,
 }
@@ -340,65 +361,122 @@ enum Signal {
         answer: Answered,
     },
     Expire(Time),
-    Report(u64),
-    Sent(u64),
     Clear,
 }
 impl Row<Signal> for Slot {
-    fn on(mut self, signal: Signal) -> (Self, bool) {
-        match signal {
-            Signal::Place {
-                id,
-                deadline,
-                asked,
-            } if self.phase == SlotPhase::Empty => {
-                self = Slot {
-                    phase: SlotPhase::Offered,
+    fn on(self, signal: Signal) -> (Self, bool) {
+        match (self, signal) {
+            (
+                Slot::Empty,
+                Signal::Place {
                     id,
                     deadline,
-                    pending: asked.pending,
-                    bytes: asked.bytes,
-                    len: asked.len,
-                    exception: asked.exception,
+                    asked,
+                },
+            ) => {
+                let Asked {
+                    pending,
+                    bytes,
+                    len,
+                    exception,
+                } = asked;
+                let placed = match exception {
+                    Some(exception) => Slot::Answer(Answer::Refused { pending, exception }),
+                    None => Slot::Question {
+                        id,
+                        deadline,
+                        told: false,
+                        pending,
+                        bytes,
+                        len,
+                    },
                 };
-                if let Some(exception) = asked.exception {
-                    self.exception(exception);
-                }
+                (placed, true)
             }
-            Signal::Answer { now, answer }
-                if answerable(self.phase, self.id, answer.id, self.deadline.0, now.0) =>
+            (
+                Slot::Question {
+                    id,
+                    deadline,
+                    told,
+                    pending,
+                    ..
+                },
+                Signal::Answer { now, answer },
+            ) if answerable(told, id, answer.id, deadline.0, now.0)
+                && fits(pending, answer.heard) =>
             {
-                self.bytes = answer.bytes;
-                self.len = answer.len;
-                self.exception = None;
-                self.phase = SlotPhase::Answer;
+                (
+                    Slot::Answer(Answer::Bytes {
+                        bytes: answer.bytes,
+                        len: answer.len,
+                    }),
+                    true,
+                )
             }
-            Signal::Expire(now) if expired(self.phase, self.deadline.0, now.0) => {
-                self.exception(Exception::ServerDeviceFailure)
-            }
-            Signal::Report(id) if self.id == id && self.phase == SlotPhase::Offered => {
-                self.phase = SlotPhase::Waiting
-            }
-            Signal::Sent(id) if self.id == id && self.phase == SlotPhase::Answer => {
-                self = Slot::empty()
-            }
-            Signal::Clear => self = Slot::empty(),
-            _ => return (self, false),
+            (
+                Slot::Question {
+                    deadline, pending, ..
+                },
+                Signal::Expire(now),
+            ) if now >= deadline => (
+                Slot::Answer(Answer::Refused {
+                    pending,
+                    exception: Exception::ServerDeviceFailure,
+                }),
+                true,
+            ),
+            (_, Signal::Clear) => (Slot::Empty, true),
+            _ => (self, false),
         }
-        (self, true)
+    }
+}
+impl Slot {
+    /// Gives a question to the application once.
+    fn tell(self) -> (Self, Option<ServerEvent>) {
+        match self {
+            Slot::Question {
+                id,
+                deadline,
+                told: false,
+                pending,
+                bytes,
+                len,
+            } => (
+                Slot::Question {
+                    id,
+                    deadline,
+                    told: true,
+                    pending,
+                    bytes,
+                    len,
+                },
+                Some(ServerEvent::Request {
+                    id,
+                    packet: packet(bytes, len),
+                }),
+            ),
+            _ => (self, None),
+        }
+    }
+
+    /// Gives an answer to the wire and frees the row.
+    fn say(self) -> (Self, Option<Said>) {
+        match self {
+            Slot::Answer(answer) => (Slot::Empty, Some(Said::Send(answer))),
+            _ => (self, None),
+        }
     }
 }
 impl Due for Slot {
     fn due(&self) -> Option<Time> {
-        if matches!(self.phase, SlotPhase::Offered | SlotPhase::Waiting) {
-            Some(self.deadline)
-        } else {
-            None
+        match self {
+            Slot::Question { deadline, .. } => Some(*deadline),
+            _ => None,
         }
     }
 }
 enum Said {
-    Send(Slot),
+    Send(Answer),
     Closed(Error),
 }
 
@@ -415,7 +493,7 @@ impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
     pub fn new(timeout: u64) -> Self {
         Self {
             receiver: Receiver::new(),
-            slots: [Slot::empty(); N],
+            slots: [Slot::Empty; N],
             next_id: Some(0),
             timeout,
             closed: None,
@@ -434,7 +512,7 @@ impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
         each(&mut self.slots, Signal::Expire(now)) != 0
     }
     fn vacancy(&self) -> bool {
-        self.slots.iter().any(|slot| slot.phase == SlotPhase::Empty)
+        self.slots.iter().any(|slot| matches!(slot, Slot::Empty))
     }
 }
 impl<B: AsRef<[u8]>, const N: usize> Takes<Asked> for Server<B, N> {
@@ -470,33 +548,22 @@ impl<B: AsRef<[u8]>, const N: usize> Gives<ServerEvent> for Server<B, N> {
     fn rows(&self) -> usize {
         N
     }
-    fn give(&mut self, i: usize) -> Option<ServerEvent> {
-        let slot = *self.slots.get(i)?;
-        if slot.phase != SlotPhase::Offered {
-            return None;
-        }
-        if !offer(&mut self.slots, Signal::Report(slot.id)) {
-            return None;
-        }
-        Some(ServerEvent::Request {
-            id: slot.id,
-            packet: packet(slot.bytes, slot.len),
-        })
+    fn give(&mut self, row: usize) -> Option<ServerEvent> {
+        let place = self.slots.get_mut(row)?;
+        let (next, event) = place.tell();
+        *place = next;
+        event
     }
 }
 impl<B: AsRef<[u8]>, const N: usize> Gives<Said> for Server<B, N> {
     fn rows(&self) -> usize {
         N
     }
-    fn give(&mut self, i: usize) -> Option<Said> {
-        let slot = *self.slots.get(i)?;
-        if slot.phase != SlotPhase::Answer {
-            return None;
-        }
-        if !offer(&mut self.slots, Signal::Sent(slot.id)) {
-            return None;
-        }
-        Some(Said::Send(slot))
+    fn give(&mut self, row: usize) -> Option<Said> {
+        let place = self.slots.get_mut(row)?;
+        let (next, said) = place.say();
+        *place = next;
+        said
     }
 }
 impl<B: AsRef<[u8]>, const N: usize> Source<ServerEvent> for Server<B, N> {
