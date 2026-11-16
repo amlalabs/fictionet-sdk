@@ -15,3 +15,5 @@ package udpProofs where
   leanOptions := #[⟨`linter.deprecated, false⟩]
 
 @[default_target] lean_lib FictionetEngineUdp
+
+@[default_target] lean_lib Refines
