@@ -172,7 +172,7 @@ impl ReadSettings {
 
 impl Bytewise for ReadSettings {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -185,12 +185,10 @@ impl Bytewise for ReadSettings {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -474,7 +472,7 @@ impl ReadFrame {
 
 impl Bytewise for ReadFrame {
     fn full(&self) -> bool {
-        (self.at == FrameAt::Done) || self.out.is_some()
+        self.at == FrameAt::Done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -487,12 +485,10 @@ impl Bytewise for ReadFrame {
             Ok(Some(value)) => {
                 self.at = FrameAt::Done;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.at = FrameAt::Done;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -710,7 +706,7 @@ impl ReadStreamHeader {
 
 impl Bytewise for ReadStreamHeader {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -723,12 +719,10 @@ impl Bytewise for ReadStreamHeader {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }

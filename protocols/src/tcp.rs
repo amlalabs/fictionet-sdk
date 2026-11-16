@@ -232,7 +232,7 @@ impl HeaderParser {
 }
 impl Bytewise for HeaderParser {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -483,7 +483,7 @@ impl OptionParser {
 }
 impl Bytewise for OptionParser {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -594,7 +594,7 @@ impl Options {
 }
 impl Bytewise for Options {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {

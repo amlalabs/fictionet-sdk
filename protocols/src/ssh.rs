@@ -292,7 +292,7 @@ impl ReadOctets {
 
 impl Bytewise for ReadOctets {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -640,7 +640,7 @@ impl ReadPacket {
 }
 impl Bytewise for ReadPacket {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -940,7 +940,7 @@ impl Lines {
 }
 impl Bytewise for Lines {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {

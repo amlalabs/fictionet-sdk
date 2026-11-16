@@ -334,7 +334,7 @@ pub struct ReadName {
 
 impl Bytewise for ReadName {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -361,12 +361,10 @@ impl Bytewise for ReadName {
                     },
                 })));
                 self.done = true;
-                return;
             }
             Err(error) => {
                 self.out = Some(Err(error));
                 self.done = true;
-                return;
             }
         }
     }
@@ -777,7 +775,7 @@ impl ReadMessage {
 
 impl Bytewise for ReadMessage {
     fn full(&self) -> bool {
-        (self.out.is_some() || matches!(self.stage, Stage::Done)) || self.out.is_some()
+        self.out.is_some() || matches!(self.stage, Stage::Done)
     }
 
     fn byte(&mut self, byte: u8) {

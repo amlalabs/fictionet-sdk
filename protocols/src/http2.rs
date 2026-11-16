@@ -503,7 +503,7 @@ impl FrameParser {
 }
 impl Bytewise for FrameParser {
     fn full(&self) -> bool {
-        (self.state == State::Given) || self.out.is_some()
+        self.state == State::Given || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {

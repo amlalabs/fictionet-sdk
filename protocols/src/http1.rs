@@ -168,7 +168,6 @@ impl Matches {
             }
         }
     }
-    /// (moved below)
     /// Counts `n` bytes as compared.
     fn took(&mut self, n: usize) {
         self.len = self.len.saturating_add(n);

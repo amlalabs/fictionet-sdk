@@ -313,7 +313,7 @@ impl Words {
 
 impl Bytewise for Words {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -326,12 +326,10 @@ impl Bytewise for Words {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -532,7 +530,7 @@ impl Default for EncoderStream {
 
 impl Bytewise for EncoderStream {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -545,12 +543,10 @@ impl Bytewise for EncoderStream {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -695,7 +691,7 @@ impl Default for DecoderStream {
 
 impl Bytewise for DecoderStream {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -708,12 +704,10 @@ impl Bytewise for DecoderStream {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -1134,7 +1128,7 @@ impl Default for FieldSection {
 }
 impl Bytewise for FieldSection {
     fn full(&self) -> bool {
-        (self.out.is_some() || self.state == Reading::Given) || self.out.is_some()
+        self.out.is_some() || self.state == Reading::Given
     }
 
     fn byte(&mut self, byte: u8) {

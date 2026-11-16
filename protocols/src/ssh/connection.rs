@@ -66,7 +66,7 @@ pub struct ReadSignalName {
 }
 impl Bytewise for ReadSignalName {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -192,7 +192,7 @@ impl ReadModes {
 
 impl Bytewise for ReadModes {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -470,7 +470,7 @@ macro_rules! named {
                 }
             }
             impl Bytewise for Reader {
-    fn full(&self) -> bool { (self.done) || self.out.is_some() }
+    fn full(&self) -> bool { self.done || self.out.is_some() }
 
     fn byte(&mut self, byte: u8) {
         if self.full() { return; }
