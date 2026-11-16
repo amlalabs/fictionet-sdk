@@ -2,12 +2,12 @@ use super::*;
 use fictionet_codec::{Fed, Flaw, Layout, Parse};
 use fictionet_protocols::modbus::{Frame, Request, Response};
 
-pub(super) fn parse<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<P::Out, wire::Error>
+pub(super) fn parse<P: Parse>(mut parser: P, now: Time, bytes: &[u8]) -> Result<P::Out, wire::Error>
 where
     P::Error: Into<wire::Error>,
 {
     let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
+    parser.step(now, &mut piece);
     if let Err(error) = parser.end() {
         return Err(error.into());
     }
@@ -86,14 +86,6 @@ impl<B: AsRef<[u8]>> Receiver<B> {
 }
 
 fn request(frame: Frame, function: u8, parsed: Request) -> Result<Pending, wire::Error> {
-    let mut pending = Pending {
-        transaction: frame.transaction,
-        unit: frame.unit,
-        function,
-        address: 0,
-        quantity: 0,
-        value: 0,
-    };
     let (address, quantity, value) = match parsed {
         Request::ReadCoils(r) | Request::ReadDiscreteInputs(r) => (r.address, r.quantity, 0),
         Request::ReadHoldingRegisters(r) | Request::ReadInputRegisters(r) => {
@@ -105,37 +97,52 @@ fn request(frame: Frame, function: u8, parsed: Request) -> Result<Pending, wire:
         Request::WriteMultipleRegisters(r) => (r.address, r.quantity, r.quantity),
         _ => return Err(Flaw::Tag.into()),
     };
-    pending.address = address;
-    pending.quantity = quantity;
-    pending.value = value;
-    Ok(pending)
+    Ok(Pending {
+        transaction: frame.transaction,
+        unit: frame.unit,
+        function,
+        address,
+        quantity,
+        value,
+    })
 }
 
-fn accepts(pending: Pending, frame: Frame, pdu: &[u8]) -> Result<bool, wire::Error> {
-    let function = *pdu.first().ok_or(Flaw::Cut)?;
-    if !matches_header(pending, frame.transaction, frame.unit, function) {
-        return Ok(false);
-    }
-    let accepted = match parse(Response::parser(), pdu)? {
-        Response::Exception(_, _) => true,
-        Response::ReadCoils(r) | Response::ReadDiscreteInputs(r) => {
-            let count = pending.quantity.div_ceil(8);
-            let padding = pending.quantity % 8;
-            let values = r.status.of(pdu).ok_or(Flaw::Span)?;
-            let last = *values.last().ok_or(Flaw::Cut)?;
-            r.status.len() == usize::from(count)
-                && (padding == 0 || u16::from(last) >> padding == 0)
-        }
+// What a response ADU says, for the engine to match against its request.
+// None for a PDU that is not a response this engine reads.
+fn heard(now: Time, frame: Frame, pdu: &[u8]) -> Option<Heard> {
+    let body = match parse(Response::parser(), now, pdu).ok()? {
+        Response::Exception(_, _) => Body::Exception,
+        Response::ReadCoils(r) | Response::ReadDiscreteInputs(r) => Body::Bits {
+            count: r.status.len(),
+            last: *r.status.of(pdu)?.last()?,
+        },
         Response::ReadHoldingRegisters(r) | Response::ReadInputRegisters(r) => {
-            r.values.count == usize::from(pending.quantity)
+            Body::Registers(r.values.count)
         }
-        Response::WriteSingleCoil(r) => matches_write(pending, r.address, r.value),
-        Response::WriteSingleRegister(r) => matches_write(pending, r.address, r.value),
-        Response::WriteMultipleCoils(r) => matches_write(pending, r.address, r.quantity),
-        Response::WriteMultipleRegisters(r) => matches_write(pending, r.address, r.quantity),
-        _ => false,
+        Response::WriteSingleCoil(r) => Body::Written {
+            address: r.address,
+            value: r.value,
+        },
+        Response::WriteSingleRegister(r) => Body::Written {
+            address: r.address,
+            value: r.value,
+        },
+        Response::WriteMultipleCoils(r) => Body::Written {
+            address: r.address,
+            value: r.quantity,
+        },
+        Response::WriteMultipleRegisters(r) => Body::Written {
+            address: r.address,
+            value: r.quantity,
+        },
+        _ => return None,
     };
-    Ok(accepted)
+    Some(Heard {
+        transaction: frame.transaction,
+        unit: frame.unit,
+        function: *pdu.first()?,
+        body,
+    })
 }
 
 fn copy_packet(bytes: &[u8]) -> Result<Packet, wire::Error> {
@@ -147,14 +154,14 @@ fn copy_packet(bytes: &[u8]) -> Result<Packet, wire::Error> {
     Ok(packet(buffer, bytes.len()))
 }
 
-fn submitted<B: AsRef<[u8]>>(piece: Piece<B>) -> Result<Submitted, wire::Error> {
+fn submitted<B: AsRef<[u8]>>(now: Time, piece: Piece<B>) -> Result<Submitted, wire::Error> {
     let bytes = piece.as_ref();
-    let frame = parse(Frame::parser(), bytes)?;
+    let frame = parse(Frame::parser(), now, bytes)?;
     let pdu = frame.pdu.of(bytes).ok_or(Flaw::Span)?;
     let pending = request(
         frame,
         *pdu.first().ok_or(Flaw::Cut)?,
-        parse(Request::parser(), pdu)?,
+        parse(Request::parser(), now, pdu)?,
     )?;
     Ok(Submitted::Request {
         pending,
@@ -163,18 +170,18 @@ fn submitted<B: AsRef<[u8]>>(piece: Piece<B>) -> Result<Submitted, wire::Error> 
 }
 impl<B: AsRef<[u8]>> Client<B> {
     fn pump(&mut self, now: Time) -> bool {
-        if matches!(self.phase, Phase::Closed | Phase::Reply)
-            || matches!(self.receiver.held, Held::Empty)
-        {
+        if !Takes::<Reply>::room(self) || matches!(self.receiver.held, Held::Empty) {
             return false;
         }
         match self.receiver.read(now) {
             Ok(Some((frame, packet))) => {
-                let accepted = frame
+                let said = frame
                     .pdu
                     .of(packet.as_ref())
-                    .is_some_and(|pdu| accepts(self.pending, frame, pdu) == Ok(true));
-                Takes::take(self, now, Reply::Message { packet, accepted });
+                    .and_then(|pdu| heard(now, frame, pdu));
+                if let Some(heard) = said {
+                    Takes::take(self, now, Reply::Message { packet, heard });
+                }
             }
             Ok(None) => {}
             Err(error) => Takes::take(self, now, Reply::Close(error.into())),
@@ -188,11 +195,7 @@ impl<B: AsRef<[u8]>> Timed for Client<B> {
         self.pump(now) || expired
     }
     fn wake(&self) -> Option<Time> {
-        if matches!(self.phase, Phase::Sending | Phase::Waiting) {
-            Some(self.deadline)
-        } else {
-            None
-        }
+        deadline(self.phase)
     }
 }
 impl<B: AsRef<[u8]>> Takes<ClientCommand<B>> for Client<B> {
@@ -201,7 +204,7 @@ impl<B: AsRef<[u8]>> Takes<ClientCommand<B>> for Client<B> {
     }
     fn take(&mut self, now: Time, command: ClientCommand<B>) {
         let input = match command {
-            ClientCommand::Request(piece) => match submitted(piece) {
+            ClientCommand::Request(piece) => match submitted(now, piece) {
                 Ok(input) => input,
                 Err(error) => Submitted::Rejected(error.into()),
             },
@@ -234,16 +237,18 @@ impl<B: AsRef<[u8]>> SM<WireInput<B>> for Client<B> {
         drive(self, now, inputs)
     }
 }
-fn asked(frame: Frame, packet: Packet) -> Result<Asked, wire::Error> {
+fn asked(now: Time, frame: Frame, packet: Packet) -> Result<Asked, wire::Error> {
     let pdu = frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?;
     let function = *pdu.first().ok_or(Flaw::Cut)?;
     let mut pending = Pending {
         transaction: frame.transaction,
         unit: frame.unit,
         function,
-        ..Pending::empty()
+        address: 0,
+        quantity: 0,
+        value: 0,
     };
-    let exception = match parse(Request::parser(), pdu) {
+    let exception = match parse(Request::parser(), now, pdu) {
         Ok(parsed) => match request(frame, function, parsed) {
             Ok(value) => {
                 pending = value;
@@ -266,7 +271,7 @@ impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
             return false;
         }
         match self.receiver.read(now).and_then(|read| match read {
-            Some((frame, packet)) => asked(frame, packet).map(Some),
+            Some((frame, packet)) => asked(now, frame, packet).map(Some),
             None => Ok(None),
         }) {
             Ok(Some(message)) => Takes::take(self, now, message),
@@ -276,23 +281,9 @@ impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
         true
     }
     fn answer(&mut self, now: Time, id: u64, bytes: Piece<B>) {
-        let mut pending = None;
-        let mut at = 0usize;
-        while at < self.slots.len() && pending.is_none() {
-            if let Some(slot) = self.slots.get(at)
-                && answerable(slot.phase, slot.id, id, slot.deadline.0, now.0)
-            {
-                pending = Some(slot.pending);
-            }
-            at = at.saturating_add(1);
-        }
-        let Some(pending) = pending else {
-            return;
-        };
         let data = bytes.as_ref();
-        if let Ok(frame) = parse(Frame::parser(), data)
-            && let Some(pdu) = frame.pdu.of(data)
-            && accepts(pending, frame, pdu) == Ok(true)
+        if let Ok(frame) = parse(Frame::parser(), now, data)
+            && let Some(heard) = frame.pdu.of(data).and_then(|pdu| heard(now, frame, pdu))
             && let Ok(packet) = copy_packet(data)
         {
             Takes::take(
@@ -300,6 +291,7 @@ impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
                 now,
                 Answered {
                     id,
+                    heard,
                     bytes: *packet.buffer(),
                     len: packet.len(),
                 },
@@ -355,24 +347,22 @@ impl<B: AsRef<[u8]>, const N: usize> Source<WireOutput> for Server<B, N> {
     fn next(&mut self) -> Option<WireOutput> {
         match Source::<Said>::next(self)? {
             Said::Closed(error) => Some(WireOutput::Closed(error)),
-            Said::Send(mut slot) => {
-                if let Some(exception) = slot.exception {
-                    let [high, low] = slot.pending.transaction.to_be_bytes();
-                    slot.bytes = [0; wire::MAX_FRAME];
-                    slot.bytes.get_mut(..9)?.copy_from_slice(&[
-                        high,
-                        low,
-                        0,
-                        0,
-                        0,
-                        3,
-                        slot.pending.unit,
-                        slot.pending.function | 0x80,
-                        exception.code(),
-                    ]);
-                    slot.len = 9;
-                }
-                Some(WireOutput::Send(packet(slot.bytes, slot.len)))
+            Said::Send(Answer::Bytes { bytes, len }) => Some(WireOutput::Send(packet(bytes, len))),
+            Said::Send(Answer::Refused { pending, exception }) => {
+                let [high, low] = pending.transaction.to_be_bytes();
+                let mut bytes = [0; wire::MAX_FRAME];
+                bytes.get_mut(..9)?.copy_from_slice(&[
+                    high,
+                    low,
+                    0,
+                    0,
+                    0,
+                    3,
+                    pending.unit,
+                    pending.function | 0x80,
+                    exception.code(),
+                ]);
+                Some(WireOutput::Send(packet(bytes, 9)))
             }
         }
     }
