@@ -560,7 +560,6 @@ fn both_versions_and_every_identifier_length_authenticate_streams_and_crypto() -
                 );
                 if space == Space::Application {
                     server.stream_receive = Some(piece);
-                    server.stream_cursor = 0;
                     let Some(StreamInput::Frame(Frame::Stream {
                         bytes, length, fin, ..
                     })) = Source::<StreamInput<Vec<u8>>>::next(&mut server)
@@ -832,6 +831,7 @@ fn application_and_transport_close_commands_reach_the_peer_in_both_versions() ->
                 .ok_or(Error::Encoding)?;
             let tag = end.checked_sub(16).ok_or(Error::Encoding)?;
             let (frame, _) = parse(
+                Time(0),
                 wire::Frame::parser(),
                 datagram.bytes.get(start..tag).ok_or(Error::Encoding)?,
             )?;

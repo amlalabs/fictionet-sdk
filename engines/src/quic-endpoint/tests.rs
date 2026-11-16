@@ -857,7 +857,7 @@ fn version_negotiation_echoes_invariants_and_never_answers_itself() -> Result<()
         for item in versions.items(wire) {
             assert!(matches!(item.value, VERSION_1 | VERSION_2));
         }
-        let route = decode(wire)?;
+        let route = decode(Time(0), wire)?;
         assert!(route.version == 0);
         receive(&mut machine, 0, peer(1), wire.to_vec());
         assert!(Source::<NetworkOutput<_>>::next(&mut machine).is_none());
@@ -1059,7 +1059,7 @@ fn routing_parser_ignores_protected_bits_and_preserves_spans_at_every_cut() -> R
     for version in [VERSION_1, VERSION_2] {
         let mut wire = packet(version, &[31; 12], &[17; 8], &[13; 32])?;
         *wire.first_mut().ok_or(Error::Encoding)? |= 15;
-        let expected = decode(&wire)?;
+        let expected = decode(Time(0), &wire)?;
         for cut in 0..=expected.end {
             let mut parser = ReadRoute::new(8).or(Err(Error::Encoding))?;
             parser.step(

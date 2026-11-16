@@ -55,6 +55,7 @@ impl<A: Aead> Keys<A> {
 
     fn open(
         &self,
+        now: Time,
         bytes: &mut [u8],
         pn: usize,
         largest: Option<u64>,
@@ -69,6 +70,7 @@ impl<A: Aead> Keys<A> {
         let mask = A::header_mask(&self.header, sample).or(Err(Error::Protection))?;
         let length = quic::unprotect_header(&mask, bytes, pn).or(Err(Error::Protection))?;
         let (number, _) = parse(
+            now,
             wire::PacketNumber::parser(u8::try_from(length).or(Err(Error::Encoding))?)
                 .or(Err(Error::Encoding))?,
             bytes.get(pn..).ok_or(Error::Encoding)?,
@@ -180,6 +182,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             return Ok((Space::Application, end, bytes.len()));
         }
         let (header, used) = parse(
+            self.now,
             wire::LongFields::parser(),
             bytes.get(1..).ok_or(Error::Encoding)?,
         )?;
@@ -205,6 +208,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         let space = match (self.settings.version, kind) {
             (wire::VERSION_1, 0) | (wire::VERSION_2, 1) => {
                 let (_, used) = parse(
+                    self.now,
                     wire::Octets::parser(),
                     bytes.get(at..).ok_or(Error::Encoding)?,
                 )?;
@@ -215,6 +219,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             _ => return Err(Error::Encoding),
         };
         let (length, used) = parse(
+            self.now,
             wire::VarInt::parser(),
             bytes.get(at..).ok_or(Error::Encoding)?,
         )?;
@@ -228,9 +233,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         Ok((space, at, end))
     }
 
-    pub(super) fn receive_datagram(&mut self, bytes: &mut [u8]) -> Result<(), Error> {
+    /// True when the datagram holds frames for the streams neighbor.
+    pub(super) fn receive_datagram(&mut self, bytes: &mut [u8]) -> Result<bool, Error> {
         if !state::sending(self.state) {
-            return Ok(());
+            return Ok(false);
         }
         if bytes.len() > wire::MAX_DATAGRAM {
             return Err(Error::Encoding);
@@ -239,6 +245,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         let mut count = 0usize;
         let mut result = Ok(());
         let mut attributed = false;
+        let mut streams = false;
         let datagram_length = bytes.len();
         while at < bytes.len()
             && result.is_ok()
@@ -249,6 +256,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                 bytes.get_mut(at..).ok_or(Error::Encoding)?,
                 datagram_length,
                 &mut attributed,
+                &mut streams,
             ) {
                 Ok(used) => at = at.saturating_add(used),
                 Err(error) => result = Err(error),
@@ -260,7 +268,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                 .received_bytes
                 .saturating_add(u64::try_from(bytes.len()).or(Err(Error::Capacity))?);
         }
-        result
+        result.map(|()| streams)
     }
 
     fn receive_packet(
@@ -268,6 +276,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         bytes: &mut [u8],
         datagram_length: usize,
         attributed: &mut bool,
+        streams: &mut bool,
     ) -> Result<usize, Error> {
         let (space, pn, end) = self.invariant(bytes)?;
         if space == Space::Initial && self.settings.role == Role::Server && datagram_length < 1200 {
@@ -284,12 +293,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         let slot = self.space_ref(space)?;
         let key = slot.read.as_ref().ok_or(Error::Keys)?;
         let packet = bytes.get_mut(..end).ok_or(Error::Encoding)?;
-        let (number, body) = key.open(packet, pn, slot.largest)?;
+        let (number, body) = key.open(self.now, packet, pn, slot.largest)?;
         if !self.authenticated {
             self.authenticated = true;
             self.authenticated_pending = true;
         }
         let (decoded, used) = parse(
+            self.now,
             wire::ReadPacket::new(self.settings.local_id.bytes().len()).or(Err(Error::Encoding))?,
             packet,
         )
@@ -317,7 +327,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             return Ok(end);
         }
         let tag = end.checked_sub(16).ok_or(Error::Encoding)?;
-        let eliciting = self.frames(space, packet.get(body..tag).ok_or(Error::Encoding)?)?;
+        let eliciting = self.frames(
+            space,
+            packet.get(body..tag).ok_or(Error::Encoding)?,
+            streams,
+        )?;
         let capacity = self.settings.sent_capacity.max(1024);
         let slot = self.space_mut(space)?;
         slot.largest = Some(match slot.largest {
@@ -754,9 +768,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<Datagram<B>>
     }
 }
 
-pub(super) fn parse<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<(P::Out, usize), Error> {
+pub(super) fn parse<P: Parse>(
+    now: Time,
+    mut parser: P,
+    bytes: &[u8],
+) -> Result<(P::Out, usize), Error> {
     let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
+    parser.step(now, &mut piece);
     let result = match parser.next() {
         Some(Ok(Fed::Last(value))) => Some(value),
         Some(Err(_)) | Some(Ok(Fed::More(_))) => return Err(Error::Encoding),
@@ -785,7 +803,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let mut identifiers = Vec::new();
         while at < bytes.len() {
             let rest = bytes.get(at..).ok_or(Error::TransportParameter)?;
-            let (parameter, used) = parse(wire::TransportParameter::parser(), rest)
+            let (parameter, used) = parse(self.now, wire::TransportParameter::parser(), rest)
                 .or(Err(Error::TransportParameter))?;
             if used == 0 {
                 return Err(Error::TransportParameter);
@@ -849,13 +867,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
-    pub(super) fn frames(&mut self, space: Space, bytes: &[u8]) -> Result<bool, Error> {
+    pub(super) fn frames(
+        &mut self,
+        space: Space,
+        bytes: &[u8],
+        streams: &mut bool,
+    ) -> Result<bool, Error> {
         let mut at = 0;
         let mut eliciting = false;
         let mut result = Ok(());
         while at < bytes.len() && result.is_ok() && state::receiving(self.state) {
             let remaining = bytes.get(at..).ok_or(Error::Encoding)?;
-            match parse(wire::Frame::parser(), remaining) {
+            match parse(self.now, wire::Frame::parser(), remaining) {
                 Ok((frame, used)) if used > 0 => {
                     eliciting |= !matches!(
                         frame,
@@ -865,7 +888,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                             | wire::Frame::ConnectionClose(_)
                             | wire::Frame::ApplicationClose(_)
                     );
-                    result = self.frame(space, frame, remaining);
+                    result = self.frame(space, frame, remaining, streams);
                     at = at.checked_add(used).ok_or(Error::Encoding)?;
                 }
                 _ => result = Err(Error::Encoding),
@@ -1025,9 +1048,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                 .and_then(|n| n.checked_add(data.start))
                 .ok_or(Error::Encoding)?;
             let mut payload = Piece::new(bytes.buffer().clone());
-            for _ in 0..skip {
-                let _ = Source::<u8>::next(&mut payload);
-            }
+            payload.skip(skip);
             payload.truncate(data.len());
             return Ok(Some(Frame::Stream {
                 stream,
@@ -1112,6 +1133,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
     ) -> Result<Option<Frame<B>>, Error> {
         while at < tag {
             let (frame, used) = parse(
+                self.now,
                 wire::Frame::parser(),
                 bytes.as_ref().get(at..tag).ok_or(Error::Encoding)?,
             )?;

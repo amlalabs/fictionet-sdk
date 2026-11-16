@@ -17,6 +17,13 @@ fn above(h: &mut Http3<Vec<u8>>, command: Command<Vec<u8>>) {
     h.step(Time(0), &mut FromIter(core::iter::once(command)));
 }
 
+fn resume(h: &mut Http3<Vec<u8>>) {
+    h.step(
+        Time(0),
+        &mut FromIter(core::iter::empty::<Command<Vec<u8>>>()),
+    );
+}
+
 fn drain(h: &mut Http3<Vec<u8>>) -> Vec<QuicCommand<Vec<u8>>> {
     let mut commands = Vec::new();
     while let Some(command) = Source::<QuicCommand<Vec<u8>>>::next(h) {
@@ -200,10 +207,12 @@ fn request_body_and_trailers_survive_every_byte_boundary_and_obey_read_credit() 
             }
         }
         assert!(received.as_slice() == body);
+        resume(&mut h);
         assert!(matches!(
             Source::<Event<Vec<u8>>>::next(&mut h),
             Some(Event::Trailers { .. })
         ));
+        resume(&mut h);
         assert!(matches!(
             Source::<Event<Vec<u8>>>::next(&mut h),
             Some(Event::End { .. })
@@ -463,7 +472,7 @@ fn static_and_huffman_fields_are_decoded_and_dynamic_references_are_rejected() -
         &mut wire,
         4096,
     )?;
-    let fields = decode(&wire, 4096)?;
+    let fields = decode(Time(0), &wire, 4096)?;
     assert!(fields_valid(&fields, false, false).is_ok());
     let authority = fields.last().ok_or(code::INTERNAL_ERROR)?;
     assert!(authority.value.as_slice() == name);
@@ -479,7 +488,7 @@ fn static_and_huffman_fields_are_decoded_and_dynamic_references_are_rejected() -
         &mut dynamic,
         4096,
     )?;
-    assert!(decode(&dynamic, 4096).is_err());
+    assert!(decode(Time(0), &dynamic, 4096).is_err());
     Ok(())
 }
 
@@ -704,7 +713,11 @@ fn direct_quic_stream_calls_deliver_a_request_and_response() -> Result<(), u64> 
         .found();
     match result.payload {
         fictionet_protocols::http3::Payload::Headers(span) => {
-            let fields = decode(span.of(&response_bytes).ok_or(code::INTERNAL_ERROR)?, 4096)?;
+            let fields = decode(
+                Time(0),
+                span.of(&response_bytes).ok_or(code::INTERNAL_ERROR)?,
+                4096,
+            )?;
             assert!(fields_valid(&fields, false, true).is_ok());
         }
         _ => return Err(code::INTERNAL_ERROR),
