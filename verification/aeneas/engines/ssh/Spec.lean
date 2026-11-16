@@ -912,21 +912,28 @@ def State.mayOpen (s : State) : OpenKind → Bool
   | .x11 _ _ => s.channels.any (fun c => c.session && c.x11 != .off && !c.sentClose)
   | _ => false
 
-/- RFC 4254 section 7.1: the engine keeps bind addresses up to 255 bytes;
-   a longer one, or any other global name, is refused without a decision. -/
+/- RFC 4254 section 7.1: the engine keeps bind addresses up to 255 bytes,
+   and TCP ports are 16 bits; a longer address, a larger port, or any other
+   global name is refused without a decision. -/
 def Global.known : Global → Bool
-  | .tcpipForward a _ | .cancelForward a _ => decide (a.length ≤ 255)
+  | .tcpipForward a p | .cancelForward a p => decide (a.length ≤ 255 ∧ p < 65536)
   | .other => false
 
+/- RFC 4254 section 7.1: the lowest unprivileged port, the least a port-0
+   bind may report. -/
+def unprivileged : Nat := 1024
+
 /- RFC 4254 section 7.1: the listener table after an answered request, or
-   none when the request fails. Port 0 binds the port the application
-   reports; a listener is bound once, and only a bound one is cancelled. -/
+   none when the request fails. Port 0 binds the unprivileged port the
+   application reports; a listener is bound once, and only a bound one is
+   cancelled. -/
 def forwardResult (listeners : List (List UInt8 × Nat)) (capacity : Nat) (g : Global)
     (accepted : Bool) (bound : Nat) : Option (List (List UInt8 × Nat)) :=
   if accepted then
     match g with
     | .tcpipForward a p =>
-      if (if p = 0 then bound else p) ≠ 0 ∧ a.length ≤ 255 ∧ listeners.length < capacity ∧
+      if (p = 0 → unprivileged ≤ bound) ∧
+          (if p = 0 then bound else p) < 65536 ∧ a.length ≤ 255 ∧ listeners.length < capacity ∧
           (a, if p = 0 then bound else p) ∉ listeners
       then some (listeners ++ [(a, if p = 0 then bound else p)]) else none
     | .cancelForward a p =>
@@ -1587,10 +1594,11 @@ theorem mayOpen_x11 (s : State) (o : List UInt8) (op : Nat) :
   simp [State.mayOpen, and_assoc]
 
 /- RFC 4254 section 7.1: a successful reply carries a port only for a
-   request for port 0, and then the nonzero port the application bound. -/
+   request for port 0, and then the unprivileged 16-bit port the
+   application bound. -/
 theorem bound_port_only_for_zero (s : State) (g : Global) (accepted : Bool) (bound n : Nat)
     (h : globalOutput s g accepted bound = .globalReply true (some n)) :
-    ∃ a, g = .tcpipForward a 0 ∧ n = bound ∧ bound ≠ 0 := by
+    ∃ a, g = .tcpipForward a 0 ∧ n = bound ∧ unprivileged ≤ bound ∧ bound < 65536 := by
   unfold globalOutput at h
   split at h
   · rename_i l hl
@@ -1601,7 +1609,7 @@ theorem bound_port_only_for_zero (s : State) (g : Global) (accepted : Bool) (bou
         simp only [boundPort, Output.globalReply.injEq, true_and, Option.some.injEq] at h
         simp only [forwardResult] at hl
         split_ifs at hl with hacc hok
-        · exact ⟨a, rfl, h.symm, by simpa using hok.1⟩
+        · exact ⟨a, rfl, h.symm, by simpa using hok.1, by simpa using hok.2.1⟩
       | succ k => simp [boundPort] at h
     | cancelForward a p => simp [boundPort] at h
     | other => simp [boundPort] at h
@@ -1631,6 +1639,37 @@ theorem cancel_unbinds (listeners : List (List UInt8 × Nat)) (capacity : Nat) (
   simp only [Option.some.injEq] at h
   subst h
   simp
+
+/- RFC 4254 section 7.1: every bound listener has a 16-bit TCP port. -/
+theorem listener_ports_fit (listeners : List (List UInt8 × Nat)) (capacity : Nat) (g : Global)
+    (accepted : Bool) (bound : Nat) (l : List (List UInt8 × Nat))
+    (h : forwardResult listeners capacity g accepted bound = some l)
+    (hl : ∀ e ∈ listeners, e.2 < 65536) : ∀ e ∈ l, e.2 < 65536 := by
+  simp only [forwardResult] at h
+  split_ifs at h with hacc
+  · cases g with
+    | tcpipForward a p =>
+      simp only at h
+      by_cases hok : (p = 0 → unprivileged ≤ bound) ∧ (if p = 0 then bound else p) < 65536 ∧
+          a.length ≤ 255 ∧ listeners.length < capacity ∧
+          (a, if p = 0 then bound else p) ∉ listeners
+      · rw [ite_eq_left hok, Option.some.injEq] at h
+        subst h
+        intro e he
+        simp only [List.mem_append, List.mem_singleton] at he
+        rcases he with he | rfl
+        · exact hl e he
+        · exact hok.2.1
+      · rw [ite_eq_right hok] at h
+        simp at h
+    | cancelForward a p =>
+      simp only at h
+      split_ifs at h
+      simp only [Option.some.injEq] at h
+      subst h
+      intro e he
+      exact hl e (List.mem_filter.mp he).1
+    | other => simp at h
 
 /- RFC 4254 section 4: global replies leave in request order. A step that
    replies to a global request answers the oldest pending global request. -/

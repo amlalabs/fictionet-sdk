@@ -512,13 +512,13 @@ where
                     originator_port,
                 } => channel::OpenKind::ForwardedTcpIp(channel::TcpIp {
                     host: first,
-                    port,
+                    port: u32::from(port),
                     originator: second,
-                    originator_port,
+                    originator_port: u32::from(originator_port),
                 }),
                 Opening::X11 { originator_port } => channel::OpenKind::X11(channel::X11 {
                     originator: second,
-                    originator_port,
+                    originator_port: u32::from(originator_port),
                 }),
             };
             self.encode::<channel::Message>(

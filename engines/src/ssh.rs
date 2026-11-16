@@ -32,6 +32,8 @@ const BUFFER: usize = 4096;
 const RECEIVE: usize = 4096;
 /// The longest bind address a forwarding listener keeps (RFC 4254 section 7.1).
 const ADDRESS: usize = 255;
+/// The lowest unprivileged TCP port, the least a port-0 bind may report.
+const UNPRIVILEGED: u16 = 1024;
 /// Channel open failure reasons, RFC 4254 section 5.1.
 const PROHIBITED: u32 = 1;
 const UNKNOWN: u32 = 3;
@@ -131,8 +133,9 @@ pub enum Event {
 /// Writable credit closes only its channel. Read credit is additive.
 /// RequestResult answers channel requests and direct-tcpip opens.
 /// GlobalResult's port is the port bound, sent back only when the request
-/// asked for port 0. Forward opens a forwarded-tcpip channel for a
-/// listener the peer had bound; Confirmed or Refused answers its token.
+/// asked for port 0; for that request it must be an unprivileged port, 1024
+/// or above (RFC 4254 section 7.1). Forward opens a forwarded-tcpip channel
+/// for a listener the peer had bound; Confirmed or Refused answers its token.
 /// X11 opens an x11 channel while a session has X11 forwarding accepted.
 /// ExitStatus and ExitSignal report that the program ended; the notice
 /// leaves after the channel's queued data and before its EOF and CLOSE,
@@ -149,19 +152,19 @@ pub enum Command<B> {
     GlobalResult {
         pending: u64,
         accepted: bool,
-        port: u32,
+        port: u16,
     },
     Forward {
         token: u64,
         address: Piece<B>,
-        port: u32,
+        port: u16,
         originator: Piece<B>,
-        originator_port: u32,
+        originator_port: u16,
     },
     X11 {
         token: u64,
         originator: Piece<B>,
-        originator_port: u32,
+        originator_port: u16,
     },
     ExitStatus {
         channel: u32,
@@ -199,8 +202,8 @@ enum Protection<A> {
 /// What a channel this side opens asks the peer for, RFC 4254 section 7.2.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opening {
-    Forwarded { port: u32, originator_port: u32 },
-    X11 { originator_port: u32 },
+    Forwarded { port: u16, originator_port: u16 },
+    X11 { originator_port: u16 },
 }
 
 /// An exit notification the application reported, waiting to be sent
@@ -246,7 +249,7 @@ enum Local {
 #[derive(Clone, Copy)]
 struct Listener {
     bound: bool,
-    port: u32,
+    port: u16,
     length: usize,
     address: [u8; ADDRESS],
 }
@@ -695,7 +698,7 @@ struct Pending {
     deadline: Time,
     reported: bool,
     answer: Option<bool>,
-    port: u32,
+    port: u16,
     /// REQUEST_FAILUREs owed to global requests that arrived before this
     /// reply-wanted one and took no decision; they leave before its reply.
     before: u64,
@@ -738,7 +741,7 @@ enum PendingSignal {
     Notice,
     Answer {
         accepted: bool,
-        port: u32,
+        port: u16,
     },
     Reject,
     /// Owes this many earlier refusals before the reply.
@@ -1324,7 +1327,7 @@ where
         vacant
     }
 
-    fn listener(&self, address: &[u8], port: u32) -> Option<usize> {
+    fn listener(&self, address: &[u8], port: u16) -> Option<usize> {
         let mut found = None;
         for (i, entry) in self.listeners.iter().enumerate() {
             if entry.bound
@@ -1389,7 +1392,7 @@ where
         &mut self,
         slot: Pending,
         request: channel::GlobalRequest,
-    ) -> Result<Option<Option<u32>>, Error> {
+    ) -> Result<Option<Option<u16>>, Error> {
         if slot.answer != Some(true) {
             return Ok(None);
         }
@@ -1406,10 +1409,15 @@ where
             .offset
             .checked_add(forward.address.end)
             .ok_or(Error::Limit)?;
-        let port = if forward.port == 0 && !cancel {
+        // TCP ports are 16 bits; a port-0 request binds the unprivileged
+        // port the application chose (RFC 4254 section 7.1).
+        let Ok(asked) = u16::try_from(forward.port) else {
+            return Ok(None);
+        };
+        let port = if asked == 0 && !cancel {
             slot.port
         } else {
-            forward.port
+            asked
         };
         let mut free = None;
         for (i, entry) in self.listeners.iter().enumerate() {
@@ -1423,7 +1431,11 @@ where
         let Some(index) = target else {
             return Ok(None);
         };
-        if !cancel && (port == 0 || address.len() > ADDRESS || existing.is_some()) {
+        if !cancel
+            && ((asked == 0 && port < UNPRIVILEGED)
+                || address.len() > ADDRESS
+                || existing.is_some())
+        {
             return Ok(None);
         }
         let entry = self.listeners.get_mut(index).ok_or(Error::Limit)?;
@@ -1435,7 +1447,7 @@ where
         entry.bound = true;
         entry.port = port;
         entry.length = address.len();
-        Ok(Some(if forward.port == 0 { Some(port) } else { None }))
+        Ok(Some(if asked == 0 { Some(port) } else { None }))
     }
 
     fn insert(&mut self, question: Question) -> Result<usize, Error> {
@@ -1678,7 +1690,7 @@ where
                 let known = match value.request {
                     channel::GlobalRequest::TcpIpForward(forward)
                     | channel::GlobalRequest::CancelTcpIpForward(forward) => {
-                        forward.address.len() <= ADDRESS
+                        forward.address.len() <= ADDRESS && u16::try_from(forward.port).is_ok()
                     }
                     channel::GlobalRequest::Other { .. } => false,
                 };
@@ -2067,7 +2079,7 @@ where
                             channel::Message::RequestSuccess(channel::Success {
                                 data: Span { start: 0, end: 4 },
                             }),
-                            port.to_be_bytes(),
+                            u32::from(port).to_be_bytes(),
                         ),
                         Some(None) => (
                             channel::Message::RequestSuccess(channel::Success {
