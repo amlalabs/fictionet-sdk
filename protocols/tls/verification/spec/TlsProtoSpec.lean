@@ -1,6 +1,5 @@
 import Charsets.Repertoire
 import X509ProtoSpec
-import KeysProtoSpec
 
 /-!
 # TLS 1.3 wire specification (RFC 8446)
@@ -2439,23 +2438,37 @@ def CertificateAlert (a : UInt8) : Prop :=
   a = Alert.certificateUnknown ∨ a = Alert.unknownCa ∨
   a = Alert.badCertificateStatusResponse
 
+/-- RFC 8446 section 4.2.3 and RFC 8017 Appendix B.1: the digest OID in
+the certificate signature's PSS hash and MGF1 algorithm identifiers. -/
+def SignatureHash.oid : SignatureHash → X509Spec.Oid
+  | .sha1 => [1, 3, 14, 3, 2, 26]
+  | .sha256 => [2, 16, 840, 1, 101, 3, 4, 2, 1]
+  | .sha384 => [2, 16, 840, 1, 101, 3, 4, 2, 2]
+  | .sha512 => [2, 16, 840, 1, 101, 3, 4, 2, 3]
+
 /-- RFC 8446 section 4.2.3, RSASSA-PSS PSS certificate signatures:
 parameters are DER RSASSA-PSS-params, use the scheme's hash for both the
 signature and MGF1, have digest-sized salt and trailer one, and are
 identical to the signing public key's parameters when those are present.
-This equality is stricter than RFC 4055's generic minimum-salt rule. -/
+RFC 8017 Appendix A.2.3 gives EXPLICIT tags. For the TLS PSS schemes the
+hash, MGF1 hash and salt are not their SHA-1/twenty-octet defaults, so all
+three fields occur; trailerField is its default one and is omitted in DER.
+RFC 8017 Appendix B.1 permits absent or NULL hash parameters. The exact
+parameter equality is stricter than RFC 4055's generic minimum-salt rule. -/
 def PssCertificateParametersOk (hash : SignatureHash) (signature : Bytes)
     (key : Option Bytes) : Prop :=
-  ∃ tree params, Keys.Encodes .der tree signature ∧ Keys.PssParamsTlv .der tree params ∧
-    (let digest : Keys.Digest := match hash with
-      | .sha1 => .sha1 | .sha256 => .sha256 | .sha384 => .sha384 | .sha512 => .sha512
-     Keys.digestOf params.hashAlgorithm = some digest ∧
-     Keys.HashParamsOk params.hashAlgorithm ∧
-     params.maskGenAlgorithm.algorithm = Keys.oidMgf1 ∧
-     ∃ mgfHash, Keys.Mgf1HashOf params.maskGenAlgorithm mgfHash ∧
-       Keys.digestOf mgfHash = some digest ∧ Keys.HashParamsOk mgfHash) ∧
-    params.saltLength = Int.ofNat hash.length ∧ params.trailerField = 1 ∧
-    (∀ publicParameters, key = some publicParameters → signature = publicParameters)
+  hash ≠ .sha1 ∧
+  (∃ hashNull mgfHashNull : Bool,
+    let hashId := fun includeNull =>
+      (X509Spec.AlgorithmIdentifier.mk hash.oid
+        (if includeNull then some (.prim (X509Spec.tU 5) []) else none)).der
+    signature = (X509Spec.seqDer [
+      .cons (X509Spec.tC 0) [hashId hashNull],
+      .cons (X509Spec.tC 1) [
+        (X509Spec.AlgorithmIdentifier.mk [1, 2, 840, 113549, 1, 1, 8]
+          (some (hashId mgfHashNull))).der],
+      .cons (X509Spec.tC 2) [X509Spec.intDer (Int.ofNat hash.length)]]).encode) ∧
+  (∀ publicParameters, key = some publicParameters → signature = publicParameters)
 
 /-- RFC 7250 section 3: exactly a DER SubjectPublicKeyInfo, including
 well-formed algorithm parameters and no trailing bytes. -/
@@ -5836,6 +5849,30 @@ private def exampleRsaModulus : Bytes :=
    0x37, 0x6D, 0x69, 0x82, 0xD6, 0xC6, 0xC4, 0xBE, 0xF2, 0x34,
    0xA5, 0xC9, 0xA6, 0x19, 0x53, 0x32, 0x7A, 0x86, 0x0E, 0x91,
    0x82, 0x0F, 0xA1, 0x42, 0x54, 0xAA, 0x01]
+
+private def examplePssSha256Parameters : Bytes :=
+  [0x30, 0x34,
+   0xA0, 0x0F, 0x30, 0x0D, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
+   0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00,
+   0xA1, 0x1C, 0x30, 0x1A, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86,
+   0xF7, 0x0D, 0x01, 0x01, 0x08, 0x30, 0x0D, 0x06, 0x09, 0x60,
+   0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00,
+   0xA2, 0x03, 0x02, 0x01, 0x20]
+
+/-- RFC 8446 section 4.2.3 and RFC 8017 Appendix A.2.3: SHA-256 PSS
+certificate parameters with digest-sized salt and the default trailer omitted. -/
+example : PssCertificateParametersOk .sha256 examplePssSha256Parameters none := by
+  refine ⟨by decide, ⟨true, true, ?_⟩, ?_⟩
+  · decide +kernel
+  · intro parameters impossible
+    cases impossible
+
+/-- RFC 8446 section 4.2.3: present signing-key parameters must be identical. -/
+example : ¬ PssCertificateParametersOk .sha256 examplePssSha256Parameters (some []) := by
+  intro valid
+  have mismatch := valid.2.2 [] rfl
+  have different : examplePssSha256Parameters ≠ [] := by decide +kernel
+  exact different mismatch
 
 set_option maxRecDepth 4096 in
 /-- RFC 7250 Appendix A, Figures 9 and 10: all 162 octets of the
