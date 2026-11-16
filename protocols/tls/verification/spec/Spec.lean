@@ -32,7 +32,9 @@ and imports no translation of any implementation, so it can judge one.
   may be accepted exactly when no `must` rule fires, and may be rejected
   with alert `a` exactly when some rule (`must` or `may`) with alert `a`
   fires. When several rules fire the RFC gives no priority, so any of their
-  alerts is allowed. The §6 "illegal_parameter" rule is applied to fields
+  alerts is allowed. Wherever rejecting is allowed, closing the connection
+  without any alert is allowed too (§6.2: an endpoint "SHOULD send an
+  appropriate fatal alert and MUST close the connection"). The §6 "illegal_parameter" rule is applied to fields
   whose value the RFC fixes or constrains; it is not applied to offer lists
   (cipher suites, groups, signature schemes, versions, PSK modes), where
   §3.5 ("Implementations need to be able to parse and ignore unknown
@@ -52,9 +54,10 @@ and imports no translation of any implementation, so it can judge one.
 ## Scope
 
 RFC 8446 §4 (handshake messages, all of them), every extension of §4.2,
-§5 (record layer, record protection framing, nonce, padding, limits), §6
-(alerts and closure), with the parts of §2, §9.2, §9.3 and Appendix D that
-those sections point to. TLS 1.3 only: a Fictionet TLS stack speaks
+§5 (record layer, record protection framing, nonce, padding, limits, and
+which traffic key protects each record), §6 (alerts and closure), with
+the parts of §2, §9.1, §9.2, §9.3 and Appendix D that those sections point
+to. TLS 1.3 only: a Fictionet TLS stack speaks
 TLS 1.3, so every rule for negotiating TLS 1.2 or older is reduced to the
 rule for a TLS 1.3-only endpoint (abort with "protocol_version", plus the
 downgrade sentinel check of §4.1.3).
@@ -103,9 +106,24 @@ RFC 7919 Appendix A.
   ("Clients MUST only resume if the new SNI value is valid for the server
   certificate presented in the original session") depends on certificate
   contents and goes with X.509 above.
-* GREASE values (RFC 8701) and record_size_limit (RFC 8449): defined by
-  other RFCs than those this spec covers. A receiver following this spec
-  ignores them as unknown values and unrecognized extensions (§9.3).
+* Sending GREASE values (RFC 8701) or record_size_limit (RFC 8449): a
+  stock Fictionet client or server does not offer them (the scope rule).
+  Receiving them from a stock peer is in scope and stated: a GREASE value
+  in an offer list is an unknown value the server ignores (§3.5, §4.1.2,
+  §9.3) and never selects (it is in no policy list), so RFC 8701's "MUST
+  NOT negotiate any GREASE value when offered in a ClientHello" (§3.2)
+  holds; a GREASE or record_size_limit extension in a ClientHello is an
+  unrecognized extension the server ignores (§4.1.2 "Servers MUST ignore
+  unrecognized extensions"; RFC 8449 binds only endpoints that implement
+  it). RFC 8701 §3.1 and §4.1 make an endpoint fail the connection when its
+  peer negotiates a GREASE value; with no GREASE value offered, those are
+  the rules this spec already states for values the endpoint never
+  offered: a cipher suite or version not offered ("illegal_parameter",
+  §4.1.3, §4.2.1), an extension not requested ("unsupported_extension",
+  §4.2), a CertificateVerify algorithm the receiver cannot verify with the
+  peer's key (§4.4.3). GREASE values in a CertificateRequest or
+  NewSessionTicket are unknown values and extensions the client ignores
+  (RFC 8701 §4.2).
 * SHOULD and RECOMMENDED statements: not requirements. They are noted where
   they sit next to a MUST.
 -/
@@ -1136,7 +1154,10 @@ inductive Strength where
 /-- What a receiver does with one message. -/
 inductive Outcome (α : Type) where
   | accept (v : α)
+  /-- Send this fatal alert and close the connection. -/
   | reject (alert : UInt8)
+  /-- Close the connection without sending an alert. -/
+  | close
 
 /-- §6: the allowed outcomes of receiving the bytes `b` of a message with
 grammar `parses` and receiver rules `fault`.
@@ -1144,6 +1165,13 @@ grammar `parses` and receiver rules `fault`.
 * Unparseable bytes: reject with "decode_error" only.
 * Parsed value: accept exactly when no `must` rule fires; reject with alert
   `a` exactly when a rule with alert `a` fires.
+* Closing without an alert is allowed exactly when rejecting is allowed:
+  §6.2 "Whenever an implementation encounters a fatal error condition, it
+  SHOULD send an appropriate fatal alert and MUST close the connection",
+  and "The phrases "terminate the connection with an X alert" and "abort
+  the handshake with an X alert" mean that the implementation MUST send
+  alert X if it sends any alert." So every rule fixes which alert may be
+  sent, and none forces an alert to be sent.
 
 Rules phrased "abort the handshake" with no named alert are stated with a
 free alert argument: §6.2 says the implementation then only "SHOULD send
@@ -1155,6 +1183,8 @@ def Receive {α : Type} (parses : Bytes → α → Prop)
   | .reject a =>
     ((¬ ∃ v, parses b v) ∧ a = Alert.decodeError) ∨
     (∃ v, parses b v ∧ ∃ s, fault v s a)
+  | .close =>
+    (¬ ∃ v, parses b v) ∨ (∃ v, parses b v ∧ ∃ s a, fault v s a)
 
 /-! ## §4.2 Rules on every extension block -/
 
@@ -1419,6 +1449,22 @@ inductive ClientHelloFault (ctx : ServerHelloCtx) (ch : ClientHello) :
   | sharesWithoutGroups (ks : List KeyShareEntry) :
       ExtIs ch.exts ExtType.keyShare keyShareCH ks → ks ≠ [] →
       ¬ HasExt ch.exts ExtType.supportedGroups →
+      ClientHelloFault ctx ch .may Alert.illegalParameter
+  /-- §4.2.8.1 "Peers MUST validate each other's public key Y by ensuring
+  that 1 < Y < p-1", §4.2.8.2 "peers MUST validate each other's public
+  value Q by ensuring that the point is a valid point on the elliptic
+  curve", and the X25519/X448 lengths; §6 gives "a DHE share of p - 1" as
+  its example of "illegal_parameter". A server uses only the share of the
+  group it selects, and which group that is is its choice (§4.2.8), so
+  here, where that choice is not yet made, rejecting an invalid share is
+  allowed. That the server never uses an invalid share, and so must abort
+  when every choice open to it would, is stated by `ServerHelloOk`
+  (`ClientShareValid`) and `ServerAbort.invalidShare`. `ShareValid` holds
+  of any value for a group outside §4.2.7, so this fires only for groups
+  the RFC defines. -/
+  | invalidShare (ks : List KeyShareEntry) (e : KeyShareEntry) :
+      ExtIs ch.exts ExtType.keyShare keyShareCH ks → e ∈ ks →
+      ¬ ShareValid e.group e.keyExchange →
       ClientHelloFault ctx ch .may Alert.illegalParameter
   /-- §4.2.11: binders are "one for each value in the identities list";
   a count mismatch is semantically invalid (§6). -/
@@ -1850,6 +1896,10 @@ structure CertificateCtx where
   responses)"). -/
   requests : List (Bytes × List UInt16)
   chain : ChainResult
+  /-- The result of checking an OCSP response stapled to an entry (RFC 6066
+  §8 "MUST check the OCSP response"), an input: OCSP response contents are
+  outside TLS, as certificate contents are. -/
+  ocspSatisfactory : CertificateEntry → Bytes → Prop
 
 inductive CertificateFault (ctx : CertificateCtx) (c : Certificate) :
     Strength → UInt8 → Prop where
@@ -1904,6 +1954,19 @@ inductive CertificateFault (ctx : CertificateCtx) (c : Certificate) :
   | unacceptable (a : UInt8) :
       ctx.chain = .unacceptable → CertificateAlert a →
       CertificateFault ctx c .may a
+  /-- RFC 6066 §8: "Clients requesting an OCSP response and receiving an
+  OCSP response in a "CertificateStatus" message MUST check the OCSP
+  response and abort the handshake if the response is not satisfactory
+  with bad_certificate_status_response(113) alert. This alert is always
+  fatal." In TLS 1.3 the response is the body of the "status_request"
+  extension of a CertificateEntry (RFC 8446 §4.4.2.1), and the client
+  requested it with "status_request" in its ClientHello. -/
+  | ocspUnsatisfactory (e : CertificateEntry) (ts : List UInt16) (resp : Bytes) :
+      ctx.fromServer = true → (c.context, ts) ∈ ctx.requests →
+      ExtType.statusRequest ∈ ts → e ∈ c.certificateList →
+      ExtIs e.extensions ExtType.statusRequest certificateStatusG resp →
+      ¬ ctx.ocspSatisfactory e resp →
+      CertificateFault ctx c .must Alert.badCertificateStatusResponse
 
 def ReceivesCertificate (ctx : CertificateCtx) (b : Bytes) :
     Outcome Certificate → Prop :=
@@ -1947,6 +2010,14 @@ inductive CertificateVerifyFault (ctx : CertificateVerifyCtx) (cv : CertificateV
   signatures of CertificateVerify messages." -/
   | pkcs1OrSha1 :
       (Sig.IsPkcs1 cv.algorithm ∨ Sig.IsLegacySha1 cv.algorithm) →
+      CertificateVerifyFault ctx cv .must Alert.illegalParameter
+  /-- §4.2.3: the TLS 1.2 hash/signature pairs left unallocated "MUST NOT
+  be offered or negotiated by any implementation. In particular, MD5
+  [SLOTH], SHA-224, and DSA MUST NOT be used." A CertificateVerify using
+  one negotiates it whether or not the receiver offered it; semantically
+  invalid (§6). -/
+  | unallocatedLegacy :
+      Sig.IsUnallocatedLegacyPair cv.algorithm →
       CertificateVerifyFault ctx cv .must Alert.illegalParameter
   /-- §4.4.3: "the signature algorithm MUST be compatible with the key in
   the sender's end-entity certificate". -/
@@ -2200,6 +2271,7 @@ def ReceiveHandshake (expects : UInt8 → Prop)
     Outcome Body → Prop
   | .accept b => expects m.msgType ∧ KnownHsType m.msgType ∧ bodyOutcome m.msgType m.body (.accept b)
   | .reject a => (∃ s, HeaderFault expects m.msgType s a) ∨ bodyOutcome m.msgType m.body (.reject a)
+  | .close => (∃ s a, HeaderFault expects m.msgType s a) ∨ bodyOutcome m.msgType m.body .close
 
 /-! ## §5.1 Records -/
 
@@ -2291,7 +2363,10 @@ inductive RecordOutcome where
   /-- Dropped without processing (allowed change_cipher_spec, skipped
   early data). -/
   | drop
+  /-- Send this fatal alert and close the connection. -/
   | reject (alert : UInt8)
+  /-- Close the connection without an alert (§6.2, see `Receive`). -/
+  | close
 
 /-- §5, §5.1: rules on a record received while the read side is
 unprotected. -/
@@ -2350,15 +2425,26 @@ inductive PlainRecordFault (ctx : RecordCtx) (r : TLSPlaintext) : Strength → U
       ctx.statelessServerStart = false →
       PlainRecordFault ctx r .must Alert.unexpectedMessage
   /-- §5.1: "if a handshake message is split over two or more records,
-  there MUST NOT be any other records between them." -/
+  there MUST NOT be any other records between them." A record of another
+  type there is an inappropriate message (§6.2 "unexpected_message"). The
+  one exception is §5's change_cipher_spec of the single byte 0x01 inside
+  its window, which the receiver "MUST simply drop ... without further
+  processing" "at any time" in that window, so it is never a fault. -/
   | interleaved :
       ctx.handshakePending = true → r.ctype ≠ ContentType.handshake →
+      ¬ (r.ctype = ContentType.changeCipherSpec ∧ r.fragment = [0x01] ∧
+          ctx.ccsWindow = true) →
       PlainRecordFault ctx r .must Alert.unexpectedMessage
 
 /-- §5.2, §5.4: rules on a record received while the read side is
 protected. `deprotect` is the AEAD output for this record (an input: §5.2
 "The output is either the plaintext or an error indicating that the
-decryption failed"). -/
+decryption failed"). Only an application_data record is deprotected:
+§5 says the unencrypted change_cipher_spec "may appear at a point at the
+handshake where the implementation is expecting protected records, and so
+it is necessary to detect this condition prior to attempting to deprotect
+the record", so the rules on the plaintext apply only to records whose
+outer type is application_data. -/
 inductive ProtectedRecordFault (ctx : RecordCtx) (deprotect : Option Bytes)
     (r : TLSCiphertext) : Strength → UInt8 → Prop where
   /-- §5.2: `opaque_type = application_data`; a protected record with any
@@ -2399,20 +2485,23 @@ inductive ProtectedRecordFault (ctx : RecordCtx) (deprotect : Option Bytes)
   in the cleartext, it MUST terminate the connection with an
   "unexpected_message" alert." -/
   | allZero (pt : Bytes) :
-      deprotect = some pt → splitInner pt = none →
+      r.opaqueType = ContentType.applicationData → deprotect = some pt →
+        splitInner pt = none →
       ProtectedRecordFault ctx deprotect r .must Alert.unexpectedMessage
   /-- §5.4: "the full encoded TLSInnerPlaintext MUST NOT exceed 2^14 + 1
   octets"; §6.2 "record_overflow: ... a record decrypted to a TLSPlaintext
   record with more than 2^14 bytes". -/
   | innerOverflow (pt : Bytes) :
-      deprotect = some pt → 2 ^ 14 + 1 < pt.length →
+      r.opaqueType = ContentType.applicationData → deprotect = some pt →
+        2 ^ 14 + 1 < pt.length →
       ProtectedRecordFault ctx deprotect r .must Alert.recordOverflow
   /-- §5: "An implementation which receives ... a protected
   change_cipher_spec record MUST abort the handshake with an
   "unexpected_message" alert", and an inner type that is not defined is an
   unexpected record type. -/
   | innerType (pt content : Bytes) (t : UInt8) :
-      deprotect = some pt → splitInner pt = some (content, t) →
+      r.opaqueType = ContentType.applicationData → deprotect = some pt →
+        splitInner pt = some (content, t) →
       (t = ContentType.changeCipherSpec ∨ ¬ ContentType.Defined t) →
       ProtectedRecordFault ctx deprotect r .must Alert.unexpectedMessage
   /-- §5.4: "Implementations MUST NOT send Handshake and Alert records that
@@ -2420,17 +2509,20 @@ inductive ProtectedRecordFault (ctx : RecordCtx) (deprotect : Option Bytes)
   received, the receiving implementation MUST terminate the connection with
   an "unexpected_message" alert." -/
   | emptyContent (pt : Bytes) (t : UInt8) :
-      deprotect = some pt → splitInner pt = some ([], t) →
+      r.opaqueType = ContentType.applicationData → deprotect = some pt →
+        splitInner pt = some ([], t) →
       (t = ContentType.handshake ∨ t = ContentType.alert) →
       ProtectedRecordFault ctx deprotect r .must Alert.unexpectedMessage
   /-- §5.1: one alert per record (two bytes, §6). -/
   | alertLength (pt content : Bytes) :
-      deprotect = some pt → splitInner pt = some (content, ContentType.alert) →
+      r.opaqueType = ContentType.applicationData → deprotect = some pt →
+        splitInner pt = some (content, ContentType.alert) →
       content ≠ [] → content.length ≠ 2 →
       ProtectedRecordFault ctx deprotect r .must Alert.decodeError
   /-- §5.1 interleaving rule. -/
   | interleaved (pt content : Bytes) (t : UInt8) :
-      deprotect = some pt → splitInner pt = some (content, t) →
+      r.opaqueType = ContentType.applicationData → deprotect = some pt →
+        splitInner pt = some (content, t) →
       ctx.handshakePending = true → t ≠ ContentType.handshake →
       ProtectedRecordFault ctx deprotect r .must Alert.unexpectedMessage
 
@@ -2463,6 +2555,13 @@ def ReceiveRecord (ctx : RecordCtx) (deprotect : Option Bytes) (b : Bytes) :
     else
       ((¬ ∃ r, tlsPlaintextG.Parses b r) ∧ a = Alert.decodeError) ∨
       (∃ r, tlsPlaintextG.Parses b r ∧ ∃ s, PlainRecordFault ctx r s a)
+  | .close =>
+    if ctx.readProtected then
+      (¬ ∃ r, tlsCiphertextG.Parses b r) ∨
+      (∃ r, tlsCiphertextG.Parses b r ∧ ∃ s a, ProtectedRecordFault ctx deprotect r s a)
+    else
+      (¬ ∃ r, tlsPlaintextG.Parses b r) ∨
+      (∃ r, tlsPlaintextG.Parses b r ∧ ∃ s a, PlainRecordFault ctx r s a)
 
 /-- §4.2.10: skipping undecryptable early data ends at the first record
 that deprotects: "Once a record is deprotected successfully, it is treated
@@ -2642,22 +2741,29 @@ inductive Ev where
   | sendAlert (a : AlertMsg)
   /-- Closed the write side of the transport. -/
   | closeWrite
+  /-- Received a handshake message; a HelloRetryRequest is `recvRetry`. -/
   | recvHandshake (t : UInt8) (keyUpdateRequest : Option UInt8)
+  /-- Received a HelloRetryRequest (§4.1.4). -/
+  | recvRetry
   | recvApplicationData
   | recvAlert (a : AlertMsg)
   /-- Gave received application data to the application. -/
   | deliver
+  /-- Met a fatal error condition (§6.2), with or without an alert to
+  follow. -/
+  | fatalError
 
 def Ev.IsSend : Ev → Prop
   | .sendHandshake _ _ | .sendApplicationData | .sendAlert _ => True
   | _ => False
 
-/-- The connection-level rules of §4.4.4, §4.6.3, §6, §6.1 and §6.2 over
-an endpoint's event sequence. `earlyDataAllowed` is whether this endpoint
-may send application data before its own Finished: a client offering
-0-RTT (§2.3, §4.2.10), and a server, which sends its Finished in its first
-flight and "MAY send data after sending their first flight" (§4.4.4). -/
-def TraceOk (earlyDataAllowed : Bool) (tr : List Ev) : Prop :=
+/-- The connection-level rules of §2, §4.4.4, §4.5, §4.6.3, §6, §6.1 and
+§6.2 over an endpoint's event sequence. `earlyDataOffered` is whether this
+endpoint is a client whose first ClientHello carried "early_data" (§2.3,
+§4.2.10). A server needs no such flag: it sends its Finished in its first
+flight and "MAY send data after sending their first flight" (§4.4.4), which
+is after its Finished. -/
+def TraceOk (earlyDataOffered : Bool) (tr : List Ev) : Prop :=
   -- §6.2 "Upon transmission or receipt of a fatal alert message, both
   -- parties MUST immediately close the connection"; "MUST close the
   -- connection without sending or receiving any additional data".
@@ -2677,11 +2783,21 @@ def TraceOk (earlyDataAllowed : Bool) (tr : List Ev) : Prop :=
   -- sending anything (§6.2 "Upon transmission or receipt of a fatal alert
   -- message, both parties MUST immediately close the connection", §6
   -- "MUST NOT allow any further data to be sent").
+  -- §6.2 "Whenever an implementation encounters a fatal error condition,
+  -- it SHOULD send an appropriate fatal alert and MUST close the
+  -- connection", so after a fatal error closing without an alert is
+  -- allowed too.
   (∀ j : Nat, tr[j]? = some .closeWrite →
+    (∃ i, i < j ∧ tr[i]? = some .fatalError) ∨
     ∃ i a, i < j ∧
       ((tr[i]? = some (.sendAlert a) ∧
         (a.description = Alert.closeNotify ∨ Alert.IsError a.description)) ∨
        (tr[i]? = some (.recvAlert a) ∧ Alert.IsError a.description))) ∧
+  -- §6.2 after a fatal error the implementation "MUST close the
+  -- connection without sending or receiving any additional data": at most
+  -- the error alert, then the close.
+  (∀ (i j : Nat), i < j → tr[i]? = some .fatalError → ∀ e : Ev, tr[j]? = some e →
+    e = .closeWrite ∨ ∃ a, e = .sendAlert a ∧ Alert.IsError a.description) ∧
   -- §6.1 "Any data received after a closure alert has been received MUST
   -- be ignored."
   (∀ (i j : Nat) (a : AlertMsg), i < j → tr[i]? = some (.recvAlert a) → Alert.IsClosure a.description →
@@ -2689,9 +2805,19 @@ def TraceOk (earlyDataAllowed : Bool) (tr : List Ev) : Prop :=
   -- §6 alert contents.
   (∀ (i : Nat) (a : AlertMsg), tr[i]? = some (.sendAlert a) → AlertSendOk a) ∧
   -- §2: "Application Data MUST NOT be sent prior to sending the Finished
-  -- message, except as specified in Section 2.3."
-  (earlyDataAllowed = false → ∀ j : Nat, tr[j]? = some .sendApplicationData →
-    ∃ i, i < j ∧ tr[i]? = some (.sendHandshake HsType.finished none)) ∧
+  -- message, except as specified in Section 2.3." The 0-RTT exception
+  -- covers data "in its first flight" (§2.3) after the first ClientHello,
+  -- and ends: at EndOfEarlyData, which "indicates that all 0-RTT
+  -- application_data messages, if any, have been transmitted" (§4.5), and
+  -- at a HelloRetryRequest, after which "A client MUST NOT include the
+  -- "early_data" extension in its followup ClientHello" (§4.2.10), so no
+  -- 0-RTT is offered any more.
+  (∀ j : Nat, tr[j]? = some .sendApplicationData →
+    (∃ i, i < j ∧ tr[i]? = some (.sendHandshake HsType.finished none)) ∨
+    (earlyDataOffered = true ∧
+      (∃ i, i < j ∧ tr[i]? = some (.sendHandshake HsType.clientHello none)) ∧
+      (∀ i, i < j → tr[i]? ≠ some (.sendHandshake HsType.endOfEarlyData none)) ∧
+      (∀ i, i < j → tr[i]? ≠ some .recvRetry))) ∧
   -- §4.6.3 "This message can be sent by either peer after it has sent a
   -- Finished message."
   (∀ (j : Nat) (r : Option UInt8), tr[j]? = some (.sendHandshake HsType.keyUpdate r) →
@@ -2712,13 +2838,42 @@ def TraceOk (earlyDataAllowed : Bool) (tr : List Ev) : Prop :=
 
 /-! ## Sender rules for handshake messages -/
 
+/-- §9.1: what an implementation supports, with the mandatory-to-implement
+floor. "In the absence of an application profile standard specifying
+otherwise" (a Fictionet stack follows no such profile): "A TLS-compliant
+application MUST implement the TLS_AES_128_GCM_SHA256 [GCM] cipher suite";
+"MUST support digital signatures with rsa_pkcs1_sha256 (for certificates),
+rsa_pss_rsae_sha256 (for CertificateVerify and certificates), and
+ecdsa_secp256r1_sha256"; "MUST support key exchange with secp256r1 (NIST
+P-256)". These bind what the implementation can do, not what one
+connection offers; each connection's policy draws from them (§9.3: an
+endpoint "MUST support all parameters advertised"). -/
+structure Implementation where
+  suites : List UInt16
+  groups : List UInt16
+  /-- Schemes it can sign and verify CertificateVerify messages with. -/
+  cvSchemes : List UInt16
+  /-- Schemes it can verify certificate signatures with. -/
+  certSchemes : List UInt16
+  mtiSuite : Suite.aes128GcmSha256 ∈ suites
+  mtiGroup : Group.secp256r1 ∈ groups
+  mtiCv : Sig.rsaPssRsaeSha256 ∈ cvSchemes ∧ Sig.ecdsaSecp256r1Sha256 ∈ cvSchemes
+  mtiCert : Sig.rsaPkcs1Sha256 ∈ certSchemes ∧ Sig.rsaPssRsaeSha256 ∈ certSchemes ∧
+    Sig.ecdsaSecp256r1Sha256 ∈ certSchemes
+
 /-- What a client knows when it builds a ClientHello. -/
 structure ClientPolicy where
+  impl : Implementation
   /-- Everything the client is prepared to negotiate (§9.3: "A client
   sending a ClientHello MUST support all parameters advertised in it"). -/
   suites : List UInt16
   groups : List UInt16
   sigSchemes : List UInt16
+  suitesSupported : ∀ s ∈ suites, s ∈ impl.suites
+  groupsSupported : ∀ g ∈ groups, g ∈ impl.groups
+  /-- "signature_algorithms" covers CertificateVerify and, without
+  "signature_algorithms_cert", certificates too (§4.2.3). -/
+  sigSchemesSupported : ∀ s ∈ sigSchemes, s ∈ impl.cvSchemes ∨ s ∈ impl.certSchemes
   /-- A session ID cached from a pre-TLS 1.3 server, if any (§4.1.2). -/
   cachedSessionId : Option Bytes
   /-- The client wants the server to authenticate with a certificate. -/
@@ -2829,10 +2984,14 @@ def SecondClientHelloOk (ch1 : ClientHello) (hrr : ServerHello) (ch2 : ClientHel
 
 /-- What a server knows when it answers a ClientHello. -/
 structure ServerPolicy where
+  impl : Implementation
   suites : List UInt16
   groups : List UInt16
   /-- Schemes it can sign a CertificateVerify with. -/
   sigSchemes : List UInt16
+  suitesSupported : ∀ s ∈ suites, s ∈ impl.suites
+  groupsSupported : ∀ g ∈ groups, g ∈ impl.groups
+  sigSchemesSupported : ∀ s ∈ sigSchemes, s ∈ impl.cvSchemes
   /-- Application protocols it supports; empty when it does not use ALPN. -/
   alpn : List Bytes
   /-- For each offered PSK index: the PSK's hash if the server knows the
@@ -2840,6 +2999,21 @@ structure ServerPolicy where
   pskHash : Nat → Option HashAlg
   /-- The binder at an index validates (§4.2.11.2, computed per §7). -/
   binderValid : Nat → Prop
+  /-- The offered PSK the server selected to accept, before validating its
+  binder, if any (§4.2.11: servers "SHOULD select a single PSK and validate
+  solely the binder that corresponds to that PSK"; "If no acceptable PSKs
+  are found, the server SHOULD perform a non-PSK handshake if possible"). -/
+  selectedPsk : Option Nat
+  /-- The server selects only an identity it knows. -/
+  selectedKnown : ∀ i, selectedPsk = some i → pskHash i ≠ none
+  /-- The server used the ClientHello's "server_name" to select its
+  certificate or other aspects of its security policy (RFC 6066 §3: a
+  server "MAY use the information contained in the extension to guide its
+  selection of an appropriate certificate to return to the client, and/or
+  other aspects of security policy"). -/
+  usesSni : ClientHello → Bool
+  /-- Only a name the client sent can be used. -/
+  usesSniSent : ∀ ch, usesSni ch = true → HasExt ch.exts ExtType.serverName
   /-- Early data parameters match those of the PSK at index 0: "The TLS
   version number", "The selected cipher suite", "The selected ALPN
   protocol, if any" (§4.2.10). -/
@@ -2886,6 +3060,13 @@ def KeyChoice.psk? : KeyChoice → Option Nat
   | .psk i => some i
   | .pskDhe i _ => some i
 
+/-- §4.2.8.1, §4.2.8.2: every share the client sent for group `g` is a
+valid public value of `g` ("Peers MUST validate each other's public
+key"). -/
+def ClientShareValid (ch : ClientHello) (g : UInt16) : Prop :=
+  ∀ ks, ExtIs ch.exts ExtType.keyShare keyShareCH ks →
+    ∀ e ∈ ks, e.group = g → ShareValid g e.keyExchange
+
 /-- §4.1.3, §4.2.1, §4.2.8, §4.2.11: the ServerHello a server sends for a
 choice. `retry` is the HelloRetryRequest it sent earlier, if any. -/
 def ServerHelloOk (ch : ClientHello) (retry : Option ServerHello) (suite : UInt16)
@@ -2922,9 +3103,12 @@ def ServerHelloOk (ch : ClientHello) (retry : Option ServerHello) (suite : UInt1
   -- KeyShareEntry for any group not indicated in the client's
   -- "supported_groups" extension and MUST NOT send a KeyShareEntry when
   -- using the "psk_ke" PskKeyExchangeMode".
+  -- §4.2.8.1, §4.2.8.2 "Peers MUST validate each other's public key": the
+  -- client's share the server uses is valid, as is the server's own.
   (match k.group? with
    | some g => ∃ e, ExtIs sh.exts ExtType.keyShare keyShareSH e ∧ e.group = g ∧
-       InClientShares ch g ∧ InClientGroups ch g ∧ ShareValid g e.keyExchange
+       InClientShares ch g ∧ InClientGroups ch g ∧ ClientShareValid ch g ∧
+       ShareValid g e.keyExchange
    | none => ¬ HasExt sh.exts ExtType.keyShare) ∧
   -- §4.2.11 "In order to accept PSK key establishment, the server sends a
   -- "pre_shared_key" extension indicating the selected identity."
@@ -2983,6 +3167,13 @@ sends. `k` is its key choice, `alpn` the protocol it selected (if any),
 def EncryptedExtensionsOk (pol : ServerPolicy) (ch : ClientHello) (suite : UInt16)
     (k : KeyChoice) (alpn : Option Bytes) (earlyData : Bool) (es : List Extension) : Prop :=
   encryptedExtensionsG.syn es ∧ NoDupExts es ∧
+  -- RFC 6066 §3: a server using the client's "server_name" to select its
+  -- certificate or security policy "SHALL include an extension of type
+  -- "server_name" in the (extended) server hello. The "extension_data"
+  -- field of this extension SHALL be empty." In TLS 1.3 that reply is in
+  -- EncryptedExtensions (RFC 8446 §4.2 table: server_name is CH, EE); the
+  -- empty body is `serverNameEE` through the rule below.
+  (pol.usesSni ch = true → HasExt es ExtType.serverName) ∧
   -- §4.2: only responses to extensions the client sent, and only those
   -- the EE column allows; §4.4.2.1 never "status_request_v2".
   (∀ e ∈ es, e.etype ∈ extTypes ch.exts ∧ AllowedIn .ee e.etype ∧
@@ -3030,13 +3221,27 @@ inductive ServerAbort (pol : ServerPolicy) (ch : ClientHello) : Strength → UIn
       (∀ n, OffersAlpn ch n → n ∉ pol.alpn) →
       ServerAbort pol ch .must Alert.noApplicationProtocol
   /-- §4.2.11 "Prior to accepting PSK key establishment, the server MUST
-  validate the corresponding binder value ... If this value is not present
-  or does not validate, the server MUST abort the handshake." (§6.2
-  decrypt_error: "unable to ... validate ... a PSK binder"). The server may
-  instead not accept the PSK; it aborts only when it would accept it. -/
+  validate the corresponding binder value (see Section 4.2.11.2 below). If
+  this value is not present or does not validate, the server MUST abort the
+  handshake. Servers SHOULD NOT attempt to validate multiple binders;
+  rather, they SHOULD select a single PSK and validate solely the binder
+  that corresponds to that PSK." `pol.selectedPsk` is the PSK the server
+  selected to accept; once its binder fails the server must abort, and may
+  not fall back to another PSK or to a full handshake (`ServerReplyOk`
+  allows a ServerHello only with `k.psk? = pol.selectedPsk` and a valid
+  binder). No alert is named; §6.2 describes "decrypt_error" ("unable to
+  correctly verify ... a PSK binder"). -/
   | badBinder (i : Nat) (a : UInt8) :
-      pol.pskHash i ≠ none → ¬ pol.binderValid i →
-      ServerAbort pol ch .may a
+      pol.selectedPsk = some i → ¬ pol.binderValid i →
+      ServerAbort pol ch .must a
+  /-- §4.2.8.1, §4.2.8.2, §6 ("a DHE share of p - 1" is the example of
+  "illegal_parameter"): the client sent an invalid share. The server must
+  not use it (`ServerHelloOk`), so when every answer open to it would, this
+  is the abort left to it. -/
+  | invalidShare (ks : List KeyShareEntry) (e : KeyShareEntry) :
+      ExtIs ch.exts ExtType.keyShare keyShareCH ks → e ∈ ks →
+      ¬ ShareValid e.group e.keyExchange →
+      ServerAbort pol ch .may Alert.illegalParameter
   /-- §6.2 "unknown_psk_identity: Sent by servers when PSK key
   establishment is desired but no acceptable PSK identity is provided by
   the client. Sending this alert is OPTIONAL; servers MAY instead choose to
@@ -3088,6 +3293,10 @@ def ServerReplyOk (pol : ServerPolicy) (retried : Option ServerHello) (ch : Clie
   | .hello sh ee =>
     ∃ suite k alpn early,
       suite ∈ pol.suites ∧ KeyChoiceOk pol ch suite k ∧ ¬ MustRetryFor ch k ∧
+      -- §4.2.11: the PSK accepted, if any, is the one selected, whose
+      -- binder `KeyChoiceOk` requires to validate; a selected PSK whose
+      -- binder fails leaves no ServerHello (`ServerAbort.badBinder`).
+      k.psk? = pol.selectedPsk ∧
       -- §4.2.3 certificate authentication needs "signature_algorithms"
       -- (in TLS 1.3 "either a PSK or a certificate is always used, but not
       -- both", §4.1.1, so certificate authentication is the non-PSK case)
@@ -3120,6 +3329,11 @@ def CertificateRequestOk (ch : ClientHello) (phase : Phase) (pskAuth : Bool)
   HasExt cr.extensions ExtType.signatureAlgorithms ∧
   (∀ e ∈ cr.extensions, AllowedIn .cr e.etype ∧
     (InScope e.etype → ExtBodyValid .cr e.etype e.data)) ∧
+  -- §4.2.3 the unallocated TLS 1.2 pairs "MUST NOT be offered or
+  -- negotiated by any implementation".
+  (∀ ss, (ExtIs cr.extensions ExtType.signatureAlgorithms signatureSchemeListG ss ∨
+      ExtIs cr.extensions ExtType.signatureAlgorithmsCert signatureSchemeListG ss) →
+    ∀ s ∈ ss, ¬ Sig.IsUnallocatedLegacyPair s) ∧
   -- §4.2.5 "Any given OID MUST NOT appear more than once in the filters
   -- list"; "The special anyExtendedKeyUsage OID MUST NOT be used in the
   -- request."
@@ -3164,6 +3378,11 @@ def CertificateVerifyOk (fromServer : Bool) (offered : List UInt16)
   certificateVerifyG.syn cv ∧
   (cv.algorithm ∈ offered ∨ (fromServer = true ∧ unsupportedChainOnly = true)) ∧
   ¬ Sig.IsPkcs1 cv.algorithm ∧ ¬ Sig.IsLegacySha1 cv.algorithm ∧
+  -- §4.2.3 the unallocated TLS 1.2 pairs "MUST NOT be offered or
+  -- negotiated by any implementation. In particular, MD5 [SLOTH], SHA-224,
+  -- and DSA MUST NOT be used." This holds also under the
+  -- `unsupportedChainOnly` exception.
+  ¬ Sig.IsUnallocatedLegacyPair cv.algorithm ∧
   keyCompatible cv.algorithm ∧
   signs cv.algorithm
     (signedContent (if fromServer then serverCvContext else clientCvContext) transcriptHash)
@@ -3260,15 +3479,196 @@ handshake message, premature Application Data, etc.) was received." -/
 inductive AppDataFault (accepts : Prop) : Strength → UInt8 → Prop where
   | premature : ¬ accepts → AppDataFault accepts .must Alert.unexpectedMessage
 
-/-- §4.6.3 sender: "After sending a KeyUpdate message, the sender SHALL
-send all its traffic using the next generation of keys" and "Both sender
-and receiver MUST encrypt their KeyUpdate messages with the old keys".
-`recs` lists, for each protected record sent after the handshake, its key
-generation and whether it ends with a KeyUpdate message. -/
-def KeyGenerationsOk (recs : List (Nat × Bool)) : Prop :=
-  ∀ i : Nat, ∀ g g' : Nat, ∀ k k' : Bool,
-    recs[i]? = some (g, k) → recs[i + 1]? = some (g', k') →
-    g' = if k then g + 1 else g
+/-! ## Which traffic key protects each record (§2, §4.4.4, §4.5, §4.6, §5, §6)
+
+The key derivation is §7; which key a sender uses for each record is a rule
+of §2 (Figures 1 and 4: "() Indicates messages protected using keys derived
+from a client_early_traffic_secret", "{} ... [sender]_handshake_traffic_secret",
+"[] ... [sender]_application_traffic_secret_N"), §4.4.4, §4.5, §4.6, §4.6.3,
+§5 and §6, and is stated here. -/
+
+/-- The write keys of one direction: none (an unprotected TLSPlaintext
+record), the client's early key, the sender's handshake key, and
+generation `n` of the sender's application key. -/
+inductive WriteKey where
+  | plaintext
+  | early
+  | handshake
+  | application (generation : Nat)
+  deriving DecidableEq
+
+/-- A handshake message as a sender's record layer sees it; a
+HelloRetryRequest is told apart from a ServerHello. -/
+inductive HsKind where
+  | retry
+  | msg (t : UInt8)
+  deriving DecidableEq
+
+/-- What one sent record carries: for a handshake record, the messages
+whose bytes are in it, in order. -/
+inductive RecContent where
+  | ccs
+  | alert
+  | appData
+  | handshake (msgs : List HsKind)
+
+/-- The content type of each kind of record (§5.1). -/
+def RecContent.ctype : RecContent → UInt8
+  | .ccs => ContentType.changeCipherSpec
+  | .alert => ContentType.alert
+  | .appData => ContentType.applicationData
+  | .handshake _ => ContentType.handshake
+
+/-- A sender's events: the records it writes (with the key and the bytes on
+the wire), and, for a client, what it has received that decides its keys. -/
+inductive SendEv where
+  | record (key : WriteKey) (c : RecContent) (wire : Bytes)
+  /-- Client: received a ServerHello that is not a HelloRetryRequest. -/
+  | recvServerHello
+  /-- Client: received a HelloRetryRequest. -/
+  | recvRetry
+  /-- Client: received EncryptedExtensions, with or without "early_data". -/
+  | recvEncryptedExtensions (earlyAccepted : Bool)
+
+/-- The record carries (part of) a message of this kind. -/
+def SendEv.Carries (e : SendEv) (m : HsKind) : Prop :=
+  ∃ key ms wire, e = .record key (.handshake ms) wire ∧ m ∈ ms
+
+/-- A message of this kind was sent in a record before position `j`. -/
+def SentBefore (tr : List SendEv) (j : Nat) (m : HsKind) : Prop :=
+  ∃ i e, i < j ∧ tr[i]? = some e ∧ e.Carries m
+
+/-- The event `e` happened before position `j`. -/
+def HappenedBefore (tr : List SendEv) (j : Nat) (e : SendEv) : Prop :=
+  ∃ i, i < j ∧ tr[i]? = some e
+
+def SendEv.carriesKeyUpdate : SendEv → Bool
+  | .record _ (.handshake ms) _ => ms.contains (.msg HsType.keyUpdate)
+  | _ => false
+
+def SendEv.keyIs (k : WriteKey) : SendEv → Bool
+  | .record key _ _ => key == k
+  | _ => false
+
+/-- §4.6.3 "After sending a KeyUpdate message, the sender SHALL send all
+its traffic using the next generation of keys" and "Both sender and
+receiver MUST encrypt their KeyUpdate messages with the old keys": the
+generation in use at position `j` is the number of KeyUpdates sent before
+it. (A KeyUpdate ends its record, §5.1, so records and KeyUpdates count
+alike.) -/
+def keyUpdatesBefore (tr : List SendEv) (j : Nat) : Nat :=
+  ((tr.take j).filter SendEv.carriesKeyUpdate).length
+
+/-- §5.3: "Each sequence number is set to zero at the beginning of a
+connection and whenever the key is changed; the first record transmitted
+under a particular traffic key MUST use sequence number 0", incremented
+"by one after reading or writing each record": the records written before
+position `j` under the same key. -/
+def seqBefore (tr : List SendEv) (j : Nat) (k : WriteKey) : Nat :=
+  ((tr.take j).filter (SendEv.keyIs k)).length
+
+/-- The client's handshake messages of the main handshake and their keys:
+the ClientHello is unprotected (§5.1: records are protected only "Once
+record protection has started"; Figures 1–4 show it bare), EndOfEarlyData
+"is encrypted under keys derived from the client_early_traffic_secret"
+(§4.5), and Certificate, CertificateVerify and Finished under the client
+handshake key (§2 Figures 1, 4: "{Certificate*} {CertificateVerify*}
+{Finished}"; §4.5 "the following records are protected under handshake
+traffic keys"). -/
+def ClientMainKey (m : HsKind) (key : WriteKey) : Prop :=
+  (m = .msg HsType.clientHello ∧ key = .plaintext) ∨
+  (m = .msg HsType.endOfEarlyData ∧ key = .early) ∨
+  ((m = .msg HsType.certificate ∨ m = .msg HsType.certificateVerify ∨
+      m = .msg HsType.finished) ∧ key = .handshake)
+
+/-- The server's handshake messages of the main handshake and their keys:
+ServerHello and HelloRetryRequest unprotected, EncryptedExtensions,
+CertificateRequest, Certificate, CertificateVerify and Finished under the
+server handshake key (§2 Figure 1). -/
+def ServerMainKey (m : HsKind) (key : WriteKey) : Prop :=
+  ((m = .retry ∨ m = .msg HsType.serverHello) ∧ key = .plaintext) ∨
+  ((m = .msg HsType.encryptedExtensions ∨ m = .msg HsType.certificateRequest ∨
+      m = .msg HsType.certificate ∨ m = .msg HsType.certificateVerify ∨
+      m = .msg HsType.finished) ∧ key = .handshake)
+
+/-- §6 "alert messages are encrypted as specified by the current connection
+state": the key of a client alert sent before the client's Finished.
+Before a ServerHello the client writes unprotected, or under its early key
+while 0-RTT is still offered (`earlyOffered` and no HelloRetryRequest,
+§4.2.10). After the ServerHello it writes under its handshake key, except
+that while 0-RTT may be accepted and EndOfEarlyData is not yet sent it
+writes under its early key (§4.5: EndOfEarlyData marks that "the following
+records are protected under handshake traffic keys"). Until the client
+knows whether the server accepted 0-RTT (EncryptedExtensions) both are
+allowed. -/
+def ClientAlertKey (earlyOffered : Bool) (tr : List SendEv) (j : Nat) (key : WriteKey) : Prop :=
+  let hello := HappenedBefore tr j .recvServerHello
+  let retry := HappenedBefore tr j .recvRetry
+  let eoed := SentBefore tr j (.msg HsType.endOfEarlyData)
+  let accepted := HappenedBefore tr j (.recvEncryptedExtensions true)
+  let rejected := HappenedBefore tr j (.recvEncryptedExtensions false)
+  (¬ hello ∧ (key = .plaintext ∨ (key = .early ∧ earlyOffered = true ∧ ¬ retry))) ∨
+  (hello ∧ key = .handshake ∧ (earlyOffered = false ∨ retry ∨ eoed ∨ ¬ accepted)) ∨
+  (hello ∧ key = .early ∧ earlyOffered = true ∧ ¬ retry ∧ ¬ eoed ∧ ¬ rejected)
+
+/-- The key of the record at position `j`. Every record after the sender's
+Finished is under its application key of the current generation (§4.4.4
+"Any records following a Finished message MUST be encrypted under the
+appropriate application traffic key ... this includes any alerts sent by
+the server in response to client Certificate and CertificateVerify
+messages"; §4.6 post-handshake messages "are encrypted under the
+appropriate application traffic key"; §4.6.3 generations). A
+change_cipher_spec is always unprotected (§5: "An implementation which
+receives ... a protected change_cipher_spec record MUST abort"; Appendix
+D.4). Before the Finished:
+* client application data is 0-RTT data, under the early key (§2 Figure 4
+  "(Application Data*)"; the §7.3 table "0-RTT Application |
+  client_early_traffic_secret");
+* server application data is never sent (§2);
+* handshake records use `ClientMainKey` / `ServerMainKey`, the same key for
+  every message in the record (§5.1 "Handshake messages MUST NOT span key
+  changes");
+* a server alert is unprotected before its ServerHello and under its
+  handshake key after it; a client alert follows `ClientAlertKey`. -/
+def RecordKeyOk (fromServer earlyOffered : Bool) (tr : List SendEv) (j : Nat)
+    (key : WriteKey) (c : RecContent) : Prop :=
+  let fin := SentBefore tr j (.msg HsType.finished)
+  match c with
+  | .ccs => key = .plaintext
+  | .appData =>
+    (fin ∧ key = .application (keyUpdatesBefore tr j)) ∨
+    (¬ fin ∧ fromServer = false ∧ key = .early)
+  | .handshake ms =>
+    ms ≠ [] ∧
+    ((fin ∧ key = .application (keyUpdatesBefore tr j)) ∨
+     (¬ fin ∧ ∀ m ∈ ms, if fromServer then ServerMainKey m key else ClientMainKey m key))
+  | .alert =>
+    (fin ∧ key = .application (keyUpdatesBefore tr j)) ∨
+    (¬ fin ∧ fromServer = true ∧
+      ((¬ SentBefore tr j (.msg HsType.serverHello) ∧ key = .plaintext) ∨
+       (SentBefore tr j (.msg HsType.serverHello) ∧ key = .handshake))) ∨
+    (¬ fin ∧ fromServer = false ∧ ClientAlertKey earlyOffered tr j key)
+
+/-- §5: every record a sender writes, with its key and its wire bytes.
+`aead k` and `iv k` are the AEAD encryption and write IV of key `k` (inputs
+from §7). An unprotected record is a valid `PlainRecordOk` record; a
+protected one is a `ProtectedRecordOk` record under the key's AEAD and IV
+with the key's next sequence number. `earlyOffered` is whether this sender
+is a client whose first ClientHello carried "early_data". -/
+def SentRecordsOk (fromServer earlyOffered : Bool)
+    (aead : WriteKey → Bytes → Bytes → Bytes → Bytes) (iv : WriteKey → Bytes)
+    (tr : List SendEv) : Prop :=
+  ∀ j key c wire, tr[j]? = some (.record key c wire) →
+    RecordKeyOk fromServer earlyOffered tr j key c ∧
+    (key = .plaintext →
+      ∃ (r : TLSPlaintext) (initialClientHello : Bool), tlsPlaintextG.Parses wire r ∧ r.ctype = c.ctype ∧
+        (initialClientHello = true ↔
+          ∃ ms, c = .handshake ms ∧ HsKind.msg HsType.clientHello ∈ ms ∧
+            ¬ SentBefore tr j (.msg HsType.clientHello)) ∧
+        PlainRecordOk initialClientHello r) ∧
+    (key ≠ .plaintext →
+      ∃ r content padding, tlsCiphertextG.Parses wire r ∧
+        ProtectedRecordOk (aead key) (iv key) (seqBefore tr j key) content c.ctype padding r)
 
 /-- Appendix D.4: "if the client sends a non-empty session ID, the server
 MUST send the change_cipher_spec as described in this appendix": "The
