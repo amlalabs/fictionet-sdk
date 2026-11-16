@@ -1,8 +1,9 @@
 import Authority
+import Resolver
 
 /-! The shared theorems and the authority theorems, with what each depends on. -/
 
-open ShapeProofs AuthorityProofs
+open ShapeProofs AuthorityProofs ResolverProofs
 
 #print axioms drive_refines
 #print axioms feed_any_batches
@@ -22,3 +23,5 @@ open ShapeProofs AuthorityProofs
 #print axioms command_rows
 #print axioms ask_rows
 #print axioms first_rows
+#print axioms query_lawful
+#print axioms step_query
