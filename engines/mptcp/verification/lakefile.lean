@@ -1,6 +1,9 @@
 import Lake
 open Lake DSL
 
-package mptcpProofs
+require protoMptcpSpec from "../../../protocols/mptcp/verification/spec"
 
-@[default_target] lean_lib Spec
+package mptcpProofs where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+
+@[default_target] lean_lib MptcpEngineSpec
