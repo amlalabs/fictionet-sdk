@@ -75,8 +75,15 @@ impl<B: AsRef<[u8]>> Source<u8> for Piece<B> {
         if self.is_empty() {
             return None;
         }
-        let byte = *self.bytes.as_ref().get(self.start)?;
-        self.start = self.start.checked_add(1)?;
+        // `match`, not `?`: Aeneas turns `?` on an Option into an axiom.
+        let byte = match self.bytes.as_ref().get(self.start) {
+            Some(byte) => *byte,
+            None => return None,
+        };
+        self.start = match self.start.checked_add(1) {
+            Some(start) => start,
+            None => return None,
+        };
         Some(byte)
     }
 
@@ -92,18 +99,22 @@ impl<B: AsRef<[u8]>> Source<u8> for Piece<B> {
 /// Takes the first `n` bytes. The whole piece moves; a partial piece
 /// gets a second owner of the buffer.
 pub fn take<B: AsRef<[u8]> + Clone>(held: &mut Option<Piece<B>>, n: usize) -> Option<Piece<B>> {
-    let mut piece = held.take()?;
-    if n >= piece.len() {
-        return Some(piece);
+    // Not named `piece`: a binding named like its module breaks Aeneas's Lean.
+    let mut whole = match held.take() {
+        Some(whole) => whole,
+        None => return None,
+    };
+    if n >= whole.len() {
+        return Some(whole);
     }
-    let end = piece.start.saturating_add(n);
+    let end = whole.start.saturating_add(n);
     let front = Piece {
-        bytes: piece.bytes.clone(),
-        start: piece.start,
+        bytes: whole.bytes.clone(),
+        start: whole.start,
         end,
     };
-    piece.start = end;
-    *held = Some(piece);
+    whole.start = end;
+    *held = Some(whole);
     Some(front)
 }
 
