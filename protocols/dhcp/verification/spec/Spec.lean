@@ -1,3 +1,5 @@
+import HostDefaults
+
 /-!
 # DHCP for IPv4: the specification
 
@@ -236,11 +238,6 @@ comes from. Where an update changes RFC 2131, the update wins.
 * NetBIOS service behavior, beyond the scope-name value carried in option
   47. Its character set and domain-name limits are checked using the
   references in RFC 2132 §8.8, including RFC 1001 §14.1.
-* The Host Requirements defaults are supplied by the surrounding host
-  configuration model (RFC 1122, RFC 1123), through `ServerConfig.hostReq`.
-  This input means the defaults actually prescribed for parameters the
-  server recognizes, not arbitrary replacement values or a per-reply
-  selection. The DHCP selection and omission rules are stated here.
 * Options defined after RFC 2132 (codes 62, 63, 77 to 127 are not
   assigned there): carried as raw octets without length or value rules.
 * ICMP and ARP wire formats and notification user interfaces. DHCP's
@@ -1632,10 +1629,13 @@ structure ServerConfig where
   /-- "the server has been explicitly configured with a default value for
   the parameter". -/
   explicit : UInt8 → Option Bytes
-  /-- The Host Requirements default of each parameter the server
-  "recognizes ... as a parameter defined in the Host Requirements
-  Document". -/
-  hostReq : UInt8 → Option Bytes
+  /-- Actual Host Requirements parameter recognition, fixed for the run
+  (RFC 2131 §4.3.1), not a per-response omission choice. -/
+  recognizesHostParameter : UInt8 → Bool
+  /-- The bounded keepalive default; the shared HostDefaults catalog
+  determines values, not a caller-supplied table. Client capability flags
+  do not restrict what a server can supply to other hosts. -/
+  hostContext : DhcpHostDefaults.Context := {}
   /-- "parameters specific to this client (as identified by the contents of
   'chaddr' or 'client identifier' ...)". -/
   perClient : ClientKey → UInt8 → Option Bytes
@@ -1652,6 +1652,9 @@ structure ServerConfig where
   determined by the local or remote subnet mask. Addresses on the same
   subnet have the same number, including different relay addresses. -/
   subnetOf : IPv4 → IPv4
+  /-- RFC 1122 §3.3.6: the actual mask for each canonical client subnet,
+  including remote subnets. Used to derive its standard broadcast. -/
+  subnetMask : IPv4 → IPv4
   /-- RFC 2131 §4.1: the server's knowledge of which of its addresses is
   reachable from a client's subnet. This is network knowledge, not a
   per-response permission to disregard reachability. -/
@@ -1670,6 +1673,16 @@ structure ServerConfig where
   /-- §4.3.2: addresses whose leases the server has "local administrative
   authority" to extend. -/
   authority : IPv4 → Prop
+
+/-- RFC 2131 §4.3.1: only recognized parameters with an actual default
+given by the Host Requirements Document qualify. Bounds and host-specific
+values are not invented defaults; use `explicit` for configured values.
+The complete parameter/default catalog is in `HostDefaults`. -/
+def ServerConfig.hostReq (cfg : ServerConfig) (net : IPv4) (code : UInt8) : Option Bytes :=
+  if cfg.recognizesHostParameter code then
+    (DhcpHostDefaults.subnetDefault cfg.hostContext (cfg.subnetOf net)
+      (cfg.subnetMask (cfg.subnetOf net)) code.toNat).map (·.bytes)
+  else none
 
 /-- §4.3.1: locate an unconfigured client's subnet through giaddr or the
 receiving interface. For configured clients (§4.3.2 RENEWING, §4.3.5),
@@ -1707,7 +1720,7 @@ def ServerConfig.later (cfg : ServerConfig) (binding : Option Binding) (net : IP
     (req : Message) (c : UInt8) : Option Bytes :=
   let differs : Option Bytes → Option Bytes := fun v =>
     match v with
-    | some x => if cfg.hostReq c = some x then none else some x
+    | some x => if cfg.hostReq net c = some x then none else some x
     | none => none
   let fromBinding := differs (binding.bind (fun b => b.params c))
   let fromClient := cfg.perClient (.scoped (cfg.subnetOf net) req.key) c
@@ -1724,7 +1737,7 @@ first applicable binding, client, class or subnet rule supplies the value. -/
 def ServerConfig.choices (cfg : ServerConfig) (binding : Option Binding) (net : IPv4)
     (req : Message) (c : UInt8) : List (Option Bytes) :=
   if req.requests c then
-    [cfg.explicit c <|> cfg.hostReq c]
+    [cfg.explicit c <|> cfg.hostReq net c]
   else [cfg.later binding net req c]
 
 /-- A selection `want` of every parameter's value obeys §4.3.1. -/
