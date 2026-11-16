@@ -5,6 +5,12 @@ pub trait Matches<K> {
     fn matches(&self, key: &K) -> bool;
 }
 
+/// One step of `Table::fold`: what `acc` becomes after a row holding `key`
+/// and `value`.
+pub(crate) trait Fold<K, V, A> {
+    fn row(&self, acc: A, key: &K, value: &V) -> A;
+}
+
 /// `N` rows, each vacant or holding a key and its value. Nothing grows: an
 /// insert into a full table is refused and hands the entry back. Rows are
 /// named by their position, which stays the same until the row is removed.
@@ -42,6 +48,21 @@ impl<K, V, const N: usize> Table<K, V, N> {
             at += 1;
         }
         None
+    }
+
+    /// `start` carried through every row that holds an entry, first row
+    /// first, in one pass.
+    pub(crate) fn fold<A, F: Fold<K, V, A>>(&self, step: &F, start: A) -> A {
+        let mut acc = start;
+        let mut at = 0;
+        while at < N {
+            acc = match &self.rows[at] {
+                Some((key, value)) => step.row(acc, key, value),
+                None => acc,
+            };
+            at += 1;
+        }
+        acc
     }
 
     /// The first vacant row.

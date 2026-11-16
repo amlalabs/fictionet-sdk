@@ -1,6 +1,84 @@
 /-!
 # TCP segment format and options, specified from the RFCs
 
+## Mandatory requirements
+
+The table inventories the existing rules, including the connection rules
+still present in this protocol spec. Service obligations are identified
+explicitly; naming a service does not prove its implementation.
+
+| RFC section | MUST or MUST NOT requirement | Definition |
+| --- | --- | --- |
+| 9293 §3.1 | Interpret the advertised window without a sign | `Header.window`, `peerWindow` |
+| 9293 §3.1 | Generate the checksum on transmission | `Encodes`, `computedChecksum` |
+| 9293 §3.1 | Verify the checksum on reception | `decode`, `Received` |
+| 9293 §3.1 | Zero-fill the remainder after option termination | `parseOptions`, `Encodes` |
+| 9293 §§3.1–3.2 | Support the base option forms | `TcpOption`, `parseOptions` |
+| 9293 §3.1 | Accept options regardless of segment kind | `decode`, `Received` |
+| 9293 §3.1 | Ignore unfamiliar option kinds | `decodeOption`, `TcpOption.unknown` |
+| 9293 §3.1 | Require lengths except for termination and no-op | `parseOptions` |
+| 9293 §3.1 | Handle malformed lengths by discard or reset | `HasError`, `Received` |
+| 9293 §3.2 | Accept options at arbitrary octet boundaries | `parseOptions` |
+| 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
+| 9293 §3.4 | Process RST and URG even with an empty receive window | `InWindowOk`, `SyncedActionOk` |
+| 9293 §3.4.1 | Select ISNs using a clock | `IsnClockOk`, `SendOk` |
+| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk` over `LocalConfig.isnKeyed`, required by `ValidTrace`: F() at a connection is never fixed by F() at any finite set of other connections |
+| 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
+| 9293 §3.6 | Retain active-close state for twice the segment lifetime | `CloseOk`, `timeWait`, `twAnchor` |
+| 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
+| 9293 §3.7.1 | Use the family-specific MSS when no offer exists | `defaultSendMss`, `sendMssNow` |
+| 9293 §3.7.1 | Bound payload by peer and local transport limits | `effSndMss`, `SegmentSizeOk`, `SendOk` |
+| 9293 §3.7.1 | Base advertised MSS on actual receive capability | `SendRules`, `LocalConfig.mmsR` |
+| 9293 §3.8.5 | Support urgency, including arbitrarily long urgent sequences | `Segment.urgentPointer?`, `SendRules` |
+| 9293 §3.8.5 | Point urgency past the last urgent octet | `Segment.urgentPointer?`, `SendRules` |
+| 9293 §3.8.6 | Tolerate a retracted send window | `DataWindowOk` |
+| 9293 §3.8.6.1 | Support zero-window probes | `isProbe`, `DataWindowOk` |
+| 9293 §3.8.6.3 | Acknowledge within the half-second limit | `AckDeadlinesOk`, `ackDelayMs` |
+| 9293 §3.10.7.4 | Aggregate queued reception before replying | `owedStep`, `demandedReply` |
+| 9293 §3.10.7.4 | Exact RST resets; in-window nonexact RST challenges and stops | `SyncedActionOk`, `ReplyOk` |
+| 9293 §3.10.7.4 | SYN challenges stop further processing | `SyncedActionOk`, `ReplyOk` |
+| 9293 §3.10.7.4 | When enabled, reject ACKs outside the mitigation range | `SyncedActionOk`, `LocalConfig.rfc5961Ack` |
+| 7323 §2.2 | Enable scaling only after bilateral offers | `AgreedOk`, `rcvShiftNow`, `sndShiftNow` |
+| 7323 §2.2 | Ignore scaling offers outside synchronization | `peerSyns`, `AgreedOk` |
+| 7323 §2.2 | Leave SYN windows unscaled | `peerWindow`, `SendRules` |
+| 7323 §2.3 | Advertise the desired receive shift | `SendRules` |
+| 7323 §2.3 | Install both negotiated shifts, or zero both | `AgreedOk`, `effectiveShift` |
+| 7323 §2.3 | Expand incoming windows by the peer shift | `peerWindow` |
+| 7323 §2.3 | Contract outgoing windows by the local shift | `SendRules` |
+| 7323 §2.3 | Limit shifts to fourteen and clamp larger offers | `maxShift`, `effectiveShift`, `AgreedOk` |
+| 7323 §2.4 | Handle window shrinkage | `DataWindowOk`, `remainingWindow` |
+| 7323 §2.4 | Honor every previously advertised receive window | `InWindowOk`, `sentAcks` |
+| 7323 §2.4 | Keep first transmissions within the latest window | `DataWindowOk`, `OrigInWindow` |
+| 7323 §3.2 | Echo the selected recent timestamp when acknowledging | `SendRules`, `tsState` |
+| 7323 §3.2 | Ignore the echoed timestamp without ACK | `tsEcrMeaningful`, `RttmOk` |
+| 7323 §3.2 | Include negotiated timestamps on non-reset sends | `SendRules` |
+| 7323 §3.2 | Do not abort for a missing timestamp | `missingTs`, `ActionOk` |
+| 7323 §3.2 | Ignore unnegotiated timestamps | `PawsTsInput`, `tsOkNow`, `tsState` |
+| 7323 §4.1 | Use a clock approximately proportional to elapsed time | `TsClockProportional`, `TsClockOk` |
+| 7323 §4.3 | Echo the timestamp of a newly filled hole | `pawsRecords`, `rxEffect`, `SendRules` |
+| 7323 §5.2 | Saved comparison timestamps never decrease | `pawsRecords`, `paws` |
+| 7323 §5.2 | Resets bypass PAWS and cannot update timestamp state | `paws`, `rxEffect`, `RttmOk` |
+| 7323 §5.3 | Apply PAWS before sequence acceptance | `paws`, `RecvOk`, `ActionOk` |
+| 7323 §5.3 | Check timestamps on arrival, including queued data | `RecvOk`, `receivePositions` |
+| 7323 §5.4 | Tick before half the sequence space is consumed | `TsClockOk` |
+| 7323 §5.4 | Timestamp wrap takes longer than segment lifetime | `TsClockOk` |
+| 7323 §5.7 | Supply path discovery whenever PAWS is used | `PathMtuSendOk`, `pathLimit`; engine `PathMtuIntegrated` service |
+| 2018 §2 | Send SACK permission only with SYN | `SendRules` |
+| 2018 §4 | Send SACK only after peer permission | `SendRules` |
+| 2018 §4 | First block covers the triggering arrival unless ACK advanced | `SackOptionOk` |
+| 2018 §8 | Report the newest arrival even if it will be discarded | `SackState.newest`, `SackState.reported`, `SackOptionOk` |
+| 2018 §8 | Other coverage cannot describe discarded old bytes | `SackBlockOk`, `SackState.reported` |
+| 2018 §8 | Retain sent data until cumulative acknowledgment | `sentOctets`, `sndStep` |
+| 3168 §6.1.1 | Send an ECN SYN reply only to an ECN offer | `SendRules` |
+| 3168 §6.1.1 | Mark data only after both sides offered ECN | `ecnMayMark`, `SendRules` |
+| 3168 §6.1.1 | Maintain CWR after ever marking traffic | `cwrPending`, `SendRules` |
+| 3168 §6.1.1 | Honor CE after the required ECN exchange | `ecnRequired`, `RecvOk`, `eceOn` |
+| 3168 §6.1.1 | Handle every non-ECN synchronization form | `Segment.isNonEcnSetup`, `RecvOk` |
+| 3168 §6.1.1 | Never mark SYN traffic ECT | `SendRules` |
+| 3168 §6.1.4 | Never mark pure ACK traffic ECT | `SendRules` |
+| 3168 §6.1.5 | Never mark retransmitted traffic ECT | `SendRules`, `sentBefore` |
+| 3168 §6.1.6 | Never set ECT or CWR on window probes | `SendRules`, `isProbe` |
+
 Written from the RFC text alone (RFC 9293, RFC 7323, RFC 2018), independent
 of any implementation, so it can judge one.
 
@@ -86,7 +164,7 @@ listening socket without opening one, are judged by `ClosedOk` and
 ## Engine obligations and lower-layer services
 
 * Required endpoint behavior is stated in
-  `engines/tcp/verification/Spec.lean`, rather than waived by this codec:
+  `engines/tcp/verification/TcpEngineSpec.lean`, rather than waived by this codec:
   retransmission timing (RFC 9293 §3.8.1, RFC 6298), the R1 and R2
   retransmission thresholds (§3.8.3), keep-alives (§3.8.4), Nagle and the
   sender's SWS avoidance (§3.7.4, §3.8.6.2.1), the receiver's SWS avoidance
@@ -109,9 +187,10 @@ listening socket without opening one, are judged by `ClosedOk` and
   including RFC 6298 §3's sampling frequency. RTT samples used to update the averaged RTT are observed on each
   arrival and constrained by the RTTM rule (`RttmOk`), independently of RTO.
   An <RST> cannot update TS.Recent or provide an RTT sample (§5.2).
-* MUST-9 (F() of the ISN "MUST NOT be computable from the outside"): a
-  secrecy property of the function, not of any log; `isnOffset` is any
-  function of the connection's addresses and ports.
+* MUST-9 (F() of the ISN "MUST NOT be computable from the outside"):
+  `IsnKeyedOk` requires that F() at a connection is never fixed by F() at
+  any finite set of other connections: some two keys agree on all of those
+  and differ at this one.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
   endpoint has no security compartments; the engine's IP interface states
@@ -171,7 +250,7 @@ listening socket without opening one, are judged by `ClosedOk` and
   option order and NOP placement are free here.
 -/
 
-namespace TcpSpec
+namespace TcpProtoSpec
 
 /-! ## Bytes and numbers -/
 
@@ -1418,10 +1497,13 @@ structure LocalConfig where
   /-- Its ISN clock (MUST-8, `IsnClockOk`): the counter value at time `t`
   (ms), taken modulo 2^32. -/
   isnClock : Nat → Nat
-  /-- The ISN offset for a connection, a function of its addresses and ports
-  (local port, remote port), the F() of §3.4.1; any function is allowed,
-  since SHLD-1 is a SHOULD. -/
-  isnOffset : Network → UInt16 → UInt16 → Nat
+  /-- The secret key of the ISN offset (§3.4.1, MUST-9). -/
+  isnKey : Nat
+  /-- The F() of §3.4.1: the ISN offset for a connection under a key, a
+  function of the key, the connection's addresses and its ports (local port,
+  remote port). Any key-dependent function is allowed (`IsnKeyedOk`), since
+  SHLD-1 is a SHOULD. -/
+  isnKeyed : Nat → Network → UInt16 → UInt16 → Nat
   /-- It implements the RFC 5961 RST mitigation (§3.10.7.4 second check). -/
   rfc5961Rst : Bool
   /-- It implements the RFC 5961 SYN mitigation (§3.10.7.4 fourth check). -/
@@ -1431,6 +1513,10 @@ structure LocalConfig where
   /-- MAX.SND.WND hard-coded "to a maximum permissible window value" in place
   of the largest window received (§3.10.7.4 fifth check). -/
   maxSndWndCap : Option Nat
+
+/-- The ISN offset for a connection: F() under the secret key (§3.4.1). -/
+def LocalConfig.isnOffset (cfg : LocalConfig) (net : Network) (srcPort dstPort : UInt16) : Nat :=
+  cfg.isnKeyed cfg.isnKey net srcPort dstPort
 
 /-- The TCP size currently allowed by IP path discovery (RFC 7323 §5.7).
 Validated reductions lower the bound; a subsequently confirmed path limit
@@ -1464,6 +1550,19 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
 wraps": the counter, before it is taken modulo 2^32, increases over every
 interval. -/
 def IsnClockOk (clk : Nat → Nat) : Prop := ∀ t₁ t₂, t₁ < t₂ → clk t₁ < clk t₂
+
+/-- MUST-9: "F() MUST NOT be computable from the outside". An outside
+observer knows the addresses and ports but not the secret key, and may learn
+F() at any finite set of other connections (from their ISNs, since M is a
+public clock). For every connection and every such set, two keys agree on
+F() at all the other connections but differ at this one, so what the
+observer learned never fixes F() here. -/
+def IsnKeyedOk (f : Nat → Network → UInt16 → UInt16 → Nat) : Prop :=
+  ∀ net srcPort dstPort (seen : List (Network × UInt16 × UInt16)),
+    ∃ key₁ key₂,
+      (∀ c ∈ seen, c ≠ (net, srcPort, dstPort) →
+        f key₁ c.1 c.2.1 c.2.2 = f key₂ c.1 c.2.1 c.2.2) ∧
+      f key₁ net srcPort dstPort ≠ f key₂ net srcPort dstPort
 
 /-! ## Values computed from the log -/
 
@@ -2541,7 +2640,8 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
 
 /-- A correct log: times in order, a timestamp clock that meets RFC 7323
 §4.1 and §5.4 within `tolPpm` when timestamps are actually sent, an ISN
-clock meeting RFC 9293 §3.4.1 when a SYN is sent, the ACK deadline, and
+clock and a key-dependent F() meeting RFC 9293 §3.4.1 when a SYN is sent,
+the ACK deadline, and
 every entry correct after the ones before it. Unused clocks add no rule. -/
 def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
     (tr : List Event) : Prop :=
@@ -2552,7 +2652,7 @@ def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk cfg.clock tolPpm (bytesSent tr) mslMs) ∧
-  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock) ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock ∧ IsnKeyedOk cfg.isnKeyed) ∧
   AckDeadlinesOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net cfg a pe
 
@@ -2748,11 +2848,73 @@ private def exCrossWindowReply : Tx :=
 #guard res (parseOptions [30, 2, 3, 3, 14, 3, 3, 0]) =
   .inr [.unknown 30 [], .windowScale 14, .windowScale 0]
 
+/-- A distinct slot for every connection (addresses and ports). -/
+private def exIsnSlot : Network → UInt16 → UInt16 → Nat
+  | .ipv4 s d, sp, dp =>
+    2 * (sp.toNat + 65536 * (dp.toNat + 65536 * (s.toNat + 4294967296 * d.toNat)))
+  | .ipv6 s d, sp, dp =>
+    2 * (sp.toNat + 65536 * (dp.toNat + 65536 *
+      (s.toNat + 340282366920938463463374607431768211456 * d.toNat))) + 1
+
+private theorem exIsnSlot_inj {n₁ n₂ : Network} {s₁ s₂ d₁ d₂ : UInt16}
+    (h : exIsnSlot n₁ s₁ d₁ = exIsnSlot n₂ s₂ d₂) : (n₁, s₁, d₁) = (n₂, s₂, d₂) := by
+  have hs₁ := s₁.toNat_lt; have hs₂ := s₂.toNat_lt
+  have hd₁ := d₁.toNat_lt; have hd₂ := d₂.toNat_lt
+  cases n₁ with
+  | ipv4 a₁ b₁ =>
+    cases n₂ with
+    | ipv4 a₂ b₂ =>
+      have ha₁ := a₁.isLt; have ha₂ := a₂.isLt
+      simp only [exIsnSlot] at h
+      have e1 : s₁.toNat = s₂.toNat := by omega
+      have e2 : d₁.toNat = d₂.toNat := by omega
+      have e3 : a₁.toNat = a₂.toNat := by omega
+      have e4 : b₁.toNat = b₂.toNat := by omega
+      rw [UInt16.toNat_inj.mp e1, UInt16.toNat_inj.mp e2, BitVec.eq_of_toNat_eq e3,
+        BitVec.eq_of_toNat_eq e4]
+    | ipv6 _ _ => simp only [exIsnSlot] at h; omega
+  | ipv6 a₁ b₁ =>
+    cases n₂ with
+    | ipv4 _ _ => simp only [exIsnSlot] at h; omega
+    | ipv6 a₂ b₂ =>
+      have ha₁ := a₁.isLt; have ha₂ := a₂.isLt
+      simp only [exIsnSlot] at h
+      have e1 : s₁.toNat = s₂.toNat := by omega
+      have e2 : d₁.toNat = d₂.toNat := by omega
+      have e3 : a₁.toNat = a₂.toNat := by omega
+      have e4 : b₁.toNat = b₂.toNat := by omega
+      rw [UInt16.toNat_inj.mp e1, UInt16.toNat_inj.mp e2, BitVec.eq_of_toNat_eq e3,
+        BitVec.eq_of_toNat_eq e4]
+
+/-- The key read as a table indexed by connection: `key / 1000` names one
+slot and `key % 1000` is F() there; F() is 0 at every other slot. -/
+private def exIsnTable (key : Nat) (net : Network) (srcPort dstPort : UInt16) : Nat :=
+  if key / 1000 = exIsnSlot net srcPort dstPort then key % 1000 else 0
+
+/-- The table meets MUST-9 as `IsnKeyedOk` states it. -/
+private theorem exIsnTable_ok : IsnKeyedOk exIsnTable := by
+  intro net sp dp seen
+  refine ⟨1000 * exIsnSlot net sp dp, 1000 * exIsnSlot net sp dp + 1, ?_, ?_⟩
+  · intro c _ hc
+    have hne : exIsnSlot net sp dp ≠ exIsnSlot c.1 c.2.1 c.2.2 := fun h =>
+      hc (exIsnSlot_inj h).symm
+    simp only [exIsnTable]
+    split <;> split <;> omega
+  · simp only [exIsnTable]
+    split <;> split <;> omega
+
+/-- F() = key fails MUST-9: one ISN on another connection gives the key. -/
+example : ¬IsnKeyedOk (fun key _ _ _ => key) := by
+  intro h
+  obtain ⟨k₁, k₂, hseen, hne⟩ := h exNet 12345 80 [(exNet, 12345, 81)]
+  exact hne (hseen _ (List.mem_singleton_self _) (by decide))
+
 -- A concrete wire SYN satisfies the complete trace contract.
 private def exWireConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
-    isnClock := fun t => t * 250, isnOffset := fun _ _ _ => 750,
+    isnClock := fun t => t * 250, isnKey := 1000 * exIsnSlot exNet 12345 80 + 750,
+    isnKeyed := exIsnTable,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
 private def exWireSend : Tx :=
@@ -2780,7 +2942,7 @@ example :
   simp only [PathMtuSendOk]
   decide +kernel
 
-example : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
+private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
   have hprop : TsClockProportional exWireConfig.clock 0 := by
     refine ⟨by decide, 1, 1, by decide, by decide, by decide, by decide, ?_⟩
     intro t₁ t₂ h
@@ -2805,10 +2967,12 @@ example : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
     · intro t₁ t₂ h ht
       dsimp [exWireConfig, mslMs] at *
       omega
-  have hisn : IsnClockOk exWireConfig.isnClock := by
-    intro t₁ t₂ h
-    dsimp [exWireConfig]
-    omega
+  have hisn : IsnClockOk exWireConfig.isnClock ∧ IsnKeyedOk exWireConfig.isnKeyed := by
+    constructor
+    · intro t₁ t₂ h
+      dsimp [exWireConfig]
+      omega
+    · exact exIsnTable_ok
   have hencode : Encodes exNet exWireSend.seg exWireSend.bytes := by
     unfold Encodes
     refine ⟨?_, by decide, by decide⟩
@@ -2827,7 +2991,7 @@ example : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
       Event.tx?, Event.rx?, ourSyns, tsOkNow, handshakeSeen, peerSyns,
       tsState, synced, isProbe, peerAckWindow, ectEver, cwrPending,
-      exWireSend, exWireConfig, exWireAgreed, exNet, Network.version,
+      exWireSend, exWireConfig, LocalConfig.isnOffset, exIsnTable, exIsnSlot, exWireAgreed, exNet, Network.version,
       defaultSendMss, maxSegmentLen, fixedHeaderLen, Segment.isSyn,
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,
       Segment.wsValues, Segment.tsValues, Segment.sackValues,
@@ -2853,4 +3017,85 @@ example : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
       pendingAbort]
     exact hsend
 
-end TcpSpec
+private def corruptSynTrace : List Event :=
+  [.sent { exWireSend with bytes := exSyn.set 39 6 }]
+
+/-- The named sound wire trace is accepted; checksum corruption invalidates its send. -/
+example :
+    ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] ∧
+    ¬ValidTrace exNet 0 exWireConfig exWireAgreed corruptSynTrace := by
+  refine ⟨wireSynTrace, ?_⟩
+  intro invalid
+  have event := invalid.2.2.2.2.2.2.2.2.2.2
+    ([], Event.sent { exWireSend with bytes := exSyn.set 39 6 })
+    (by simp [corruptSynTrace, withPrefix, withPrefixAux])
+  have encoding := event.2.2.2.2.1
+  have checksum := encoding.2.2
+  have corrupted : (parseHeader (exSyn.set 39 6)).checksum.toNat ≠
+      computedChecksum exNet (exSyn.set 39 6) := by decide +kernel
+  exact corrupted checksum
+
+/-! ## RFC examples and rejection inputs
+
+The SACK edges are the values in RFC 2018 section 7. Stateful generation
+of those blocks is checked in the engine. These checks exercise wire
+interpretation, including the recommended alignment in RFC 7323 appendix A.
+-/
+
+/-- RFC 2018 section 7: the last row of the missing-first-packet example. -/
+example : res (parseOptions [5, 10, 0, 0, 21, 124, 0, 0, 35, 40]) =
+    .inr [.sack [⟨5500, 9000⟩]] := by
+  decide +kernel
+
+/-- RFC 2018 section 7: the three separate blocks in the alternating-loss example. -/
+example : res (parseOptions
+    [5, 26, 0, 0, 31, 64, 0, 0, 33, 52, 0, 0, 27, 88, 0, 0, 29, 76,
+     0, 0, 23, 112, 0, 0, 25, 100]) =
+    .inr [.sack [⟨8000, 8500⟩, ⟨7000, 7500⟩, ⟨6000, 6500⟩]] := by
+  decide +kernel
+
+/-- RFC 7323 appendix A: two no-ops align the timestamp's two words. -/
+example : res (parseOptions [1, 1, 8, 10, 0, 0, 0, 1, 0, 0, 0, 120]) =
+    .inr [.timestamps 1 120] := by
+  decide +kernel
+
+/-- RFC 7323 section 4.3: delayed acknowledgments retain the earliest timestamp. -/
+example :
+    let first := (paws { tsRecent := 0, tsRecentValid := true, lastAckSent := 100 }
+      (exSegment 100 0 16) (some 1) true).2
+    let second := (paws first (exSegment 101 0 16) (some 2) true).2
+    let third := (paws second (exSegment 102 0 16) (some 3) true).2
+    [first.tsRecent, second.tsRecent, third.tsRecent] = [1, 1, 1] := by
+  decide +kernel
+
+/-- RFC 7323 section 4.3: a filled hole replaces the timestamp, while later holes do not. -/
+example :
+    let a := (paws { tsRecent := 0, tsRecentValid := true, lastAckSent := 100 }
+      (exSegment 100 0 16) (some 1) true).2
+    let c := (paws { a with lastAckSent := 101 } (exSegment 102 0 16) (some 3) true).2
+    let b := (paws c (exSegment 101 0 16) (some 2) true).2
+    let e := (paws { b with lastAckSent := 103 } (exSegment 104 0 16) (some 5) true).2
+    let d := (paws e (exSegment 103 0 16) (some 4) true).2
+    [a.tsRecent, c.tsRecent, b.tsRecent, e.tsRecent, d.tsRecent] = [1, 1, 2, 2, 4] := by
+  decide +kernel
+
+/-- Malformed MSS, SACK and timestamp lengths, padding, and checksum corruption are rejected. -/
+example :
+    res (parseOptions [2, 3, 5]) = .inl (.illegalOptionLength 2) ∧
+    res (parseOptions [5, 6, 0, 0, 0, 1]) = .inl (.illegalOptionLength 5) ∧
+    res (parseOptions [8, 9, 0, 0, 0, 1, 0, 0, 0]) = .inl (.illegalOptionLength 8) ∧
+    res (parseOptions [0, 1]) = .inl .nonZeroPadding ∧
+    res (decode exNet (exSyn.set 39 6)) = .inl .badChecksum := by
+  decide +kernel
+
+/-- RFC 7323 appendix F and section 2.4: the preceding scaled advertisement still covers this byte. -/
+example : InWindowOk { rcvNxt := 1045, rcvWnd := 128, sentAcks := [(1040, 256)] }
+    (exSegment 1295 0 16 [0]) true := by
+  constructor
+  · intro _
+    right
+    exact ⟨(1040, 256), by simp, (1045, 251), by decide +kernel, by decide +kernel⟩
+  · intro _
+    rfl
+
+end TcpProtoSpec

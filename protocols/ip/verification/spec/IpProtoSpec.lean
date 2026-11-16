@@ -38,16 +38,16 @@ not a claim that an implementation has proved it.
 | 1122 3.2.1.8 | Let transports supply options; pass all but NOP/EOL upward and interpret options relevant to IP | `ipv4OptionsPassedUp`, `IpSpec.Send.options`, `Ipv4ForwardedOptions` |
 | 1122 3.2.1.8(b) | Ignore received Stream Identifier | `decodeIpv4Option`, `IpSpec.Clean4` (no behavioral effect) |
 | 1122 3.2.1.8(c) | Originate and terminate source routes; pass completed routes upward; correctly reverse even a route recording the source; never send multiple source routes | `OriginatedSourceRoute`, `Ipv4HostAccepts`, `ipv4OptionsPassedUp`, `ReturnSourceRoute`, `Ipv4Encodes` |
-| 1122 3.2.1.8(e) | When Timestamp is supported, stamp at source and destination where possible and use the timestamp encoding | `TimestampStep`, `TimestampValue`, `Ipv4ForwardedOptions`; clock precision is an external premise of `Ipv4SourceRouteContext.timestampTime` |
+| 1122 3.2.1.8(e) | When Timestamp is supported, stamp at source and destination where possible and use the timestamp encoding | `TimestampStep`, `TimestampValue`, `Ipv4ForwardedOptions`, `StandardTime` (premise on `Ipv4SourceRouteContext.timestampTime`) |
 | 1122 3.2.2 | Discard unknown ICMP types; preserve received quotation bytes and demultiplex errors using the quoted protocol | `Icmp4AllowedAction`, `quotedProtocol`, `icmp4Meaning` |
 | 1122 3.2.2 | Never send an ICMP error about another error, broadcast/multicast traffic, link broadcast, noninitial fragment or nonspecific source | `Icmp4ErrorForbidden`, `Icmp4ErrorResponse` |
 | 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Deliver Destination Unreachable, Time Exceeded and Parameter Problem to the originating transport | `Icmp4AllowedAction` |
-| 1122 3.2.2.1 | Accept Port Unreachable for IP-originated Echo and treat network/host unreachable only as a hint | `IpSpec.reportReceived`, `IpSpec.TransportError`; transport interpretation is outside this wire contract |
+| 1122 3.2.2.1 | Report a received Destination Unreachable, Port Unreachable included, to the transport (which must accept Port Unreachable even with its own mechanism, e.g. TCP); codes 0, 1 and 5 are only a hint, never proof of a dead gateway | `Icmp4AllowedAction`, `IpSpec.reportReceived` (every code reaches the quoted protocol as `IpSpec.TransportError`; its effect leaves `failed` unchanged), `IpSpec.Machine.markFailed` (reached only from `IpSpec.Transition.adviseNegative`) |
 | 1122 3.2.2.2 | Accept Host and Network Redirects and update routing state | `Icmp4AllowedAction`, `IpSpec.Machine.redirect` |
 | 1122 3.2.2.6 | Implement Echo server; reply from the specific destination; preserve data, ID and sequence, truncating only without fragmentation support | `Icmp4AllowedAction`, `EchoReplyFor` |
 | 1122 3.2.2.6 | Pass Echo Reply to the ICMP user; reverse a request's source route for its reply | `Icmp4AllowedAction`, `ReturnRouteRule` |
 | 1122 3.2.2.8 | If Timestamp service is supported, reply with specific source, reversed route and timestamps; pass replies to the user | `TimestampReplyFor`, `Icmp4AllowedAction`, `TimestampValue` |
-| 1122 3.2.2.8 | Standard clocks update at least fifteen times per second and approximate UTC accuracy | External clock premise of `Ipv4SourceRouteContext.timestampTime`; `TimestampValue` constrains values only, not clock accuracy |
+| 1122 3.2.2.8(a), (b) | A standard value updates at least fifteen times per second (at most six undefined low-order bits) and approximates operator-set clock accuracy | `StandardTimestamp`, `StandardTime` (premise on `Ipv4SourceRouteContext.timestampTime` and on the times given to `TimestampReplyFor`) |
 | 1122 3.3.2 | Positive finite reassembly timeout; discard expired data and report timeout if fragment zero arrived, subject to ICMP suppression | `Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract`, `Ipv4ReassemblyTimeoutReport` |
 | 1122 3.3.3, 3.4 | Let transports control DF and query receive/send limits; never send beyond the limit without local fragmentation | `IpSpec.Send.dontFragment`, `IpSpec.Transition.maxSizes`, `IpSpec.maxSizes`, `IpSpec.Sendable4` |
 | 1122 3.3.5 | Source-route forwarding obeys gateway TTL and option rules, with a switch defaulting off for nonlocal forwarding | `Ipv4IncompleteRouteAllowed`, `Ipv4ForwardedOptions`, `Ipv4SourceRouteContext` |
@@ -65,7 +65,7 @@ not a claim that an implementation has proved it.
 | 4302 2.1-2.6 | AH length, next header, SPI and sequence are correctly encoded; sender reserved bits zero, received bits retained; IPv6 alignment is eight octets | `ahMeaning`, `AhEncodes`, `IpsecHeaderContract` |
 | 4302 2.4; 4303 2.1 | Never transmit reserved SPIs; SPI zero is invalid on receipt | `ahMeaning`, `AhEncodes`, `espMeaning`, `EspEncodes` |
 | 4303 2.2-2.6 | ESP carries sequence, protected contents and trailer; default padding is incremental; honor block and ICV alignment | `EspEncodes`, `espPlaintextMeaning`, `EspPlaintextEncodes` |
-| 4303 2.6 | Use Next Header 59 for dummy packets; transmitters must support generating them | `EspPlaintext.nextHeader`, `EspPlaintextEncodes`, `IpsecHeaderContract.esp_complete`, `IpSpec.IpsecServiceContract.sends_when_possible`; availability of dummy sealing is a premise of `IpSpec.IpsecTransforms.sealPacket` |
+| 4303 2.6 | Use Next Header 59 for dummy packets; transmitters must support generating them | `EspPlaintext.nextHeader`, `EspPlaintextEncodes`, `IpsecHeaderContract.esp_complete`, `IpSpec.IpsecServiceContract.sends_dummy`, `IpSpec.IpsecServiceContract.sends` |
 | 4303 2.6 | Dummy packets retain SPI, Sequence Number, Padding, Pad Length, Next Header and ICV; other plaintext payload need not be well formed | `EspEncodes`, `EspPlaintextEncodes`; SA-dependent ICV is supplied by `IpSpec.IpsecTransforms` |
 | 4303 2.6 | Discard received dummy packets without indicating an error | `IpSpec.IpsecOpenResult`, `IpSpec.IpsecReceive`, `IpSpec.IpsecCleartext.discard` |
 | 4302 3.4.1; 4303 3.4.1 | Reassemble before security processing; never deliver protected contents without security acceptance | `Ipv6Tail.ipsec`, `IpSpec.Dispatch4`, `IpSpec.Dispatch6`, `IpSpec.IpsecServiceContract` |
@@ -73,7 +73,10 @@ not a claim that an implementation has proved it.
 | 8200 4, 4.1 | Process extension headers strictly in order; accept arbitrary order/repetition except Hop-by-Hop immediately after the base header | `walkChain`, `Ipv6ReceiverContract`; `Ipv6RecommendedOrder` is advisory |
 | 8200 4.2 | Process options in order and use all eight type bits; unknown actions skip, discard or report as encoded | `walkOptions`, `optionAction`, `Ipv6Error.AllowedReport` |
 | 8200 4.2 | Recognize Pad1 and PadN; padding is zero on send; honor option alignment | `walkOptions`, `Ipv6Encodes` |
-| 8200 4.2 | Zero mutable option data for AH authentication | `optionMayChange` identifies the data; cryptographic processing belongs to `IpSpec.IpsecTransforms` |
+| 8200 4.2; 4302 3.3.3.1.2.2 | With AH, treat the data of options that may change en route as zero-valued octets when computing or verifying the ICV | `optionMayChange`, `zeroMutableOptionData`, `zeroMutableExtOptions`, `ahZeroMutable6`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.2.1 | With AH over IPv6, zero DSCP, ECN, Flow Label and Hop Limit for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv6Base`, `ahZeroMutable6`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.1 | With AH over IPv4, zero DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv4Base`, `ahZeroMutable4`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.2, A1 | With AH over IPv4, zero every mutable or unrecognized option whole, by its length octet; keep the immutable options | `ipv4OptionImmutable`, `zeroMutableIpv4Options`, `ahZeroMutable4`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
 | 8200 4.3, 4.6 | Options headers have the specified eight-octet length and placement | `extSize`, `walkChain`, `Ipv6Encodes` |
 | 8200 4.4; 5095 3 | Treat Routing Type zero as unknown: ignore at Segments Left zero; otherwise discard and point at Routing Type | `walkChain`, `Ipv6Error.report` |
 | 8200 4.5 | Fragment only at the source; unique recent ID per source/destination | `Ipv6Fragmentation`, `Ipv6IdentificationUnique`, `Ipv6Forward` |
@@ -1014,7 +1017,8 @@ structure Ipv4SourceRouteContext where
   /-- This node's address on the outgoing interface, recorded in route options. -/
   outgoingAddress : BitVec 32
   /-- The timestamp supplied by the local clock, when a standard value is
-  available. Its precision and accuracy follow RFC 1122 section 3.2.2.8. -/
+  available. Its precision and accuracy follow RFC 1122 section 3.2.2.8
+  (the premise `StandardTime`). -/
   timestampTime : Option Nat
   /-- Known residence time in whole seconds; absent when local timing
   information is unavailable (RFC 791 section 3.2). -/
@@ -1048,6 +1052,25 @@ def TimestampValue (msSinceMidnightUT : Option Nat) (v : BitVec 32) : Prop :=
   match msSinceMidnightUT with
   | some ms => v.toNat = ms ∧ ms < 86400000
   | none => v.toNat ≥ 2 ^ 31
+
+/-- RFC 1122 3.2.2.8, the rules for a "standard value" (milliseconds since
+midnight UT), which 3.2.1.8(e) applies to the Timestamp option: "(a) A
+'standard value' MUST be updated at least 15 times per second (i.e., at most
+the six low-order bits of the value may be undefined). (b) The accuracy of a
+'standard value' MUST approximate that of operator-set CPU clocks". `clockMs`
+is the host's operator-set clock, read as milliseconds since midnight UT when
+the value is taken; the value agrees with it in every bit above the six
+low-order bits. -/
+def StandardTimestamp (clockMs value : Nat) : Prop :=
+  clockMs < 86400000 ∧ value < 86400000 ∧ value / 64 = clockMs / 64
+
+/-- The premise on a supplied time (`Ipv4SourceRouteContext.timestampTime`, or
+the `receivedAt` and `transmittedAt` of `TimestampReplyFor`), with `clockMs`
+the operator-set clock reading when it is taken: a standard value present
+follows the rules above. RFC 1122 3.2.1.8(e): "A timestamp value MUST follow
+the rules given in Section 3.2.2.8 for the ICMP Timestamp message". -/
+def StandardTime (clockMs : Nat) (time : Option Nat) : Prop :=
+  ∀ ms, time = some ms → StandardTimestamp clockMs ms
 
 /-- Timestamp option at a node with address `me` stamping `ts`. Flag 0: a
 timestamp at the pointer, pointer + 4. Flag 1: address then timestamp, pointer +
@@ -2548,6 +2571,118 @@ theorem extSize_pos (nh len : Nat) : 0 < extSize nh len := by
   split
   · omega
   · split <;> omega
+
+/-- An options area as AH authenticates it (RFC 8200 4.2: "for any option whose
+data may change en route, its entire Option Data field must be treated as
+zero-valued octets when computing or verifying the packet's authenticating
+value"; RFC 4302 3.3.3.1.2.2: "The Option Type and Opt Data Len are included
+in the ICV calculation"). Pad1 is one octet; every other option keeps its type
+and length, and its data becomes zeros when `optionMayChange` holds. The
+length is unchanged, including for a truncated last option. -/
+def zeroMutableOptionData : Bytes → Bytes
+  | [] => []
+  | [t] => [t]
+  | t :: len :: rest =>
+    if t.toNat = 0 then t :: zeroMutableOptionData (len :: rest)
+    else
+      t :: len :: ((if optionMayChange t.toNat then List.replicate (min len.toNat rest.length) 0
+        else rest.take len.toNat) ++ zeroMutableOptionData (rest.drop len.toNat))
+termination_by l => l.length
+decreasing_by all_goals (simp only [List.length_cons, List.length_drop]; omega)
+
+/-- The extension headers from Next Header `nh` at the start of `l`, with the
+data of every option that may change en route set to zeros in each Hop-by-Hop
+and Destination Options header (RFC 4302 3.3.3.1.2.2). Routing headers are
+kept as they are; masking stops at the first other header, which for an AH
+packet is the AH itself. -/
+def zeroMutableExtOptions (nh : Nat) (l : Bytes) : Bytes :=
+  if (nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting) ∧ 2 ≤ l.length then
+    let size := extSize nh (l.getD 1 0).toNat
+    let ext := l.take size
+    (if nh = nhRouting then ext else ext.take 2 ++ zeroMutableOptionData (ext.drop 2)) ++
+      zeroMutableExtOptions (l.getD 0 0).toNat (l.drop size)
+  else l
+termination_by l.length
+decreasing_by
+  have := extSize_pos nh (l.getD 1 0).toNat
+  simp only [List.length_drop]; omega
+
+/-- The IPv6 base header as AH computes and verifies its ICV (RFC 4302
+3.3.3.1.2.1). "Mutable (zeroed prior to ICV calculation)": DSCP and ECN (the
+Traffic Class, the low four bits of octet 0 and the high four of octet 1),
+Flow Label (the rest of octet 1, and octets 2 and 3) and Hop Limit (octet 7).
+Version, Payload Length, Next Header, Source Address and Destination Address
+are immutable and kept. With a Routing header the Destination Address is
+"mutable but predictable": at the receiver it already holds the final
+destination, the value the sender predicted, so it is kept too. -/
+def ahZeroIpv6Base (h : Bytes) : Bytes :=
+  h.mapIdx fun i b =>
+    if i = 0 then b &&& 0xF0 else if i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 7 then 0 else b
+
+/-- An IPv6 packet, or its header chain, as AH computes and verifies its ICV
+(RFC 4302 3.3.3.1): the mutable base fields zeroed (`ahZeroIpv6Base`,
+3.3.3.1.2.1) and the data of every option that may change en route zeroed
+(`zeroMutableExtOptions`; RFC 8200 4.2, RFC 4302 3.3.3.1.2.2). The chain starts
+at the base header's Next Header field. -/
+def ahZeroMutable6 (p : Bytes) : Bytes :=
+  ahZeroIpv6Base (p.take 40) ++ zeroMutableExtOptions (p.getD 6 0).toNat (p.drop 40)
+
+/-- RFC 4302 Appendix A1, "IMMUTABLE -- included in ICV calculation": End of
+Options List (0), No Operation (1), Security (130), Extended Security (133),
+Commercial Security (134), Router Alert (148) and Sender Directed
+Multi-Destination Delivery (149). Every other option type is zeroed: those the
+appendix lists as mutable or as experimental and superseded, and any the
+implementation does not recognize (3.3.3.1: "it should zero the whole
+option"). -/
+def ipv4OptionImmutable (t : Nat) : Bool :=
+  t == 0 || t == 1 || t == 130 || t == 133 || t == 134 || t == 148 || t == 149
+
+/-- An IPv4 options area as AH computes and verifies its ICV (RFC 4302
+3.3.3.1.1.2: "if an option is classified as mutable, the entire option is
+zeroed for ICV computation purposes"; 3.3.3.1: "using the second byte of the
+option as the length"). No Operation is one octet. End of Options List ends
+the options: the octets after it are header padding, kept as they are. A
+length below two still covers the type and length octets. The length of the
+area is unchanged. -/
+def zeroMutableIpv4Options : Bytes → Bytes
+  | [] => []
+  | t :: rest =>
+    if t.toNat = 0 then t :: rest
+    else if t.toNat = 1 then t :: zeroMutableIpv4Options rest
+    else
+      let n := max 2 (rest.getD 0 0).toNat
+      let option := (t :: rest).take n
+      (if ipv4OptionImmutable t.toNat then option else List.replicate option.length 0) ++
+        zeroMutableIpv4Options (rest.drop (n - 1))
+termination_by l => l.length
+decreasing_by all_goals (simp only [List.length_cons, List.length_drop]; omega)
+
+/-- The IPv4 base header as AH computes and verifies its ICV (RFC 4302
+3.3.3.1.1.1). "Mutable (zeroed prior to ICV calculation)": DSCP and ECN
+(octet 1), Flags and Fragment Offset (octets 6 and 7), Time to Live (octet 8)
+and Header Checksum (octets 10 and 11). Version, IHL, Total Length,
+Identification, Protocol, Source Address and Destination Address are immutable
+and kept. With loose or strict source routing the Destination Address is
+"mutable but predictable": at the receiver it already holds the final
+destination, the value the sender predicted, so it is kept too. -/
+def ahZeroIpv4Base (h : Bytes) : Bytes :=
+  h.mapIdx fun i b => if i = 1 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 10 ∨ i = 11 then 0 else b
+
+/-- An IPv4 datagram, or its header, as AH computes and verifies its ICV (RFC
+4302 3.3.3.1.1): the mutable base fields zeroed (`ahZeroIpv4Base`) and every
+mutable option zeroed whole (`zeroMutableIpv4Options`). The options run from
+octet 20 to the end of the header (IHL 32-bit words); the octets after the
+header are kept. -/
+def ahZeroMutable4 (p : Bytes) : Bytes :=
+  let size := max 20 ((p.getD 0 0).toNat % 16 * 4)
+  ahZeroIpv4Base (p.take 20) ++ zeroMutableIpv4Options ((p.take size).drop 20) ++ p.drop size
+
+/-- An IP packet, or its header, with every field that may change in transit
+zeroed, as AH computes and verifies its ICV (RFC 4302 3.3.3.1: "If a field may
+be modified during transit, the value of the field is set to zero for purposes
+of the ICV computation"). -/
+def ahZeroMutable (ipv6 : Bool) (p : Bytes) : Bytes :=
+  if ipv6 then ahZeroMutable6 p else ahZeroMutable4 p
 
 /-- The upper-layer protocol that ends the header chain starting with Next Header
 `nh` at the start of `l` (RFC 8200 4: "the first one that is not an extension
@@ -4169,6 +4304,59 @@ example : (walkOptions config6 true 40 8 42 [64, 0, 128, 0]).stop =
       some (.optionUnrecognized 42 2) ∧
     (walkOptions config6 true 40 8 42 [192, 0]).stop =
       some (.optionUnrecognized 42 3) := by decide +kernel
+
+/-- RFC 8200 4.2; RFC 4302 3.3.3.1.2.1, 3.3.3.1.2.2: an IPv6 packet with
+Traffic Class 0xB8, Flow Label 0x12345 and Hop Limit 64, whose Hop-by-Hop
+header carries a Quick-Start option (type 0x26, data may change en route; RFC
+4782), an RSVP Router Alert (type 5, immutable) and PadN, followed by AH. As AH
+authenticates it, the Traffic Class, Flow Label and Hop Limit are zeros and so
+is the Quick-Start data; Version, Payload Length, Next Header, the addresses
+and the Router Alert are kept. -/
+def ahBase (traffic flow : Bytes) (hopLimit : UInt8) : Bytes :=
+  traffic ++ flow ++ [0, 24, 0, hopLimit] ++ List.replicate 32 1
+
+def ahHopByHop (quickStart : Bytes) : Bytes :=
+  [51, 1, 0x26, 6] ++ quickStart ++ [5, 2, 0, 1, 1, 0]
+
+def ahStart : Bytes := [6, 1, 0, 0, 0, 0, 1, 0]
+
+example : ahZeroMutable true (ahBase [0x6B, 0x81] [0x23, 0x45] 64 ++
+      ahHopByHop [1, 2, 3, 4, 5, 6] ++ ahStart) =
+    ahBase [0x60, 0] [0, 0] 0 ++ ahHopByHop [0, 0, 0, 0, 0, 0] ++ ahStart := by
+  decide +kernel
+
+/-- RFC 4302 3.3.3.1.1.1, 3.3.3.1.1.2, Appendix A1: an IPv4 AH datagram with
+DSCP and ECN set, DF set, TTL 64 and a checksum, whose options are a Router
+Alert (148, immutable), a Record Route (7, mutable) and End of Options List.
+As AH authenticates it, DSCP, ECN, Flags, TTL and the checksum are zeros and
+the whole Record Route option is zeros, type and length included; Version,
+IHL, Total Length, Identification, Protocol, the addresses, the Router Alert
+and End of Options List are kept. -/
+def ah4Header (tos flags ttl checksum recordRoute : Bytes) : Bytes :=
+  [0x48] ++ tos ++ [0, 44, 0x12, 0x34] ++ flags ++ ttl ++ [51] ++ checksum ++
+    [192, 0, 2, 1, 198, 51, 100, 7] ++ [148, 4, 0, 0] ++ recordRoute ++ [0]
+
+def ah4Start : Bytes := [6, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+example : ahZeroMutable false
+      (ah4Header [0xB9] [0x40, 0] [64] [0xAB, 0xCD] [7, 7, 8, 10, 0, 0, 1] ++ ah4Start) =
+    ah4Header [0] [0, 0] [0] [0, 0] [0, 0, 0, 0, 0, 0, 0] ++ ah4Start := by
+  decide +kernel
+
+/-- RFC 4302 3.3.3.1: "If the IPsec implementation encounters an IPv4 option
+that it does not recognize, it should zero the whole option, using the second
+byte of the option as the length." Type 30 is not in Appendix A1; its four
+octets become zeros and the No Operation after it is kept. -/
+example : zeroMutableIpv4Options [30, 4, 9, 9, 1, 148, 4, 0, 0] =
+    [0, 0, 0, 0, 1, 148, 4, 0, 0] := by
+  decide +kernel
+
+/-- RFC 1122 3.2.2.8(a), (b): a value on a 60 Hz clock, 16 ms behind the
+operator-set clock within the same 64 ms step, is standard; one a full step
+behind is not. -/
+example : StandardTimestamp 3600050 3600034 ∧ ¬ StandardTimestamp 3600050 3599986 := by
+  unfold StandardTimestamp
+  decide
 
 end RfcExamples
 
