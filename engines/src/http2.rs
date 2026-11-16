@@ -101,11 +101,22 @@ pub enum State {
     Refused,
 }
 
+/// How a frame carrying a field block fragment ends it (RFC 9113 sections
+/// 4.3 and 6.10). The fields themselves are decoded outside the engine.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Fields {
+    /// END_HEADERS is clear: CONTINUATION frames follow.
+    More,
+    /// END_HEADERS is set: the block is complete.
+    End,
+}
+
 /// Typed frames. Padding is the total discarded flow-controlled octet count,
 /// including the pad length octet, or zero for an unpadded frame.
 pub enum Message {
     Headers {
         end_stream: bool,
+        fields: Fields,
     },
     Data {
         bytes: Vec<u8>,
@@ -114,6 +125,11 @@ pub enum Message {
     },
     PushPromise {
         promised: u32,
+        fields: Fields,
+    },
+    /// The rest of the field block a HEADERS or PUSH_PROMISE started.
+    Continuation {
+        fields: Fields,
     },
     Reset {
         error: ErrorCode,
@@ -265,6 +281,29 @@ pub enum Wire {
     /// Close the transport. Given after an error GOAWAY, and after a GOAWAY
     /// in either direction once no stream is left.
     Close,
+}
+
+/// A field block waiting for CONTINUATION frames.
+#[derive(Clone, Copy)]
+enum Block {
+    Headers { stream: u32, end_stream: bool },
+    Promise { stream: u32, promised: u32 },
+}
+
+impl Block {
+    fn stream(self) -> u32 {
+        match self {
+            Block::Headers { stream, .. } | Block::Promise { stream, .. } => stream,
+        }
+    }
+
+    /// The frame the whole block amounts to.
+    fn complete(self, fields: Fields) -> Message {
+        match self {
+            Block::Headers { end_stream, .. } => Message::Headers { end_stream, fields },
+            Block::Promise { promised, .. } => Message::PushPromise { promised, fields },
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -629,6 +668,7 @@ pub struct Http2<const N: usize> {
     pings: Vec<[u8; 8]>,
     pings_sent: usize,
     pongs: Pings,
+    block: Option<Block>,
 }
 
 impl<const N: usize> Http2<N> {
@@ -679,6 +719,7 @@ impl<const N: usize> Http2<N> {
             pings: Vec::new(),
             pings_sent: 0,
             pongs: Pings::new(),
+            block: None,
         }
     }
 
@@ -1082,165 +1123,193 @@ impl<const N: usize> Http2<N> {
         }
     }
 
+    /// RFC 9113 sections 4.3 and 6.10. A field block is a contiguous run of
+    /// frames: HEADERS or PUSH_PROMISE without END_HEADERS is followed only by
+    /// CONTINUATION on the same stream until END_HEADERS. Anything else is a
+    /// connection PROTOCOL_ERROR. The whole block is then one frame.
     fn peer(&mut self, now: Time, input: Input) {
-        match input {
-            Input::Frame { stream, message } => {
-                if stream == 0 {
-                    match message {
-                        Message::WindowUpdate { more } => {
-                            match window_update(i64::from(self.send_window), more) {
-                                Ok(n) => self.send_window = n as u32,
-                                Err(e) => self.fail(e),
-                            }
-                        }
-                        Message::Goaway { last_stream, error } => {
-                            self.peer_goaway(last_stream, error)
-                        }
-                        Message::Ping { data } => self.answers.push(data),
-                        Message::Settings(entries) => self.peer_settings(&entries),
-                        Message::SettingsAck => self.settings_ack(),
-                        Message::PingAck { data } => self.peer_ping_ack(data),
-                        _ => self.fail(ErrorCode::ProtocolError),
+        let Input::Frame { stream, message } = input;
+        match (self.block, message) {
+            (Some(block), Message::Continuation { fields }) if block.stream() == stream => {
+                if fields != Fields::More {
+                    self.block = None;
+                    self.frame(now, stream, block.complete(fields));
+                }
+            }
+            (Some(_), _) | (None, Message::Continuation { .. }) => {
+                self.fail(ErrorCode::ProtocolError)
+            }
+            (
+                None,
+                Message::Headers {
+                    end_stream,
+                    fields: Fields::More,
+                },
+            ) if stream != 0 => self.block = Some(Block::Headers { stream, end_stream }),
+            (
+                None,
+                Message::PushPromise {
+                    promised,
+                    fields: Fields::More,
+                },
+            ) if stream != 0 => self.block = Some(Block::Promise { stream, promised }),
+            (None, message) => self.frame(now, stream, message),
+        }
+    }
+
+    fn frame(&mut self, now: Time, stream: u32, message: Message) {
+        if stream == 0 {
+            match message {
+                Message::WindowUpdate { more } => {
+                    match window_update(i64::from(self.send_window), more) {
+                        Ok(n) => self.send_window = n as u32,
+                        Err(e) => self.fail(e),
                     }
+                }
+                Message::Goaway { last_stream, error } => self.peer_goaway(last_stream, error),
+                Message::Ping { data } => self.answers.push(data),
+                Message::Settings(entries) => self.peer_settings(&entries),
+                Message::SettingsAck => self.settings_ack(),
+                Message::PingAck { data } => self.peer_ping_ack(data),
+                _ => self.fail(ErrorCode::ProtocolError),
+            }
+            return;
+        }
+        if stream > MAX_WINDOW || connection_only(&message) {
+            self.fail(ErrorCode::ProtocolError);
+            return;
+        }
+        if self.ignored(stream) {
+            // RFC 9113 section 6.8: DATA on an ignored stream still
+            // counts toward the connection window.
+            if let Message::Data { bytes, padding, .. } = message {
+                match received(self.recv_window, bytes.len(), padding) {
+                    Ok(n) => self.recv_window = n,
+                    Err(e) => self.fail(e),
+                }
+            }
+            return;
+        }
+        match message {
+            Message::Headers { end_stream, .. } => self.peer_headers(now, stream, end_stream),
+            Message::Continuation { .. } => self.fail(ErrorCode::ProtocolError),
+            Message::Data {
+                bytes,
+                padding,
+                end_stream,
+            } => self.peer_data(stream, bytes, padding, end_stream),
+            Message::Priority => {
+                if let Ok(state) = self.state(stream) {
+                    if let Err(e) = transition(state, Direction::Receive, Signal::Priority) {
+                        self.fail(e);
+                    }
+                }
+            }
+            Message::Reset { error } => {
+                let state = match self.state(stream) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        self.fail(e);
+                        return;
+                    }
+                };
+                if let Err(e) = transition(state, Direction::Receive, Signal::Reset) {
+                    self.fail(e);
+                } else if let Some(i) = self.find(stream) {
+                    if let Some(&slot) = self.slots.get(i) {
+                        let complete = error == ErrorCode::NoError
+                            && self.role == Role::Client
+                            && slot.state == State::HalfClosedRemote;
+                        if complete {
+                            self.stop_sending(i);
+                        } else if !matches!(slot.state, State::Closed | State::Refused) {
+                            self.reset(i, error, false);
+                        }
+                    }
+                }
+            }
+            Message::WindowUpdate { more } => {
+                let state = match self.state(stream) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        self.fail(e);
+                        return;
+                    }
+                };
+                if let Err(e) = transition(state, Direction::Receive, Signal::Window) {
+                    self.fail(e);
                     return;
                 }
-                if stream > MAX_WINDOW || connection_only(&message) {
+                if let Some(i) = self.find(stream) {
+                    if let Some(mut slot) = self.slots.get(i).copied() {
+                        if matches!(slot.state, State::Closed | State::Refused) {
+                            return;
+                        }
+                        match window_update(slot.send_window, more) {
+                            Ok(n) => {
+                                slot.send_window = n;
+                                self.put(i, slot);
+                            }
+                            Err(e) => self.reset(i, e, true),
+                        }
+                    }
+                }
+            }
+            Message::PushPromise { promised, .. } => {
+                let state = match self.state(stream) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        self.fail(e);
+                        return;
+                    }
+                };
+                if self.ignored(promised) {
+                    return;
+                }
+                if self.role != Role::Client
+                    || !self.local.enable_push
+                    || !self.local(stream)
+                    || self.local(promised)
+                    || !matches!(self.state(promised), Ok(State::Idle))
+                    || transition(state, Direction::Receive, Signal::Promise).is_err()
+                {
                     self.fail(ErrorCode::ProtocolError);
                     return;
                 }
-                if self.ignored(stream) {
-                    // RFC 9113 section 6.8: DATA on an ignored stream still
-                    // counts toward the connection window.
-                    if let Message::Data { bytes, padding, .. } = message {
-                        match received(self.recv_window, bytes.len(), padding) {
-                            Ok(n) => self.recv_window = n,
-                            Err(e) => self.fail(e),
-                        }
+                let (vacant, free) = self.vacancy();
+                if let Some(i) = vacant {
+                    if free <= 1 {
+                        self.refuse(i, promised);
+                    } else {
+                        self.remote_high = promised;
+                        self.put(
+                            i,
+                            Slot {
+                                id: promised,
+                                parent: stream,
+                                promised: true,
+                                pending: true,
+                                deadline: now.0.saturating_add(self.timeout),
+                                send_window: i64::from(self.peer.initial_window_size),
+                                recv_window: i64::from(self.local.initial_window_size),
+                                ..Slot::EMPTY
+                            }
+                            .on(RowSignal::Initialize {
+                                direction: Direction::Receive,
+                                end: false,
+                                reserved: true,
+                                refused: false,
+                            })
+                            .0,
+                        );
                     }
-                    return;
-                }
-                match message {
-                    Message::Headers { end_stream } => self.peer_headers(now, stream, end_stream),
-                    Message::Data {
-                        bytes,
-                        padding,
-                        end_stream,
-                    } => self.peer_data(stream, bytes, padding, end_stream),
-                    Message::Priority => {
-                        if let Ok(state) = self.state(stream) {
-                            if let Err(e) = transition(state, Direction::Receive, Signal::Priority)
-                            {
-                                self.fail(e);
-                            }
-                        }
-                    }
-                    Message::Reset { error } => {
-                        let state = match self.state(stream) {
-                            Ok(s) => s,
-                            Err(e) => {
-                                self.fail(e);
-                                return;
-                            }
-                        };
-                        if let Err(e) = transition(state, Direction::Receive, Signal::Reset) {
-                            self.fail(e);
-                        } else if let Some(i) = self.find(stream) {
-                            if let Some(&slot) = self.slots.get(i) {
-                                let complete = error == ErrorCode::NoError
-                                    && self.role == Role::Client
-                                    && slot.state == State::HalfClosedRemote;
-                                if complete {
-                                    self.stop_sending(i);
-                                } else if !matches!(slot.state, State::Closed | State::Refused) {
-                                    self.reset(i, error, false);
-                                }
-                            }
-                        }
-                    }
-                    Message::WindowUpdate { more } => {
-                        let state = match self.state(stream) {
-                            Ok(s) => s,
-                            Err(e) => {
-                                self.fail(e);
-                                return;
-                            }
-                        };
-                        if let Err(e) = transition(state, Direction::Receive, Signal::Window) {
-                            self.fail(e);
-                            return;
-                        }
-                        if let Some(i) = self.find(stream) {
-                            if let Some(mut slot) = self.slots.get(i).copied() {
-                                if matches!(slot.state, State::Closed | State::Refused) {
-                                    return;
-                                }
-                                match window_update(slot.send_window, more) {
-                                    Ok(n) => {
-                                        slot.send_window = n;
-                                        self.put(i, slot);
-                                    }
-                                    Err(e) => self.reset(i, e, true),
-                                }
-                            }
-                        }
-                    }
-                    Message::PushPromise { promised } => {
-                        let state = match self.state(stream) {
-                            Ok(s) => s,
-                            Err(e) => {
-                                self.fail(e);
-                                return;
-                            }
-                        };
-                        if self.ignored(promised) {
-                            return;
-                        }
-                        if self.role != Role::Client
-                            || !self.local.enable_push
-                            || stream % 2 == 0
-                            || promised % 2 != 0
-                            || !matches!(self.state(promised), Ok(State::Idle))
-                            || transition(state, Direction::Receive, Signal::Promise).is_err()
-                        {
-                            self.fail(ErrorCode::ProtocolError);
-                            return;
-                        }
-                        let (vacant, free) = self.vacancy();
-                        if let Some(i) = vacant {
-                            if free <= 1 {
-                                self.refuse(i, promised);
-                            } else {
-                                self.remote_high = promised;
-                                self.put(
-                                    i,
-                                    Slot {
-                                        id: promised,
-                                        parent: stream,
-                                        promised: true,
-                                        pending: true,
-                                        deadline: now.0.saturating_add(self.timeout),
-                                        send_window: i64::from(self.peer.initial_window_size),
-                                        recv_window: i64::from(self.local.initial_window_size),
-                                        ..Slot::EMPTY
-                                    }
-                                    .on(RowSignal::Initialize {
-                                        direction: Direction::Receive,
-                                        end: false,
-                                        reserved: true,
-                                        refused: false,
-                                    })
-                                    .0,
-                                );
-                            }
-                        }
-                    }
-                    Message::Goaway { .. }
-                    | Message::Ping { .. }
-                    | Message::PingAck { .. }
-                    | Message::Settings(_)
-                    | Message::SettingsAck => {}
                 }
             }
+            Message::Goaway { .. }
+            | Message::Ping { .. }
+            | Message::PingAck { .. }
+            | Message::Settings(_)
+            | Message::SettingsAck => {}
         }
     }
 
@@ -1554,11 +1623,17 @@ impl<const N: usize> Http2<N> {
             self.put(i, slot);
             return Some(Wire::Frame {
                 stream: slot.parent,
-                message: Message::PushPromise { promised: stream },
+                message: Message::PushPromise {
+                    promised: stream,
+                    fields: Fields::End,
+                },
             });
         } else if let Some(flag) = slot.headers_out {
             slot.headers_out = None;
-            message = Message::Headers { end_stream: flag };
+            message = Message::Headers {
+                end_stream: flag,
+                fields: Fields::End,
+            };
         } else {
             let queued = self.tx.get(i)?.len();
             if queued != 0 && slot.send_window > 0 && self.send_window > 0 {
@@ -1596,7 +1671,10 @@ impl<const N: usize> Http2<N> {
                 if slot.trailers {
                     return Some(Wire::Frame {
                         stream,
-                        message: Message::Headers { end_stream: true },
+                        message: Message::Headers {
+                            end_stream: true,
+                            fields: Fields::End,
+                        },
                     });
                 }
                 return Some(Wire::Frame {

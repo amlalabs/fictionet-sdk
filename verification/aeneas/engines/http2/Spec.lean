@@ -7,8 +7,8 @@ namespace Http2Spec
    their acknowledgment (6.5), PING (6.7) and GOAWAY (6.8).
    HEADERS denotes a complete, validated field block. Its status and fields
    are outside this interface; informational responses cannot be distinguished.
-   Left out here: CONTINUATION assembly (6.10), PRIORITY validation (5.3)
-   and informational responses (8.1).
+   It assembles field blocks from CONTINUATION frames (4.3, 6.10).
+   Left out here: PRIORITY validation (5.3) and informational responses (8.1).
    DATA carries content length and total padding length, including its length
    octet. No HTTP/2 frame acknowledges individual bytes (sections 5.2 and 6.9).
    Refused is the engine's pending refusal bookkeeping, not an eighth RFC state.
@@ -56,9 +56,20 @@ structure Settings where
   maxHeaderListSize : Option Nat := none
   deriving DecidableEq, Repr
 
-/- RFC 9113 sections 6.1 through 6.4, 6.6 and 6.9. -/
+/- RFC 9113 sections 4.3 and 6.10. How a CONTINUATION frame ends a field
+   block: END_HEADERS clear (more) or set (done). -/
+inductive Fields where
+  | more | done
+  deriving DecidableEq, Repr
+
+/- RFC 9113 sections 6.1 through 6.4, 6.6, 6.9 and 6.10. HEADERS and
+   PUSH_PROMISE are complete field blocks; headersMore and pushPromiseMore are
+   those frames without END_HEADERS, completed by CONTINUATION frames. -/
 inductive Message where
   | headers (endStream : Bool)
+  | headersMore (endStream : Bool)
+  | pushPromiseMore (promised : Nat)
+  | continuation (fields : Fields)
   | data (bytes padding : Nat) (endStream : Bool)
   | pushPromise (promised : Nat)
   | reset (error : ErrorCode)
@@ -173,7 +184,8 @@ def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
     | .opened, _ | .halfClosedLocal, .receive | .halfClosedRemote, .send => .accept s
     | .closed, .receive => .accept .closed
     | _, _ => Forbidden s d true
-  | .goaway _ _ | .ping _ | .pingAck _ | .settings _ | .settingsAck => Forbidden s d true
+  | .goaway _ _ | .ping _ | .pingAck _ | .settings _ | .settingsAck
+  | .headersMore _ | .pushPromiseMore _ | .continuation _ => Forbidden s d true
 
 /- RFC 9113 sections 5.1.1 and 6.9. The identifier and window share this bound. -/
 def MaxWindow : Nat := 2 ^ 31 - 1
@@ -207,6 +219,20 @@ structure Stream where
   closedDelivered : Bool := false
   deriving DecidableEq, Repr
 
+/- RFC 9113 sections 4.3 and 6.10. A received field block waiting for
+   CONTINUATION frames: its stream and what the whole block amounts to. -/
+inductive Block where
+  | headers (stream : Nat) (endStream : Bool)
+  | promise (stream : Nat) (promised : Nat)
+  deriving DecidableEq, Repr
+
+def Block.stream : Block → Nat
+  | .headers id _ | .promise id _ => id
+
+def Block.complete : Block → Message
+  | .headers _ e => .headers e
+  | .promise _ p => .pushPromise p
+
 /- RFC 9113 sections 5.1.1, 5.1.2, 6.5.2 and 6.9.2. None means the initial
    unlimited concurrent-stream setting; zero is an ordinary finite limit. -/
 structure Connection where
@@ -224,6 +250,7 @@ structure Connection where
   goawayReceived : Option Nat := none
   transportClosed : Bool := false
   pings : List Nat := []
+  block : Option Block := none
 
 /- RFC 9113 section 5.1.1. -/
 def Local (c : Connection) (id : Nat) : Bool :=
@@ -329,6 +356,10 @@ def Scope (d : Direction) (connection : Bool) (error : ErrorCode) : Fault :=
    are checked by the frame decoder against our acknowledged value. -/
 def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Option Fault := Id.run do
   if id > MaxWindow then return some (Scope d true .protocolError)
+  match m with
+  | .headersMore _ | .pushPromiseMore _ | .continuation _ =>
+    return some (Scope d true .protocolError)
+  | _ => pure ()
   if id == 0 then
     match m with
     | .windowUpdate more =>
@@ -636,6 +667,29 @@ noncomputable def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : M
       ({ out with processFields := d == .receive &&
           (match m with | .headers _ | .pushPromise _ => true | _ => false) }, c')
 
+/- RFC 9113 sections 4.3 and 6.10. "Field blocks MUST be transmitted as
+   a contiguous sequence of frames, with no interleaved frames of any other
+   type or from any other stream." A received HEADERS or PUSH_PROMISE without
+   END_HEADERS opens a block; only CONTINUATION on its stream may follow, and
+   the one with END_HEADERS makes the block one frame. Anything else is a
+   connection PROTOCOL_ERROR. This endpoint sends complete blocks. -/
+noncomputable def Assemble (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection :=
+  if d == .send then HandleFrame c d id m else
+  match c.block, m with
+  | some b, .continuation f =>
+    if b.stream == id then
+      match f with
+      | .more => ({}, c)
+      | .done => HandleFrame { c with block := none } .receive id b.complete
+    else Fail c .protocolError
+  | some _, _ => Fail c .protocolError
+  | none, .continuation _ => Fail c .protocolError
+  | none, .headersMore e =>
+    if id == 0 then Fail c .protocolError else ({}, { c with block := some (.headers id e) })
+  | none, .pushPromiseMore p =>
+    if id == 0 then Fail c .protocolError else ({}, { c with block := some (.promise id p) })
+  | none, m => HandleFrame c .receive id m
+
 /- RFC 9113 sections 5.1, 5.4 and 6.5.2. Frames include both directions;
    application Read causes Deliver. Pause represents an idle scheduler turn.
    Timeout cancellation is an application policy expressed as an ordinary reset. -/
@@ -663,7 +717,7 @@ noncomputable def Advance (c : Connection) (input : Input) : Output × Connectio
   classical
   exact if c.failure.isSome then ({}, c) else
     match input with
-    | .frame d id m => HandleFrame c d id m
+    | .frame d id m => Assemble c d id m
     | .settings v =>
       if v.Valid then
         ({ wire := [.frame 0 (.settings (Entries c.role v))] }, { c with unacked := c.unacked ++ [v] })
@@ -1149,6 +1203,47 @@ theorem push_disabled_never_accepted (c : Connection) (id p : Nat)
   simp [off]
   repeat' split
   all_goals simp_all
+
+/- RFC 9113 sections 4.3 and 6.10. Inside a block, any frame other than
+   CONTINUATION, on any stream, is a connection PROTOCOL_ERROR. -/
+theorem block_interrupted_fails (c : Connection) (b : Block) (id : Nat) (m : Message)
+    (open_ : c.block = some b) (other : ∀ f, m ≠ .continuation f) :
+    Assemble c .receive id m = Fail c .protocolError := by
+  cases m <;> simp_all [Assemble]
+
+/- RFC 9113 section 6.10. CONTINUATION on another stream is a connection
+   PROTOCOL_ERROR, and so is CONTINUATION with no block open. -/
+theorem continuation_elsewhere_fails (c : Connection) (b : Block) (id : Nat) (f : Fields)
+    (open_ : c.block = some b) (other : b.stream ≠ id) :
+    Assemble c .receive id (.continuation f) = Fail c .protocolError := by
+  simp [Assemble, open_, other]
+
+theorem stray_continuation_fails (c : Connection) (id : Nat) (f : Fields) (none_ : c.block = none) :
+    Assemble c .receive id (.continuation f) = Fail c .protocolError := by
+  simp [Assemble, none_]
+
+/- RFC 9113 section 6.10. A CONTINUATION without END_HEADERS only waits. -/
+theorem continuation_more_waits (c : Connection) (b : Block) (open_ : c.block = some b) :
+    Assemble c .receive b.stream (.continuation .more) = ({}, c) := by
+  simp [Assemble, open_]
+
+/- RFC 9113 sections 4.3 and 6.10. HEADERS without END_HEADERS followed by
+   CONTINUATION frames up to END_HEADERS is the same step as the complete
+   HEADERS frame; the same holds for PUSH_PROMISE. -/
+theorem block_assembles (c : Connection) (id : Nat) (e : Bool) (nz : id ≠ 0)
+    (none_ : c.block = none) :
+    Assemble (Assemble c .receive id (.headersMore e)).2 .receive id (.continuation .done) =
+      HandleFrame c .receive id (.headers e) := by
+  have back : { { c with block := some (Block.headers id e) } with block := none } = c := by
+    cases c; simp_all
+  simp [Assemble, none_, nz, Block.stream, Block.complete, back]
+
+theorem promise_assembles (c : Connection) (id p : Nat) (nz : id ≠ 0) (none_ : c.block = none) :
+    Assemble (Assemble c .receive id (.pushPromiseMore p)).2 .receive id (.continuation .done) =
+      HandleFrame c .receive id (.pushPromise p) := by
+  have back : { { c with block := some (Block.promise id p) } with block := none } = c := by
+    cases c; simp_all
+  simp [Assemble, none_, nz, Block.stream, Block.complete, back]
 
 /- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
    is not obtained by excluding stalled executions from the transition system. -/
