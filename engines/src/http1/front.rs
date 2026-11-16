@@ -233,7 +233,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
             }
             if self.event.is_some() {
                 running = false;
-            } else if !running && self.held.as_ref().is_some_and(Piece::is_empty) {
+            } else if !running && self.held.as_ref().is_some_and(|piece| piece.is_empty()) {
                 self.held = None;
             }
         }
