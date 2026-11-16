@@ -97,6 +97,27 @@ of 60 seconds, before retransmitting the DHCPREQUEST message". `until` is T2
 or the lease's end. -/
 def renewWait (c : TickRate) (now «until» : Nat) : Nat := max ((«until» - now) / 2) (c.s 60)
 
+/-- RFC 2131 section 4.4.1: "The client SHOULD wait a random time between one
+and ten seconds to desynchronize the use of DHCP at startup", before its
+first DHCPDISCOVER. -/
+abbrev StartupDelayOk (c : TickRate) (delay : Nat) : Prop := c.s 1 ≤ delay ∧ delay ≤ c.s 10
+
+/-- A startup delay for a draw of 0 to 9000 milliseconds: one second plus the
+draw. -/
+def startupDelay (c : TickRate) (w : Fin 9001) : Nat := c.ms (1000 + w.val)
+
+/-- RFC 2131 section 3.1 step 5: after a DHCPDECLINE, "The client SHOULD wait
+a minimum of ten seconds before restarting the configuration process". -/
+abbrev DeclineWaitOk (c : TickRate) (wait : Nat) : Prop := c.s 10 ≤ wait
+
+theorem startupDelay_ok (c : TickRate) (w : Fin 9001) : StartupDelayOk c (startupDelay c w) := by
+  have := w.isLt
+  unfold StartupDelayOk startupDelay TickRate.ms TickRate.s
+  constructor
+  · rw [Nat.mul_assoc, Nat.one_mul]; exact Nat.mul_le_mul_right _ (by omega)
+  · rw [Nat.mul_assoc, show 10 * (1000 * c.ticksPerMs) = 10000 * c.ticksPerMs by omega]
+    exact Nat.mul_le_mul_right _ (by omega)
+
 theorem center_eq (c : TickRate) (initial k : Nat) :
     backoffCenter (initial * c.ticksPerMs) 2 1 (some (64000 * c.ticksPerMs)) k =
       min (initial * 2 ^ k) 64000 * c.ticksPerMs := by
