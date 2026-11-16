@@ -25,79 +25,6 @@ noncomputable section
 
 namespace fictionet_proto_modbus
 
-/-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
-axiom Shared0T.Insts.CoreConvertAsRef.as_ref
-  {T : Type _} {U : Type _} (AsRefInst : core.convert.AsRef T U) :
-  T → Result U
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
-def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
-  core.convert.AsRef T U) : core.convert.AsRef T U := {
-  as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
-}
-
-/-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
-axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
-  {T : Type _} : Slice T → Result (Slice T)
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
-def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
-  T) (Slice T) := {
-  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
-}
-
-/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish"]
-axiom core.fmt.Formatter.debug_tuple_field2_finish
-  :
-  core.fmt.Formatter → Str → Dyn (fun _dyn => core.fmt.Debug _dyn) → Dyn
-    (fun _dyn => core.fmt.Debug _dyn) → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- [core::fmt::{impl core::fmt::Display for &'_0 T}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Display<&'0 @T>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Display<&'0 @T>}::fmt"]
-axiom Shared0T.Insts.CoreFmtDisplay.fmt
-  {T : Type _} (DisplayInst : core.fmt.Display T) :
-  T → core.fmt.Formatter → Result ((core.result.Result Unit core.fmt.Error)
-    × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Display for &'_0 T}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Display<&'0 @T>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<&'0 @T>"]
-def Shared0T.Insts.CoreFmtDisplay {T : Type _} (DisplayInst : core.fmt.Display
-  T) : core.fmt.Display T := {
-  fmt := Shared0T.Insts.CoreFmtDisplay.fmt DisplayInst
-}
-
-/-- Trait implementation: [core::fmt::num::imp::{impl core::fmt::Display for u8}]
-    Source: '/rustc/library/core/src/fmt/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/num.rs'
-    Name pattern: [core::fmt::Display<u8>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<u8>"]
-def U8.Insts.CoreFmtDisplay : core.fmt.Display Std.U8 := {
-  fmt := core.fmt.num.imp.DisplayU8.fmt
-}
-
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
@@ -140,14 +67,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
-axiom core.result.Result.ok
-  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
 /-- [fictionet_proto_modbus::modbus::PORT]
     Source: 'protocols/modbus/src/modbus.rs'
@@ -305,33 +224,6 @@ def modbus.Error.Insts.CoreMarkerCopy : core.marker.Copy modbus.Error := {
   cloneInst := modbus.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Error}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Error.Insts.CoreFmtDebug.fmt
-  (self : modbus.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.Error.Protocol => core.fmt.Formatter.write_str f (toStr "Protocol")
-  | modbus.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | modbus.Error.Quantity => core.fmt.Formatter.write_str f (toStr "Quantity")
-  | modbus.Error.Address => core.fmt.Formatter.write_str f (toStr "Address")
-  | modbus.Error.Count => core.fmt.Formatter.write_str f (toStr "Count")
-  | modbus.Error.Value => core.fmt.Formatter.write_str f (toStr "Value")
-  | modbus.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Error.Insts.CoreFmtDebug : core.fmt.Debug modbus.Error := {
-  fmt := modbus.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Error}]
     Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -435,48 +327,6 @@ def modbus.Error.Insts.CoreConvertFromFlaw : core.convert.From modbus.Error
   «from» := modbus.Error.Insts.CoreConvertFromFlaw.from
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Error}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Error.Insts.CoreFmtDisplay.fmt
-  (self : modbus.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.Error.Protocol =>
-    core.fmt.Formatter.write_str f (toStr
-      "a protocol identifier other than 0 (Modbus)")
-  | modbus.Error.Length =>
-    core.fmt.Formatter.write_str f (toStr "a length field outside 2..=254")
-  | modbus.Error.Quantity =>
-    core.fmt.Formatter.write_str f (toStr
-      "a quantity outside what the function allows")
-  | modbus.Error.Address =>
-    core.fmt.Formatter.write_str f (toStr "a range of addresses past 65535")
-  | modbus.Error.Count =>
-    core.fmt.Formatter.write_str f (toStr
-      "a byte count that does not match its quantity")
-  | modbus.Error.Value =>
-    core.fmt.Formatter.write_str f (toStr
-      "a value the specification does not allow")
-  | modbus.Error.Shape flaw =>
-    fictionet_codec.error.Flaw.Insts.CoreFmtDisplay.fmt flaw f
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Error.Insts.CoreFmtDisplay : core.fmt.Display modbus.Error := {
-  fmt := modbus.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::error::Error for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Error.Insts.CoreErrorError : core.error.Error modbus.Error := {
-  fmtDebugInst := modbus.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := modbus.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Exception}::clone]:
     Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
@@ -498,41 +348,6 @@ def modbus.Exception.Insts.CoreCloneClone : core.clone.Clone modbus.Exception
 def modbus.Exception.Insts.CoreMarkerCopy : core.marker.Copy modbus.Exception
   := {
   cloneInst := modbus.Exception.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Exception}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Exception.Insts.CoreFmtDebug.fmt
-  (self : modbus.Exception) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.Exception.IllegalFunction =>
-    core.fmt.Formatter.write_str f (toStr "IllegalFunction")
-  | modbus.Exception.IllegalDataAddress =>
-    core.fmt.Formatter.write_str f (toStr "IllegalDataAddress")
-  | modbus.Exception.IllegalDataValue =>
-    core.fmt.Formatter.write_str f (toStr "IllegalDataValue")
-  | modbus.Exception.ServerDeviceFailure =>
-    core.fmt.Formatter.write_str f (toStr "ServerDeviceFailure")
-  | modbus.Exception.Acknowledge =>
-    core.fmt.Formatter.write_str f (toStr "Acknowledge")
-  | modbus.Exception.ServerDeviceBusy =>
-    core.fmt.Formatter.write_str f (toStr "ServerDeviceBusy")
-  | modbus.Exception.GatewayPathUnavailable =>
-    core.fmt.Formatter.write_str f (toStr "GatewayPathUnavailable")
-  | modbus.Exception.GatewayTargetFailedToRespond =>
-    core.fmt.Formatter.write_str f (toStr "GatewayTargetFailedToRespond")
-  | modbus.Exception.Other __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Other") __self_01
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Exception.Insts.CoreFmtDebug : core.fmt.Debug modbus.Exception := {
-  fmt := modbus.Exception.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Exception}::code]:
@@ -596,60 +411,6 @@ def modbus.Exception.from_code (c : Std.U8) : Result modbus.Exception := do
   | 10#uscalar => ok modbus.Exception.GatewayPathUnavailable
   | 11#uscalar => ok modbus.Exception.GatewayTargetFailedToRespond
   | _ => ok (modbus.Exception.Other c)
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Exception}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Exception.Insts.CoreFmtDisplay.fmt
-  (self : modbus.Exception) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.Exception.IllegalFunction =>
-    core.fmt.Formatter.write_str f (toStr "illegal function")
-  | modbus.Exception.IllegalDataAddress =>
-    core.fmt.Formatter.write_str f (toStr "illegal data address")
-  | modbus.Exception.IllegalDataValue =>
-    core.fmt.Formatter.write_str f (toStr "illegal data value")
-  | modbus.Exception.ServerDeviceFailure =>
-    core.fmt.Formatter.write_str f (toStr "server device failure")
-  | modbus.Exception.Acknowledge =>
-    core.fmt.Formatter.write_str f (toStr "acknowledge")
-  | modbus.Exception.ServerDeviceBusy =>
-    core.fmt.Formatter.write_str f (toStr "server device busy")
-  | modbus.Exception.GatewayPathUnavailable =>
-    core.fmt.Formatter.write_str f (toStr "gateway path unavailable")
-  | modbus.Exception.GatewayTargetFailedToRespond =>
-    core.fmt.Formatter.write_str f (toStr
-      "gateway target device failed to respond")
-  | modbus.Exception.Other c =>
-    let a ←
-      core.fmt.rt.Argument.new_display (Shared0T.Insts.CoreFmtDisplay
-        U8.Insts.CoreFmtDisplay) c
-    let a1 ←
-      core.fmt.Arguments.new
-        (Array.make 18#usize [
-          15#u8, 101#u8, 120#u8, 99#u8, 101#u8, 112#u8, 116#u8, 105#u8, 111#u8,
-          110#u8, 32#u8, 99#u8, 111#u8, 100#u8, 101#u8, 32#u8, 192#u8, 0#u8
-          ]) (Array.make 1#usize [ a ])
-    core.fmt.Formatter.write_fmt f a1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Exception.Insts.CoreFmtDisplay : core.fmt.Display modbus.Exception
-  := {
-  fmt := modbus.Exception.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::error::Error for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Exception.Insts.CoreErrorError : core.error.Error modbus.Exception
-  := {
-  fmtDebugInst := modbus.Exception.Insts.CoreFmtDebug
-  fmtDisplayInst := modbus.Exception.Insts.CoreFmtDisplay
-}
 
 /-- [fictionet_proto_modbus::modbus::in_range]:
     Source: 'protocols/modbus/src/modbus.rs' -/
@@ -719,30 +480,6 @@ def modbus.Frame.Insts.CoreCloneClone : core.clone.Clone modbus.Frame := {
 @[reducible]
 def modbus.Frame.Insts.CoreMarkerCopy : core.marker.Copy modbus.Frame := {
   cloneInst := modbus.Frame.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Frame}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Frame.Insts.CoreFmtDebug.fmt
-  (self : modbus.Frame) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.transaction
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.protocol
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.unit
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.pdu
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Frame") (toStr
-    "transaction") dyn (toStr "protocol") dyn1 (toStr "unit") dyn2 (toStr
-    "pdu") dyn3
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Frame.Insts.CoreFmtDebug : core.fmt.Debug modbus.Frame := {
-  fmt := modbus.Frame.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Frame}]
@@ -1701,25 +1438,6 @@ def modbus.ReadBits.Insts.CoreMarkerCopy : core.marker.Copy modbus.ReadBits
   cloneInst := modbus.ReadBits.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadBits}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.ReadBits.Insts.CoreFmtDebug.fmt
-  (self : modbus.ReadBits) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.quantity
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "ReadBits") (toStr
-    "address") dyn (toStr "quantity") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.ReadBits.Insts.CoreFmtDebug : core.fmt.Debug modbus.ReadBits := {
-  fmt := modbus.ReadBits.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ReadBits}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -2350,26 +2068,6 @@ def modbus.ReadRegisters.Insts.CoreCloneClone : core.clone.Clone
 def modbus.ReadRegisters.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadRegisters := {
   cloneInst := modbus.ReadRegisters.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadRegisters}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.ReadRegisters.Insts.CoreFmtDebug.fmt
-  (self : modbus.ReadRegisters) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.quantity
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "ReadRegisters")
-    (toStr "address") dyn (toStr "quantity") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.ReadRegisters.Insts.CoreFmtDebug : core.fmt.Debug
-  modbus.ReadRegisters := {
-  fmt := modbus.ReadRegisters.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ReadRegisters}]
@@ -3022,25 +2720,6 @@ def modbus.WriteCoil.Insts.CoreMarkerCopy : core.marker.Copy modbus.WriteCoil
   cloneInst := modbus.WriteCoil.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoil}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.WriteCoil.Insts.CoreFmtDebug.fmt
-  (self : modbus.WriteCoil) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "WriteCoil") (toStr
-    "address") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.WriteCoil.Insts.CoreFmtDebug : core.fmt.Debug modbus.WriteCoil := {
-  fmt := modbus.WriteCoil.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteCoil}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -3659,26 +3338,6 @@ def modbus.WriteRegister.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := modbus.WriteRegister.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegister}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.WriteRegister.Insts.CoreFmtDebug.fmt
-  (self : modbus.WriteRegister) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "WriteRegister")
-    (toStr "address") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.WriteRegister.Insts.CoreFmtDebug : core.fmt.Debug
-  modbus.WriteRegister := {
-  fmt := modbus.WriteRegister.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteRegister}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -4293,29 +3952,6 @@ def modbus.WriteCoils.Insts.CoreCloneClone : core.clone.Clone modbus.WriteCoils
 def modbus.WriteCoils.Insts.CoreMarkerCopy : core.marker.Copy modbus.WriteCoils
   := {
   cloneInst := modbus.WriteCoils.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoils}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.WriteCoils.Insts.CoreFmtDebug.fmt
-  (self : modbus.WriteCoils) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.quantity
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.values
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "WriteCoils") (toStr
-    "address") dyn (toStr "quantity") dyn1 (toStr "values") dyn2
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.WriteCoils.Insts.CoreFmtDebug : core.fmt.Debug modbus.WriteCoils
-  := {
-  fmt := modbus.WriteCoils.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteCoils}]
@@ -5211,31 +4847,6 @@ def modbus.WriteRegisters.Insts.CoreCloneClone : core.clone.Clone
 def modbus.WriteRegisters.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WriteRegisters := {
   cloneInst := modbus.WriteRegisters.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegisters}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.WriteRegisters.Insts.CoreFmtDebug.fmt
-  (self : modbus.WriteRegisters) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.quantity
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be)))
-      self.values
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "WriteRegisters")
-    (toStr "address") dyn (toStr "quantity") dyn1 (toStr "values") dyn2
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.WriteRegisters.Insts.CoreFmtDebug : core.fmt.Debug
-  modbus.WriteRegisters := {
-  fmt := modbus.WriteRegisters.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteRegisters}]
@@ -6204,26 +5815,6 @@ def modbus.ReadDeviceId.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := modbus.ReadDeviceId.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadDeviceId}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.ReadDeviceId.Insts.CoreFmtDebug.fmt
-  (self : modbus.ReadDeviceId) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.code
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.object
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "ReadDeviceId") (toStr
-    "code") dyn (toStr "object") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.ReadDeviceId.Insts.CoreFmtDebug : core.fmt.Debug modbus.ReadDeviceId
-  := {
-  fmt := modbus.ReadDeviceId.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ReadDeviceId}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -6860,36 +6451,6 @@ def modbus.Encapsulated.Insts.CoreCloneClone : core.clone.Clone
 def modbus.Encapsulated.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Encapsulated := {
   cloneInst := modbus.Encapsulated.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Encapsulated}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Encapsulated.Insts.CoreFmtDebug.fmt
-  (self : modbus.Encapsulated) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.Encapsulated.DeviceIdentification __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.ReadDeviceId.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "DeviceIdentification") __self_01
-  | modbus.Encapsulated.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Encapsulated.Insts.CoreFmtDebug : core.fmt.Debug modbus.Encapsulated
-  := {
-  fmt := modbus.Encapsulated.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Encapsulated}]
@@ -7914,83 +7475,6 @@ def modbus.Request.Insts.CoreCloneClone : core.clone.Clone modbus.Request := {
 @[reducible]
 def modbus.Request.Insts.CoreMarkerCopy : core.marker.Copy modbus.Request := {
   cloneInst := modbus.Request.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Request}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Request.Insts.CoreFmtDebug.fmt
-  (self : modbus.Request) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.Request.ReadCoils __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.ReadBits.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ReadCoils")
-      __self_01
-  | modbus.Request.ReadDiscreteInputs __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.ReadBits.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ReadDiscreteInputs")
-      __self_01
-  | modbus.Request.ReadHoldingRegisters __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.ReadRegisters.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "ReadHoldingRegisters") __self_01
-  | modbus.Request.ReadInputRegisters __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.ReadRegisters.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ReadInputRegisters")
-      __self_01
-  | modbus.Request.WriteSingleCoil __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WriteCoil.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WriteSingleCoil")
-      __self_01
-  | modbus.Request.WriteSingleRegister __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WriteRegister.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "WriteSingleRegister") __self_01
-  | modbus.Request.WriteMultipleCoils __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WriteCoils.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WriteMultipleCoils")
-      __self_01
-  | modbus.Request.WriteMultipleRegisters __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WriteRegisters.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "WriteMultipleRegisters") __self_01
-  | modbus.Request.Encapsulated __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.Encapsulated.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Encapsulated")
-      __self_01
-  | modbus.Request.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Request.Insts.CoreFmtDebug : core.fmt.Debug modbus.Request := {
-  fmt := modbus.Request.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Request}]
@@ -9809,26 +9293,6 @@ def modbus.Bits.Insts.CoreMarkerCopy : core.marker.Copy modbus.Bits := {
   cloneInst := modbus.Bits.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Bits}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Bits.Insts.CoreFmtDebug.fmt
-  (self : modbus.Bits) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.status
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Bits") (toStr
-    "status") dyn
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Bits.Insts.CoreFmtDebug : core.fmt.Debug modbus.Bits := {
-  fmt := modbus.Bits.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Bits}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -10463,28 +9927,6 @@ def modbus.Registers.Insts.CoreCloneClone : core.clone.Clone modbus.Registers
 def modbus.Registers.Insts.CoreMarkerCopy : core.marker.Copy modbus.Registers
   := {
   cloneInst := modbus.Registers.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Registers}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Registers.Insts.CoreFmtDebug.fmt
-  (self : modbus.Registers) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug
-      (fictionet_codec.layout.Int Std.U16 fictionet_codec.parse.Be)))
-      self.values
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Registers") (toStr
-    "values") dyn
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Registers.Insts.CoreFmtDebug : core.fmt.Debug modbus.Registers := {
-  fmt := modbus.Registers.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Registers}]
@@ -11184,26 +10626,6 @@ def modbus.WroteCoils.Insts.CoreMarkerCopy : core.marker.Copy modbus.WroteCoils
   cloneInst := modbus.WroteCoils.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteCoils}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.WroteCoils.Insts.CoreFmtDebug.fmt
-  (self : modbus.WroteCoils) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.quantity
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "WroteCoils") (toStr
-    "address") dyn (toStr "quantity") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.WroteCoils.Insts.CoreFmtDebug : core.fmt.Debug modbus.WroteCoils
-  := {
-  fmt := modbus.WroteCoils.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WroteCoils}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -11843,26 +11265,6 @@ def modbus.WroteRegisters.Insts.CoreCloneClone : core.clone.Clone
 def modbus.WroteRegisters.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WroteRegisters := {
   cloneInst := modbus.WroteRegisters.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteRegisters}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.WroteRegisters.Insts.CoreFmtDebug.fmt
-  (self : modbus.WroteRegisters) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.quantity
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "WroteRegisters")
-    (toStr "address") dyn (toStr "quantity") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.WroteRegisters.Insts.CoreFmtDebug : core.fmt.Debug
-  modbus.WroteRegisters := {
-  fmt := modbus.WroteRegisters.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WroteRegisters}]
@@ -12516,27 +11918,6 @@ def modbus.Object.Insts.CoreCloneClone : core.clone.Clone modbus.Object := {
 @[reducible]
 def modbus.Object.Insts.CoreMarkerCopy : core.marker.Copy modbus.Object := {
   cloneInst := modbus.Object.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Object}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Object.Insts.CoreFmtDebug.fmt
-  (self : modbus.Object) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.id
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Object") (toStr "id")
-    dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Object.Insts.CoreFmtDebug : core.fmt.Debug modbus.Object := {
-  fmt := modbus.Object.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Object}]
@@ -13210,41 +12591,6 @@ def modbus.DeviceIdentification.Insts.CoreCloneClone : core.clone.Clone
 def modbus.DeviceIdentification.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.DeviceIdentification := {
   cloneInst := modbus.DeviceIdentification.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::DeviceIdentification}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.DeviceIdentification.Insts.CoreFmtDebug.fmt
-  (self : modbus.DeviceIdentification) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.code
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.conformity
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.more_follows
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.next_object
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.count
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug modbus.Object))
-      self.objects
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "code", toStr "conformity", toStr "more_follows", toStr
-        "next_object", toStr "count", toStr "objects"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr
-    "DeviceIdentification") s values
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.DeviceIdentification.Insts.CoreFmtDebug : core.fmt.Debug
-  modbus.DeviceIdentification := {
-  fmt := modbus.DeviceIdentification.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::DeviceIdentification}]
@@ -14448,36 +13794,6 @@ def modbus.EncapsulatedReply.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := modbus.EncapsulatedReply.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::EncapsulatedReply}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.EncapsulatedReply.Insts.CoreFmtDebug.fmt
-  (self : modbus.EncapsulatedReply) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.EncapsulatedReply.DeviceIdentification __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        modbus.DeviceIdentification.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "DeviceIdentification") __self_01
-  | modbus.EncapsulatedReply.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.EncapsulatedReply.Insts.CoreFmtDebug : core.fmt.Debug
-  modbus.EncapsulatedReply := {
-  fmt := modbus.EncapsulatedReply.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::EncapsulatedReply}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -15535,86 +14851,6 @@ def modbus.Response.Insts.CoreCloneClone : core.clone.Clone modbus.Response
 def modbus.Response.Insts.CoreMarkerCopy : core.marker.Copy modbus.Response
   := {
   cloneInst := modbus.Response.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Response}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.Response.Insts.CoreFmtDebug.fmt
-  (self : modbus.Response) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | modbus.Response.ReadCoils __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.Bits.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ReadCoils")
-      __self_01
-  | modbus.Response.ReadDiscreteInputs __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.Bits.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ReadDiscreteInputs")
-      __self_01
-  | modbus.Response.ReadHoldingRegisters __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.Registers.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "ReadHoldingRegisters") __self_01
-  | modbus.Response.ReadInputRegisters __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.Registers.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ReadInputRegisters")
-      __self_01
-  | modbus.Response.WriteSingleCoil __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WriteCoil.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WriteSingleCoil")
-      __self_01
-  | modbus.Response.WriteSingleRegister __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WriteRegister.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "WriteSingleRegister") __self_01
-  | modbus.Response.WriteMultipleCoils __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WroteCoils.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WriteMultipleCoils")
-      __self_01
-  | modbus.Response.WriteMultipleRegisters __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared modbus.WroteRegisters.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "WriteMultipleRegisters") __self_01
-  | modbus.Response.Encapsulated __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        modbus.EncapsulatedReply.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Encapsulated")
-      __self_01
-  | modbus.Response.Exception __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Exception")
-      __self_01 __self_11
-  | modbus.Response.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.Response.Insts.CoreFmtDebug : core.fmt.Debug modbus.Response := {
-  fmt := modbus.Response.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Response}]

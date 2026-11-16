@@ -127,44 +127,44 @@ impl PartialEq for Event {
 
 impl fmt::Debug for Event {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        debug_event(*self, out)
-    }
-}
+        fn debug_event(event: Event, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+            match event {
+                Event::Open {
+                    kind,
+                    name,
+                    header,
+                    span,
+                } => {
+                    out.write_str("Open { kind: ")?;
+                    fmt::Debug::fmt(&kind, out)?;
+                    out.write_str(", name: ")?;
+                    fmt::Debug::fmt(&name, out)?;
+                    out.write_str(", header: ")?;
+                    fmt::Debug::fmt(&header, out)?;
+                    out.write_str(", span: ")?;
+                    fmt::Debug::fmt(&span, out)?;
+                    out.write_str(" }")
+                }
+                Event::Contents { kind, span } => {
+                    out.write_str("Contents { kind: ")?;
+                    fmt::Debug::fmt(&kind, out)?;
+                    out.write_str(", span: ")?;
+                    fmt::Debug::fmt(&span, out)?;
+                    out.write_str(" }")
+                }
+                Event::Close { kind, span, fields } => {
+                    out.write_str("Close { kind: ")?;
+                    fmt::Debug::fmt(&kind, out)?;
+                    out.write_str(", span: ")?;
+                    fmt::Debug::fmt(&span, out)?;
+                    out.write_str(", fields: ")?;
+                    fmt::Debug::fmt(&fields, out)?;
+                    out.write_str(" }")
+                }
+            }
+        }
 
-fn debug_event(event: Event, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-    match event {
-        Event::Open {
-            kind,
-            name,
-            header,
-            span,
-        } => {
-            out.write_str("Open { kind: ")?;
-            fmt::Debug::fmt(&kind, out)?;
-            out.write_str(", name: ")?;
-            fmt::Debug::fmt(&name, out)?;
-            out.write_str(", header: ")?;
-            fmt::Debug::fmt(&header, out)?;
-            out.write_str(", span: ")?;
-            fmt::Debug::fmt(&span, out)?;
-            out.write_str(" }")
-        }
-        Event::Contents { kind, span } => {
-            out.write_str("Contents { kind: ")?;
-            fmt::Debug::fmt(&kind, out)?;
-            out.write_str(", span: ")?;
-            fmt::Debug::fmt(&span, out)?;
-            out.write_str(" }")
-        }
-        Event::Close { kind, span, fields } => {
-            out.write_str("Close { kind: ")?;
-            fmt::Debug::fmt(&kind, out)?;
-            out.write_str(", span: ")?;
-            fmt::Debug::fmt(&span, out)?;
-            out.write_str(", fields: ")?;
-            fmt::Debug::fmt(&fields, out)?;
-            out.write_str(" }")
-        }
+        debug_event(*self, out)
     }
 }
 

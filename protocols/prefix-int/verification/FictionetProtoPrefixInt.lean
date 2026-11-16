@@ -20,51 +20,7 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_prefix_int
-
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [fictionet_proto_prefix_int::prefix_int::MAX_BYTES]
     Source: 'protocols/prefix-int/src/prefix_int.rs'
@@ -101,26 +57,6 @@ def prefix_int.Error.Insts.CoreCloneClone : core.clone.Clone prefix_int.Error
 def prefix_int.Error.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Error
   := {
   cloneInst := prefix_int.Error.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Error}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
-    Visibility: public -/
-def prefix_int.Error.Insts.CoreFmtDebug.fmt
-  (self : prefix_int.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | prefix_int.Error.Overflow =>
-    core.fmt.Formatter.write_str f (toStr "Overflow")
-  | prefix_int.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | prefix_int.Error.Flags => core.fmt.Formatter.write_str f (toStr "Flags")
-
-/-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
-@[reducible]
-def prefix_int.Error.Insts.CoreFmtDebug : core.fmt.Debug prefix_int.Error := {
-  fmt := prefix_int.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::StructuralPartialEq for fictionet_proto_prefix_int::prefix_int::Error}]
@@ -203,25 +139,6 @@ def prefix_int.Phase.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Phase
   cloneInst := prefix_int.Phase.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Phase}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
-    Visibility: public -/
-def prefix_int.Phase.Insts.CoreFmtDebug.fmt
-  (self : prefix_int.Phase) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | prefix_int.Phase.Prefix => core.fmt.Formatter.write_str f (toStr "Prefix")
-  | prefix_int.Phase.Rest => core.fmt.Formatter.write_str f (toStr "Rest")
-  | prefix_int.Phase.Done => core.fmt.Formatter.write_str f (toStr "Done")
-
-/-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Phase}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
-@[reducible]
-def prefix_int.Phase.Insts.CoreFmtDebug : core.fmt.Debug prefix_int.Phase := {
-  fmt := prefix_int.Phase.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_prefix_int::prefix_int::Integer]
     Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
@@ -257,44 +174,6 @@ def prefix_int.Integer.Insts.CoreCloneClone : core.clone.Clone
 def prefix_int.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   prefix_int.Integer := {
   cloneInst := prefix_int.Integer.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Integer}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
-    Visibility: public -/
-def prefix_int.Integer.Insts.CoreFmtDebug.fmt
-  (self : prefix_int.Integer) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.prefix
-  let dyn1 := Dyn.mk _ core.fmt.DebugU64 self.max_value
-  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.max_octets
-  let dyn3 := Dyn.mk _ core.fmt.DebugU64 self.value
-  let dyn4 := Dyn.mk _ core.fmt.DebugU32 self.shift
-  let dyn5 := Dyn.mk _ core.fmt.DebugUsize self.octets
-  let dyn6 := Dyn.mk _ prefix_int.Phase.Insts.CoreFmtDebug self.phase
-  let dyn7 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug core.fmt.DebugU64)
-      prefix_int.Error.Insts.CoreFmtDebug))) self.out
-  let values :=
-    Array.to_slice
-      (Array.make 8#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 8#usize [
-        toStr "prefix", toStr "max_value", toStr "max_octets", toStr "value",
-        toStr "shift", toStr "octets", toStr "phase", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Integer") s values
-
-/-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
-@[reducible]
-def prefix_int.Integer.Insts.CoreFmtDebug : core.fmt.Debug prefix_int.Integer
-  := {
-  fmt := prefix_int.Integer.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::with_limits]:
@@ -623,30 +502,6 @@ def prefix_int.PutInteger.Insts.CoreCloneClone : core.clone.Clone
 def prefix_int.PutInteger.Insts.CoreMarkerCopy : core.marker.Copy
   prefix_int.PutInteger := {
   cloneInst := prefix_int.PutInteger.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::PutInteger}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
-    Visibility: public -/
-def prefix_int.PutInteger.Insts.CoreFmtDebug.fmt
-  (self : prefix_int.PutInteger) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug core.fmt.DebugU8)
-      self.first
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      core.fmt.DebugU64)) self.rest
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutInteger") (toStr
-    "first") dyn (toStr "rest") dyn1
-
-/-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::PutInteger}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
-@[reducible]
-def prefix_int.PutInteger.Insts.CoreFmtDebug : core.fmt.Debug
-  prefix_int.PutInteger := {
-  fmt := prefix_int.PutInteger.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::new]:

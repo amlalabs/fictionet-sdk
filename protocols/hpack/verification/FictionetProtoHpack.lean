@@ -56,25 +56,6 @@ axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
 @[rust_fun "core::num::{u8}::checked_shr"]
 axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
@@ -103,28 +84,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [core::result::{core::result::Result<T, E>}::ok]:
     Source: '/rustc/library/core/src/result.rs'
@@ -383,30 +342,6 @@ def hpack.Error.Insts.CoreMarkerCopy : core.marker.Copy hpack.Error := {
   cloneInst := hpack.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Error}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Error.Insts.CoreFmtDebug.fmt
-  (self : hpack.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | hpack.Error.Integer => core.fmt.Formatter.write_str f (toStr "Integer")
-  | hpack.Error.TooLong => core.fmt.Formatter.write_str f (toStr "TooLong")
-  | hpack.Error.Huffman => core.fmt.Formatter.write_str f (toStr "Huffman")
-  | hpack.Error.Index => core.fmt.Formatter.write_str f (toStr "Index")
-  | hpack.Error.SizeUpdateOrder =>
-    core.fmt.Formatter.write_str f (toStr "SizeUpdateOrder")
-  | hpack.Error.Text => core.fmt.Formatter.write_str f (toStr "Text")
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Error.Insts.CoreFmtDebug : core.fmt.Debug hpack.Error := {
-  fmt := hpack.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Error}]
     Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
@@ -463,45 +398,6 @@ def hpack.Error.Insts.CoreConvertFromError : core.convert.From hpack.Error
   «from» := hpack.Error.Insts.CoreConvertFromError.from
 }
 
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Display for fictionet_proto_hpack::hpack::Error}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Error.Insts.CoreFmtDisplay.fmt
-  (self : hpack.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.Error.Cut =>
-    core.fmt.Formatter.write_str f (toStr "incomplete HPACK representation")
-  | hpack.Error.Integer =>
-    core.fmt.Formatter.write_str f (toStr "HPACK integer exceeds its range")
-  | hpack.Error.TooLong =>
-    core.fmt.Formatter.write_str f (toStr
-      "HPACK string position exceeds its range")
-  | hpack.Error.Huffman =>
-    core.fmt.Formatter.write_str f (toStr "invalid HPACK Huffman string")
-  | hpack.Error.Index =>
-    core.fmt.Formatter.write_str f (toStr "HPACK indexed field uses zero")
-  | hpack.Error.SizeUpdateOrder =>
-    core.fmt.Formatter.write_str f (toStr "HPACK size update follows a field")
-  | hpack.Error.Text =>
-    core.fmt.Formatter.write_str f (toStr "HPACK string is unavailable")
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Display for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Error.Insts.CoreFmtDisplay : core.fmt.Display hpack.Error := {
-  fmt := hpack.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::error::Error for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Error.Insts.CoreErrorError : core.error.Error hpack.Error := {
-  fmtDebugInst := hpack.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := hpack.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_hpack::hpack::Literal]
     Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
@@ -528,25 +424,6 @@ def hpack.Literal.Insts.CoreCloneClone : core.clone.Clone hpack.Literal := {
 @[reducible]
 def hpack.Literal.Insts.CoreMarkerCopy : core.marker.Copy hpack.Literal := {
   cloneInst := hpack.Literal.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Literal}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Literal.Insts.CoreFmtDebug.fmt
-  (self : hpack.Literal) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.value
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.huffman
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Literal") (toStr
-    "value") dyn (toStr "huffman") dyn1
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Literal.Insts.CoreFmtDebug : core.fmt.Debug hpack.Literal := {
-  fmt := hpack.Literal.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Literal}]
@@ -705,26 +582,6 @@ def hpack.TextState.Insts.CoreMarkerCopy : core.marker.Copy hpack.TextState
   cloneInst := hpack.TextState.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::TextState}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.TextState.Insts.CoreFmtDebug.fmt
-  (self : hpack.TextState) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.TextState.Start => core.fmt.Formatter.write_str f (toStr "Start")
-  | hpack.TextState.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | hpack.TextState.Body => core.fmt.Formatter.write_str f (toStr "Body")
-  | hpack.TextState.Given => core.fmt.Formatter.write_str f (toStr "Given")
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.TextState.Insts.CoreFmtDebug : core.fmt.Debug hpack.TextState := {
-  fmt := hpack.TextState.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::TextState}]
     Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
@@ -795,50 +652,6 @@ def hpack.LiteralParser.Insts.CoreCloneClone : core.clone.Clone
 def hpack.LiteralParser.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.LiteralParser := {
   cloneInst := hpack.LiteralParser.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::LiteralParser}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.LiteralParser.Insts.CoreFmtDebug.fmt
-  (self : hpack.LiteralParser) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_prefix_int.prefix_int.Integer.Insts.CoreFmtDebug
-      self.length
-  let dyn1 :=
-    Dyn.mk _ fictionet_proto_huffman.huffman.Decode.Insts.CoreFmtDebug
-      self.decode
-  let dyn2 := Dyn.mk _ hpack.TextState.Insts.CoreFmtDebug self.state
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.coded
-  let dyn4 := Dyn.mk _ core.fmt.DebugU64 self.left
-  let dyn5 := Dyn.mk _ core.fmt.DebugUsize self.position
-  let dyn6 := Dyn.mk _ core.fmt.DebugUsize self.start
-  let dyn7 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      hpack.Literal.Insts.CoreFmtDebug) hpack.Error.Insts.CoreFmtDebug)))
-      self.out
-  let values :=
-    Array.to_slice
-      (Array.make 8#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 8#usize [
-        toStr "length", toStr "decode", toStr "state", toStr "coded", toStr
-        "left", toStr "position", toStr "start", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "LiteralParser") s
-    values
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.LiteralParser.Insts.CoreFmtDebug : core.fmt.Debug hpack.LiteralParser
-  := {
-  fmt := hpack.LiteralParser.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::new]:
@@ -1921,26 +1734,6 @@ def hpack.Indexing.Insts.CoreMarkerCopy : core.marker.Copy hpack.Indexing := {
   cloneInst := hpack.Indexing.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Indexing}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Indexing.Insts.CoreFmtDebug.fmt
-  (self : hpack.Indexing) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.Indexing.Incremental =>
-    core.fmt.Formatter.write_str f (toStr "Incremental")
-  | hpack.Indexing.Without => core.fmt.Formatter.write_str f (toStr "Without")
-  | hpack.Indexing.Never => core.fmt.Formatter.write_str f (toStr "Never")
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Indexing.Insts.CoreFmtDebug : core.fmt.Debug hpack.Indexing := {
-  fmt := hpack.Indexing.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Indexing}]
     Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
@@ -2012,29 +1805,6 @@ def hpack.Name.Insts.CoreCloneClone : core.clone.Clone hpack.Name := {
 @[reducible]
 def hpack.Name.Insts.CoreMarkerCopy : core.marker.Copy hpack.Name := {
   cloneInst := hpack.Name.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Name}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Name.Insts.CoreFmtDebug.fmt
-  (self : hpack.Name) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.Name.Index __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Index") __self_01
-  | hpack.Name.Literal __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared hpack.Literal.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Literal") __self_01
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Name.Insts.CoreFmtDebug : core.fmt.Debug hpack.Name := {
-  fmt := hpack.Name.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Name}]
@@ -2126,39 +1896,6 @@ def hpack.Representation.Insts.CoreCloneClone : core.clone.Clone
 def hpack.Representation.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.Representation := {
   cloneInst := hpack.Representation.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representation}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Representation.Insts.CoreFmtDebug.fmt
-  (self : hpack.Representation) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.Representation.Indexed __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Indexed") __self_01
-  | hpack.Representation.SizeUpdate __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "SizeUpdate")
-      __self_01
-  | hpack.Representation.Literal __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ hpack.Name.Insts.CoreFmtDebug __self_0
-    let __self_11 := Dyn.mk _ hpack.Literal.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared hpack.Indexing.Insts.CoreFmtDebug)
-        __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "Literal") (toStr
-      "name") __self_01 (toStr "value") __self_11 (toStr "indexing") __self_21
-  | hpack.Representation.End => core.fmt.Formatter.write_str f (toStr "End")
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Representation.Insts.CoreFmtDebug : core.fmt.Debug
-  hpack.Representation := {
-  fmt := hpack.Representation.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Representation}]
@@ -2439,27 +2176,6 @@ def hpack.State.Insts.CoreMarkerCopy : core.marker.Copy hpack.State := {
   cloneInst := hpack.State.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::State}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.State.Insts.CoreFmtDebug.fmt
-  (self : hpack.State) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.State.Start => core.fmt.Formatter.write_str f (toStr "Start")
-  | hpack.State.Index => core.fmt.Formatter.write_str f (toStr "Index")
-  | hpack.State.Name => core.fmt.Formatter.write_str f (toStr "Name")
-  | hpack.State.Value => core.fmt.Formatter.write_str f (toStr "Value")
-  | hpack.State.Given => core.fmt.Formatter.write_str f (toStr "Given")
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::State}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.State.Insts.CoreFmtDebug : core.fmt.Debug hpack.State := {
-  fmt := hpack.State.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::State}]
     Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
@@ -2522,29 +2238,6 @@ def hpack.Kind.Insts.CoreCloneClone : core.clone.Clone hpack.Kind := {
 @[reducible]
 def hpack.Kind.Insts.CoreMarkerCopy : core.marker.Copy hpack.Kind := {
   cloneInst := hpack.Kind.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Kind}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Kind.Insts.CoreFmtDebug.fmt
-  (self : hpack.Kind) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | hpack.Kind.Indexed => core.fmt.Formatter.write_str f (toStr "Indexed")
-  | hpack.Kind.Update => core.fmt.Formatter.write_str f (toStr "Update")
-  | hpack.Kind.Literal __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared hpack.Indexing.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Literal") __self_01
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Kind.Insts.CoreFmtDebug : core.fmt.Debug hpack.Kind := {
-  fmt := hpack.Kind.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Kind}]
@@ -2635,52 +2328,6 @@ def hpack.Representations.Insts.CoreCloneClone : core.clone.Clone
 def hpack.Representations.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.Representations := {
   cloneInst := hpack.Representations.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representations}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs'
-    Visibility: public -/
-def hpack.Representations.Insts.CoreFmtDebug.fmt
-  (self : hpack.Representations) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ hpack.LiteralParser.Insts.CoreFmtDebug self.strings
-  let dyn1 :=
-    Dyn.mk _ fictionet_proto_prefix_int.prefix_int.Integer.Insts.CoreFmtDebug
-      self.number
-  let dyn2 := Dyn.mk _ hpack.State.Insts.CoreFmtDebug self.state
-  let dyn3 := Dyn.mk _ hpack.Kind.Insts.CoreFmtDebug self.kind
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.fields_started
-  let dyn5 := Dyn.mk _ hpack.Name.Insts.CoreFmtDebug self.name
-  let dyn6 := Dyn.mk _ core.fmt.DebugUsize self.position
-  let dyn7 := Dyn.mk _ core.fmt.DebugUsize self.string_start
-  let dyn8 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      hpack.Representation.Insts.CoreFmtDebug)
-      hpack.Error.Insts.CoreFmtDebug))) self.out
-  let values :=
-    Array.to_slice
-      (Array.make 9#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 9#usize [
-        toStr "strings", toStr "number", toStr "state", toStr "kind", toStr
-        "fields_started", toStr "name", toStr "position", toStr "string_start",
-        toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Representations") s
-    values
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Representations.Insts.CoreFmtDebug : core.fmt.Debug
-  hpack.Representations := {
-  fmt := hpack.Representations.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representations}::new]:
