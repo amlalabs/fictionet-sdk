@@ -1,0 +1,41 @@
+# The one crate clients and demos depend on. It holds no code of its own:
+# it re-exports core at the top level, and the codec, crypto, engines and
+# every protocol crate under their own names.
+[package]
+name = "fictionet"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Fictionet: every Fictionet crate behind one name."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-core = { path = "../core" }
+fictionet-codec = { path = "../codec" }
+fictionet-crypto = { path = "../crypto" }
+fictionet-engines = { path = "../engines" }
+fictionet-proto-asn1 = { path = "../protocols/asn1" }
+fictionet-proto-dhcp = { path = "../protocols/dhcp" }
+fictionet-proto-dns = { path = "../protocols/dns" }
+fictionet-proto-hpack = { path = "../protocols/hpack" }
+fictionet-proto-http1 = { path = "../protocols/http1" }
+fictionet-proto-http2 = { path = "../protocols/http2" }
+fictionet-proto-http3 = { path = "../protocols/http3" }
+fictionet-proto-huffman = { path = "../protocols/huffman" }
+fictionet-proto-ip = { path = "../protocols/ip" }
+fictionet-proto-keys = { path = "../protocols/keys" }
+fictionet-proto-link = { path = "../protocols/link" }
+fictionet-proto-modbus = { path = "../protocols/modbus" }
+fictionet-proto-mptcp = { path = "../protocols/mptcp" }
+fictionet-proto-prefix-int = { path = "../protocols/prefix-int" }
+fictionet-proto-qpack = { path = "../protocols/qpack" }
+fictionet-proto-quic = { path = "../protocols/quic" }
+fictionet-proto-ssh = { path = "../protocols/ssh" }
+fictionet-proto-tcp = { path = "../protocols/tcp" }
+fictionet-proto-tls = { path = "../protocols/tls" }
+fictionet-proto-udp = { path = "../protocols/udp" }
+fictionet-proto-x509 = { path = "../protocols/x509" }
