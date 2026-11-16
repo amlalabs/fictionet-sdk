@@ -22,7 +22,7 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 §3.2 step 1 | Reboot REQUEST leaves ciaddr zero | `clientMessage` |
 | 2131 §3.2 step 3, §4.3.2 | Direct NAK broadcasts; relayed NAK goes to relay | `serverDestination`, `ReplyRoute` |
 | 2131 §3.4 | INFORM does not check existing leases | `ServerReceive.inform`, `InformReply`, `selectParameters` |
-| 2131 §3.5, §4.3.2, §4.4.1 | Subsequent permitted messages retain the configured request list | `ClientConfig.prl`, `clientMessage` |
+| 2131 §3.5, §4.3.2, §4.4.1 | Subsequent permitted messages retain the configured request list | `ClientConfig.prl`, `clientMessage`, `emitClient`, `ClientState.discoverSent`; the protocol rule is `Dhcp.ClientSessionMust` |
 | 2131 §4.1 | Accept all own server identifiers | `selectedOther`, `mayAcknowledge`, `ServerReceive.decline`, `ServerReceive.release` |
 | 2131 §4.1 | Select a known-reachable own server identifier | `ServerConfig.Sound`, `serverIdentifiers`, `LeaseReply`, `InformReply` |
 | 2131 §4.1 | Unicast client requests target the server identifier | `clientDestination`, `beginRenewal` |
@@ -477,6 +477,9 @@ structure ClientState where
   remembered : Option Lease := none
   candidate : Option Candidate := none
   informAddress : Option IPv4 := none
+  /-- RFC 2131 sections 4.3.2 and 4.4.1: a DHCPDISCOVER has been sent, so
+  every later message carries the configured request list unchanged. -/
+  discoverSent : Bool := false
   previousAddress : Option IPv4 := none
   forbiddenRemembered : List IPv4 := []
   outputs : List ClientOutput := []
@@ -516,7 +519,9 @@ inductive ClientSend where
   deriving DecidableEq, Repr
 
 /-- RFC 2131 sections 3.1, 3.2, 4.1, 4.4, Tables 4 and 5: exact semantic
-messages. Consistent client identity and PRL follow from fixed config. -/
+messages. INFORM leaves lease time codes 51, 58 and 59 out of the
+configured PRL (section 4.4.3, SHOULD NOT) only before any DISCOVER; after
+one it sends the list unchanged (sections 4.3.2 and 4.4.1, MUST). -/
 def clientMessage (c : ClientConfig) (s : ClientState) (kind : ClientSend) : Message :=
   let base : Message := {
     msgType := .request, htype := c.htype, hwAddr := c.hwAddr, xid := s.xid
@@ -529,7 +534,7 @@ def clientMessage (c : ClientConfig) (s : ClientState) (kind : ClientSend) : Mes
   | .reboot a => { base with requestedIp := some a, leaseTime := c.requestedLease }
   | .renew l | .rebind l =>
       { base with ciaddr := l.configuration.address, broadcast := false, leaseTime := c.requestedLease }
-  | .inform a => { base with msgType := .inform, ciaddr := a, broadcast := false, prl := c.prl.map (fun ps => ps.filter (fun p => p != 51 && p != 58 && p != 59)) }
+  | .inform a => { base with msgType := .inform, ciaddr := a, broadcast := false, prl := if s.discoverSent then c.prl else c.prl.map (fun ps => ps.filter (fun p => p != 51 && p != 58 && p != 59)) }
   | .decline l =>
       { base with msgType := .decline, secs := 0, broadcast := false, serverId := some l.server, requestedIp := some l.configuration.address, prl := none, maximumSize := none, vendorClass := none, diagnostic := some [65, 100, 100, 114, 101, 115, 115, 32, 105, 110, 32, 117, 115, 101] }
   | .release l =>
@@ -551,7 +556,7 @@ def clientDestination (c : ClientConfig) (s : ClientState) (kind : ClientSend) :
 
 /-- RFC 2131 section 4.1: sending appends one immutable transport request. -/
 def emitClient (c : ClientConfig) (s : ClientState) (kind : ClientSend) : ClientState :=
-  { s with outputs := s.outputs ++
+  { s with discoverSent := s.discoverSent || kind == .discover, outputs := s.outputs ++
       [.send ⟨clientMessage c s kind, clientDestination c s kind⟩] }
 
 /-- RFC 2131 section 4.1: exponential retry is sampled when scheduling. -/
@@ -1731,6 +1736,25 @@ that notice without receiving any conflict or completing any write.
 -/
 
 namespace Examples
+
+-- RFC 2131 section 4.4.3: before any DISCOVER, INFORM requests no lease
+-- time parameters.
+example (c : ClientConfig) :
+    (clientMessage { c with prl := some [1, 51, 58, 59] } {} (.inform 0xc000020a)).prl =
+      some [1] := by
+  change (some ([1, 51, 58, 59].filter (fun p => p != 51 && p != 58 && p != 59)) : Option Bytes) =
+    some [1]
+  decide
+
+-- RFC 2131 sections 4.3.2 and 4.4.1: after a DISCOVER carrying [1, 51],
+-- the next INFORM carries the same list.
+example (c : ClientConfig) :
+    let c' := { c with prl := some [1, 51] }
+    let s := emitClient c' {} .discover
+    s.discoverSent = true ∧
+    (clientMessage c' {} .discover).prl = some [1, 51] ∧
+    (clientMessage c' s (.inform 0xc000020a)).prl = some [1, 51] := by
+  exact ⟨rfl, rfl, rfl⟩
 
 example : ([0, 1, 2, 3, 4, 5] : List Nat).map
     (fun k => recommendedBackoff k ⟨1000, by decide⟩) =
