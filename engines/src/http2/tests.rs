@@ -1041,6 +1041,69 @@ fn a_ping_ack_matches_an_outstanding_ping_once() {
 }
 
 #[test]
+fn a_ping_flood_waits_for_the_wire_and_every_ping_is_answered() {
+    let mut m = machine::<2>(Role::Server, 1, 10);
+    let flood = 3 * PINGS;
+    let mut inputs = FromIter((0..flood).map(|i| ping([i as u8; 8])));
+    let mut answered = Vec::new();
+    let mut rounds = 0;
+    while answered.len() < flood && rounds <= flood {
+        SM::<Input>::step(&mut m, Time(1), &mut inputs);
+        assert!(m.answers.len <= PINGS);
+        while let Some(w) = wire(&mut m) {
+            if let Wire::Frame {
+                message: Message::PingAck { data },
+                ..
+            } = w
+            {
+                answered.push(data);
+            }
+        }
+        rounds += 1;
+    }
+    assert!(rounds > 1 && m.error.is_none());
+    assert!(answered.len() == flood);
+    assert!((0..flood).all(|i| answered.contains(&[i as u8; 8])));
+}
+
+#[test]
+fn our_oldest_unanswered_ping_is_forgotten_when_the_queue_is_full() {
+    let mut m = machine::<2>(Role::Client, 1, 10);
+    let mut i = 0u8;
+    while usize::from(i) <= PINGS {
+        command(&mut m, Command::Ping { data: [i; 8] });
+        while wire(&mut m).is_some() {}
+        i += 1;
+    }
+    assert!(m.pings.len <= PINGS);
+    let ack = |data| Input::Frame {
+        stream: 0,
+        message: Message::PingAck { data },
+    };
+    peer(&mut m, ack([0; 8]));
+    assert!(event(&mut m).is_none());
+    peer(&mut m, ack([i - 1; 8]));
+    assert!(matches!(event(&mut m), Some(Event::PingAck { data }) if data == [i - 1; 8]));
+
+    let mut n = machine::<2>(Role::Client, 1, 10);
+    let mut pings = FromIter((0..2 * PINGS).map(|i| Command::Ping { data: [i as u8; 8] }));
+    SM::<Command>::step(&mut n, Time(1), &mut pings);
+    let mut written = 0;
+    while let Some(w) = wire(&mut n) {
+        written += usize::from(matches!(
+            w,
+            Wire::Frame {
+                message: Message::Ping { .. },
+                ..
+            }
+        ));
+    }
+    assert!(written == PINGS);
+    SM::<Command>::step(&mut n, Time(1), &mut pings);
+    assert!(wire(&mut n).is_some());
+}
+
+#[test]
 fn ping_on_a_stream_is_a_connection_error() {
     let mut m = machine::<2>(Role::Server, 1, 10);
     peer(&mut m, headers(1, false));
@@ -1168,6 +1231,43 @@ fn our_settings_take_effect_only_when_acknowledged() {
     acknowledged(&mut m, limited(0));
     peer(&mut m, headers(3, false));
     assert!(matches!(m.state(3), Ok(State::Refused)));
+}
+
+fn settings_written<const N: usize>(m: &mut Http2<N>) -> usize {
+    let mut count = 0;
+    while let Some(w) = wire(m) {
+        count += usize::from(matches!(
+            w,
+            Wire::Frame {
+                message: Message::Settings(_),
+                ..
+            }
+        ));
+    }
+    count
+}
+
+#[test]
+fn unacknowledged_settings_are_bounded_and_the_newest_values_still_apply() {
+    let mut m = machine::<4>(Role::Server, 3, 10);
+    let last = UNACKED as u32 + 2;
+    for limit in 1..=last {
+        command(&mut m, Command::Settings(limited(limit)));
+    }
+    assert!(settings_written(&mut m) == UNACKED);
+    let ack = || Input::Frame {
+        stream: 0,
+        message: Message::SettingsAck,
+    };
+    peer(&mut m, ack());
+    assert!(m.local == limited(1));
+    assert!(settings_written(&mut m) == 1);
+    for _ in 0..UNACKED {
+        peer(&mut m, ack());
+    }
+    assert!(m.local == limited(last));
+    peer(&mut m, ack());
+    assert!(m.local == limited(last) && m.error.is_none());
 }
 
 #[test]
