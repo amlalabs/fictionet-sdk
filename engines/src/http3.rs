@@ -167,6 +167,14 @@ struct Slot<B> {
 }
 
 impl<B> Slot<B> {
+    fn request(&mut self, admitted: bool) {
+        if admitted {
+            self.pending = true;
+        } else {
+            self.reset(code::REQUEST_REJECTED);
+        }
+    }
+
     fn reset(&mut self, error: u64) {
         if self.state == State::Resetting {
             return;
@@ -504,13 +512,9 @@ impl<B: Bytes> Http3<B> {
         let mut slot = Slot::new(id, kind, self.settings.buffer);
         if kind == Kind::Request {
             let (active, pending) = self.counts();
-            if !admit(active, pending, &self.settings) {
-                // A refusal waits for transport closure just like any reset.
-                slot.reset(code::REQUEST_REJECTED);
-            } else {
-                slot.pending = true;
-            }
-            if slot.pending {
+            let admitted = admit(active, pending, &self.settings);
+            slot.request(admitted);
+            if admitted {
                 self.timers
                     .set(id, Time(now.0.saturating_add(self.settings.timeout)));
             }
