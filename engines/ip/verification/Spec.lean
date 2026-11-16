@@ -48,7 +48,12 @@ neighbor resolution/unreachability and RFC 826 ARP operate below this engine;
 their results arrive as delivery advice. RFC 6724 source address ranking and
 RFC 4862 address lifetimes belong to address configuration, which supplies
 usable addresses. Protocol handlers own the interpretation of options and
-extension protocols they register. ND/MLD receive their checked messages;
+extension protocols they register. AH/ESP go only through `Output.ipsec` to the
+security service specified by `IpsecServiceContract`, after reassembly. They
+are never ordinary transport deliveries or Port Unreachable candidates. The
+service verifies SA policy and integrity, maintains sequence/replay state, and
+resumes IP processing of authenticated transport or tunnel contents.
+ND/MLD receive their checked messages;
 transport engines identify their own connection from `TransportError` and
 report receiver-size assurance or successful PMTU probes when available.
 Each upper-layer delivery also carries its invoking packet and fixed ICMP
@@ -613,7 +618,7 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
           | .ok => walk cfg p limit multicastDestination fuel (octet p position) (position + length) position false
           | .discard => .discard
           | .problem pointer exempt => .problem 2 pointer exempt
-      else if nh = 58 ∨ cfg.upper6 nh = true then .upper nh position
+      else if nh = 50 ∨ nh = 51 ∨ nh = 58 ∨ cfg.upper6 nh = true then .upper nh position
       else .problem 1 field false
 
 /-- The walk of a whole packet, from the IPv6 header's Next Header (offset 6). -/
@@ -1051,6 +1056,9 @@ structure Discard where
   packet : List UInt8
 
 inductive Output where
+  /-- RFC 4302 section 3.4 and RFC 4303 section 3.4: a reassembled protected
+  packet for the security service, not yet accepted upper-layer data. -/
+  | ipsec (packet : Delivery)
   | deliver (d : Delivery)
   | icmp (c : Control)
   | icmpUser (c : Control) (message : IcmpMessage)
@@ -1215,6 +1223,10 @@ def delivery4 (h payload invoking : List UInt8) (reportable : Bool)
 (of the offset-zero fragment, for a reassembled one). -/
 inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportable : Bool)
     (invoking : List UInt8) : Machine → Machine → Prop where
+  | ipsec (s spec) (security : protocol4 h = 50 ∨ protocol4 h = 51)
+      (specific : SpecDest cfg false (destination4 h) spec) :
+      Dispatch4 cfg h payload fragmented reportable invoking s
+        (s.emit (.ipsec (delivery4 h payload invoking reportable spec)))
   | icmp (s spec) (protocol : protocol4 h = 1) (specific : SpecDest cfg false (destination4 h) spec)
       (valid : ValidIcmp (control4 h payload fragmented spec)) :
       Dispatch4 cfg h payload fragmented reportable invoking s
@@ -1228,11 +1240,13 @@ inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportab
   | icmpBad (s spec) (protocol : protocol4 h = 1) (specific : SpecDest cfg false (destination4 h) spec)
       (bad : ¬ ValidIcmp (control4 h payload fragmented spec)) :
       Dispatch4 cfg h payload fragmented reportable invoking s (s.drop .icmp (h ++ payload))
-  | upper (s spec) (protocol : protocol4 h ≠ 1) (known : cfg.upper4 (protocol4 h) = true)
+  | upper (s spec) (protocol : protocol4 h ≠ 1 ∧ protocol4 h ≠ 50 ∧ protocol4 h ≠ 51)
+      (known : cfg.upper4 (protocol4 h) = true)
       (specific : SpecDest cfg false (destination4 h) spec) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         (s.deliver (delivery4 h payload invoking reportable spec))
-  | unknown (s) (protocol : protocol4 h ≠ 1) (unknown : cfg.upper4 (protocol4 h) = false) :
+  | unknown (s) (protocol : protocol4 h ≠ 1 ∧ protocol4 h ≠ 50 ∧ protocol4 h ≠ 51)
+      (unknown : cfg.upper4 (protocol4 h) = false) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         ((s.report reportable (unreachable4 invoking)).drop .protocol (h ++ payload))
 
@@ -1364,6 +1378,10 @@ def delivery6 (cfg : Config) (p : List UInt8) (limit protocol position : Nat)
 /-- An upper-layer header reached by the walk. -/
 inductive Dispatch6 (cfg : Config) (p : List UInt8) (limit protocol position : Nat)
     (fragmented linkGroup : Bool) : Machine → Machine → Prop where
+  | ipsec (s spec) (security : protocol = 50 ∨ protocol = 51)
+      (specific : SpecDest cfg true (destination6 p) spec) :
+      Dispatch6 cfg p limit protocol position fragmented linkGroup s
+        (s.emit (.ipsec (delivery6 cfg p limit protocol position linkGroup spec)))
   | neighbor (s spec) (icmp : protocol = 58)
       (kind : 133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137)
       (specific : SpecDest cfg true (destination6 p) spec)
@@ -1386,7 +1404,8 @@ inductive Dispatch6 (cfg : Config) (p : List UInt8) (limit protocol position : N
       (specific : SpecDest cfg true (destination6 p) spec)
       (bad : ¬ ValidIcmp (control6 p limit position fragmented spec)) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s (s.drop .icmp (p.take limit))
-  | upper (s spec) (other : protocol ≠ 58) (specific : SpecDest cfg true (destination6 p) spec) :
+  | upper (s spec) (other : protocol ≠ 58 ∧ protocol ≠ 50 ∧ protocol ≠ 51)
+      (specific : SpecDest cfg true (destination6 p) spec) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s
         (s.deliver (delivery6 cfg p limit protocol position linkGroup spec))
 
@@ -2650,6 +2669,158 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | transmitted (s d rest) (head : s.transmitted = d :: rest) :
       Transition cfg s .takeTransmitted { s with transmitted := rest }
 
+/-! ## Security association state at the host boundary
+
+The IP engine invokes this service for every `Output.ipsec`. Cryptographic
+transforms and key establishment are supplied by their own algorithm specs;
+the following state rules cannot be delegated to an unconstrained success flag.
+
+| Requirement | Definition | Source |
+| --- | --- | --- |
+| Longest matching SA; missing SA drops | `IpsecSelect`, `IpsecReceive` | RFC 4302 section 2.4; RFC 4303 section 2.1 |
+| Replay state starts empty, minimum window 32, default 64 | `IpsecSa.Valid`, `IpsecSa.Initial` | RFC 4302 section 3.4.3; RFC 4303 section 3.4.3 |
+| Replay check precedes acceptance; failed integrity changes no window | `IpsecReceive` | RFC 4302 sections 3.4.3-3.4.4; RFC 4303 section 3.4.3 |
+| Per-SA sequence starts at one; no wrap when replay enabled | `IpsecSend` | RFC 4302 section 3.3.2; RFC 4303 section 3.3.3 |
+| Only verified contents resume transport/tunnel processing | `IpsecReceive`, `IpsecCleartext` | RFC 4302 section 3.4; RFC 4303 section 3.4 |
+
+`openPacket` verifies the SA's integrity/decryption and inbound selector policy
+over the complete invoking IP packet, including AH's immutable/predictable IP
+fields and received reserved bits (RFC 4302 section 3.3.3). It receives the full
+sequence, so ESN high bits participate in integrity checking. `sealPacket`
+computes the SA's outbound integrity/encryption and applies outbound policy.
+These are cryptographic-provider interfaces, not ordinary IP parser callbacks.
+-/
+
+structure IpsecSa where
+  id : Nat
+  ipv6 : Bool
+  protocol : Nat
+  spi : Nat
+  source : Option (List UInt8)
+  destination : Option (List UInt8)
+  tunnel : Bool
+  esn : Bool
+  integrity : Bool
+  replay : Bool := true
+  window : Nat := 64
+  sent : Nat := 0
+  highest : Nat := 0
+  seen : List Nat := []
+  inbound : Bool := true
+  deriving DecidableEq
+
+def IpsecSa.Valid (a : IpsecSa) : Prop :=
+  (a.protocol = 50 ∨ a.protocol = 51) ∧ 256 ≤ a.spi ∧ a.spi < 2^32 ∧
+  (a.source.isSome = true → a.destination.isSome = true) ∧
+  32 ≤ a.window ∧ (a.protocol = 51 → a.integrity = true) ∧
+  (a.replay = true → a.integrity = true) ∧
+  a.highest < (if a.esn then 2^64 else 2^32) ∧
+  a.seen.Nodup ∧ ∀ n ∈ a.seen, 0 < n ∧ n ≤ a.highest ∧ a.highest < n + a.window
+
+def IpsecSa.Initial (a : IpsecSa) : Prop :=
+  a.Valid ∧ a.sent = 0 ∧ a.highest = 0 ∧ a.seen = []
+
+def IpsecSa.matches (a : IpsecSa) (d : Delivery) : Prop :=
+  a.inbound = true ∧ a.ipv6 = d.ipv6 ∧ a.protocol = d.protocol ∧
+  a.spi = field32 d.payload (if d.protocol = 51 then 4 else 0) ∧
+  (∀ s, a.source = some s → s = d.source) ∧
+  (∀ t, a.destination = some t → t = d.destination)
+
+def IpsecSa.specificity (a : IpsecSa) : Nat :=
+  (if a.source.isSome then 1 else 0) + (if a.destination.isSome then 1 else 0)
+
+def IpsecSelect (sas : List IpsecSa) (d : Delivery) (a : IpsecSa) : Prop :=
+  a ∈ sas ∧ a.matches d ∧ ∀ b ∈ sas, b.matches d → b.specificity ≤ a.specificity
+
+inductive IpsecCleartext where
+  /-- Resume the remaining extension-header/upper-layer chain in order. -/
+  | transport (nextHeader : Nat) (payload : List UInt8)
+  /-- Submit the complete inner IP datagram to that family's receive path. -/
+  | tunnel (ipv6 : Bool) (packet : List UInt8)
+  /-- Unknown SA, invalid integrity/policy, replay, malformed header or ESP dummy. -/
+  | discard
+  deriving DecidableEq
+
+structure IpsecTransforms where
+  openPacket : Nat → Nat → Delivery → Option (Nat × List UInt8)
+  sealPacket : Nat → Nat → Nat → List UInt8 → Option (List UInt8)
+
+def IpsecSequenceFits (a : IpsecSa) (d : Delivery) (sequence : Nat) : Prop :=
+  sequence < (if a.esn then 2^64 else 2^32) ∧
+  sequence % 2^32 = field32 d.payload (if d.protocol = 51 then 8 else 4) ∧
+  (a.replay = true → 0 < sequence ∧ a.highest < sequence + a.window ∧ sequence ∉ a.seen)
+
+/-- Structural projection of the protocol's AH/ESP decoder. Received AH
+reserved bits are ignored here and still passed intact to the ICV provider. -/
+def IpsecStructure (d : Delivery) : Prop :=
+  if d.protocol = 51 then
+    let size := (octet d.payload 1 + 2) * 4
+    12 ≤ size ∧ size ≤ d.payload.length ∧
+      (d.ipv6 = true → size % 8 = 0) ∧ field32 d.payload 4 ≠ 0
+  else d.protocol = 50 ∧ 8 ≤ d.payload.length ∧ field32 d.payload 0 ≠ 0
+
+def IpsecSa.record (a : IpsecSa) (sequence : Nat) : IpsecSa :=
+  if a.replay then
+    { a with
+      highest := max a.highest sequence
+      seen := (a.seen ++ [sequence]).filter (fun n => max a.highest sequence < n + a.window) }
+  else a
+
+def IpsecOpenResult (a : IpsecSa) (nh : Nat) (payload : List UInt8) : IpsecCleartext :=
+  if a.protocol = 50 ∧ nh = 59 then .discard
+  else if a.tunnel then
+    if nh = 4 then .tunnel false payload
+    else if nh = 41 then .tunnel true payload
+    else .discard
+  else .transport nh payload
+
+/-- A complete protected datagram, after outer reassembly. Failed verification
+cannot consume replay numbers, which prevents an unauthenticated high sequence
+from moving the receive window. Every input has a defined drop/accept result. -/
+inductive IpsecReceive (crypto : IpsecTransforms) (sas : List IpsecSa) (d : Delivery) :
+    List IpsecSa → IpsecCleartext → Prop where
+  | accept (a sequence nh payload) (selected : IpsecSelect sas d a)
+      (valid : a.Valid) (structureOk : IpsecStructure d)
+      (sequenceOk : IpsecSequenceFits a d sequence)
+      (verified : crypto.openPacket a.id sequence d = some (nh, payload))
+      (ahContents : d.protocol = 51 → nh = octet d.payload 0 ∧
+        payload = d.payload.drop ((octet d.payload 1 + 2) * 4)) :
+      IpsecReceive crypto sas d
+        (sas.map (fun b => if b.id = a.id then a.record sequence else b))
+        (IpsecOpenResult a nh payload)
+  | discard (failed : ¬ ∃ a sequence nh payload, IpsecSelect sas d a ∧ a.Valid ∧ IpsecStructure d ∧
+      IpsecSequenceFits a d sequence ∧ crypto.openPacket a.id sequence d = some (nh, payload) ∧
+      (d.protocol = 51 → nh = octet d.payload 0 ∧
+        payload = d.payload.drop ((octet d.payload 1 + 2) * 4))) :
+      IpsecReceive crypto sas d sas .discard
+
+/-- The SA is replaced before the incremented sequence can be sent twice.
+With replay disabled the low transmitted bits may cycle as the RFC permits.
+Sealing is complete before the protected IP packet is fragmented (RFC 4302
+section 3.3.4; RFC 4303 section 3.3.4). -/
+def IpsecSend (crypto : IpsecTransforms) (before after : IpsecSa)
+    (nh : Nat) (payload sealed : List UInt8) : Prop :=
+  before.Valid ∧ before.inbound = false ∧
+  (before.replay = true → before.sent + 1 < (if before.esn then 2^64 else 2^32)) ∧
+  crypto.sealPacket before.id (before.sent + 1) nh payload = some sealed ∧
+  field32 sealed (if before.protocol = 51 then 4 else 0) = before.spi ∧
+  field32 sealed (if before.protocol = 51 then 8 else 4) = (before.sent + 1) % 2^32 ∧
+  after = { before with sent := before.sent + 1 }
+
+/-- Required of the service consuming every `Output.ipsec`, alongside
+`RequiredRefinement` for IP itself. SA installation requires `IpsecSa.Initial`
+and a fresh unique id; rekeying never resets a live SA in place. The result's
+transport chain or tunnel receive path must be processed before delivery.
+No result authorizes bypassing the ordinary IP/transport validity checks. -/
+structure IpsecServiceContract (crypto : IpsecTransforms)
+    (receive : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
+    (send : IpsecSa → Nat → List UInt8 → Option (IpsecSa × List UInt8)) : Prop where
+  receives : ∀ sas d, IpsecReceive crypto sas d (receive sas d).1 (receive sas d).2
+  sends : ∀ a nh data after sealed, send a nh data = some (after, sealed) →
+    IpsecSend crypto a after nh data sealed
+  sends_when_possible : ∀ a nh data, (∃ after sealed, IpsecSend crypto a after nh data sealed) →
+    ∃ result, send a nh data = some result
+
 /-! ## Obligations for an implementation -/
 
 /-- An implementation has a legal initial state, its reachable states are
@@ -2794,6 +2965,7 @@ theorem keeps_report {s s' : Machine} (h : Keeps s s') (a : Bool) (r : Report) :
 theorem dispatch4_keeps {cfg h payload fr rp inv} {s s' : Machine}
     (d : Dispatch4 cfg h payload fr rp inv s s') : Keeps s s' := by
   cases d with
+  | ipsec => exact keeps_of_slots rfl rfl
   | icmp => exact keeps_of_slots rfl rfl
   | echoBroadcast => exact keeps_of_slots rfl rfl
   | icmpBad => exact keeps_of_slots rfl rfl
