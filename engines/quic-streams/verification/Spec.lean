@@ -843,8 +843,12 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   /-- 2.2, 3.1, 3.3, 4.1 and 4.5 (RFC MUST): STREAM frames carry history bytes,
   only in Ready, Send or Data Sent, within the peer's stream limit, never at or
   beyond the final size, and FIN carries the final size. In Data Sent only
-  retransmission happens. -/
+  retransmission happens. An empty frame carries the offset of the next byte
+  that would be sent (19.8: "When a Stream Data field has a length of 0, the
+  offset in the STREAM frame is the offset of the next byte that would be
+  sent"), so `emitted` stays one past the highest byte sent (4.5). -/
   | transmit (content : Content s offset bytes)
+      (empty : bytes = [] → offset = s.emitted)
       (permission : MaySend s.send (.stream s.id offset bytes fin))
       (credit : offset + bytes.length ≤ s.peerLimit ∧ offset + bytes.length < bound)
       (final : fin = true → s.sendFinal = some (offset + bytes.length) ∧
@@ -1098,11 +1102,15 @@ holds from `n` on is answered. -/
 def Answers (r : Run) (need : Machine → Prop) (done : Nat → Prop) : Prop :=
   ∀ n, (∀ k, n ≤ k → need (r.state k)) → ∃ k, n ≤ k ∧ done k
 
-/-- RFC 9000 section 13.3: a byte still owed to the peer. Not after
+/-- RFC 9000 section 13.3: a byte still owed to the peer. Only a byte that
+was sent is owed again ("information is sent again when a packet containing
+that information is determined to be lost"; 3.1 Data Sent: "the endpoint only
+retransmits stream data"); a loss report naming bytes never sent creates no
+duty, as an acknowledgement of them is ignored (`acknowledgeStream`). Not after
 RESET_STREAM ("no further STREAM frames are needed") or acknowledgement. -/
 def ByteNeeded (id i : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ (s.send = .send ∨ s.send = .dataSent) ∧
-    ¬ s.acknowledged i
+    s.sent i ∧ ¬ s.acknowledged i
 
 /-- RFC 9000 sections 4.5 and 13.3: the FIN is owed until acknowledged or reset. -/
 def FinNeeded (id : Nat) (m : Machine) : Prop :=
@@ -1501,7 +1509,7 @@ theorem step_safe (h : StreamStep s a e t) (hs : StreamSafe s) : StreamSafe t :=
       resetFinal := by intro hr; rcases live with h | h <;> simp_all [SendReset]
       notAllAcknowledged := by intro hd; rcases live with h | h <;> simp_all
       dataSentFinal := by intro hd; rcases live with h | h <;> simp_all }
-  | transmit content permission credit final range finished resend phase =>
+  | transmit content emptyOffset permission credit final range finished resend phase =>
     rename_i offset bytes fin next
     have live : s.send = .ready ∨ s.send = .send ∨ s.send = .dataSent := permission
     have hnext : (s.send = .dataSent ∧ next = .dataSent) ∨
@@ -2776,7 +2784,7 @@ theorem step_evolves (h : StreamStep s a e t) : Evolves s t := by
       dataReceived := ?_, resetReceived := ?_, resetSent := ?_, dataSent := ?_,
       sendFinal := fun _ => rfl } <;>
     intro h <;> rcases live with h' | h' <;> simp_all
-  | transmit content permission credit final range finished resend phase =>
+  | transmit content emptyOffset permission credit final range finished resend phase =>
     rename_i offset bytes fin next
     have hn := transmit_phase phase
     refine { Evolves.refl s with
@@ -3062,7 +3070,7 @@ def StreamSentAfter (t : Stream) (off : Nat) (b : List UInt8) (fin : Bool) : Pro
 theorem streamStep_wire_stream (h : StreamStep s a e t) (hw : .wire (.stream id off b fin) ∈ e) :
     id = s.id ∧ StreamSentAfter t off b fin := by
   cases h with
-  | transmit content permission credit final range finished resend phase =>
+  | transmit content emptyOffset permission credit final range finished resend phase =>
     simp only [List.mem_cons, List.not_mem_nil, or_false, Effect.wire.injEq,
       Frame.stream.injEq] at hw
     obtain ⟨rfl, rfl, rfl, rfl⟩ := hw
@@ -3333,7 +3341,7 @@ theorem change_sent (hc : Change s a e t) (ht : t.sent i) (hs : ¬ s.sent i) :
   | step h =>
     cases h
     all_goals (try (exact absurd ht hs))
-    case transmit offset bytes fin next content permission credit final range finished resend phase =>
+    case transmit offset bytes fin next content empty permission credit final range finished resend phase =>
       rcases ht with ht | ⟨lo, hi⟩
       · exact absurd ht hs
       · exact ⟨_, ⟨offset, bytes, fin, rfl, lo, hi⟩, List.mem_singleton_self _⟩
@@ -3346,7 +3354,7 @@ theorem change_dataSent (hc : Change s a e t) (ht : t.send = .dataSent) :
   | step h =>
     cases h
     all_goals (try (exact Or.inl ht))
-    case transmit offset bytes fin next content permission credit final range finished resend phase =>
+    case transmit offset bytes fin next content empty permission credit final range finished resend phase =>
       rcases transmit_phase phase with ⟨h, _⟩ | ⟨_, _, h⟩ | ⟨_, hf, _⟩
       · exact Or.inl h
       · simp_all
@@ -3367,7 +3375,7 @@ theorem change_resetSent (hc : Change s a e t) (ht : t.send = .resetSent) :
   | step h =>
     cases h
     all_goals (try (exact Or.inl ⟨ht, rfl⟩))
-    case transmit offset bytes fin next content permission credit final range finished resend phase =>
+    case transmit offset bytes fin next content empty permission credit final range finished resend phase =>
       rcases transmit_phase phase with ⟨_, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> simp_all
     case blocked => simp at ht
     case finish live first => rcases live with h | h <;> simp_all
@@ -3506,8 +3514,8 @@ theorem byte_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection 
     obtain ⟨k, hjk, ha | hl | hcl⟩ := loss j g hg
     · exact absurd (byte_ack r hg hcg hjk ha) (nv (k + 1) (by omega))
     · have hcg' : Covers id i g := hcg
-      obtain ⟨off, b, fin, rfl, _, _⟩ := hcg'
-      obtain ⟨t0, ht0, _, hsend, _⟩ := step_wire_stream (run_inv r j) (r.step j) hg
+      obtain ⟨off, b, fin, rfl, lo, hi⟩ := hcg'
+      obtain ⟨t0, ht0, hsent0, hsend, _⟩ := step_wire_stream (run_inv r j) (r.step j) hg
       have need : ∀ k', k < k' → ByteNeeded id i (r.state k') := by
         intro k' hk'
         refine ⟨?_, ?_⟩
@@ -3520,8 +3528,8 @@ theorem byte_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection 
             · exact Or.inr h
             · exact absurd (Or.inr ⟨t, ht, Or.inr (Or.inl h)⟩) (nv k' (by omega))
             · exact absurd (Or.inr ⟨t, ht, Or.inr (Or.inr h)⟩) (nv k' (by omega))
-          · intro hack
-            exact nv k' (by omega) (Or.inr ⟨t, ht, Or.inl hack⟩)
+          · exact ⟨hev.sent i (hsent0 i lo hi),
+              fun hack => nv k' (by omega) (Or.inr ⟨t, ht, Or.inl hack⟩)⟩
       obtain ⟨k'', hk'', g', hcg', hg'⟩ := duties.retransmits.data k _ id i hl hcg need
       exact ⟨k'', by omega, g', hcg', hg'⟩
     · exact absurd (Or.inl hcl) (nv k (by omega))
@@ -4146,7 +4154,7 @@ MAX_STREAM_DATA only in Recv, STOP_SENDING only before RESET_STREAM is received.
 theorem stream_frames_permitted (h : StreamStep s a e t) (hw : .wire f ∈ e) :
     MaySend s.send f ∧ MayReceiveControl s.receive f := by
   cases h with
-  | transmit content permission =>
+  | transmit content emptyOffset permission =>
     simp only [List.mem_cons, List.not_mem_nil, or_false, Effect.wire.injEq] at hw
     subst hw; exact ⟨permission, trivial⟩
   | blocked phase =>
@@ -4706,7 +4714,7 @@ theorem transmit_within_connection
 theorem fin_sends_all (h : StreamStep s (.transmit (.stream id offset bytes true)) effects t) :
     ∀ i, i < s.sendBytes.length → t.sent i := by
   cases h with
-  | transmit _ _ _ _ _ finished _ _ => exact finished rfl
+  | transmit _ emptyOffset _ _ _ _ finished _ _ => exact finished rfl
 
 /-- RFC 9000 section 3.5 ("An endpoint that receives a STOP_SENDING frame MUST send
 a RESET_STREAM frame if the stream is in the Ready or Send state"): with any
