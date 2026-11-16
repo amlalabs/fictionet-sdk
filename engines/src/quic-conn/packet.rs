@@ -116,7 +116,7 @@ fn reconstruct(truncated: u32, length: usize, largest: Option<u64>) -> Result<u6
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
-    /// Local transport parameters for the TLS extension. Retry is not used.
+    /// Local transport parameters for the TLS extension.
     pub fn parameters(&self, bytes: &mut [u8]) -> Result<usize, Error> {
         let mut at = 0usize;
         for (id, value) in [
