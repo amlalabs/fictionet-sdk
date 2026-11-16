@@ -17,5 +17,5 @@ only codec items; it imports `FictionetCore` from `../core` for the core
 items it names, so core is defined once.
 Run `lake build` in this directory after regeneration.
 
-The Ethernet layout proofs live in `../protocols/LayoutProofs.lean` and
-build with the protocols library, whose translation defines that parser.
+The Ethernet layout proofs live in `../proto-link/LayoutProofs.lean` and
+build with that library, whose translation defines that parser.
