@@ -208,4 +208,11 @@ theorem set_opt_some {α : Type} (l : List α) (i : Nat) (b : α) :
     | zero => simp [List.set_opt]
     | succ i => simp [List.set_opt, ih]
 
+theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {t : β}
+    (h : (x >>= f) = ok t) : ∃ a, x = ok a ∧ f a = ok t := by
+  cases x with
+  | ret r => exact ⟨r, rfl, by simpa using h⟩
+  | vis i k => simp [vis_not_ok] at h
+  | div => simp at h
+
 end CodecMeaning
