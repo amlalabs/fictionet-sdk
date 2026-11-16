@@ -55,6 +55,22 @@ pub enum Message {
         last_stream: u32,
         error: ErrorCode,
     },
+    /// On stream zero. Asks the peer to answer with the same opaque data.
+    Ping {
+        data: [u8; 8],
+    },
+    /// On stream zero. Answers a PING with its opaque data.
+    PingAck {
+        data: [u8; 8],
+    },
+}
+
+/// Frames that only stream zero may carry.
+fn connection_only(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Goaway { .. } | Message::Ping { .. } | Message::PingAck { .. }
+    )
 }
 
 pub enum Input {
@@ -103,6 +119,10 @@ pub enum Command {
     /// Graceful shutdown (RFC 9113 section 6.8): sends GOAWAY with NO_ERROR,
     /// ignores streams the peer starts after it, and finishes the others.
     Shutdown,
+    /// Sends a PING (RFC 9113 section 6.7). Its answer is `Event::PingAck`.
+    Ping {
+        data: [u8; 8],
+    },
 }
 
 pub enum Event {
@@ -142,6 +162,10 @@ pub enum Event {
     Goaway {
         last_stream: u32,
         error: ErrorCode,
+    },
+    /// The peer answered a PING this endpoint sent with this data.
+    PingAck {
+        data: [u8; 8],
     },
     Error(ErrorCode),
 }
@@ -313,6 +337,49 @@ fn received(window: u32, bytes: usize, padding: u16) -> Result<u32, ErrorCode> {
     }
 }
 
+/// PING data waiting to be given, in arrival order.
+struct Pings {
+    items: Vec<[u8; 8]>,
+    given: usize,
+}
+
+impl Pings {
+    fn new() -> Self {
+        Self {
+            items: Vec::new(),
+            given: 0,
+        }
+    }
+
+    fn push(&mut self, data: [u8; 8]) {
+        self.items.push(data);
+    }
+
+    fn pull(&mut self) -> Option<[u8; 8]> {
+        let data = *self.items.get(self.given)?;
+        self.given = self.given.saturating_add(1);
+        if self.given == self.items.len() {
+            self.items.clear();
+            self.given = 0;
+        }
+        Some(data)
+    }
+}
+
+/// Removes the item at `at`, keeping the order of the rest.
+fn remove_at(items: &mut Vec<[u8; 8]>, at: usize) {
+    let mut kept = Vec::new();
+    let mut i = 0usize;
+    while i < items.len() {
+        match items.get(i) {
+            Some(&item) if i != at => kept.push(item),
+            _ => {}
+        }
+        i = i.saturating_add(1);
+    }
+    *items = kept;
+}
+
 #[derive(Clone, Copy)]
 struct Slot {
     id: u32,
@@ -456,6 +523,10 @@ pub struct Http2<const N: usize> {
     closed: bool,
     wire_cursor: usize,
     event_cursor: usize,
+    answers: Pings,
+    pings: Vec<[u8; 8]>,
+    pings_sent: usize,
+    pongs: Pings,
 }
 
 impl<const N: usize> Http2<N> {
@@ -492,6 +563,10 @@ impl<const N: usize> Http2<N> {
             closed: false,
             wire_cursor: 0,
             event_cursor: 0,
+            answers: Pings::new(),
+            pings: Vec::new(),
+            pings_sent: 0,
+            pongs: Pings::new(),
         }
     }
 
@@ -918,11 +993,13 @@ impl<const N: usize> Http2<N> {
                         Message::Goaway { last_stream, error } => {
                             self.peer_goaway(last_stream, error)
                         }
+                        Message::Ping { data } => self.answers.push(data),
+                        Message::PingAck { data } => self.peer_ping_ack(data),
                         _ => self.fail(ErrorCode::ProtocolError),
                     }
                     return;
                 }
-                if stream > MAX_WINDOW || matches!(message, Message::Goaway { .. }) {
+                if stream > MAX_WINDOW || connection_only(&message) {
                     self.fail(ErrorCode::ProtocolError);
                     return;
                 }
@@ -1050,7 +1127,7 @@ impl<const N: usize> Http2<N> {
                             }
                         }
                     }
-                    Message::Goaway { .. } => {}
+                    Message::Goaway { .. } | Message::Ping { .. } | Message::PingAck { .. } => {}
                 }
             }
         }
@@ -1093,6 +1170,21 @@ impl<const N: usize> Http2<N> {
         }
     }
 
+    /// RFC 9113 section 6.7. An ACK matches a PING this endpoint sent; an
+    /// ACK that matches none is ignored.
+    fn peer_ping_ack(&mut self, data: [u8; 8]) {
+        let mut i = 0usize;
+        while i < self.pings_sent {
+            if self.pings.get(i) == Some(&data) {
+                remove_at(&mut self.pings, i);
+                self.pings_sent = self.pings_sent.saturating_sub(1);
+                self.pongs.push(data);
+                return;
+            }
+            i = i.saturating_add(1);
+        }
+    }
+
     fn quiet(&self) -> bool {
         self.vacancy().1 == N
     }
@@ -1108,6 +1200,7 @@ impl<const N: usize> Http2<N> {
                     self.open(false, stream);
                 }
             }
+            Command::Ping { data } => self.pings.push(data),
             Command::Shutdown => {
                 if self.sent_goaway.is_none() {
                     self.sent_goaway = Some(self.remote_high);
@@ -1496,6 +1589,20 @@ impl<const N: usize> Source<Wire> for Http2<N> {
             self.closed = true;
             return Some(Wire::Close);
         }
+        // RFC 9113 section 6.7: answers go before other frames.
+        if let Some(data) = self.answers.pull() {
+            return Some(Wire::Frame {
+                stream: 0,
+                message: Message::PingAck { data },
+            });
+        }
+        if let Some(&data) = self.pings.get(self.pings_sent) {
+            self.pings_sent = self.pings_sent.saturating_add(1);
+            return Some(Wire::Frame {
+                stream: 0,
+                message: Message::Ping { data },
+            });
+        }
         let more = WINDOW.saturating_sub(self.recv_window.saturating_add(self.buffered));
         if more != 0 {
             self.recv_window = self.recv_window.saturating_add(more);
@@ -1534,6 +1641,9 @@ impl<const N: usize> Source<Event> for Http2<N> {
         if let Some((last_stream, error)) = self.goaway_event {
             self.goaway_event = None;
             return Some(Event::Goaway { last_stream, error });
+        }
+        if let Some(data) = self.pongs.pull() {
+            return Some(Event::PingAck { data });
         }
         match sweep(self, self.event_cursor) {
             Some((row, event)) => {

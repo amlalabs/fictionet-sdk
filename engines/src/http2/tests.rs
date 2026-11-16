@@ -837,3 +837,85 @@ fn received_goaway_refuses_streams_above_the_last_and_stops_new_ones() {
     peer(&mut m, goaway(b));
     assert!(m.received_goaway == Some(a));
 }
+
+fn ping(data: [u8; 8]) -> Input {
+    Input::Frame {
+        stream: 0,
+        message: Message::Ping { data },
+    }
+}
+
+#[test]
+fn every_ping_is_answered_with_its_own_data_before_other_frames() {
+    let mut m = Http2::<3>::new(Role::Client, 2, 10);
+    let id = client(&mut m);
+    let amount = credit(&mut m, id);
+    command(
+        &mut m,
+        Command::Write {
+            stream: id,
+            bytes: alloc::vec![1; amount as usize],
+        },
+    );
+    let first = [1, 2, 3, 4, 5, 6, 7, 8];
+    let second = [8, 7, 6, 5, 4, 3, 2, 1];
+    peer(&mut m, ping(first));
+    peer(&mut m, ping(second));
+    let mut answered = Vec::new();
+    while let Some(Wire::Frame {
+        stream: 0,
+        message: Message::PingAck { data },
+    }) = wire(&mut m)
+    {
+        answered.push(data);
+    }
+    assert!(answered.len() == 2 && answered.contains(&first) && answered.contains(&second));
+}
+
+#[test]
+fn a_ping_ack_matches_an_outstanding_ping_once() {
+    let mut m = Http2::<2>::new(Role::Client, 1, 10);
+    let data = [9; 8];
+    command(&mut m, Command::Ping { data });
+    assert!(matches!(
+        wire(&mut m),
+        Some(Wire::Frame {
+            stream: 0,
+            message: Message::Ping { data: sent }
+        }) if sent == data
+    ));
+    let ack = Input::Frame {
+        stream: 0,
+        message: Message::PingAck { data },
+    };
+    let stranger = Input::Frame {
+        stream: 0,
+        message: Message::PingAck { data: [0; 8] },
+    };
+    peer(&mut m, stranger);
+    assert!(event(&mut m).is_none());
+    peer(&mut m, ack);
+    assert!(matches!(event(&mut m), Some(Event::PingAck { data: got }) if got == data));
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 0,
+            message: Message::PingAck { data },
+        },
+    );
+    assert!(event(&mut m).is_none() && m.error.is_none());
+}
+
+#[test]
+fn ping_on_a_stream_is_a_connection_error() {
+    let mut m = Http2::<2>::new(Role::Server, 1, 10);
+    peer(&mut m, headers(1, false));
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 1,
+            message: Message::Ping { data: [0; 8] },
+        },
+    );
+    assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+}
