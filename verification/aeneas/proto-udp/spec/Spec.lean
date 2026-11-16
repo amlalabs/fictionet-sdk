@@ -24,7 +24,8 @@ The spec states:
 * which byte strings are valid datagrams and what each one means
   (`parseHeader`, `datagramData`, `Delivered`),
 * which inputs a receiver must reject and with which reason, and where
-  the RFCs leave a choice, every allowed outcome (`Receive`),
+  the RFCs leave a choice, every allowed outcome (`Receive`), plus the
+  SHOULD to log a discarded zero IPv6 checksum (`ReceiveRecommended`),
 * exactly which byte strings a sender may produce (`Encodes`).
 
 Left out, with the reason for each:
@@ -205,14 +206,17 @@ inserted" (RFC 768). -/
 def replyPort (srcPort : Nat) : Option Nat := if srcPort = 0 then none else some srcPort
 
 /-- What a receiver delivers for an accepted datagram: the data octets,
-the source port and source address (RFC 768, "User Interface": "receive
+the source port (as its meaning, `replyPort`: no port when the field is
+zero) and source address (RFC 768, "User Interface": "receive
 operations ... that return the data octets and an indication of source
 port and source address"), the destination port (RFC 768, "Destination
 Port has a meaning within the context of a particular internet
 destination address"), and the specific destination address (RFC 1122
 4.1.3.5: "its specific-destination address MUST be passed up"). -/
 structure Delivered where
-  srcPort : Nat
+  /-- The port to reply to, or `none` when the Source Port field is zero
+  ("If not used, a value of zero is inserted", RFC 768). -/
+  srcPort : Option Nat
   dstPort : Nat
   data : Bytes
   addrs : IpAddrs
@@ -276,10 +280,12 @@ inductive RecvError where
   | invalidSource
   deriving DecidableEq, Repr
 
-/-- The outcome of receiving one IP payload. -/
+/-- The outcome of receiving one IP payload. A rejection records whether
+the receiver logged it (RFC 8200 8.1: "should log the error" for a zero
+IPv6 checksum). -/
 inductive Outcome where
   | accept (d : Delivered)
-  | reject (e : RecvError)
+  | reject (e : RecvError) (logged : Bool)
 
 /-- Length is consistent with the octets present: at least the header
 size and at most the octets IP delivered (RFC 768). -/
@@ -331,14 +337,23 @@ def AcceptAllowed (ctx : RecvCtx) (b : Bytes) (d : Delivered) : Prop :=
     ((h.checksum ≠ noChecksum ∧ ChecksumMatches ctx b h ∧ d.checksummed = true) ∨
      (h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h ∧ ctx.refuseNoChecksum = false ∧
        d.checksummed = false)) ∧
-    d.srcPort = h.srcPort ∧ d.dstPort = h.dstPort ∧ d.data = datagramData b h ∧
+    d.srcPort = replyPort h.srcPort ∧ d.dstPort = h.dstPort ∧ d.data = datagramData b h ∧
     d.addrs = ctx.addrs
 
 /-- The receive rule: outcome `o` for IP payload `b` is allowed by the
 RFCs. Every input has at least one allowed outcome (`receive_total`). -/
 def Receive (ctx : RecvCtx) (b : Bytes) : Outcome → Prop
   | .accept d => AcceptAllowed ctx b d
-  | .reject e => RejectAllowed ctx b e
+  | .reject e _ => RejectAllowed ctx b e
+
+/-- The receive rule with its SHOULD added: an allowed outcome, and a
+discard for a zero checksum over IPv6 is logged. "IPv6 receivers must
+discard UDP packets containing a zero checksum and should log the
+error" (RFC 8200 8.1). Being a SHOULD, `Receive` alone permits either
+choice; this is the recommended behavior. No other UDP rejection
+carries a logging rule in these RFCs, so logging there is free. -/
+def ReceiveRecommended (ctx : RecvCtx) (b : Bytes) (o : Outcome) : Prop :=
+  Receive ctx b o ∧ o ≠ .reject .zeroChecksumIPv6 false
 
 /-! ## Sending -/
 
@@ -398,20 +413,20 @@ leaves an input without an answer. -/
 theorem receive_total (ctx : RecvCtx) (b : Bytes) : ∃ o, Receive ctx b o := by
   cases hs : ctx.sourceInvalid
   · cases hp : parseHeader b with
-    | none => exact ⟨.reject .truncatedHeader, hp⟩
+    | none => exact ⟨.reject .truncatedHeader true, hp⟩
     | some h =>
       by_cases hmin : h.length < headerLen
-      · exact ⟨.reject .lengthBelowMinimum, h, hp, hmin⟩
+      · exact ⟨.reject .lengthBelowMinimum true, h, hp, hmin⟩
       by_cases hmax : b.length < h.length
-      · exact ⟨.reject .lengthExceedsPayload, h, hp, hmax⟩
+      · exact ⟨.reject .lengthExceedsPayload true, h, hp, hmax⟩
       have hl : LengthOk b h := ⟨by omega, by omega⟩
       by_cases hz : h.checksum = noChecksum
       · by_cases hperm : ZeroChecksumPermitted ctx h
         · cases hr : ctx.refuseNoChecksum
-          · exact ⟨.accept (Delivered.mk h.srcPort h.dstPort (datagramData b h) ctx.addrs false),
+          · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h) ctx.addrs false),
               h, hp, hl, hs, Or.inr ⟨hz, hperm, hr, rfl⟩, rfl, rfl, rfl, rfl⟩
-          · exact ⟨.reject .noChecksumRefused, h, hp, hz, hperm, hr⟩
-        · refine ⟨.reject .zeroChecksumIPv6, h, hp, hz, ?_, ?_⟩
+          · exact ⟨.reject .noChecksumRefused true, h, hp, hz, hperm, hr⟩
+        · refine ⟨.reject .zeroChecksumIPv6 true, h, hp, hz, ?_, ?_⟩
           · cases h6 : ctx.addrs.isV6
             · exact absurd (Or.inl h6) hperm
             · rfl
@@ -419,10 +434,10 @@ theorem receive_total (ctx : RecvCtx) (b : Bytes) : ∃ o, Receive ctx b o := by
             · rfl
             · exact absurd (Or.inr hzp) hperm
       · by_cases hm : ChecksumMatches ctx b h
-        · exact ⟨.accept (Delivered.mk h.srcPort h.dstPort (datagramData b h) ctx.addrs true),
+        · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h) ctx.addrs true),
             h, hp, hl, hs, Or.inl ⟨hz, hm, rfl⟩, rfl, rfl, rfl, rfl⟩
-        · exact ⟨.reject .checksumMismatch, h, hp, hl, hz, hm⟩
-  · exact ⟨.reject .invalidSource, hs⟩
+        · exact ⟨.reject .checksumMismatch true, h, hp, hl, hz, hm⟩
+  · exact ⟨.reject .invalidSource true, hs⟩
 
 /-! ## Worked example
 
@@ -457,12 +472,12 @@ example : Encodes { addrs := exAddrs, checksumOff := false, zeroChecksumMode := 
 same octets with one data octet changed are a checksum mismatch. -/
 example : Receive (exRecvCtx false)
     (layout exDatagram 0x4A37)
-    (.accept (Delivered.mk 1234 53 [97, 98, 99] exAddrs true)) :=
+    (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs true)) :=
   ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, ⟨by decide, by decide⟩, rfl,
     Or.inl ⟨by decide, by decide, rfl⟩, rfl, rfl, by decide, rfl⟩
 
 example : Receive (exRecvCtx false)
-    (layout { exDatagram with data := [97, 98, 100] } 0x4A37) (.reject .checksumMismatch) :=
+    (layout { exDatagram with data := [97, 98, 100] } 0x4A37) (.reject .checksumMismatch false) :=
   ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, ⟨by decide, by decide⟩, by decide, by decide⟩
 
 /-- Over IPv4 with the default setting, the same datagram sent without a
@@ -470,17 +485,34 @@ checksum is accepted, unchecked, and discarding it for its missing
 checksum is not allowed; with `refuseNoChecksum` set it may be. -/
 example : Receive (exRecvCtx false)
     (layout exDatagram 0)
-    (.accept (Delivered.mk 1234 53 [97, 98, 99] exAddrs false)) :=
+    (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs false)) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
     Or.inr ⟨rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl⟩
 
 example : ¬ Receive (exRecvCtx false)
-    (layout exDatagram 0) (.reject .noChecksumRefused) := by
+    (layout exDatagram 0) (.reject .noChecksumRefused false) := by
   rintro ⟨_, _, _, _, h⟩
   exact Bool.false_ne_true h
 
 example : Receive (exRecvCtx true)
-    (layout exDatagram 0) (.reject .noChecksumRefused) :=
+    (layout exDatagram 0) (.reject .noChecksumRefused false) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, rfl, Or.inl rfl, rfl⟩
+
+/-- A zero Source Port is delivered as no reply port, never as port 0. -/
+example : Receive (exRecvCtx false)
+    (layout { exDatagram with srcPort := 0 } 0)
+    (.accept (Delivered.mk none 53 [97, 98, 99] exAddrs false)) :=
+  ⟨⟨0, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
+    Or.inr ⟨rfl, Or.inl rfl, rfl, rfl⟩, by decide, rfl, by decide, rfl⟩
+
+example : ¬ Receive (exRecvCtx false)
+    (layout { exDatagram with srcPort := 0 } 0)
+    (.accept (Delivered.mk (some 0) 53 [97, 98, 99] exAddrs false)) := by
+  rintro ⟨h, hp, _, _, _, hs, _⟩
+  have e : parseHeader (layout { exDatagram with srcPort := 0 } 0) = some ⟨0, 53, 11, 0⟩ := by
+    decide
+  rw [e] at hp
+  cases hp
+  simp [replyPort] at hs
 
 end Udp
