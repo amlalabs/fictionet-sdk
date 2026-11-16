@@ -1,3 +1,5 @@
+import UdpProtoSpec
+
 namespace UdpSpec
 
 /-! # UDP: RFC 768, RFC 8200 section 8.1, RFC 1122 section 4.1
@@ -948,8 +950,8 @@ theorem bind_ephemeral_free (s : State) (address : Option Address) (b : Binding)
     ephemeral s.ephemeralPorts b.port ∧ conflicts s b = false ∧ b.address = address := by
   unfold BindResult at allowed
   by_cases hx : foreign s address = true
-  · rw [if_pos hx] at allowed; cases allowed
-  rw [if_neg hx, if_neg (by simp)] at allowed
+  · rw [ite_eq_left hx] at allowed; cases allowed
+  rw [ite_eq_right hx, ite_eq_right (by simp)] at allowed
   rcases allowed with ⟨p, eph, free, eq⟩ | ⟨_, bad⟩
   · cases eq; exact ⟨eph, free, rfl⟩
   · cases bad
@@ -1101,7 +1103,7 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
         ((datagramFor c a).take (c.payload.length + 8)) (c.payload.length + 8) := by
       rw [src, dst, List.take_of_length_le (by omega)]; exact sum
     simp only [validate, fam', v', bytes, hdr, len, notShort, nz, sum',
-      if_false, if_true, Bool.not_eq_true, Bool.false_eq_true, not_true_eq_false]
+      ite_false, ite_true, Bool.not_eq_true, Bool.false_eq_true, not_true_eq_false]
   · show 65535 - T % 65535 ≠ 0
     omega
   · simp only [received, bytes]
@@ -1233,8 +1235,8 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
             have e : (ipOutput s₀).2.report = some r ∧ (ipOutput s₀).2.ipTurn = .report := by
               simp [ipOutput, hp, has, ht]
             refine List.mem_cons_of_mem _ (ih e.1 ?_)
-            rw [e.2, if_pos rfl]
-            rw [ht, if_neg (by decide)] at drained
+            rw [e.2, ite_eq_left rfl]
+            rw [ht, ite_eq_right (by decide)] at drained
             omega
       | _ => simp [Action.isDrainIp] at hA
 
@@ -1271,8 +1273,8 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
             have e : (ipOutput s₀).2.pending = some out ∧ (ipOutput s₀).2.ipTurn = .send := by
               simp [ipOutput, hr, has, ht]
             refine List.mem_cons_of_mem _ (ih e.1 ?_)
-            rw [e.2, if_pos rfl]
-            rw [ht, if_neg (by decide)] at drained
+            rw [e.2, ite_eq_left rfl]
+            rw [ht, ite_eq_right (by decide)] at drained
             omega
       | _ => simp [Action.isDrainIp] at hA
 
