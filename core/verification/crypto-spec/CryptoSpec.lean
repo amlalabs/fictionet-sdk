@@ -12,6 +12,7 @@ import CryptoSpec.Ed25519
 import CryptoSpec.Aes
 import CryptoSpec.AesModes
 import CryptoSpec.ChaChaPoly
+import CryptoSpec.AeadValid
 import CryptoSpec.Signature
 import CryptoSpec.Examples
 import CryptoSpec.Obligations
