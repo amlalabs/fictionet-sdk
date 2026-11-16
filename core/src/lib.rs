@@ -4,6 +4,7 @@
 extern crate alloc;
 
 mod entropy;
+pub mod net;
 mod piece;
 mod queue;
 mod stack;
