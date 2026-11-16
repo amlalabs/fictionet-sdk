@@ -13,12 +13,13 @@ Sources:
 * RFC 894 (IPv4 in Ethernet II frames, EtherType 0x0800) and RFC 7042
   section 3 (the EtherType registry values used here).
 * RFC 826 (ARP: packet format, generation and the reception algorithm).
-* RFC 2464 sections 3, 6 and 7 (IPv6 over Ethernet: EtherType 0x86DD, the
-  Ethernet form of the link-layer address option, multicast mapping).
+* RFC 2464 sections 2, 3, 6 and 7 (IPv6 over Ethernet: the MTU limit,
+  EtherType 0x86DD, the Ethernet form of the link-layer address option,
+  multicast mapping).
 * RFC 4861 section 4 (Neighbor Discovery message and option formats), with
   the validity checks of sections 6.1, 7.1 and 8.1, the option rules of
   section 9, the field limits of section 6.2.1, the flag rules of sections
-  7.2.4 and 7.2.6, the Redirect rules of sections 8.2 and 8.3 and the
+  7.2.4, 7.2.6 and 7.2.8, the Redirect rules of sections 8.2 and 8.3 and the
   link-local prefix rule of section 6.3.4, which say which messages are
   valid, which options a receiver acts on and what a sender must put in the
   fields.
@@ -99,15 +100,18 @@ byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
 * The algorithms of RFC 4861 sections 5 to 8 beyond message validation
   (neighbor cache states and timers, router and prefix lists, default router
   selection, randomized timers, what a received option changes in host
-  state, such as section 6.3.4's MTU handling): these relate messages to a
+  state, such as copying an MTU value into LinkMTU): these relate messages to a
   node's state over time, which is the job of the ND engine's spec. This
   file states every rule decidable on one message, its IP fields, and the
   facts the checks name (the node's role, the interface's assigned
   addresses and those under Duplicate Address Detection, the host's first
   hop for a destination, the solicitation being answered, the packet that
-  triggered a Redirect and the target's link-layer address). That includes
-  section 6.3.4's rule that a host ignores an on-link Prefix Information
-  option for the link-local prefix.
+  triggered a Redirect, the better first hop it names and the target's
+  link-layer address, the addresses a node proxies for, and a manually
+  configured MTU). That includes section 6.3.4's rule that a host ignores
+  an on-link Prefix Information option for the link-local prefix, and the
+  range an MTU option's value must be in to be used (section 6.3.4 and RFC
+  2464 section 2).
 * Options defined in other RFCs (RDNSS, route information, nonce, SEND
   options): not in RFC 4861. They decode as unrecognized options and are
   ignored, as section 9 requires.
@@ -946,11 +950,16 @@ inductive Role where
   | router
 deriving DecidableEq, Repr
 
-/-- The receiving node's view needed by the checks: its role and, for a
-host, its current first-hop router for each destination (8.1). -/
+/-- The receiving node's view needed by the checks: its role, for a
+host its current first-hop router for each destination (8.1), and the
+interface's MTU limit (RFC 2464 section 2). -/
 structure Receiver where
   role : Role
   firstHop : Ip6 → Option Ip6
+  /-- The manually configured MTU of the receiving Ethernet interface, if
+  one is set (RFC 2464 section 2: an MTU option "larger than a manually
+  configured value ... must be otherwise ignored"). -/
+  configuredMtu : Option Nat
 
 /-- `cond` as a one-element list of the broken rule. -/
 def brokenIf (cond : Bool) (e : Error) : List Error := if cond then [e] else []
@@ -1092,11 +1101,29 @@ def unusableOnEthernet : Option' → Bool
 def PrefixInfo.isLinkLocal (p : PrefixInfo) : Bool :=
   p.prefixLength ≥ 10 && Nd.isLinkLocal p.prefixAddr
 
-/-- Used options a host must not act on: "For each Prefix Information option
-with the on-link flag set, a host does the following: If the prefix is the
-link-local prefix, silently ignore the Prefix Information option" (6.3.4). -/
+/-- The minimum link MTU of IPv6, 1280 octets (RFC 8200 section 5), and the
+largest MTU of IPv6 on Ethernet, 1500 octets (RFC 2464 section 2). -/
+def minLinkMtu : Nat := 1280
+def maxEthernetMtu : Nat := 1500
+
+/-- Used options a receiver must not act on.
+* "For each Prefix Information option with the on-link flag set, a host does
+  the following: If the prefix is the link-local prefix, silently ignore the
+  Prefix Information option" (6.3.4).
+* An MTU option is used by a host only "so long as the value is greater than
+  or equal to the minimum link MTU [IPv6] and does not exceed the maximum
+  LinkMTU value specified in the link-type-specific document" (6.3.4). On
+  Ethernet that maximum is 1500: an MTU option "specifying an MTU larger
+  than 1500, or larger than a manually configured value, ... must be
+  otherwise ignored" (RFC 2464 section 2). The upper limit holds for any
+  receiver of the Router Advertisement; the lower one is 6.3.4's, a host
+  rule. -/
 def mustIgnore (rx : Receiver) : Option' → Bool
   | .prefixInfo p => rx.role == .host && p.onLink && p.isLinkLocal
+  | .mtu v =>
+    (rx.role == .host && decide (v < minLinkMtu))
+    || decide (v > maxEthernetMtu)
+    || (match rx.configuredMtu with | some c => decide (v > c) | none => false)
   | _ => false
 
 /-- Used options a host may choose not to act on: "a host SHOULD ignore such
@@ -1137,6 +1164,18 @@ structure Sender where
   sending interface ([ADDRCONF], RFC 4862): the only case in which an NS may
   come from the unspecified address (4.3). -/
   dadInProgress : Ip6 → Prop
+  /-- Addresses the node proxies for (7.2.8): addresses of other nodes for
+  which it sends Neighbor Advertisements. -/
+  proxied : Ip6 → Prop
+
+/-- The better first hop a Redirect names (4.5, 8.2). -/
+inductive RedirectHop where
+  /-- "the destination is a neighbor" (4.5); "the target is a host" (8.2). -/
+  | destination
+  /-- "the target is a better first-hop router" (4.5), with that router's
+  link-local address. -/
+  | router (linkLocal : Ip6)
+deriving DecidableEq, Repr
 
 /-- Why a message is sent; some rules depend on it. -/
 inductive Cause where
@@ -1145,10 +1184,10 @@ inductive Cause where
   /-- An NA answering a Neighbor Solicitation with these IP source,
   IP destination and Target Address. -/
   | answers (nsSrc nsDst nsTarget : Ip6)
-  /-- A Redirect triggered by the IPv6 packet `trigger`, with the target's
-  link-layer address if the router knows it (8.2: "link-layer address of the
-  target, if known"). -/
-  | redirects (trigger : Bytes) (targetMac : Option Eth.Mac)
+  /-- A Redirect triggered by the IPv6 packet `trigger`, naming the better
+  first hop `hop`, with the target's link-layer address if the router knows
+  it (8.2: "link-layer address of the target, if known"). -/
+  | redirects (trigger : Bytes) (hop : RedirectHop) (targetMac : Option Eth.Mac)
 
 /-- The framed option octets: type, Length, body. -/
 def RawOption.bytes (o : RawOption) : Bytes := UInt8.ofNat o.type :: UInt8.ofNat o.len :: o.body
@@ -1202,7 +1241,7 @@ def linkAddrOk (s : Sender) (cause : Cause) (k : Kind) (o : RawOption) : Prop :=
       | .neighborAdvertisement => o.body = s.mac.toList
       | .redirect =>
         match cause with
-        | .redirects _ (some m) => o.body = m.toList
+        | .redirects _ _ (some m) => o.body = m.toList
         | _ => False
       | _ => True)
 
@@ -1228,8 +1267,10 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
   ∧ 40 + icmp.length ≤ s.linkMtu
   ∧ match body with
     | .rs =>
-      -- Source: an assigned address or the unspecified address (4.1).
-      (s.assigned ip.src ∨ isUnspecified ip.src)
+      -- Source: "An IP address assigned to the sending interface, or the
+      -- unspecified address if no address is assigned to the sending
+      -- interface" (4.1).
+      (s.assigned ip.src ∨ (isUnspecified ip.src ∧ ¬ ∃ a, s.assigned a))
       -- SLLA "MUST NOT be included if the Source Address is the
       -- unspecified address" (4.1).
       ∧ (isUnspecified ip.src → has optSourceLinkAddr = false)
@@ -1264,7 +1305,7 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- Otherwise, on a link layer with addresses, SLLA "MUST be included in
       -- multicast solicitations" (4.3).
       ∧ (isUnspecified ip.src = false → isMulticast ip.dst → has optSourceLinkAddr)
-    | .na router solicited _ target =>
+    | .na router solicited override target =>
       -- Source: an address assigned to the interface (4.4).
       s.assigned ip.src
       -- "if the node is a router, it MUST set the Router flag to one;
@@ -1289,33 +1330,59 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
           -- TLLA "MUST be included on link layers that have addresses when
           -- responding to multicast solicitations" (4.4).
           ∧ (isMulticast nsDst → has optTargetLinkAddr)
-        | _ => solicited = false
+          -- "All solicited proxy Neighbor Advertisement messages MUST have
+          -- the Override flag set to zero" (7.2.8).
+          ∧ (s.proxied target → override = false)
+        | _ =>
+          -- Unsolicited: S "MUST be set to zero" (7.2.6). "The Target
+          -- Address field in the unsolicited advertisement is set to an IP
+          -- address of the interface, and the Target Link-Layer Address
+          -- option is filled with the new link-layer address" (7.2.6; the
+          -- address itself is fixed by `linkAddrOk`). A proxy sends them for
+          -- the addresses it proxies, and an anycast member for its anycast
+          -- address, which is assigned to the interface (7.2.6, 7.2.7).
+          solicited = false
+          ∧ (s.assigned target ∨ s.proxied target)
+          ∧ has optTargetLinkAddr
     | .redirect target dest =>
       -- "A host MUST NOT send Redirect messages" (8.3).
       s.role = .router
       -- Source "MUST be the link-local address assigned to the interface"
       -- (4.5).
       ∧ isLinkLocal ip.src ∧ s.assigned ip.src
-      -- Target: the destination itself, or the router's link-local address
-      -- (4.5, 8.2); destination not multicast (8.1, 8.2).
-      ∧ (target = dest ∨ isLinkLocal target)
+      -- Destination not multicast (8.1, 8.2).
       ∧ isMulticast dest = false
       -- The whole redirect packet does not exceed the minimum IPv6 MTU,
       -- 1280 octets (4.5, 4.6.3, 9; RFC 8200 section 5).
       ∧ 40 + icmp.length ≤ 1280
       ∧ match cause with
-        | .redirects trigger _ =>
+        | .redirects trigger hop _ =>
           -- Destination: the source of the triggering packet (4.5).
           ip.dst = ip6At trigger 8
+          -- Target: "When the target is the actual endpoint of
+          -- communication, i.e., the destination is a neighbor, the Target
+          -- Address field MUST contain the same value as the ICMP
+          -- Destination Address field. Otherwise, the target is a better
+          -- first-hop router and the Target Address MUST be the router's
+          -- link-local address" (4.5); "If the target is a router, that
+          -- router's link-local address MUST be used. If the target is a
+          -- host, the target address field MUST be set to the same value as
+          -- the Destination Address field" (8.2).
+          ∧ (match hop with
+             | .destination => target = dest
+             | .router ll => target = ll ∧ isLinkLocal ll)
           -- "In the Destination Address field: the destination address of
           -- the invoking IP packet" (8.2). With `isMulticast dest = false`
           -- above, this states 8.2's condition that the invoking packet's
           -- destination "is not a multicast address".
           ∧ dest = ip6At trigger 24
-          -- The Redirected Header carries "as much as possible" of the
-          -- triggering packet without exceeding 1280: a prefix of it, cut
-          -- only where one more octet would push the padded option over
-          -- the limit (4.5, 4.6.3).
+          -- The transmitted redirect contains one Redirected Header (8.2:
+          -- "In the options: ... Redirected Header"), carrying "as much of
+          -- the forwarded packet as can fit without the redirect packet
+          -- exceeding the minimum MTU" (8.2; 4.5, 4.6.3): a prefix of it,
+          -- cut only where one more octet would push the padded option over
+          -- the limit.
+          ∧ opts.countP (fun o => o.type == optRedirectedHeader) = 1
           ∧ ∀ o ∈ opts, o.type = optRedirectedHeader →
               ∃ n, n ≤ trigger.length
                 ∧ (o.body.drop 6).take n = trigger.take n
@@ -1343,16 +1410,28 @@ def Recommended (cause : Cause) (anycastOrProxy : Bool) (body : Body)
   -- SLLA SHOULD be included in unicast solicitations (4.3).
   | .ns _ => isUnspecified ip.src = false → has optSourceLinkAddr
   | .na _ _ override _ =>
-    -- O SHOULD NOT be set in solicited anycast or proxy advertisements and
-    -- SHOULD be set otherwise (4.4); TLLA SHOULD be included when answering
-    -- a unicast solicitation (4.4).
     match cause with
-    | .answers _ _ _ => override = !anycastOrProxy ∧ has optTargetLinkAddr
-    | _ => override = true
+    | .answers _ _ _ =>
+      -- "If the Target Address is either an anycast address or a unicast
+      -- address for which the node is providing proxy service, or the
+      -- Target Link-Layer Address option is not included, the Override
+      -- flag SHOULD be set to zero. Otherwise, the Override flag SHOULD be
+      -- set to one" (7.2.4).
+      override = (!anycastOrProxy && has optTargetLinkAddr)
+      -- TLLA: "When responding to a unicast Neighbor Solicitation this
+      -- option SHOULD be included" (4.4); for a multicast solicitation it
+      -- is a MUST, in `Encodes`. 7.2.4's "MAY be omitted" for unicast
+      -- solicitations is the freedom a SHOULD leaves.
+      ∧ has optTargetLinkAddr
+    -- Unsolicited: 4.4 says O "SHOULD be set ... in unsolicited
+    -- advertisements", but 7.2.6 says "The Override flag MAY be set to
+    -- either zero or one", and 7.2.8 lets a proxy send them with O set to
+    -- one. The sections conflict, so both values are allowed.
+    | _ => override = true ∨ override = false
   -- TLLA SHOULD be included if known (4.5).
   | .redirect .. =>
     match cause with
-    | .redirects _ (some _) => has optTargetLinkAddr
+    | .redirects _ _ (some _) => has optTargetLinkAddr
     | _ => True
 
 /-! ### On Ethernet (RFC 2464 sections 3 and 7) -/
