@@ -170,6 +170,26 @@ inductive Output where
   | requestReply (peer : Nat) (accepted : Bool)
   deriving DecidableEq
 
+/- RFC 4254 sections 5.4, 6.2, 6.4, 6.5, 6.7 and 6.9. Request
+   payloads are delivered unchanged to application policy; that policy owns
+   terminal allocation, environment filtering and execution authorization.
+   Exit notifications are server-to-client messages, not accepted requests. -/
+inductive Request where
+  | pty (terminal : String) (columns rows pixelWidth pixelHeight : Nat) (modes : List UInt8)
+  | env (name value : List UInt8)
+  | shell
+  | exec (command : List UInt8)
+  | subsystem (name : String)
+  | windowChange (columns rows pixelWidth pixelHeight : Nat)
+  | signal (name : String)
+  | unsupported
+  deriving DecidableEq
+
+/- RFC 4254 section 6.5: only one program-start request may succeed. -/
+def Request.starts : Request → Bool
+  | .shell | .exec _ | .subsystem _ => true
+  | _ => false
+
 /- RFC 4254 sections 5 and 6; RFC 4252 section 8. Delivery observations
    describe the engine boundary, not additional SSH wire messages. -/
 inductive Delivery where
@@ -177,7 +197,7 @@ inductive Delivery where
   | opened (localId : Nat)
   | writable (localId more : Nat)
   | data (localId bytes : Nat) (extended : Option Nat)
-  | request (pending localId : Nat)
+  | request (pending localId : Nat) (request : Request)
   | eof (localId : Nat)
   | closed (localId : Nat)
   | disconnected
@@ -230,19 +250,34 @@ inductive TransportStep : Transport → Message → Transport → List Output �
   | version (t v) (hp : t.phase = .version) (hs : t.sentIdentification = true) (hv : v.Valid) :
       TransportStep t (.version v) { t with phase := .algorithms } [.algorithms]
   | algorithms (t o) (hp : t.phase = .algorithms ∨ t.phase.Established) (ha : o.Agreed) :
-      TransportStep t (.algorithms o) { t with phase := .exchange, resume := if t.phase = .algorithms then .service else t.phase, epoch := t.epoch + 1, sentNewKeys := false, receivedNewKeys := false, discardGuess := o.WrongGuess }
+      TransportStep t (.algorithms o) { t with
+        phase := .exchange,
+        resume := if t.phase = .algorithms then .service else t.phase,
+        epoch := t.epoch + 1,
+        sentNewKeys := false,
+        receivedNewKeys := false,
+        discardGuess := o.WrongGuess }
         (if t.phase = .algorithms then [] else [.algorithms])
   | noAlgorithms (t o) (hp : t.phase = .algorithms ∨ t.phase.Established) (ha : ¬o.Agreed) :
       TransportStep t (.algorithms o) { t with phase := .closed } [.disconnect .algorithm]
   | discard (t m) (hp : t.phase = .exchange) (hd : t.discardGuess = true)
-      (hm : ∀ e, m ≠ .error e) :
+      (hm : ∀ e, m ≠ .error e) (hv : ∀ v, m ≠ .version v)
+      (ha : ∀ accepted, m ≠ .authenticated accepted) (hl : m ≠ .sendDisconnect) :
       TransportStep t m { t with discardGuess := false } []
   | exchange (t hash) (hp : t.phase = .exchange) (hd : t.discardGuess = false) :
-      TransportStep t (.exchange hash) { t with phase := .newKeys, session := sessionAfter t.session hash } [.exchangeReply]
+      TransportStep t (.exchange hash) { t with
+        phase := .newKeys,
+        session := sessionAfter t.session hash } [.exchangeReply]
   | sendKeys (t) (hp : t.phase = .newKeys) (hs : t.sentNewKeys = false) :
-      TransportStep t .newKeys { t with sentNewKeys := true, outgoing := t.epoch, phase := resumeAfterKeys { t with sentNewKeys := true } } [.newKeys]
+      TransportStep t .newKeys { t with
+        sentNewKeys := true,
+        outgoing := t.epoch,
+        phase := resumeAfterKeys { t with sentNewKeys := true } } [.newKeys]
   | receiveKeys (t) (hp : t.phase = .newKeys) (hr : t.receivedNewKeys = false) :
-      TransportStep t .newKeys { t with receivedNewKeys := true, incoming := t.epoch, phase := resumeAfterKeys { t with receivedNewKeys := true } } []
+      TransportStep t .newKeys { t with
+        receivedNewKeys := true,
+        incoming := t.epoch,
+        phase := resumeAfterKeys { t with receivedNewKeys := true } } []
   | service (t name) (hp : t.phase = .service) (hn : name = "ssh-userauth") :
       TransportStep t (.service name) { t with phase := .authentication } [.serviceAccept name]
   | rejectService (t name) (hp : t.phase = .service) (hn : name ≠ "ssh-userauth") :
@@ -258,7 +293,7 @@ inductive TransportStep : Transport → Message → Transport → List Output �
   | unknown (t) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
       (hd : t.discardGuess = false) :
       TransportStep t .unknown t [.unimplemented t.receiveSequence]
-  | disconnect (t) (hc : t.phase ≠ .closed) :
+  | disconnect (t) (hc : t.phase ≠ .closed) (hd : t.discardGuess = false) :
       TransportStep t .disconnect { t with phase := .closed } []
   | sendDisconnect (t) (hc : t.phase ≠ .closed) :
       TransportStep t .sendDisconnect { t with phase := .closed } [.disconnect .protocol]
@@ -271,14 +306,14 @@ theorem transport_closed_stuck (t : Transport) (h : t.phase = .closed) :
   rintro ⟨m, u, outputs, hs⟩
   cases hs <;> simp_all [Phase.Established]
 
-/- RFC 4253 section 11.1: only terminal states are stuck. A peer may always
-   terminate; this establishes consistency, not successful handshake progress. -/
+/- RFC 4253 section 11.1: only terminal states are stuck. A transport
+   failure can terminate any live phase; successful progress needs fairness. -/
 theorem transport_stuck_iff (t : Transport) :
     (¬∃ m u outputs, TransportStep t m u outputs) ↔ t.phase = .closed := by
   constructor
   · intro h
     by_contra hc
-    exact h ⟨.disconnect, _, [], TransportStep.disconnect t hc⟩
+    exact h ⟨.error .protocol, _, [], TransportStep.error t .protocol hc⟩
   · exact transport_closed_stuck t
 
 /- RFC 4253 section 7.3: NEWKEYS itself uses the previous outgoing keys. -/
@@ -287,7 +322,10 @@ theorem newKeys_uses_old_keys (t : Transport) : (emit t .newKeys).epoch = t.outg
 
 /- RFC 4253 section 7.3: receiving keys cannot change the sending keys. -/
 theorem receiveKeys_preserves_outgoing (t : Transport) :
-    ({ t with receivedNewKeys := true, incoming := t.epoch, phase := resumeAfterKeys { t with receivedNewKeys := true } } : Transport).outgoing =
+    ({ t with
+      receivedNewKeys := true,
+      incoming := t.epoch,
+      phase := resumeAfterKeys { t with receivedNewKeys := true } } : Transport).outgoing =
         t.outgoing := by rfl
 
 /- RFC 4254 sections 5.1 and 5.3: a number remains allocated until BOTH
@@ -312,7 +350,6 @@ structure Channel where
   receivedClose : Bool := false
   reset : Bool := false
   started : Bool := false
-  accepted : Nat := 0
   emitted : Nat := 0
   received : Nat := 0
   delivered : Nat := 0
@@ -328,8 +365,7 @@ def Channel.Valid (c : Channel) : Prop :=
   c.send + c.queued < modulus ∧ c.receive < modulus ∧
   0 < c.packet ∧ c.packet < modulus ∧ 0 < c.receivePacket ∧ c.receivePacket ≤ 32755 ∧
   c.credit ≤ c.send ∧ c.queued + c.credit ≤ 4096 ∧
-  c.receive + bufferedBytes c + c.adjust ≤ 4096 ∧
-  c.emitted + c.queued = c.accepted
+  c.receive + bufferedBytes c + c.adjust ≤ 4096
 
 /- RFC 4254 section 5.3. Reset here is the application's abort, implemented
    by CLOSE, not an invented SSH RESET packet. -/
@@ -345,7 +381,8 @@ inductive ChannelMessage where
   | emit (bytes : Nat)
   | writable (more : Nat)
   | read (more : Nat)
-  | delivered
+  | delivered (bytes : Nat)
+  | deliverEof
   | consumed (bytes : Nat)
   | eof | sendEof | sendClose | close | reset
   deriving DecidableEq
@@ -354,7 +391,7 @@ inductive ChannelMessage where
    decoded data; byte equality and codec acceptance are separate obligations.
    Preconditions are the safety rules, not implementation error recovery. -/
 inductive ChannelStep : Channel → ChannelMessage → Channel → List Output → List Delivery → Prop where
-  | confirm (c) (h : c.confirmed = false) :
+  | confirm (c) (h : c.confirmed = false) (hc : c.sentClose = false) :
       ChannelStep c .confirm { c with confirmed := true }
         [.openConfirmation c.peer c.localId c.receive c.receivePacket] [.opened c.localId]
   | adjust (c bytes) (hc : c.sentClose = false) (h : c.send + c.queued + bytes < modulus) :
@@ -362,44 +399,74 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
   | data (c bytes kind) (hc : c.sentClose = false) (he : c.receivedEof = false)
       (hw : bytes ≤ c.receive) (hp : bytes ≤ c.receivePacket)
       (hb : bufferedBytes c + bytes ≤ 4096) :
-      ChannelStep c (.data bytes kind) { c with receive := c.receive - bytes, buffered := c.buffered ++ [(kind, bytes)], received := c.received + bytes } [] []
+      ChannelStep c (.data bytes kind) { c with
+        receive := c.receive - bytes,
+        buffered := c.buffered ++ [(kind, bytes)],
+        received := c.received + bytes } [] []
   | send (c bytes) (hc : c.sentClose = false) (he : c.sentEof = false)
       (hw : bytes ≤ c.credit) (hs : bytes ≤ c.send) (hb : c.queued + bytes ≤ 4096) :
-      ChannelStep c (.send bytes) { c with send := c.send - bytes, credit := c.credit - bytes, queued := c.queued + bytes, accepted := c.accepted + bytes } [] []
+      ChannelStep c (.send bytes) { c with
+        send := c.send - bytes,
+        credit := c.credit - bytes,
+        queued := c.queued + bytes } [] []
   | emit (c bytes) (hconfirm : c.confirmed = true) (hc : c.receivedClose = false)
+      (he : c.sentEof = false) (hclose : c.sentClose = false)
       (hr : c.reset = false) (hn : 0 < bytes) (hw : bytes ≤ c.queued)
       (hp : bytes ≤ c.packet) (ht : bytes + 9 ≤ 32768) :
-      ChannelStep c (.emit bytes) { c with queued := c.queued - bytes, emitted := c.emitted + bytes } [.data c.peer bytes] []
+      ChannelStep c (.emit bytes) { c with
+        queued := c.queued - bytes,
+        emitted := c.emitted + bytes } [.data c.peer bytes] []
   | writable (c more) (hc : c.sentClose = false) (he : c.sentEof = false)
       (hn : 0 < more) (hw : c.credit + more ≤ c.send)
       (hb : c.queued + c.credit + more ≤ 4096) :
       ChannelStep c (.writable more) { c with credit := c.credit + more }
         [] [.writable c.localId more]
   | read (c more) :
-      ChannelStep c (.read more) { c with readCredit := c.readCredit + more } [] []
-  | delivered (c kind bytes rest) (hb : c.buffered = (kind, bytes) :: rest)
-      (hr : bytes ≤ c.readCredit) :
-      ChannelStep c .delivered { c with buffered := rest, readCredit := c.readCredit - bytes, delivered := c.delivered + bytes, adjust := if c.sentClose then c.adjust else c.adjust + bytes }
-        [] [.data c.localId bytes kind]
+      ChannelStep c (.read more) { c with readCredit := min (2 ^ 64 - 1) (c.readCredit + more) } [] []
+  | delivered (c kind bytes count rest) (hb : c.buffered = (kind, bytes) :: rest)
+      (hn : count ≤ bytes) (hr : count ≤ c.readCredit) :
+      ChannelStep c (.delivered count) { c with
+        buffered := if count = bytes then rest else (kind, bytes - count) :: rest,
+        readCredit := c.readCredit - count,
+        delivered := c.delivered + count,
+        adjust := if c.sentClose then c.adjust else c.adjust + count }
+        [] [.data c.localId count kind]
   | consumed (c bytes) (hc : c.sentClose = false) (ha : bytes ≤ c.adjust)
       (hw : c.receive + bytes < modulus) :
-      ChannelStep c (.consumed bytes) { c with receive := c.receive + bytes, adjust := c.adjust - bytes } [.windowAdjust c.peer bytes] []
+      ChannelStep c (.consumed bytes) { c with
+        receive := c.receive + bytes,
+        adjust := c.adjust - bytes } [.windowAdjust c.peer bytes] []
   | eof (c) (he : c.receivedEof = false) (hc : c.receivedClose = false) :
       ChannelStep c .eof { c with receivedEof := true } [] []
   | deliverEof (c) (he : c.receivedEof = true) (hb : c.buffered = [])
       (hd : c.eofDelivered = false) :
-      ChannelStep c .delivered { c with eofDelivered := true } [] [.eof c.localId]
+      ChannelStep c .deliverEof { c with eofDelivered := true } [] [.eof c.localId]
   | sendEof (c) (he : c.sentEof = false) (hc : c.sentClose = false)
       (hq : c.queued = 0) (hconfirm : c.confirmed = true) :
-      ChannelStep c .sendEof { c with sentEof := true, credit := 0 } [.eof c.peer] []
+      ChannelStep c .sendEof { c with
+        sentEof := true,
+        credit := 0 } [.eof c.peer] []
   | sendClose (c) (hc : c.sentClose = false) (hq : c.queued = 0)
       (hconfirm : c.confirmed = true) :
-      ChannelStep c .sendClose { c with sentClose := true, credit := 0 } [.close c.peer] []
+      ChannelStep c .sendClose { c with
+        sentClose := true,
+        credit := 0 } [.close c.peer] []
   | close (c) (hc : c.receivedClose = false) :
-      ChannelStep c .close { c with receivedClose := true, sentClose := true, credit := 0, queued := 0, accepted := c.emitted, adjust := 0 }
+      ChannelStep c .close { c with
+        receivedClose := true,
+        sentClose := true,
+        credit := 0,
+        queued := 0,
+        adjust := 0 }
         (if c.sentClose then [] else [.close c.peer]) []
-  | reset (c) (hc : ¬c.Terminal) :
-      ChannelStep c .reset { c with sentClose := true, reset := true, credit := 0, queued := 0, buffered := [], accepted := c.emitted, adjust := 0 }
+  | reset (c) (hc : ¬c.Terminal) (hr : c.reset = false) :
+      ChannelStep c .reset { c with
+        sentClose := true,
+        reset := true,
+        credit := 0,
+        queued := 0,
+        buffered := [],
+        adjust := 0 }
         (if c.sentClose then [] else [.close c.peer]) [.closed c.localId]
 
 /- RFC 4254 section 5.2: window subtraction never wraps; extended data
@@ -424,6 +491,7 @@ theorem adjust_bounded (c d : Channel) (n : Nat) (o a)
 theorem emission_safe (c d : Channel) (n : Nat) (o a)
     (h : ChannelStep c (.emit n) d o a) :
     c.confirmed = true ∧ c.receivedClose = false ∧ c.reset = false ∧
+      c.sentEof = false ∧ c.sentClose = false ∧
       0 < n ∧ n ≤ c.queued ∧ n ≤ c.packet ∧ n + 9 ≤ 32768 := by
   cases h
   simp_all
@@ -440,29 +508,26 @@ theorem eof_preserves_window (c d : Channel) (o a) (h : ChannelStep c .eof d o a
     d.send = c.send ∧ d.receive = c.receive ∧ d.sentClose = c.sentClose ∧
       d.receivedClose = c.receivedClose := by cases h; simp
 
-/- RFC 4254 section 5.2: data emission accounts for every reserved byte. -/
-theorem channel_accounting (c d : Channel) (m o a)
-    (h : ChannelStep c m d o a) (hc : c.emitted + c.queued = c.accepted) :
-    d.emitted + d.queued = d.accepted := by
-  cases h <;> simp_all
+/- RFC 4254 section 5.2: reserving outgoing data preserves the sum of
+   unreserved and queued window bytes, without spending the window twice. -/
+theorem send_reserves_window (c d : Channel) (n : Nat) (o a)
+    (h : ChannelStep c (.send n) d o a) : d.send + d.queued = c.send + c.queued := by
+  cases h
+  simp only
   omega
+
+/- RFC 4254 section 5.2: all channel transitions preserve both uint32 window
+   bounds, packet limits, and the fixed receive/send storage budgets. -/
+theorem channel_valid_preserved (c d : Channel) (m o a)
+    (h : ChannelStep c m d o a) (hc : c.Valid) : d.Valid := by
+  rcases hc with ⟨hlocal, hpeer, hsend, hreceive, hp, hpmax, hrp, hrpmax, hcredit, hqueue, hbuffer⟩
+  cases h <;> simp_all [Channel.Valid, bufferedBytes, List.map_append, List.sum_append] <;> try omega
+  split_ifs <;> simp_all <;> omega
 
 /- RFC 4254 section 5.2: counters used for progress never go backwards. -/
 theorem emitted_monotone (c d : Channel) (m o a)
     (h : ChannelStep c m d o a) : c.emitted ≤ d.emitted := by
   cases h <;> simp_all
-
-/- RFC 4254 sections 5.4, 6.2, 6.4, 6.5, 6.7, 6.9. Unsupported request
-   names are rejected. Terminal dimensions and commands are delivered to
-   application policy; allocation/execution is not performed by the engine. -/
-inductive Request where
-  | pty | env | shell | exec | subsystem | windowChange | signal | unsupported
-  deriving DecidableEq
-
-/- RFC 4254 section 6.5: only one program-start request may succeed. -/
-def Request.starts : Request → Bool
-  | .shell | .exec | .subsystem => true
-  | _ => false
 
 /- RFC 4254 section 6.2: zero dimensions are ignored and character sizes
    take precedence over pixel sizes. This is an application obligation. -/
@@ -495,6 +560,11 @@ structure Pending where
   reported : Bool := false
   answer : Option Bool := none
   deadline : Nat
+  bytes : Nat := 0
+
+/- RFC 4253 section 6.1; RFC 4254 section 5.4. Pending payload storage
+   is bounded by the engine's 35016-byte arena independently of slot count. -/
+def pendingBytes (pending : List Pending) : Nat := (pending.map Pending.bytes).sum
 
 /- RFC 4254 sections 4 and 5.4. -/
 def FirstPending (q : Pending) (pending : List Pending) : Prop :=
@@ -523,11 +593,27 @@ structure State where
   now : Nat
   timeout : Nat
 
+/- RFC 4253 sections 4.2, 6.4; RFC 4254 section 5.2. Configuration
+   selects bounded storage and a receive packet size, with no live channels. -/
+def initialState (capacity window packet timeout : Nat) : State :=
+  {
+    transport := initialTransport,
+    channels := [],
+    pending := [],
+    capacity,
+    nextChannel := 0,
+    nextPending := 0,
+    receiveWindow := min window 4096,
+    receivePacket := packet,
+    now := 0,
+    timeout }
+
 /- RFC 4254 sections 5.1 and 5.2: active names are unique and bounded;
    RFC 4253 sections 7.3 and 10: connection service follows key installation.
    The monotone name supply is engine policy, stricter than permitted reuse. -/
 def Invariant (s : State) : Prop :=
   s.channels.length ≤ s.capacity ∧ s.pending.length ≤ s.capacity ∧
+  pendingBytes s.pending ≤ 35016 ∧
   s.channels.Pairwise (fun a b => a.localId ≠ b.localId ∧ a.peer ≠ b.peer) ∧
   s.pending.Pairwise (fun a b => a.id ≠ b.id) ∧
   (∀ c ∈ s.channels, c.Valid ∧ c.localId < s.nextChannel) ∧
@@ -535,6 +621,12 @@ def Invariant (s : State) : Prop :=
   s.transport.receiveSequence < modulus ∧ s.transport.sendSequence < modulus ∧
   (s.transport.phase = .connection → s.transport.sentNewKeys = true ∧
     s.transport.receivedNewKeys = true)
+
+/- RFC 4253 sections 4.2, 6.4; RFC 4254 section 5.1. The initial
+   specification has an invariant-satisfying inhabitant for every capacity. -/
+theorem initial_invariant (capacity window packet timeout : Nat) :
+    Invariant (initialState capacity window packet timeout) := by
+  simp [Invariant, initialState, initialTransport, pendingBytes, modulus]
 
 /- RFC 4254 sections 5.1, 5.3: remove only after the close handshake;
    local abort notifications do not authorize premature number reuse. -/
@@ -544,11 +636,16 @@ def replaceChannel (channels : List Channel) (c : Channel) : List Channel :=
 /- RFC 4253 sections 6.4, 7.3: the receive count advances only for received
    binary packets, send count once per output; keys are selected before send. -/
 def account (before after : Transport) (received : Bool) (outputs : List Output) : Transport :=
-  { after with receiveSequence := if received then advance before.receiveSequence else before.receiveSequence, sendSequence := (before.sendSequence + outputs.length) % modulus }
+  { after with
+    receiveSequence := if received then advance before.receiveSequence else before.receiveSequence,
+    sendSequence := (before.sendSequence + outputs.length) % modulus }
 
 /- RFC 4253 section 11.1: errors and disconnect cancel all live work. -/
 def terminated (s : State) : State :=
-  { s with transport := { s.transport with phase := .closed }, channels := [], pending := [] }
+  { s with
+    transport := { s.transport with phase := .closed },
+    channels := [],
+    pending := [] }
 
 /- RFC 4254 section 5.4: decision expiry is engine policy, implemented by
    closing the owner, not by sending a nonstandard timeout response. -/
@@ -567,7 +664,17 @@ def timeoutOutputs (s : State) (now : Nat) : List Output :=
    expired owners in one tick; an authentication timeout ends the transport. -/
 def tickState (s : State) (now : Nat) : State :=
   if ownerExpired s.pending now none then terminated { s with now } else
-  { s with now, transport := account s.transport s.transport false (timeoutOutputs s now), pending := s.pending.filter (fun q => !ownerExpired s.pending now q.owner), channels := s.channels.map (fun c => if ownerExpired s.pending now (some c.localId) then { c with sentClose := true, reset := true, credit := 0, queued := 0, buffered := [], adjust := 0, accepted := c.emitted } else c) }
+  { s with
+    now,
+    transport := account s.transport s.transport false (timeoutOutputs s now),
+    pending := s.pending.filter (fun q => !ownerExpired s.pending now q.owner),
+    channels := s.channels.map (fun c => if ownerExpired s.pending now (some c.localId) then { c with
+      sentClose := true,
+      reset := true,
+      credit := 0,
+      queued := 0,
+      buffered := [],
+      adjust := 0 } else c) }
 
 /- RFC 4253 sections 4, 7, 10, 11; RFC 4254 sections 4, 5 and 6. Inputs
    distinguish network receive, application command, and output/delivery poll. -/
@@ -575,14 +682,14 @@ inductive Input where
   | transport (message : Message)
   | identification
   | sendKeys
-  | password
+  | password (bytes : Nat) (supported : Bool)
   | reported (id : Nat)
-  | decision (id : Nat) (accepted : Bool)
+  | decision (password : Bool) (id : Nat) (accepted : Bool)
   | answer (id : Nat)
   | tick (now : Nat)
   | «open» (session : Bool) (peer window packet : Nat)
   | channel (localId : Nat) (message : ChannelMessage)
-  | request (localId : Nat) (request : Request) (wantReply : Bool)
+  | request (localId : Nat) (request : Request) (wantReply : Bool) (bytes : Nat)
   | globalRequest (wantReply : Bool)
   | retire (localId : Nat)
   | error (reason : Error)
@@ -590,20 +697,28 @@ inductive Input where
 /- RFC 4254 section 5.2: the subset's two bounded channel byte queues;
    initial peer window may still be any uint32, including zero and maximum. -/
 def openedChannel (s : State) (peer window packet : Nat) : Channel :=
-  { localId := s.nextChannel, peer, send := window, receive := s.receiveWindow, packet, receivePacket := s.receivePacket }
+  {
+    localId := s.nextChannel,
+    peer,
+    send := window,
+    receive := s.receiveWindow,
+    packet,
+    receivePacket := s.receivePacket }
 
-/- RFC 4253 sections 6.4, 7.3, 10 and 11.1; RFC 4254 sections 4, 5, 6.
+/- RFC 4253 sections 6.4, 7.1, 7.3, 10 and 11.1; RFC 4254 sections 4, 5, 6.
    Invalid input is a protocol error, not permission to take an unsafe step.
    The explicit error input models parser, crypto, limit and state failures.
    Outputs are emitted atomically here; byte-level partial writes refine them.
-   Application authentication success is only available through a queued answer. -/
+   Application authentication success is only available through a queued answer.
+   Timer closure output waits for service resumption across key exchange. -/
 inductive Step : State → Input → State → List Emission → List Delivery → Prop where
   | identification (s) (hp : s.transport.phase = .version) (hs : s.transport.sentIdentification = false) :
       Step s .identification
         { s with transport := { s.transport with sentIdentification := true } }
         [emit s.transport .identification] []
   | transport (s t m outputs) (h : TransportStep s.transport m t outputs)
-      (hm : (∀ b, m ≠ .authenticated b) ∧ m ≠ .newKeys)
+      (hm : (∀ b, m ≠ .authenticated b) ∧
+        (m ≠ .newKeys ∨ (s.transport.phase = .exchange ∧ s.transport.discardGuess = true)))
       (hp : ∀ v, m ≠ .version v) :
       Step s (.transport m)
         (if t.phase = .closed then terminated { s with transport := account s.transport t true outputs }
@@ -616,30 +731,62 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         (emissions s.transport outputs) []
   | receiveKeys (s) (hp : s.transport.phase = .newKeys)
       (hr : s.transport.receivedNewKeys = false) :
-      Step s (.transport .newKeys) { s with transport := account s.transport { s.transport with receivedNewKeys := true, incoming := s.transport.epoch, phase := resumeAfterKeys { s.transport with receivedNewKeys := true } } true [] } [] []
+      Step s (.transport .newKeys) { s with
+        transport := account s.transport { s.transport with
+          receivedNewKeys := true,
+          incoming := s.transport.epoch,
+          phase := resumeAfterKeys { s.transport with receivedNewKeys := true } } true [] } [] []
   | sendKeys (s) (hp : s.transport.phase = .newKeys) (hs : s.transport.sentNewKeys = false) :
-      Step s .sendKeys { s with transport := account s.transport { s.transport with sentNewKeys := true, outgoing := s.transport.epoch, phase := resumeAfterKeys { s.transport with sentNewKeys := true } } false [.newKeys] }
+      Step s .sendKeys { s with
+        transport := account s.transport { s.transport with
+          sentNewKeys := true,
+          outgoing := s.transport.epoch,
+          phase := resumeAfterKeys { s.transport with sentNewKeys := true } } false [.newKeys] }
         [emit s.transport .newKeys] []
-  | password (s) (hp : s.transport.phase = .authentication)
-      (hc : s.pending.length < s.capacity) (ht : 0 < s.timeout) :
-      Step s .password { s with transport := account s.transport s.transport true [], nextPending := s.nextPending + 1, pending := s.pending ++ [⟨s.nextPending, none, .unsupported, true, false, none, s.now + s.timeout⟩] } [] []
+  | password (s bytes supported) (hp : s.transport.phase = .authentication)
+      (hc : s.pending.length < s.capacity) (ht : 0 < s.timeout)
+      (hb : bytes ≤ 32768 ∧ pendingBytes s.pending + bytes ≤ 35016)
+      (hn : s.nextPending + 1 < 2 ^ 64) (hd : s.now + s.timeout < 2 ^ 64) :
+      Step s (.password bytes supported) { s with
+        transport := account s.transport s.transport true [],
+        nextPending := s.nextPending + 1,
+        pending := s.pending ++ [{
+          id := s.nextPending,
+          owner := none,
+          request := .unsupported,
+          wantReply := true,
+          reported := !supported,
+          answer := if supported then none else some false,
+          deadline := s.now + s.timeout,
+          bytes }] } [] []
   | reported (s q) (hp : s.transport.phase ≠ .closed) (hq : q ∈ s.pending)
       (hr : q.reported = false) :
       Step s (.reported q.id) { s with pending := s.pending.map (fun old => if old.id = q.id then { old with reported := true } else old) } []
-        [match q.owner with | none => .password q.id | some id => .request q.id id]
-  | decision (s q accepted) (hp : s.transport.phase ≠ .closed) (hq : q ∈ s.pending)
-      (hr : q.reported = true) (ha : q.answer = none) (ht : s.now < q.deadline) :
-      Step s (.decision q.id accepted) { s with pending := s.pending.map (fun old => if old.id = q.id then { old with answer := some accepted } else old) } [] []
+        [match q.owner with | none => .password q.id | some id => .request q.id id q.request]
+  | decision (s q password accepted) (hp : s.transport.phase ≠ .closed) (hq : q ∈ s.pending)
+      (hr : q.reported = true) (ha : q.answer = none) (ht : s.now < q.deadline)
+      (ho : q.owner.isNone = password) :
+      Step s (.decision password q.id accepted) { s with
+        pending := s.pending.map (fun old => if old.id = q.id then { old with answer := some accepted } else old) } [] []
+  | staleDecision (s password id accepted) (hp : s.transport.phase ≠ .closed)
+      (h : ∀ q ∈ s.pending, q.id = id →
+        q.owner.isNone ≠ password ∨ q.reported = false ∨ q.answer ≠ none ∨ q.deadline ≤ s.now) :
+      Step s (.decision password id accepted) s [] []
   | passwordAnswer (s q accepted) (hp : s.transport.phase = .authentication)
       (hq : FirstPending q s.pending) (ho : q.owner = none) (ha : q.answer = some accepted) :
-      Step s (.answer q.id) { s with transport := account s.transport { s.transport with phase := if accepted then .connection else .authentication } false [.authentication accepted], pending := s.pending.filter (fun old => old.id ≠ q.id) }
+      Step s (.answer q.id) { s with
+        transport := account s.transport { s.transport with phase := if accepted then .connection else .authentication } false [.authentication accepted],
+        pending := s.pending.filter (fun old => old.id ≠ q.id) }
         [emit s.transport (.authentication accepted)] []
   | «open» (s peer window packet) (hp : s.transport.phase = .connection)
       (hc : s.channels.length < s.capacity) (hn : s.nextChannel < modulus)
       (hw : window < modulus) (hpeer : peer < modulus) (hpacket : 0 < packet ∧ packet < modulus)
       (hu : ∀ c ∈ s.channels, c.peer ≠ peer)
       (hl : (openedChannel s peer window packet).Valid) :
-      Step s (.«open» true peer window packet) { s with transport := account s.transport s.transport true [], channels := s.channels ++ [openedChannel s peer window packet], nextChannel := s.nextChannel + 1 }
+      Step s (.«open» true peer window packet) { s with
+        transport := account s.transport s.transport true [],
+        channels := s.channels ++ [openedChannel s peer window packet],
+        nextChannel := s.nextChannel + 1 }
         [] []
   | rejectOpen (s session peer window packet)
       (hp : s.transport.phase = .connection)
@@ -650,27 +797,74 @@ inductive Step : State → Input → State → List Emission → List Delivery �
       (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
       (h : ChannelStep c m d outputs deliveries)
       (hr : received = (match m with | .adjust _ | .data _ _ | .eof | .close => true | _ => false)) :
-      Step s (.channel c.localId m) { s with transport := account s.transport s.transport received outputs, channels := replaceChannel s.channels d, pending := if d.sentClose then s.pending.filter (fun q => q.owner ≠ some c.localId) else s.pending }
+      Step s (.channel c.localId m) { s with
+        transport := account s.transport s.transport received outputs,
+        channels := replaceChannel s.channels d,
+        pending := if d.sentClose then s.pending.filter (fun q => q.owner ≠ some c.localId) else s.pending }
         (emissions s.transport outputs) deliveries
-  | request (s c request reply) (hp : s.transport.phase = .connection)
+  | badWrite (s c bytes d outputs deliveries)
+      (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
+      (hclose : c.sentClose = false) (hbad : c.credit < bytes ∨ c.sentEof = true)
+      (hr : ChannelStep c .reset d outputs deliveries) :
+      Step s (.channel c.localId (.send bytes)) { s with
+        transport := account s.transport s.transport false outputs,
+        channels := replaceChannel s.channels d,
+        pending := s.pending.filter (fun q => q.owner ≠ some c.localId) }
+        (emissions s.transport outputs) deliveries
+  | requestLimit (s c request reply bytes d outputs deliveries)
+      (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
+      (hclose : c.sentClose = false)
+      (hlimit : s.capacity ≤ s.pending.length ∨ 35016 < pendingBytes s.pending + bytes ∨
+        2 ^ 64 ≤ s.nextPending + 1 ∨ 2 ^ 64 ≤ s.now + s.timeout)
+      (hr : ChannelStep c .reset d outputs deliveries) :
+      Step s (.request c.localId request reply bytes) { s with
+        transport := account s.transport s.transport true outputs,
+        channels := replaceChannel s.channels d,
+        pending := s.pending.filter (fun q => q.owner ≠ some c.localId) }
+        (emissions s.transport outputs) deliveries
+  | request (s c request reply bytes) (hp : s.transport.phase = .connection)
       (hc : c ∈ s.channels) (hclose : c.sentClose = false)
-      (hcap : s.pending.length < s.capacity) (ht : 0 < s.timeout) :
-      Step s (.request c.localId request reply) { s with transport := account s.transport s.transport true [], nextPending := s.nextPending + 1, pending := s.pending ++ [⟨s.nextPending, some c.localId, request, reply, false, if request = .unsupported ∨ (request.starts = true ∧ c.started = true) then some false else none, s.now + s.timeout⟩] } [] []
+      (hcap : s.pending.length < s.capacity) (ht : 0 < s.timeout)
+      (hb : bytes ≤ 32768 ∧ pendingBytes s.pending + bytes ≤ 35016)
+      (hn : s.nextPending + 1 < 2 ^ 64) (hd : s.now + s.timeout < 2 ^ 64) :
+      Step s (.request c.localId request reply bytes) { s with
+        transport := account s.transport s.transport true [],
+        nextPending := s.nextPending + 1,
+        pending := s.pending ++ [{
+          id := s.nextPending,
+          owner := some c.localId,
+          request,
+          wantReply := reply,
+          reported := request = .unsupported || (request.starts && c.started),
+          answer := if request = .unsupported ∨ (request.starts = true ∧ c.started = true) then some false else none,
+          deadline := s.now + s.timeout,
+          bytes }] } [] []
   | requestAnswer (s c q proposed)
       (hp : s.transport.phase = .connection) (hc : c ∈ s.channels) (hclose : c.sentClose = false)
       (hq : FirstPending q s.pending) (ho : q.owner = some c.localId)
       (ha : q.answer = some proposed) :
-      Step s (.answer q.id) { s with transport := account s.transport s.transport false (if q.wantReply then [.requestReply c.peer (acceptRequest q.request c.started proposed)] else []), channels := replaceChannel s.channels { c with started := c.started || (acceptRequest q.request c.started proposed && q.request.starts) }, pending := s.pending.filter (fun old => old.id ≠ q.id) }
+      Step s (.answer q.id) { s with
+        transport := account s.transport s.transport false (if q.wantReply then [.requestReply c.peer (acceptRequest q.request c.started proposed)] else []),
+        channels := replaceChannel s.channels { c with started := c.started || (acceptRequest q.request c.started proposed && q.request.starts) },
+        pending := s.pending.filter (fun old => old.id ≠ q.id) }
         (if q.wantReply then [emit s.transport (.requestReply c.peer (acceptRequest q.request c.started proposed))] else []) []
   | globalRequest (s reply) (hp : s.transport.phase = .connection) :
       Step s (.globalRequest reply) { s with transport := account s.transport s.transport true (if reply then [.globalFailure] else []) }
         (if reply then [emit s.transport .globalFailure] else []) []
-  | tick (s now) (hp : s.transport.phase ≠ .closed) (ht : s.now ≤ now) :
+  | tick (s now) (hp : s.transport.phase = .authentication ∨ s.transport.phase = .connection)
+      (ht : s.now ≤ now) (hb : now < 2 ^ 64) :
       Step s (.tick now) (tickState s now)
-        (emissions s.transport (timeoutOutputs s now)) []
+        (emissions s.transport (timeoutOutputs s now))
+        (if ownerExpired s.pending now none then [.error .timeout] else
+          s.channels.filterMap (fun c =>
+            if ownerExpired s.pending now (some c.localId) && !c.reset
+            then some (.closed c.localId) else none))
   | retire (s c) (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
       (ht : c.Terminal) (hb : c.buffered = []) :
-      Step s (.retire c.localId) { s with channels := s.channels.filter (fun old => old.localId ≠ c.localId), pending := s.pending.filter (fun q => q.owner ≠ some c.localId) } [] [.closed c.localId]
+      Step s (.retire c.localId) { s with
+        channels := s.channels.filter (fun old => old.localId ≠ c.localId),
+        pending := s.pending.filter (fun q => q.owner ≠ some c.localId) }
+        [] (if c.reset then [] else [.closed c.localId])
   | error (s e) (hp : s.transport.phase ≠ .closed) :
       Step s (.error e) (terminated s) [] [.error e]
 
@@ -786,8 +980,8 @@ theorem answer_removes (s t : State) (id : Nat) (o a)
   cases h <;> simp_all
 
 /- RFC 4254 sections 4 and 5.4: fair answer/timeout servicing suffices for
-   eventual response or termination. Unique names/channels are explicit run
-   invariants; no successful application decision is assumed. -/
+   eventual response or termination. Pending-name ownership is explicitly
+   fixed along the run; no successful application decision is assumed. -/
 theorem request_progress (states events) (run : Run states events) (q : Pending)
     (fair : RequestFair states events q)
     (owners : ∀ n old, old ∈ (states n).pending → old.id = q.id → old.owner = q.owner)
@@ -822,5 +1016,168 @@ theorem request_progress (states events) (run : Run states events) (q : Pending)
         rfl
       exact unresolved (n + 1) (by omega) (Or.inr (Or.inr (by simpa [next] using removed)))
   · exact unresolved n hn (Or.inl closed)
+
+/- RFC 4254 section 5.2: a nonempty reserved queue has an enabled positive
+   emission once confirmation is sent, unless reset or peer CLOSE intervenes. -/
+theorem queued_emission_enabled (c : Channel) (hv : c.Valid) (hq : 0 < c.queued)
+    (hc : c.confirmed = true) (hr : c.receivedClose = false) (ha : c.reset = false)
+    (he : c.sentEof = false) (hclose : c.sentClose = false) :
+    ∃ d o a, ChannelStep c (.emit 1) d o a := by
+  refine ⟨_, _, _, ChannelStep.emit c 1 hc hr he hclose ha (by omega) (by omega) ?_ (by omega)⟩
+  exact hv.2.2.2.2.1
+
+/- RFC 4254 section 5.3: local closure needs peer cooperation. Persistent
+   waiting for peer CLOSE is eventually serviced by an actual close input.
+   No amount of local output fairness can force a silent peer to respond. -/
+def CloseFair (states : Nat → Channel) (events : Nat → ChannelMessage) : Prop :=
+  ∀ start, (states start).sentClose = true →
+    (∀ n, start ≤ n → ¬(states n).Terminal) →
+    ∃ n, start ≤ n ∧ events n = .close
+
+/- RFC 4254 section 5.3: with peer close fairness, the close handshake
+   eventually completes, independent of the channel data window. -/
+theorem close_progress (states events) (run : ChannelRun states events)
+    (fair : CloseFair states events) (start : Nat) (localClose : (states start).sentClose = true) :
+    ∃ n, start ≤ n ∧ (states n).Terminal := by
+  classical
+  by_contra hdone
+  have unresolved : ∀ n, start ≤ n → ¬(states n).Terminal := by
+    intro n hn ht
+    exact hdone ⟨n, hn, ht⟩
+  obtain ⟨n, hn, he⟩ := fair start localClose unresolved
+  rcases run n with ⟨o, a, step⟩ | ⟨terminal, _⟩
+  · rw [he] at step
+    exact unresolved (n + 1) (by omega) (close_handshake _ _ _ _ step).1
+  · exact unresolved n hn terminal
+
+/- RFC 4254 section 5.2: cumulative application delivery never decreases. -/
+theorem delivered_monotone (c d : Channel) (m o a)
+    (h : ChannelStep c m d o a) : c.delivered ≤ d.delivered := by
+  cases h <;> simp_all
+
+/- RFC 4254 sections 5.2 and 6.6: receipt does not force an application to
+   read. With persistent undelivered data, read credit and polling must
+   eventually service a positive data delivery. The positive count describes
+   the scheduled read step; peer close can terminate the obligation. -/
+def ReadFair (states : Nat → Channel) (events : Nat → ChannelMessage) (target : Nat) : Prop :=
+  ∀ start, (∀ n, start ≤ n →
+    ¬(target ≤ (states n).delivered ∨ (states n).reset = true ∨ (states n).receivedClose = true)) →
+    ∃ n count, start ≤ n ∧ events n = .delivered count ∧ 0 < count
+
+/- RFC 4254 sections 5.2 and 6.6: this is the receive-side progress
+   obligation; no per-byte acknowledgement is invented at the SSH layer. -/
+def DeliveryProgress (states : Nat → Channel) (target start : Nat) : Prop :=
+  ∃ n, start ≤ n ∧ (target ≤ (states n).delivered ∨ (states n).reset = true ∨ (states n).receivedClose = true)
+
+/- RFC 4254 sections 5.2 and 6.6: under read fairness every buffered prefix
+   is eventually delivered or the channel is aborted. -/
+theorem received_prefix_progress (states events) (run : ChannelRun states events)
+    (target : Nat) (fair : ReadFair states events target) (start : Nat) :
+    DeliveryProgress states target start := by
+  classical
+  suffices ∀ k start, target - (states start).delivered = k →
+      DeliveryProgress states target start from this _ start rfl
+  intro k
+  induction k using Nat.strong_induction_on with
+  | h k ih =>
+    intro start hk
+    by_contra hdone
+    have unresolved : ∀ n, start ≤ n →
+        ¬(target ≤ (states n).delivered ∨ (states n).reset = true ∨ (states n).receivedClose = true) := by
+      intro n hn hp
+      exact hdone ⟨n, hn, hp⟩
+    obtain ⟨n, count, hn, he, hb⟩ := fair start unresolved
+    have hm : (states start).delivered ≤ (states n).delivered := by
+      apply monotone_nat_of_le_succ (fun j => ?_) hn
+      rcases run j with ⟨o, a, hs⟩ | ⟨_, hs⟩
+      · exact delivered_monotone _ _ _ _ _ hs
+      · rw [hs]
+    have htarget : (states n).delivered < target := by
+      have := unresolved n hn
+      simp only [not_or, not_le] at this
+      exact this.1
+    have hnext : (states n).delivered + count = (states (n + 1)).delivered := by
+      rcases run n with ⟨o, a, hs⟩ | ⟨ht, _⟩
+      · rw [he] at hs
+        have delivered : ∀ c d o a, ChannelStep c (.delivered count) d o a →
+            c.delivered + count = d.delivered := by
+          intro c d o a h
+          cases h
+          rfl
+        exact delivered _ _ _ _ hs
+      · exact False.elim ((unresolved n hn) (Or.inr (Or.inr ht.2)))
+    obtain ⟨finish, hf, hp⟩ := ih (target - (states (n + 1)).delivered) (by omega) (n + 1) rfl
+    exact hdone ⟨finish, by omega, hp⟩
+
+/- RFC 4253 sections 7.2 and 9: no transport transition overwrites an
+   existing session identifier, including successful rekey. -/
+theorem transport_session_preserved (t u : Transport) (m o)
+    (h : TransportStep t m u o) (session : List UInt8) (hs : t.session = some session) :
+    u.session = some session := by
+  cases h <;> simp_all [sessionAfter]
+
+/- RFC 4253 sections 6.4 and 9: packet counters stay uint32-sized across
+   receive, output and rekey; there is no special sequence reset at NEWKEYS. -/
+theorem account_bounded (before after : Transport) (received : Bool) (outputs : List Output)
+    (h : before.receiveSequence < modulus) :
+    (account before after received outputs).receiveSequence < modulus ∧
+    (account before after received outputs).sendSequence < modulus := by
+  simp only [account]
+  constructor
+  · split_ifs
+    · exact advance_bounded _
+    · exact h
+  · exact Nat.mod_lt _ (by norm_num [modulus])
+
+/- RFC 4254 section 5.4: a channel request without want-reply produces
+   no response packet; global requests are likewise rejected only on demand. -/
+theorem global_no_reply (s t : State) (o a)
+    (h : Step s (.globalRequest false) t o a) : o = [] := by
+  cases h
+  rfl
+
+/- RFC 4253 section 10: a supported service is accepted and rejection
+   terminates the transport. A wrongly guessed packet is separately ignored. -/
+theorem service_response (t u : Transport) (name : String) (o)
+    (h : TransportStep t (.service name) u o) (hd : t.discardGuess = false) :
+    (u.phase = .authentication ∧ o = [.serviceAccept name]) ∨
+    (u.phase = .closed ∧ o = [.disconnect .service]) := by
+  cases h <;> simp_all
+
+/- RFC 4253 section 7.3: the actual send transition both stamps NEWKEYS
+   with old keys and switches the following outgoing packets to the new epoch. -/
+theorem send_keys_switch (s t : State) (o a) (h : Step s .sendKeys t o a) :
+    o = [emit s.transport .newKeys] ∧ t.transport.outgoing = s.transport.epoch := by
+  cases h
+  simp [account]
+
+/- RFC 4254 section 5.1: an admitted channel needs output scheduling
+   fairness before its confirmation is sent. Peer close or abort can intervene. -/
+def OpenFair (states : Nat → Channel) (events : Nat → ChannelMessage) : Prop :=
+  ∀ start, (∀ n, start ≤ n → ¬((states n).confirmed = true ∨
+    (states n).sentClose = true ∨ (states n).receivedClose = true)) →
+    ∃ n, start ≤ n ∧ events n = .confirm
+
+/- RFC 4254 section 5.1: fair output eventually confirms an admitted
+   session channel, or closure aborts its establishment. -/
+theorem open_progress (states events) (run : ChannelRun states events)
+    (fair : OpenFair states events) (start : Nat) :
+    ∃ n, start ≤ n ∧ ((states n).confirmed = true ∨
+      (states n).sentClose = true ∨ (states n).receivedClose = true) := by
+  classical
+  by_contra hdone
+  have unresolved : ∀ n, start ≤ n → ¬((states n).confirmed = true ∨
+      (states n).sentClose = true ∨ (states n).receivedClose = true) := by
+    intro n hn ht
+    exact hdone ⟨n, hn, ht⟩
+  obtain ⟨n, hn, he⟩ := fair start unresolved
+  rcases run n with ⟨o, a, step⟩ | ⟨terminal, _⟩
+  · rw [he] at step
+    have confirmed : ∀ c d o a, ChannelStep c .confirm d o a → d.confirmed = true := by
+      intro c d o a h
+      cases h
+      rfl
+    exact unresolved (n + 1) (by omega) (Or.inl (confirmed _ _ _ _ step))
+  · exact unresolved n hn (Or.inr (Or.inl terminal.1))
 
 end SshSpec
