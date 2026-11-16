@@ -15,7 +15,7 @@ it is not a proof of the security of its cryptographic primitives.
 
 | RFC section | Mandatory obligation | Definition |
 | --- | --- | --- |
-| 9000 5.1 | Issued IDs observer-uncorrelated and never repeated | `Crypto.connectionId`, `Fresh`, `record` |
+| 9000 5.1 | Issued IDs observer-uncorrelated and never repeated | Never repeated: `Fresh`, `record`. Uncorrelated: assumed external contract on the source `Crypto.connectionId`, not stated in Lean; stated: every nonzero issued ID is an output `Crypto.connectionId s.next` of the source (`Fresh`, `Operation.issueId`, `Operation.preferred`) |
 | 9000 5.1 | Zero-length IDs do not share a local tuple among concurrent connections | `Fresh`, `ConfigValid` |
 | 9000 5.1.1 | Newly issued ID sequence increases by one; route every active issued ID; respect peer active limit | `Operation.issueId`, `owns`, `activeIds` |
 | 9000 5.1.1 | Excess peer active IDs closes with CONNECTION_ID_LIMIT_ERROR | `PeerError`, `Operation.badPeerId` |
@@ -26,19 +26,19 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 5.2.3, 21.11 | Avoid reset oracle across all instances sharing static reset key | `ConnectionPort.resetOwner`, `Fresh`, `Operation.retainReset`, `Operation.resetOutput` |
 | 9000 6.1; 9368 2.1 | Clients never send VN; servers ignore VN; never respond to VN with VN | `Operation.retainNegotiation`, `NegotiationResponse`, `Step.ignore` |
 | 9000 6.2; 9368 4 | Ignore VN after processed traffic or acted-on VN, or containing original version; otherwise select fresh attempt or abandon | `CanNegotiate`, `NegotiationValid`, `Operation.negotiateClient`, `Operation.abandon` |
-| 9000 7.2 | Initial client destination ID unpredictable and at least eight bytes; update only on first valid Initial or Retry | `Crypto.destinationId`, `Operation.open`, `Operation.processed`, `Operation.retryClient` |
+| 9000 7.2 | Initial client destination ID unpredictable and at least eight bytes; update only on first valid Initial or Retry | Eight to twenty bytes, an output `Crypto.destinationId s.next` of the source, updated only on first valid Initial or Retry: `Operation.open`, `Operation.negotiateClient`, `Operation.processed`, `Operation.retryClient`. Unpredictable: assumed external contract on the source `Crypto.destinationId`, not stated in Lean |
 | 9000 7.2 | Reject changed source ID after first processed Initial | `acceptable`, `ResultOrder`, `Operation.processed` |
 | 9000 7.3 | Match authenticated initial, original and Retry IDs; missing or inconsistent fields are transport parameter errors | `sentIds`, `IdError`, `IdsValid`, `Operation.badParameters` |
 | 9000 8, 8.1 | Limit each unvalidated address to three times received bytes; count all attributable datagrams, even discarded packets | `account`, `beforeInput`, `CanSend`, `SendAllowed`, `Operation.network` |
-| 9000 8.1.1 | Tokens integrity protected; Retry tokens authenticate original destination ID | `Crypto.tokenClaims`, `retryState`, `tokenValid` |
+| 9000 8.1.1 | Tokens integrity protected; Retry tokens authenticate original destination ID | Retry tokens carry and are checked against the original destination ID: `retryState`, `tokenValid`; issued tokens decode to their claims: `Crypto.issuedClaims`. Integrity protected: assumed external contract on the source `Crypto.tokenClaims`, not stated in Lean |
 | 9000 8.1.1 | Distinguish Retry tokens from NEW_TOKEN tokens | `TokenKind`, `Crypto.tokenKind`, `Crypto.tokenKindCorrect` |
 | 9000 8.1.2 | Invalid Retry token refuses with INVALID_TOKEN; one Retry response per datagram | `Operation.invalidRetry`, `Operation.retry`, `Operation.retryPull`, `RefusalResponse` |
 | 9000 8.1.3; 9001 9.2 | Client stores tokens as opaque values, uses at most once and never reuses Retry tokens in new connections | `CachedToken`, `Operation.open`, `Operation.retryClient`, `Operation.receiveToken`, `Operation.discardUsedToken` |
 | 9000 8.1.3 | Token applies to target server and appears in every Initial until Retry replaces it | `Operation.open`, `SendAllowed`, `Operation.retryClient` |
-| 9000 8.1.3 | NEW_TOKEN values unlinked to issuance connection and unique except retransmissions | `Crypto.tokensUnlinkable`, `Crypto.tokenUnique`, `Operation.issueToken` |
+| 9000 8.1.3 | NEW_TOKEN values unlinked to issuance connection and unique except retransmissions | Unique: `Crypto.tokenUnique`, `Operation.issueToken`. Unlinked: assumed external contract on the source `Crypto.issueToken`, not stated in Lean |
 | 9000 8.1.3 | NEW_TOKEN is nonempty and server-only; distinct token issuance and address validation | `Operation.issueToken`, `Operation.receiveToken`, `tokenValidates` |
 | 9000 8.1.4 | Validate token integrity, freshness, version and single use; Retry binds client tuple | `tokenValid`, `tokenValidates`, `Operation.admit` |
-| 9000 8.1.4 | Unguessable tokens; verify client IP or retain amplification bound; prevent or bound replay | `Crypto.tokensUnpredictable`, `tokenValidates`, `CanSend`, `State.usedTokens` |
+| 9000 8.1.4 | Unguessable tokens; verify client IP or retain amplification bound; prevent or bound replay | `tokenValidates`, `CanSend`, `State.usedTokens`. Unguessable: assumed external contract on the source `Crypto.issueToken`, not stated in Lean; its random part is stated by entropy spec `tokenNonce` (core/verification/entropy-spec/EntropySpec.lean) |
 | 9000 9, 9.1 | No client deliberate migration before confirmation; connection supplies actual validated paths | `Operation.path`, `ConnectionPort.pathValidated` |
 | 9000 9.5 | Fresh IDs for deliberate path changes; reuse only for authenticated NAT rebinding | `Operation.path`, `Operation.rebind`, `Binding.usedPeerPaths`, `Binding.authenticatedPaths` |
 | 9000 9.6.2 | Preferred address ID nonempty and unique; authenticated preferred paths remain connection-bound | `Operation.preferred`, `Operation.path`, `ConnectionPort.preferredPaths` |
@@ -49,8 +49,8 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 10.3, 11 | Never reset an associated connection; stateful fatal errors request close | `unrouted`, `Operation.retainReset`, `Operation.resetOutput`, `closing`, `RefusalResponse` |
 | 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix`, `resetBytes` |
 | 9000 10.3.1 | Check reset when unmatched or first packet fails; match either header form and drain | `resetHit`, `resetAll`, `Operation.failedReset`, `Operation.reset` |
-| 9000 10.3.1 | Only used unretired IDs; constant-information token comparison | `resetHit`, `Crypto.equalToken`, `Crypto.equalLeakFree` |
-| 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Fresh`, `record`, `ConfigValid`, `initialState` |
+| 9000 10.3.1 | Only used unretired IDs; constant-information token comparison | Only used unretired IDs, compared through `Crypto.equalToken` (`Crypto.equalCorrect`): `resetHit`. Constant-information comparison: assumed external contract on `Crypto.equalToken`, not stated in Lean |
+| 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Fresh`, `record`, `ConfigValid`, `initialState`. Unguessable: assumed external contract on the source `Crypto.resetToken`, not stated in Lean; stated by entropy spec `resetToken` (core/verification/entropy-spec/EntropySpec.lean) for the draw |
 | 9000 10.3.3 | Reset shrinks unless retained budget prevents loops | `Operation.resetPull`, `Operation.resetOutput` |
 | 9000 12.2 | Process all coalesced packets separately after failures; outgoing packets share destination ID | `Datagram.routedPackets`, `ResultOrder`, `Operation.receive`, `Operation.processed`, `ConnectionPort`, `SendAllowed` |
 | 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | `UdpSend`, `UdpSendOk`, `DontFragmentPossible`, `Operation.network`, `Operation.networkControl`, `Operation.resetOutput` |
@@ -66,7 +66,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9368 2.2, 2.3 | Explicit compatibility and supported offered version only | `Selection`, `Operation.compatibleVersion` |
 | 9368 3, 4 | Authenticated chosen and available lists; parse failure, zero versions and missing client chosen version cause parameter error | `SentVersionInfo`, `VersionInfoError`, `VersionInfoValid`, `Operation.badParameters` |
 | 9368 4, 8 | Validate chosen version and downgrade selection after VN; forbid missing information after negotiated restart except specified legacy fallback | `effectiveVersionInfo`, `VersionInfoError`, `Operation.parameters`, `Operation.badParameters` |
-| 9368 6 | Incompatible restart starts fresh application negotiation | `ConnectionPort`, `RestartCause.negotiation`, `Operation.negotiateClient` |
+| 9368 6 | Incompatible restart starts fresh application negotiation | `ConnectionPort`, `RestartCause.versionNegotiation`, `Operation.negotiateClient` |
 | 9369 4 | Version-two endpoints send, process and validate version information | `SentVersionInfo`, `VersionInfoValid`, `LocalView` |
 | 9369 4.1 | Retry and token-bearing Initial keep original version; negotiated server CRYPTO waits for parameters | `RetryValid`, `Operation.retryClient`, `SendAllowed`, `Operation.compatibleVersion` |
 | 9369 4.1 | Retain original Initial keys until negotiated Handshake success; Handshake and one-RTT use negotiated version, zero-RTT stays original | `VersionAccept`, `Operation.processed`, `SendAllowed`, `ConnectionPort` |
@@ -142,12 +142,13 @@ socket's shared routing table. ConnectionPort states their required handoffs.
 Randomness and cryptography are source contracts, as in the protocol spec.
 Crypto.retryTag is RFC 9001 section 5.8's AEAD integrity tag over the protocol
 Retry Pseudo-Packet, with version-specific constants from RFC 9369.
-Crypto.connectionId is an observer-uncorrelated source; Crypto.destinationId
-is an unpredictable source. These are contracts on the sources, not claims
-that one arbitrary byte string is random. The reset PRF is fixed across
-endpoint restarts, collision-free over issued IDs, secret and shared only
-within a routing domain that preserves unique ownership (RFC 9000 21.11).
-Reset prefix randomness and comparison without leakage are crypto contracts.
+That Crypto.connectionId is observer-uncorrelated, that Crypto.destinationId,
+Crypto.issueToken, Crypto.resetToken and Crypto.resetPrefix are hard to
+guess, that tokens are integrity protected and unlinkable, and that token
+comparison leaks nothing are assumed contracts on the sources, listed at
+`Crypto`; no Lean predicate here states them. The reset PRF is fixed across
+endpoint restarts, collision-free over issued IDs, and shared only within a
+routing domain that preserves unique ownership (RFC 9000 21.11).
 
 All SHOULD requirements in scope are required. MAYs remain alternatives:
 Retry, bounded early 0-RTT buffering or discard, NEW_TOKEN issuance,
@@ -320,26 +321,30 @@ structure Crypto where
   issuedNonempty : ∀ claims nonce, issueToken claims nonce ≠ []
   tokenKindCorrect : ∀ token claims, tokenClaims token = some claims → tokenKind token = some claims.kind
   equalToken : Bytes → Bytes → Bool
-  Uncorrelated : (Nat → Bytes) → Prop
-  Unpredictable : (Nat → Bytes) → Prop
-  Secret : (Bytes → Bytes) → Prop
-  UnlinkableTokens : (TokenClaims → Nat → Bytes) → Prop
-  tokensUnlinkable : UnlinkableTokens issueToken
-  IntegrityProtected : (Bytes → Option TokenClaims) → Prop
-  LeakFree : (Bytes → Bytes → Bool) → Prop
-  idsUncorrelated : Uncorrelated connectionId
-  destinationsUnpredictable : Unpredictable destinationId
-  prefixesUnpredictable : ∀ n, 5 ≤ n → Unpredictable (fun nonce => resetPrefix nonce n)
-  tokensUnpredictable : ∀ claims, Unpredictable (issueToken claims)
-  tokenIntegrity : IntegrityProtected tokenClaims
   issuedClaims : ∀ claims nonce, tokenClaims (issueToken claims nonce) = some claims
   tokenUnique : ∀ claims a other b,
     issueToken claims a = issueToken other b → claims = other ∧ a = b
-  resetSecret : Secret resetToken
   resetSize : ∀ id, (resetToken id).length = 16
   prefixSize : ∀ nonce n, (resetPrefix nonce n).length = n
   equalCorrect : ∀ a b, equalToken a b = true ↔ a = b
-  equalLeakFree : LeakFree equalToken
+  /- Assumed external contracts on these sources, not stated in Lean: no
+  predicate on a deterministic function states them, so this structure claims
+  none of them.
+  - RFC 9000 5.1: `connectionId` outputs carry no information an external
+    observer can use to correlate them with other IDs of the connection.
+  - RFC 9000 7.2: `destinationId` outputs are unpredictable.
+  - RFC 9000 8.1.1: `tokenClaims` returns claims only for tokens this server
+    issued (integrity protection).
+  - RFC 9000 8.1.3: `issueToken` outputs cannot be linked to the connection
+    they were issued on.
+  - RFC 9000 8.1.4: `issueToken` outputs are difficult to guess.
+  - RFC 9000 10.3 (SHOULD): `resetPrefix` bytes are unpredictable.
+  - RFC 9000 10.3.1: `equalToken` leaks no information about the token
+    through its timing.
+  - RFC 9000 10.3.2: `resetToken` outputs are difficult to guess.
+  The draws behind 5.1, 7.2, 8.1.4, 10.3 and 10.3.2 are stated in the entropy
+  spec (core/verification/entropy-spec/EntropySpec.lean): `issueConnectionId`,
+  `initialDcid`, `tokenNonce`, `resetFiller` and `resetToken`. -/
   /- RFC 9000 9.7: the IPv6 flow label for a path and Destination Connection
   ID. "The flow label generation MUST be designed to minimize the chances of
   linkability with a previously used flow label"; deriving it from the

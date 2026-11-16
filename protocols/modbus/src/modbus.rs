@@ -3,7 +3,7 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::{Borrowed, Seq, Span};
-use fictionet_codec::{Fed, Layout, layout};
+use fictionet_codec::{Fed, Flaw, Layout, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
 /// The mandatory Modbus TCP service port.
@@ -101,10 +101,48 @@ pub fn encode_adu(transaction: u16, protocol: u16, unit: u8, pdu: &[u8]) -> Opti
     Some(Seq::new(head, PutBytes::new(pdu)))
 }
 
+layout! {
+    /// Exception responses carry the response function byte with its high
+    /// bit set, followed by the exception code. The messaging engine
+    /// chooses the code from the actual service outcome.
+    pub struct ExceptionPdu {
+        function: u8 where { function >= 128, else Flaw::Tag },
+        code: u8,
+    }
+}
+
+/// The two bytes of an exception response.
+pub type ExceptionEmitter = <ExceptionPdu as Layout<'static>>::Emitter;
+
+/// Emit an exception PDU, including for a rejected request whose function
+/// byte already had its high bit set. Invalid response function bytes are
+/// refused; exception-code policy belongs to the engine.
+pub fn encode_exception(function: u8, code: u8) -> Option<ExceptionEmitter> {
+    let pdu = ExceptionPdu { function, code };
+    match ExceptionPdu::emitter(&pdu, &[]) {
+        Ok(emitter) => Some(emitter),
+        Err(_) => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn exceptions_preserve_every_response_byte_and_code() {
+        for function in 0..=u8::MAX {
+            for code in 0..=u8::MAX {
+                let result = encode_exception(function, code);
+                if function < 128 {
+                    assert!(result.is_none());
+                } else {
+                    assert_eq!(emit_in(result.unwrap(), 1), [function, code]);
+                }
+            }
+        }
+    }
 
     #[test]
     fn adu_emission_uses_the_derived_length_and_borrows_the_pdu() {
