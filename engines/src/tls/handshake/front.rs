@@ -194,7 +194,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                         .as_ref()
                         .get(..4)
                         .ok_or(Error::Capacity)
-                        .and_then(read::<wire::HandshakeHeader>)
+                        .and_then(|bytes| read::<wire::HandshakeHeader>(bytes))
                     {
                         Ok(header) => match usize::try_from(header.length) {
                             Ok(length) => match length.checked_add(4) {
