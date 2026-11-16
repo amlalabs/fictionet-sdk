@@ -1,6 +1,93 @@
 import Std
+import TlsProtoSpec
+import KeysProtoSpec
+import X509ProtoSpec
+import Asn1ProtoSpec
 
 /-! # TLS endpoint: RFC 8446 sections 4, 5, 6 and 7
+
+## MUST table
+
+Section numbers refer to RFC 8446. Names are in `TlsEngine` unless
+qualified. Wire rules are named at their definitions in `TlsProtoSpec`,
+`X509ProtoSpec` and `KeysProtoSpec`; service assumptions with mandatory
+TLS semantics have predicates here. This endpoint does not claim the
+section 8 multi-server replay policy, older-version handshakes, or a proof
+of cryptographic primitive security. Every run starts with `Supported`;
+local progress is required by `Obligation`. SHOULD rules intentionally
+required by this existing endpoint profile remain so.
+
+| RFC section | Mandatory rule | Definition |
+| --- | --- | --- |
+| 2, 4, 4.4.1 | Send and receive the prescribed flights in order; unexpected messages fail. | `nextPhase`, `handshakeChecks`, `Consume`, `ReceiveHandshake`, `LocalFlight` |
+| 2, 4.4.4 | No application send before local Finished except explicit early data; do not deliver ordinary data before peer authentication. | `appAllowed`, `earlyAllowed`, `contentChecks`, `Step.application`, `Step.earlyApplication` |
+| 2.1, 4.1.1 | Abort when no compatible suite, key exchange or credential exists; retry a selected group lacking a share. | `LocalAbortAllowed`, `CommonSuite`, `KnownPsk`, `UsableCredential`, `RetryChecks`, `ServerChecks` |
+| 2.2, 4.2.11 | Each PSK has its fixed hash and early-data parameters. | `Psk`, `SentHello`, `selectedPsk`, `EarlyParameters` |
+| 3, 4, 6 | Lengths, vectors, handshake types and bodies have their exact wire grammar; malformed peer encodings produce decode_error. | `Tls.Grammar.Parses`, `Tls.Body.syn`, `Consume.malformed`, `Step.malformedRecord`, `recordChecks` |
+| 4.1.2 | Initial/retry ClientHello positions are enforced; legacy_version and compression are fixed; unknown offers are ignored. | `nextPhase`, `SentHello`, `helloChecks`, `extChecks` |
+| 4.1.2 | Compatibility session IDs are cached or fresh thirty-two-octet values; repeated ClientHello preserves all fields except permitted changes. | `SentHello`, `RetryHello`, `RetryOrder` |
+| 4.1.3 | ServerHello echoes the session ID, chooses an offered supported suite, has zero compression and TLS 1.3 selected version. | `commonHelloChecks`, `ServerChecks`, `SentServerHello` |
+| 4.1.3, 4.1.4 | Identify HRR by its fixed random; check downgrade sentinels; no second HRR; retry makes a change and retains suite/version/group. | `Supported`, `commonHelloChecks`, `RetryChecks`, `RetryHello`, `ServerChecks`, `commitMessage` |
+| 4.2 | No duplicate, misplaced or unsolicited response extensions except HRR cookie. | `ExtensionsOk`, `Responses`, `extChecks`, `placements` |
+| 4.2.1 | Advertise TLS 1.3 supported_versions, ignore ClientHello.legacy_version, select only an offered version, and reject older handshakes. | `SentHello`, `helloChecks`, `commonHelloChecks`, `SentServerHello` |
+| 4.2.2 | Initial ClientHello has no cookie; retry copies the cookie exactly. | `SentHello`, `RetryHello`, `RetryChecks` |
+| 4.2.3 | Advertised signatures are supported, SHA-1 is last, and unallocated legacy algorithms are never offered or used. | `SentHello`, `SenderChecks`, `unallocatedSignature`, `legacySignature`, `cvChecks`, `SentVerify` |
+| 4.2.3 | Both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; certificate PSS parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `Crypto.keyCompatible`, `CertificateServicesOk`, `Tls.PssCertificateParametersOk`, `Tls.TlsSignatureVerifies` |
+| 4.2.5 | OID filters are unique, well formed, exclude anyExtendedKeyUsage, and recognized filters match all values. | `messageChecks`, `SentCertificate`, `Crypto.matchesFilter`, `Tls.CertificateRequestOk`, `Tls.CertFacts.keyUsageMatching`, `Tls.CertFacts.extendedKeyUsageMatching` |
+| 4.2.6, 4.3.2 | No post-handshake request without the offer; no server post_handshake_auth extension. | `requestChecks`, `extChecks`, `placements` |
+| 4.2.7 | Server group preferences are not exposed before handshake completion. | `commitMessage`, `messageEffects`, `Tls.RuntimeTraceOk` |
+| 4.2.8 | Client shares use distinct offered groups in order; separate preparations consume separate fresh-source draws and produce group-valid public values. | `SentHello`, `Step.share`, `GroupServicesOk` |
+| 4.2.8 | HRR selects an offered group absent from shares; retry replaces the list with one share; ServerHello selects that group. | `RetryChecks`, `RetryHello`, `ServerChecks`, `SentServerHello` |
+| 4.2.8.1, 4.2.8.2 | Validate finite-field public ranges and NIST points; use full-width group encodings. | `GroupServicesOk`, `Tls.ShareValid`, `Tls.FfdheShare`, `Tls.UncompressedPoint`, `Tls.SentShareValid` |
+| 4.2.9 | PSK offers require modes; use only offered modes; psk_ke has no share and psk_dhe_ke has shares. | `helloChecks`, `ServerChecks`, `SentServerHello`, `placements` |
+| 4.2.10 | Early keys use the first PSK; ticket ages are fresh; accepted early data retains the PSK's suite/version/ALPN. | `SentHello`, `earlyPsk`, `EarlyParameters`, `eeChecks`, `installEarly` |
+| 4.2.10 | Reject/skip early data or acknowledge it only with valid matching parameters; retry removes early_data. | `eeChecks`, `RetryHello`, `Skippable`, `ReceiveRecord`, `earlyAllowed` |
+| 4.2.10 | Accepted early records use normal errors; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `contentChecks`, `Input`, `Step.application` |
+| 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
+| 4.2.11 | Client checks selected index, compatible PSK hash, required shares and early-data index zero; ignore external ticket ages. | `ServerChecks`, `selectedPsk`, `SelectedBinder`, `eeChecks` |
+| 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `Psk`, `State.nowMs` |
+| 4.2.11.2 | Binder input omits only the binder list with full length fields and reinjects ClientHello1 as message_hash after HRR. | `binderTranscript`, `binder`, `commitMessage`, `Tls.truncateClientHello`, `Tls.transcriptBytes` |
+| 4.2.11.3 | Send the server flight before waiting for EndOfEarlyData. | `nextPhase`, `LocalTurn`, `Obligation` |
+| 4.3.1 | EncryptedExtensions immediately follows ServerHello under handshake keys; forbidden/unsolicited extensions fail. | `nextPhase`, `installHandshake`, `eeChecks`, `extChecks` |
+| 4.3.2 | Request context is empty in the main flight, unique per connection, and requests contain signature_algorithms; no main PSK request. | `requestChecks`, `nextPhase`, `State.requestContexts`, `SenderChecks` |
+| 4.4.1 | Hash the exact encoded handshake history, with HRR message_hash and isolated post-handshake response transcripts. | `append`, `commitMessage`, `authenticationTranscript`, `startResponse` |
+| 4.4.2 | Certificate is sent iff required; empty client Certificate declines authentication; Finished still follows; own certificate is first. | `nextPhase`, `certificateChecks`, `SentCertificate`, `Obligation` |
+| 4.4.2 | Context matches the request; server list is nonempty; raw public-key lists have at most one entry; OpenPGP is forbidden. | `certificateChecks`, `certificateType`, `CertificateServicesOk`, `Tls.DerSubjectPublicKeyInfo` |
+| 4.4.2.1 | Certificate status bodies have the protocol grammar; status_request_v2 is ignored in ClientHello and prohibited in server messages; verify stapled OCSP freshness. | `placements`, `interpreted`, `certificateChecks`, `Tls.certificateStatusG`, `Tls.OcspRequestExtensions`, `Crypto.ocsp` |
+| 4.4.2.2, 4.4.2.3 | Use X.509v3 unless negotiated otherwise, keys permit signing and fit peer schemes, chains use offered signatures when available, SHA-1 needs the permitted fallback, filters match. | `SentCertificate`, `ChainFits`, `NoSha1`, `UsableCredential`, `CertificateServicesOk`, `Tls.DerX509v3`, `X509Spec.KeyUsageAllows`, `Keys.KeyMaterial.Permits` |
+| 4.4.2.4 | Reject empty server certificates, paths requiring MD5 and unacceptable certificate validation; use the corresponding certificate alert. | `certificateFailure`, `certificateChecks`, `Abort` |
+| 4.4.3 | CertificateVerify immediately follows a nonempty certificate, uses a compatible nonlegacy signature offered by the peer unless a server cannot produce a valid chain without unsupported algorithms, and verifies the exact side-specific content. | `nextPhase`, `cvContent`, `cvChecks`, `SentVerify`, `Tls.TlsSignatureVerifies` |
+| 4.4.4 | Verify Finished over the correct side's traffic secret and transcript; failure is decrypt_error; following traffic uses application keys. | `finishedBase`, `finished`, `messageChecks`, `installApplication`, `readTraffic`, `writeTraffic` |
+| 4.5 | Only the client sends EndOfEarlyData, after accepted early data and verified server Finished, under early keys. | `nextPhase`, `messageChecks`, `recordTraffic`, `commitMessage` |
+| 4.6.1 | Resume with the same hash and valid new SNI; application sees the new SNI; ticket lifetime/cache use does not exceed seven days. | `SentHello`, `ServerChecks`, `messageEffects`, `ticketPsk`, `SenderChecks` |
+| 4.6.1 | Generate fresh ticket_age_add and unique nonces; ignore unknown ticket extensions; derive each ticket's PSK from the saved resumption master and nonce. | `SenderChecks`, `State.ticketNonces`, `extChecks`, `ticketPsk` |
+| 4.6.1 | Limit early application bytes independently of padding/type bytes. | `earlyLimit`, `Step.earlyApplication`, `Deliver.application`, `State.earlySent`, `State.earlyReceived` |
+| 4.6.2 | Answer every post-handshake request with consecutive authentication messages; empty Certificate plus Finished declines; request contexts disambiguate delayed responses. | `requestFor`, `startResponse`, `nextPhase`, `State.response`, `Obligation` |
+| 4.6.2 | Unexpected post-handshake requests without an offer send unexpected_message. | `requestChecks`, `fault`, `Consume`, `Abort` |
+| 4.6.3 | KeyUpdate occurs after Finished, invalid request values fail, and update_requested is answered with update_not_requested before application send. | `nextPhase`, `messageChecks`, `State.updatePending`, `appAllowed`, `commitMessage` |
+| 4.6.3 | Send KeyUpdate under the old key; update secret and reset sequence only after it; receiving old-key update precedes use of the new read key. | `SendChunks`, `commitMessage`, `ReceiveHandshake`, `ReceiveRecord` |
+| 5 | Ignore only unprotected CCS value 01 inside the handshake window; reject protected or out-of-window CCS and undefined content types. | `ccsWindow`, `recordChecks`, `ReceiveRecord`, `contentChecks` |
+| 5.1 | Fragments do not interleave or cross keys; key-changing messages end records; handshake fragments are nonempty; alerts occupy one record. | `SendChunks`, `boundaryMessage`, `Consume`, `Deliver`, `SendRecord`, `contentChecks` |
+| 5.1 | Sent records use 0303 except initial ClientHello compatibility; ignore plaintext received legacy_record_version; enforce 2^14 plaintext limit and protected application data. | `SendRecord`, `recordChecks`, `contentChecks`, `recordTraffic` |
+| 5.2 | Ciphertext is at most 2^14+256 and inner plaintext at most 2^14+1; AEAD expansion at most 255; bad authentication is bad_record_mac. | `Supported`, `SendRecord`, `ReceiveRecord` |
+| 5.3 | Each traffic key starts sequence zero; increment per record and never wrap; nonce range permits at least eight octets and nonce XOR uses full sequence. | `Supported`, `Traffic`, `installHandshake`, `installApplication`, `bump`, `keyBytes`, `nonce`, `SendRecord`, `ReceiveRecord` |
+| 5.4 | Padding is zero, scanning stays within decrypted bytes, all-zero plaintext and empty handshake/alert content fail. | `inner`, `splitInner`, `contentChecks`, `ReceiveRecord` |
+| 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk` |
+| 6, 6.2 | Malformed/semantically invalid peer messages close with the required alert; no additional data after a fatal error. | `fault`, `Consume`, `ReceiveRecord`, `Abort`, `Transition.input` |
+| 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Deliver` |
+| 7.1 | Use fixed HKDF labels, the negotiated hash and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
+| 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
+| 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
+| 7.5 | Use exporter_master_secret unless early use is explicitly requested; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter` |
+| 9.1 | Support required AES-GCM, RSA and ECDSA schemes and secp256r1. | `Supported` |
+| 9.2 | Implement mandatory extensions; signatures/groups accompany non-PSK hellos; groups and shares occur together; server rejects missing requirements. | `Tls.MandatoryExt`, `Tls.Recognition`, `helloChecks`, `extChecks` |
+| 9.3 | Support advertised parameters and ignore unknown offers and ticket extensions. | `Supported`, `SentHello`, `ServerChecks`, `extChecks`, `interpreted` |
+| Appendix D.3, D.5 | Reject older versions, SSL3 and downgrade sentinels; never send obsolete hellos, algorithms or record formats. | `commonHelloChecks`, `SentHello`, `SentServerHello`, `Supported`, `SendRecord` |
+| Appendix D.4 | Server emits compatibility CCS for a nonempty client session ID. | `compatibilityEffects` |
+| RFC 6066 sections 3, 8 | SNI names and acknowledgements and OCSP request/status bodies use the protocol grammar; verify OCSP responses. | `Tls.DnsHostName`, `Tls.serverNameEE`, `Tls.OcspRequestExtensions`, `Tls.certificateStatusG`, `certificateChecks` |
+| RFC 7301 section 3 | ALPN selects exactly one offered supported protocol or aborts for no common protocol. | `eeChecks`, `SenderChecks`, `LocalAbortAllowed`, `Tls.protocolNameListG` |
+| RFC 6962 section 3.3.1; RFC 7685 section 3 | Only requested SCT responses with a nonempty list; padding is zeros and never echoed. | `Responses`, `placements`, `Tls.sctListG`, `Tls.PaddingBody`, `Tls.ClientHelloOk` |
+| RFC 7250 section 3 | Raw public-key entries carry exactly a DER SubjectPublicKeyInfo. | `CertificateServicesOk`, `Tls.DerSubjectPublicKeyInfo`, `certificateChecks` |
 
 ## INTERFACE
 
@@ -26,7 +113,7 @@ premise has no send transition. A malformed peer input has a fatal transition.
 `Codec` is the fixed RFC wire codec from the protocol layer. Its functions
 are encoding, decoding and header operations only, with no policy or handshake
 validation arguments. In particular `ExtValue` names the decoded payloads
-whose byte shapes are specified by `protocols/tls/verification/spec/Spec.lean`.
+whose byte shapes are specified by `TlsProtoSpec`.
 The message structures below have the same names and fields as that spec.
 No serializer or parser is reimplemented here. `encodable` is exactly the
 protocol grammar predicate `Body.syn`, including vector bounds and the
@@ -395,6 +482,9 @@ structure Crypto where
   aeadOpen : UInt16 → Bytes → Bytes → Bytes → Bytes → Option Bytes
   certKey : Bytes → Bytes
   certScheme : Bytes → Option UInt16
+  /-- RFC 8446 section 4.2.3: corresponding signing public-key parameters
+  supplied by the PKI service. Signature parameters come from the certificate DER. -/
+  signerKeyParameters : Bytes → Option Bytes
   beginsPath : Bytes → Bool
   /-- Sections 4.2.3 and 4.4.3: enforce the public-key algorithm and
   restrictions, including RSAE versus PSS OIDs, matching hash and MGF1 hash,
@@ -498,7 +588,54 @@ structure Config where
   cached PSK issuance and receipt times, before the first tick. -/
   startTimeMs : Nat := 0
 
-/-- RFC 8446 sections 5.3, 5.5 and 9.1. -/
+/-- RFC 8446 sections 7.4.1 and 7.4.2: shared secrets preserve their
+group's full width, including leading zeros; X25519 and X448 all-zero
+results MUST be rejected. This constrains the actual agreement service,
+whose failure is checked by ServerChecks before installing keys. -/
+def SharedSecretOk (group : UInt16) (secret : Bytes) : Prop :=
+  (group = 23 → secret.length = 32) ∧
+  (group = 24 → secret.length = 48) ∧
+  (group = 25 → secret.length = 66) ∧
+  (group = 29 → secret.length = 32 ∧ secret ≠ List.replicate 32 0) ∧
+  (group = 30 → secret.length = 56 ∧ secret ≠ List.replicate 56 0) ∧
+  (group = 256 → secret.length = 256) ∧
+  (group = 257 → secret.length = 384) ∧
+  (group = 258 → secret.length = 512) ∧
+  (group = 259 → secret.length = 768) ∧
+  (group = 260 → secret.length = 1024)
+
+/-- RFC 8446 sections 4.2.8.1, 4.2.8.2 and 7.4: bind primitive public
+validation and agreement to the protocol's definitions, including the
+mandatory all-zero rejection. The public output obligation applies to
+generated private values rather than arbitrary byte strings. -/
+def GroupServicesOk (k : Crypto) (groups : List UInt16) : Prop :=
+  ∀ group ∈ groups,
+    (∀ peer, k.validPublic group peer = true → Tls.ShareValid group peer) ∧
+    (∀ seed, Tls.SentShareValid group (k.publicKey group (k.privateKey group seed))) ∧
+    (∀ privateValue peer secret, k.agree group privateValue peer = some secret →
+      Tls.ShareValid group peer ∧ SharedSecretOk group secret)
+
+/-- RFC 8446 sections 4.2.3 and 4.4.2, RFC 7250 section 3: the fixed
+certificate service recognizes the actual protocol-spec DER syntax and
+enforces both families' PSS certificate parameters, including the PSS signing
+key's exact parameters when present. RSAE key parameters are not PSS
+parameters. Path validation remains the separate chain service. -/
+def CertificateServicesOk (k : Crypto) : Prop :=
+  (∀ bytes, k.certificateSyntax 0 bytes = true ↔ Tls.DerX509v3 bytes) ∧
+  (∀ bytes, k.certificateSyntax 2 bytes = true ↔ Tls.DerSubjectPublicKeyInfo bytes) ∧
+  (∀ certificate scheme hash pssKeyOid, k.beginsPath certificate = false →
+    k.certScheme certificate = some scheme →
+    Tls.signatureParameters scheme = some (.pss hash pssKeyOid) →
+    Tls.CertificatePssSignatureOk hash certificate
+      (if pssKeyOid then k.signerKeyParameters certificate else none))
+
+/-- RFC 8446 section 7.1: Codec.label serializes the complete HkdfLabel;
+expandLabel supplies the tls13 prefix before invoking it. -/
+def HkdfLabelEncoding (label context : Bytes) (length : Nat) : Bytes :=
+  Tls.be 2 length ++ Tls.be 1 label.length ++ label ++
+    Tls.be 1 context.length ++ context
+
+/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1. -/
 def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x1301 ∈ cfg.suites ∧ 0x1302 ∈ cfg.suites ∧ 0x1303 ∈ cfg.suites ∧
   23 ∈ cfg.groups ∧ 29 ∈ cfg.groups ∧
@@ -509,7 +646,10 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
     8 ≤ info.nonceMax ∧ max 8 info.nonceMin ≤ info.nonceMax ∧
     info.expansion ≤ 255 ∧ 1 < info.recordLimit ∧ info.recordLimit ≤ 2 ^ 64 ∧
     ((s = 0x1301 ∨ s = 0x1302) → info.recordLimit * info.recordLimit < 2 ^ 49)) ∧
-  w.retryRandom.length = 32 ∧ 0 < cfg.ticketMaterialLifetime
+  w.retryRandom.length = 32 ∧ 0 < cfg.ticketMaterialLifetime ∧
+  GroupServicesOk k cfg.groups ∧ CertificateServicesOk k ∧
+  w.retryRandom = Tls.helloRetryRequestRandom ∧
+  (∀ label context length, w.label label context length = HkdfLabelEncoding label context length)
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -1953,5 +2093,51 @@ def Obligation (w : Codec) (k : Crypto) (cfg : Config) (r : Run w k cfg) : Prop 
       ((r.states m).response.map (fun active => active.request.context)) ≠ some response.request.context))
 
 end
+
+/-! ## RFC examples
+
+The published wire examples are checked in TlsProtoSpec. These endpoint
+checks cover the corresponding record content and key-schedule framing.
+-/
+
+/-- RFC 8446 section 4.2.3: the certificate service enforces each RSAE
+scheme's digest/MGF1/salt parameters on non-anchor certificate signatures. -/
+example (k : Crypto) (valid : CertificateServicesOk k) (certificate : Bytes)
+    (nonAnchor : k.beginsPath certificate = false) :
+    (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha256 →
+      Tls.CertificatePssSignatureOk .sha256 certificate none) ∧
+    (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha384 →
+      Tls.CertificatePssSignatureOk .sha384 certificate none) ∧
+    (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha512 →
+      Tls.CertificatePssSignatureOk .sha512 certificate none) := by
+  exact ⟨fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha256 .sha256 false
+      nonAnchor scheme rfl,
+    fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha384 .sha384 false
+      nonAnchor scheme rfl,
+    fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha512 .sha512 false
+      nonAnchor scheme rfl⟩
+
+/-- RFC 8446 section 7.1: the finished label is the full tls13-prefixed
+HkdfLabel with a thirty-two-octet output and empty context. -/
+example : HkdfLabelEncoding (text "tls13 finished") [] 32 =
+    [0, 32, 14, 0x74, 0x6C, 0x73, 0x31, 0x33, 0x20,
+     0x66, 0x69, 0x6E, 0x69, 0x73, 0x68, 0x65, 0x64, 0] := by
+  decide +kernel
+
+/-- RFC 8446 sections 5.2 and 5.4: padding follows the inner content
+type; even an empty application payload has a nonzero type to locate. -/
+example : inner 23 [] 3 = [23, 0, 0, 0] ∧
+    splitInner [23, 0, 0, 0] = some (23, []) ∧
+    splitInner [0, 0, 0, 0] = none := by
+  decide +kernel
+
+/-- RFC 8446 section 7.4.2: full-width P-256 and Montgomery results;
+all-zero X25519 and X448 are rejected even when their lengths are correct. -/
+example : SharedSecretOk 23 (List.replicate 31 0 ++ [1]) ∧
+    ¬ SharedSecretOk 23 [1] ∧
+    SharedSecretOk 29 (List.replicate 31 0 ++ [1]) ∧
+    ¬ SharedSecretOk 29 (List.replicate 32 0) ∧
+    ¬ SharedSecretOk 30 (List.replicate 56 0) := by
+  simp [SharedSecretOk]
 
 end TlsEngine
