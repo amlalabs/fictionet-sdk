@@ -27,10 +27,10 @@ namespace QuicEndpointProofs
 statement uses the translated operation, including parsing and table updates. -/
 def ReceiveRefinement {B A H R T O : Type}
     (buffer : core.convert.AsRef B (Slice U8))
-    (aead : fictionet_engines.fictionet_crypto.aead.Aead A)
-    (hash : fictionet_engines.fictionet_crypto.hash.Hash H O)
-    (random : fictionet_engines.fictionet_crypto.random.Random R)
-    (timers : fictionet_engines.fictionet_core.timers.Timers T Usize)
+    (aead : fictionet_crypto.aead.Aead A)
+    (hash : fictionet_crypto.hash.Hash H O)
+    (random : fictionet_crypto.random.Random R)
+    (timers : fictionet_core.timers.Timers T Usize)
     (abstractEndpoint : Endpoint B A H R T O → QuicEndpointSpec.State)
     (abstractPacket : Datagram B → QuicEndpointSpec.Packet)
     (crypto : QuicEndpointSpec.Crypto) : Prop :=
@@ -52,6 +52,10 @@ def abstractPhase : State → QuicEndpointSpec.Phase
   | .Reset => .resetReady
 
 def abstractMessage : Signal → QuicEndpointSpec.Message
+  | .Incoming => .incoming
+  | .Negotiate => .negotiate
+  | .StatelessReset => .statelessReset
+  | .Open => .open
   | .Challenge => .challenge
   | .Sent => .controlPulled
   | .Validated => .validToken
@@ -67,6 +71,10 @@ theorem phase_refines (before : State) (message : Signal) :
   cases before <;> cases message <;> refine ⟨_, rfl, ?_⟩ <;>
     simp only [abstractPhase, abstractMessage] <;>
     solve
+    | exact .incoming
+    | exact .negotiate
+    | exact .statelessReset
+    | exact .opened
     | exact .challenge
     | exact .retrySent
     | exact .validated
