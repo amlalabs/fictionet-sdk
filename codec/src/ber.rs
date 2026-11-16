@@ -1,4 +1,5 @@
 //! BER lengths and base-128 numbers.
+use crate::parse::{Bytewise, pull};
 use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
 use fictionet_core::{SM, Source, Time};
@@ -39,7 +40,7 @@ impl Length {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<Option<Extent>, LengthError> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Extent>, LengthError> {
         if self.left == 0 {
             return match byte {
                 0..=0x7f => Ok(Some(Extent::Definite(usize::from(byte)))),
@@ -75,24 +76,27 @@ impl Length {
         Ok(Some(Extent::Definite(self.value)))
     }
 }
+impl Bytewise for Length {
+    fn full(&self) -> bool {
+        self.given
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.out = match self.advance_byte(byte) {
+            Ok(None) => return,
+            Ok(Some(value)) => Some(Ok(Fed::Last(value))),
+            Err(error) => Some(Err(error)),
+        };
+        self.given = true;
+    }
+}
+
 impl SM<u8> for Length {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            let out = match self.byte(byte) {
-                Ok(None) => continue,
-                Ok(Some(value)) => Ok(Fed::Last(value)),
-                Err(error) => Err(error),
-            };
-            self.out = Some(out);
-            self.given = true;
-            break;
-        }
-        if did { Some(now) } else { None }
+        pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Extent>, LengthError>> for Length {
@@ -147,7 +151,7 @@ impl Base128 {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<Option<u128>, Base128Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<u128>, Base128Error> {
         if !self.inside && byte == 0x80 {
             return Err(Base128Error::Padded);
         }
@@ -165,23 +169,27 @@ impl Base128 {
         }
     }
 }
+impl Bytewise for Base128 {
+    fn full(&self) -> bool {
+        self.given
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.out = match self.advance_byte(byte) {
+            Ok(None) => return,
+            Ok(Some(value)) => Some(Ok(Fed::Last(value))),
+            Err(error) => Some(Err(error)),
+        };
+        self.given = true;
+    }
+}
+
 impl SM<u8> for Base128 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            self.out = match self.byte(byte) {
-                Ok(None) => continue,
-                Ok(Some(value)) => Some(Ok(Fed::Last(value))),
-                Err(error) => Some(Err(error)),
-            };
-            self.given = true;
-            break;
-        }
-        if did { Some(now) } else { None }
+        pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<u128>, Base128Error>> for Base128 {

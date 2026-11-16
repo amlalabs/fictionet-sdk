@@ -18,6 +18,7 @@
 //! bytes with the codec's incremental Internet checksum.
 
 use fictionet_codec::emit::{PutArray, PutBytes};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
@@ -211,11 +212,11 @@ impl HeaderParser {
 }
 
 impl HeaderParser {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.at < HEADER_LEN {
             self.fixed(byte)?;
         } else {
-            self.options.byte(byte)?;
+            self.options.advance_byte(byte)?;
             if let Some(output) = self.options.next() {
                 output?;
             }
@@ -229,18 +230,24 @@ impl HeaderParser {
         Ok(())
     }
 }
+impl Bytewise for HeaderParser {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for HeaderParser {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Header>, Error>> for HeaderParser {
@@ -417,7 +424,7 @@ pub struct OptionParser {
 }
 
 impl OptionParser {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             0 => {
                 self.value = match byte {
@@ -474,18 +481,24 @@ impl OptionParser {
         Ok(())
     }
 }
+impl Bytewise for OptionParser {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for OptionParser {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<TcpOption>, Error>> for OptionParser {
@@ -552,7 +565,7 @@ impl Default for Options {
 }
 
 impl Options {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.at = self
             .at
             .checked_add(1)
@@ -565,7 +578,7 @@ impl Options {
                 Err(Error::Padding)
             };
         }
-        self.option.byte(byte)?;
+        self.option.advance_byte(byte)?;
         if let Some(found) = self.option.next() {
             let mut option = found?.found();
             if let TcpOption::Other { data, .. } = &mut option {
@@ -579,18 +592,24 @@ impl Options {
         Ok(())
     }
 }
+impl Bytewise for Options {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for Options {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done && self.out.is_none() {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<OptionEvent>, Error>> for Options {

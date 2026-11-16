@@ -5,6 +5,7 @@
 //! ordering, forwarding and reassembly belong to the caller.
 
 use crate::icmp::Family;
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutBytes, room};
@@ -105,7 +106,7 @@ impl ReadIpv4 {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.sum.add(&[byte]);
         match self.at {
             0 => {
@@ -197,18 +198,24 @@ impl Default for ReadIpv4 {
         Self::new()
     }
 }
+impl Bytewise for ReadIpv4 {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for ReadIpv4 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Ipv4>, Error>> for ReadIpv4 {
@@ -520,7 +527,7 @@ impl ReadExtension {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.at == 0 {
             let next_header = match &mut self.value {
                 Extension::HopByHop { next_header, .. }
@@ -617,18 +624,63 @@ impl ReadExtension {
         Ok(())
     }
 }
+impl Bytewise for ReadExtension {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let plain = match self.kind {
+            ExtensionKind::Routing => self.at >= 4,
+            ExtensionKind::Authentication => self.at >= 12,
+            ExtensionKind::HopByHop | ExtensionKind::DestinationOptions => {
+                self.at >= 2 && !self.option_length && self.option_left != 0
+            }
+            ExtensionKind::Fragment => false,
+        };
+        if !plain {
+            return 0;
+        }
+        let options = matches!(
+            self.kind,
+            ExtensionKind::HopByHop | ExtensionKind::DestinationOptions
+        );
+        let count = bytes
+            .len()
+            .min(self.length.saturating_sub(self.at))
+            .min(if options {
+                self.option_left
+            } else {
+                bytes.len()
+            });
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.at = self.at.saturating_add(skipped);
+        if options {
+            self.option_left = self.option_left.saturating_sub(skipped);
+        }
+        self.byte(*last);
+        count
+    }
+}
 impl SM<u8> for ReadExtension {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Extension>, Error>> for ReadExtension {

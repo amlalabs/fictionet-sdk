@@ -1,12 +1,62 @@
 extern crate std;
 
+use super::super::state::{Event, application_allowed, transition};
+use super::super::{Command, Input, Network, Output, Tls, put};
 use super::*;
-use fictionet_core::FromIter;
+use fictionet_core::{FromIter, Piece};
+use fictionet_crypto::Aead;
 use fictionet_crypto::{Aes128Gcm, EcdsaP256Sha256, P256, Sha256, X25519};
 use std::io::{Cursor, Read, Write};
 
 type TestResult<T = ()> = Result<T, &'static str>;
-type Server = Tls<Bytes, Aes128Gcm, Sha256, X25519, EcdsaP256Sha256, fn(&mut [u8])>;
+type Hello = Handshake<Bytes, Sha256, X25519, EcdsaP256Sha256, fn(&mut [u8])>;
+struct Server {
+    record: Tls<Bytes, Aes128Gcm, Sha256>,
+    handshake: Hello,
+}
+impl Server {
+    fn state(&self) -> State {
+        if self.record.failure.is_some() {
+            State::Failed
+        } else if self.record.closed {
+            State::Closed
+        } else {
+            self.handshake.state()
+        }
+    }
+    fn controls(&mut self) {
+        if !flight_pending(self.handshake.state()) {
+            self.record.step(Time(1), &mut self.handshake);
+        }
+    }
+}
+impl Server {
+    fn step<T, I: Source<T>>(&mut self, now: Time, inputs: &mut I) -> Option<Time>
+    where
+        Tls<Bytes, Aes128Gcm, Sha256>: SM<T>,
+    {
+        self.controls();
+        let mut did = self.record.step(now, inputs).is_some();
+        did |= self.handshake.step(now, &mut self.record).is_some();
+        self.controls();
+        if did { Some(now) } else { None }
+    }
+}
+impl Server {
+    fn network(&mut self) -> Option<Network<Bytes>> {
+        self.record.step(Time(1), &mut self.handshake);
+        self.handshake.step(Time(1), &mut self.record);
+        self.record.step(Time(1), &mut self.handshake);
+        let output = Source::<Network<Bytes>>::next(&mut self.record);
+        self.record.step(Time(1), &mut self.handshake);
+        output
+    }
+}
+impl Server {
+    fn application(&mut self) -> Option<Output<Bytes>> {
+        Source::<Output<Bytes>>::next(&mut self.record)
+    }
+}
 
 struct Bytes {
     data: [u8; 16645],
@@ -84,18 +134,27 @@ fn credentials() -> TestResult<(Bytes, <EcdsaP256Sha256 as Sign>::Private)> {
 fn server() -> TestResult<(Server, Bytes)> {
     let (certificate, private) = credentials()?;
     let trust = Bytes::from_slice(certificate.as_ref())?;
-    let server = Server::server(
-        entropy,
-        private,
-        certificate,
-        Bytes::empty(),
-        Bytes::empty(),
-    )
-    .map_err(|_| "server creation")?;
+    let server = Server {
+        record: Tls::new(Bytes::empty()).map_err(|_| "record creation")?,
+        handshake: Handshake::server(
+            entropy as fn(&mut [u8]),
+            private,
+            certificate,
+            Bytes::empty(),
+            None,
+        )
+        .map_err(|_| "handshake creation")?,
+    };
     Ok((server, trust))
 }
 
 fn client(trust: &Bytes) -> TestResult<rustls::ClientConnection> {
+    let config = client_config(trust)?;
+    let name = rustls::pki_types::ServerName::try_from("localhost").map_err(|_| "server name")?;
+    rustls::ClientConnection::new(config.into(), name).map_err(|_| "client creation")
+}
+
+fn client_config(trust: &Bytes) -> TestResult<rustls::ClientConfig> {
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(rustls::pki_types::CertificateDer::from(trust.as_ref()))
@@ -112,8 +171,7 @@ fn client(trust: &Bytes) -> TestResult<rustls::ClientConnection> {
         .map_err(|_| "client versions")?
         .with_root_certificates(roots)
         .with_no_client_auth();
-    let name = rustls::pki_types::ServerName::try_from("localhost").map_err(|_| "server name")?;
-    rustls::ClientConnection::new(config.into(), name).map_err(|_| "client creation")
+    Ok(config)
 }
 
 fn supply(server: &mut Server, buffer: Bytes) -> TestResult {
@@ -137,17 +195,17 @@ fn network(server: &mut Server, bytes: &[u8], chunk: usize) -> TestResult {
         if source.next().is_some() {
             return Err("test sent input against backpressure");
         }
-        let mut draining = server.incoming.is_some()
-            && server.application_length.is_none()
-            && !flight_pending(server.state);
+        let mut draining = server.record.incoming.is_some()
+            && server.record.application_length.is_none()
+            && !flight_pending(server.state());
         while draining {
             let mut idle = FromIter(core::iter::empty::<Input<Bytes>>());
             if server.step(Time(1), &mut idle).is_none() {
                 return Err("held input made no progress");
             }
-            draining = server.incoming.is_some()
-                && server.application_length.is_none()
-                && !flight_pending(server.state);
+            draining = server.record.incoming.is_some()
+                && server.record.application_length.is_none()
+                && !flight_pending(server.state());
         }
     }
     Ok(())
@@ -179,9 +237,9 @@ fn exchange(
             running = true;
         }
         if position < length
-            && server.application_length.is_none()
-            && !flight_pending(server.state)
-            && server.incoming.is_none()
+            && server.record.application_length.is_none()
+            && !flight_pending(server.state())
+            && server.record.incoming.is_none()
         {
             let end = position.saturating_add(chunk.max(1)).min(length);
             network(
@@ -197,7 +255,7 @@ fn exchange(
         }
         let mut idle = FromIter(core::iter::empty::<Input<Bytes>>());
         running |= server.step(Time(1), &mut idle).is_some();
-        match Source::<Network<Bytes>>::next(server) {
+        match server.network() {
             Some(Network::Bytes { bytes, length }) => {
                 let mut reader =
                     Cursor::new(bytes.as_ref().get(..length).ok_or("server record bounds")?);
@@ -212,7 +270,7 @@ fn exchange(
             }
             None => {}
         }
-        if let Some(output) = Source::<Output<Bytes>>::next(server) {
+        if let Some(output) = server.application() {
             return match output {
                 Output::Application { .. } => Err("application data during handshake"),
                 Output::Closed | Output::Failed(_) => Err("server terminated handshake"),
@@ -267,7 +325,7 @@ fn application_data_survives_both_directions_and_key_updates() -> TestResult {
             bytes,
             start,
             length,
-        }) = Source::<Output<Bytes>>::next(&mut server)
+        }) = server.application()
         else {
             return Err("authenticated application data not delivered");
         };
@@ -279,8 +337,7 @@ fn application_data_survives_both_directions_and_key_updates() -> TestResult {
         server.step(Time(3), &mut returned);
         let mut commands = FromIter(core::iter::once(Command::Application(Piece::new(reply))));
         server.step(Time(3), &mut commands);
-        let Some(Network::Bytes { bytes, length }) = Source::<Network<Bytes>>::next(&mut server)
-        else {
+        let Some(Network::Bytes { bytes, length }) = server.network() else {
             return Err("application response not encrypted");
         };
         client
@@ -373,15 +430,12 @@ fn handshake_state_advances_only_when_the_network_pulls_its_flight() -> TestResu
     assert!(flight_pending(server.state()));
     let mut idle = FromIter(core::iter::empty::<Input<Bytes>>());
     assert!(server.step(Time(2), &mut idle).is_none());
-    assert!(Source::<Output<Bytes>>::next(&mut server).is_none());
+    assert!(server.application().is_none());
     assert!(matches!(server.state(), State::Negotiated));
-    assert!(matches!(
-        Source::<Network<Bytes>>::next(&mut server),
-        Some(Network::Bytes { .. })
-    ));
+    assert!(matches!(server.network(), Some(Network::Bytes { .. })));
     assert!(matches!(server.state(), State::ServerHello));
-    assert!(Source::<Network<Bytes>>::next(&mut server).is_none());
-    assert!(Source::<Output<Bytes>>::next(&mut server).is_none());
+    assert!(server.network().is_none());
+    assert!(server.application().is_none());
     Ok(())
 }
 
@@ -398,8 +452,8 @@ fn writes_wait_for_storage_and_close_follows_every_accepted_write() -> TestResul
     ))));
     server.step(Time(2), &mut commands);
     assert!(commands.next().is_none());
-    assert!(Source::<Output<Bytes>>::next(&mut server).is_none());
-    let Some(Network::Bytes { bytes, length }) = Source::<Network<Bytes>>::next(&mut server) else {
+    assert!(server.application().is_none());
+    let Some(Network::Bytes { bytes, length }) = server.network() else {
         return Err("first write missing");
     };
     client
@@ -418,9 +472,9 @@ fn writes_wait_for_storage_and_close_follows_every_accepted_write() -> TestResul
     let mut close = FromIter(core::iter::once(Command::Close));
     server.step(Time(3), &mut close);
     assert!(close.0.len() > 0);
-    assert!(Source::<Network<Bytes>>::next(&mut server).is_none());
+    assert!(server.network().is_none());
     supply(&mut server, bytes)?;
-    let Some(Network::Bytes { bytes, length }) = Source::<Network<Bytes>>::next(&mut server) else {
+    let Some(Network::Bytes { bytes, length }) = server.network() else {
         return Err("accepted write lost while waiting for storage");
     };
     client
@@ -445,9 +499,9 @@ fn writes_wait_for_storage_and_close_follows_every_accepted_write() -> TestResul
     );
     server.step(Time(4), &mut close);
     assert!(close.next().is_none());
-    assert!(Source::<Output<Bytes>>::next(&mut server).is_none());
+    assert!(server.application().is_none());
     supply(&mut server, bytes)?;
-    let Some(Network::Bytes { bytes, length }) = Source::<Network<Bytes>>::next(&mut server) else {
+    let Some(Network::Bytes { bytes, length }) = server.network() else {
         return Err("close alert missing");
     };
     client
@@ -459,13 +513,10 @@ fn writes_wait_for_storage_and_close_follows_every_accepted_write() -> TestResul
         .process_new_packets()
         .map_err(|_| "close authentication")?;
     assert!(closed.peer_has_closed());
-    assert!(matches!(
-        Source::<Output<Bytes>>::next(&mut server),
-        Some(Output::Closed)
-    ));
+    assert!(matches!(server.application(), Some(Output::Closed)));
     supply(&mut server, bytes)?;
-    assert!(Source::<Output<Bytes>>::next(&mut server).is_none());
-    assert!(Source::<Network<Bytes>>::next(&mut server).is_none());
+    assert!(server.application().is_none());
+    assert!(server.network().is_none());
     Ok(())
 }
 
@@ -479,7 +530,7 @@ fn each_side_keeps_its_data_until_its_neighbor_pulls_and_returns_storage() -> Te
     let record = protected(&server, content, 23)?;
     let mut input = FromIter(core::iter::once(Input::Bytes(Piece::new(record))));
     server.step(Time(2), &mut input);
-    assert!(Source::<Network<Bytes>>::next(&mut server).is_none());
+    assert!(server.network().is_none());
     let next = protected(&server, content, 23)?;
     let mut input = FromIter(core::iter::once(Input::Bytes(Piece::new(next))));
     server.step(Time(3), &mut input);
@@ -490,7 +541,7 @@ fn each_side_keeps_its_data_until_its_neighbor_pulls_and_returns_storage() -> Te
         bytes,
         start,
         length,
-    }) = Source::<Output<Bytes>>::next(&mut server)
+    }) = server.application()
     else {
         return Err("unpulled application data lost");
     };
@@ -505,7 +556,7 @@ fn each_side_keeps_its_data_until_its_neighbor_pulls_and_returns_storage() -> Te
     );
     let mut idle = FromIter(core::iter::empty::<Input<Bytes>>());
     assert!(server.step(Time(4), &mut idle).is_none());
-    assert!(Source::<Output<Bytes>>::next(&mut server).is_none());
+    assert!(server.application().is_none());
     let mut returned = FromIter(core::iter::once(Command::Buffer(bytes)));
     server.step(Time(4), &mut returned);
     assert!(returned.next().is_none());
@@ -513,7 +564,7 @@ fn each_side_keeps_its_data_until_its_neighbor_pulls_and_returns_storage() -> Te
         bytes,
         start,
         length,
-    }) = Source::<Output<Bytes>>::next(&mut server)
+    }) = server.application()
     else {
         return Err("returned application storage did not resume input");
     };
@@ -526,7 +577,7 @@ fn each_side_keeps_its_data_until_its_neighbor_pulls_and_returns_storage() -> Te
             .iter()
             .eq(content.iter())
     );
-    assert!(Source::<Output<Bytes>>::next(&mut server).is_none());
+    assert!(server.application().is_none());
     Ok(())
 }
 
@@ -549,7 +600,7 @@ fn before_finished() -> TestResult<Server> {
     while running {
         let mut idle = FromIter(core::iter::empty::<Input<Bytes>>());
         server.step(Time(1), &mut idle);
-        match Source::<Network<Bytes>>::next(&mut server) {
+        match server.network() {
             Some(Network::Bytes { bytes, length }) => {
                 client
                     .read_tls(&mut Cursor::new(
@@ -563,7 +614,7 @@ fn before_finished() -> TestResult<Server> {
             }
             _ => return Err("server flight stopped"),
         }
-        running = flight_pending(server.state);
+        running = flight_pending(server.state());
     }
     assert!(matches!(server.state(), State::WaitFinished));
     Ok(server)
@@ -585,11 +636,12 @@ fn protected(server: &Server, content: &[u8], kind: u8) -> TestResult<Bytes> {
     put(buffer.as_mut(), &mut 0, &header).map_err(|_| "protected header")?;
     let mut tag = [0; 16];
     server
+        .record
         .read_key
         .as_ref()
         .ok_or("read key")?
         .seal(
-            &tls13::nonce(&server.read_iv, server.read_sequence),
+            &tls13::nonce(&server.record.read_iv, server.record.read_sequence),
             &header,
             buffer.as_mut().get_mut(5..at).ok_or("protected bounds")?,
             &mut tag,
@@ -604,7 +656,7 @@ fn rejected_without_application(server: &mut Server, record: Bytes) -> TestResul
     let mut source = FromIter(core::iter::once(Input::Bytes(Piece::new(record))));
     server.step(Time(2), &mut source);
     assert!(matches!(server.state(), State::Failed));
-    while let Some(output) = Source::<Output<Bytes>>::next(server) {
+    while let Some(output) = server.application() {
         assert!(!matches!(output, Output::Application { .. }));
         let mut idle = FromIter(core::iter::empty::<Input<Bytes>>());
         server.step(Time(2), &mut idle);
@@ -623,12 +675,13 @@ fn authenticated_application_data_is_withheld_until_peer_finished() -> TestResul
 fn releasing_early_data_is_detected_by_the_application_gate_property() -> TestResult {
     let mut server = before_finished()?;
     let record = protected(&server, b"early application data", 23)?;
-    // The control deliberately bypasses the Finished transition in test code.
-    server.state = State::Connected;
+    // The control deliberately bypasses peer authentication.
+    server.handshake.state = State::Connected;
+    server.record.connected = true;
     let mut source = FromIter(core::iter::once(Input::Bytes(Piece::new(record))));
     server.step(Time(2), &mut source);
     assert!(matches!(
-        Source::<Output<Bytes>>::next(&mut server),
+        server.application(),
         Some(Output::Application { .. })
     ));
     Ok(())
@@ -638,8 +691,8 @@ fn releasing_early_data_is_detected_by_the_application_gate_property() -> TestRe
 fn incorrect_finished_and_finished_crossing_a_key_boundary_never_connect() -> TestResult {
     for trailing in [false, true] {
         let mut server = before_finished()?;
-        let digest = server.transcript.clone().finish();
-        let mut verify = tls13::verify_data::<Sha256>(&server.client_handshake, &digest)
+        let digest = server.handshake.transcript.clone().finish();
+        let mut verify = tls13::verify_data::<Sha256>(&server.handshake.client_handshake, &digest)
             .map_err(|_| "Finished calculation")?;
         if !trailing {
             let byte = verify.first_mut().ok_or("Finished data")?;
@@ -664,10 +717,10 @@ fn key_update_with_trailing_bytes_cannot_replace_the_read_key() -> TestResult {
     let mut client = client(&trust)?;
     supply(&mut server, Bytes::empty())?;
     exchange(&mut server, &mut client, 11)?;
-    let before = server.client_application;
+    let before = server.handshake.client_application;
     let record = protected(&server, &[24, 0, 0, 1, 0, 24, 0, 0, 1, 0], 22)?;
     rejected_without_application(&mut server, record)?;
-    assert!(before.iter().eq(server.client_application.iter()));
+    assert!(before.iter().eq(server.handshake.client_application.iter()));
     Ok(())
 }
 
@@ -679,16 +732,16 @@ fn invalid_record_tags_and_exhausted_sequences_never_release_application_bytes()
         supply(&mut server, Bytes::empty())?;
         exchange(&mut server, &mut client, 13)?;
         if exhausted {
-            server.read_sequence = u64::MAX;
+            server.record.read_sequence = u64::MAX;
         }
         let mut record = protected(&server, b"authenticated bytes", 23)?;
         if !exhausted {
             let byte = record.as_mut().last_mut().ok_or("tag byte")?;
             *byte ^= 1;
         }
-        let sequence = server.read_sequence;
+        let sequence = server.record.read_sequence;
         rejected_without_application(&mut server, record)?;
-        assert!(server.read_sequence >= sequence);
+        assert!(server.record.read_sequence >= sequence);
     }
     Ok(())
 }
@@ -774,8 +827,9 @@ fn declining_psk_still_requires_modes_and_the_last_extension_position() -> TestR
                 .map_err(|_| "handshake length")?;
             put(message.as_mut(), &mut 0, &[1]).map_err(|_| "handshake kind")?;
             put(message.as_mut(), &mut 1, &body_length).map_err(|_| "handshake length")?;
-            let result =
-                server.client_hello(message.as_ref().get(..at).ok_or("handshake message")?, true);
+            let result = server
+                .handshake
+                .client_hello(message.as_ref().get(..at).ok_or("handshake message")?, true);
             assert!(result.is_ok() == (last && modes));
         }
     }
@@ -788,7 +842,7 @@ fn serve_peer(server: &mut Server, stream: &mut std::net::TcpStream) -> TestResu
     loop {
         let mut idle = FromIter(core::iter::empty::<Input<Bytes>>());
         server.step(Time(1), &mut idle);
-        if let Some(Network::Bytes { bytes, length }) = Source::<Network<Bytes>>::next(server) {
+        if let Some(Network::Bytes { bytes, length }) = server.network() {
             stream
                 .write_all(bytes.as_ref().get(..length).ok_or("peer record bounds")?)
                 .map_err(|_| "peer network write")?;
@@ -799,7 +853,7 @@ fn serve_peer(server: &mut Server, stream: &mut std::net::TcpStream) -> TestResu
             }
             continue;
         }
-        match Source::<Output<Bytes>>::next(server) {
+        match server.application() {
             Some(Output::Application { bytes, .. }) => {
                 assert!(matches!(server.state(), State::Connected));
                 responded = true;
@@ -815,7 +869,7 @@ fn serve_peer(server: &mut Server, stream: &mut std::net::TcpStream) -> TestResu
             Some(Output::Closed) => break,
             Some(Output::Failed(_)) => return Err("external peer handshake failed"),
             None => {
-                if server.incoming.is_none() {
+                if server.record.incoming.is_none() {
                     let mut buffer = Bytes::empty();
                     let length = stream
                         .read(buffer.as_mut())
@@ -920,5 +974,404 @@ fn openssl_and_curl_can_request_and_receive_https() -> TestResult {
             "external peer failed: {diagnostic}"
         );
     }
+    Ok(())
+}
+
+fn client_packet(
+    keys: &rustls::quic::Keys,
+    space: Space,
+    number: u32,
+    offset: u64,
+    crypto: &[u8],
+    ack: Option<u64>,
+) -> TestResult<alloc::vec::Vec<u8>> {
+    use fictionet_codec::{emit::Emit, layout::Layout, parse::Span};
+    use fictionet_protocols::quic as q;
+    let integer = |value| q::VarInt::new(value).map_err(|_| "QUIC integer");
+    let mut bytes = alloc::vec![0;1200];
+    let mut at = 0;
+    put(
+        &mut bytes,
+        &mut at,
+        &[
+            if space == Space::Initial { 0xc3 } else { 0xe3 },
+            0,
+            0,
+            0,
+            1,
+            8,
+        ],
+    )
+    .map_err(|_| "packet header")?;
+    put(
+        &mut bytes,
+        &mut at,
+        &if space == Space::Initial {
+            [9; 8]
+        } else {
+            [2; 8]
+        },
+    )
+    .map_err(|_| "destination")?;
+    put(&mut bytes, &mut at, &[8]).map_err(|_| "identifier length")?;
+    put(&mut bytes, &mut at, &[1; 8]).map_err(|_| "source")?;
+    if space == Space::Initial {
+        put(&mut bytes, &mut at, &[0]).map_err(|_| "token")?;
+    }
+    let pn = at.checked_add(2).ok_or("packet number offset")?;
+    let packet_length = 1200usize.checked_sub(pn).ok_or("packet length")?;
+    let length = u16::try_from(packet_length).map_err(|_| "packet length")? | 0x4000;
+    put(&mut bytes, &mut at, &length.to_be_bytes()).map_err(|_| "packet length")?;
+    put(&mut bytes, &mut at, &number.to_be_bytes()).map_err(|_| "packet number")?;
+    let header_end = at;
+    if !crypto.is_empty() {
+        let data = Span {
+            start: 0,
+            end: crypto.len(),
+        };
+        let frame = q::Frame::Crypto(q::Crypto {
+            offset: integer(offset)?,
+            data: q::Octets {
+                width: integer(u64::try_from(crypto.len()).map_err(|_| "CRYPTO length")?)?.width,
+                data,
+            },
+        });
+        let mut emit = q::Frame::emitter(&frame, crypto).map_err(|_| "CRYPTO frame")?;
+        let (used, done) = emit.emit(bytes.get_mut(at..1184).ok_or("CRYPTO storage")?);
+        at = at.checked_add(used).ok_or("CRYPTO end")?;
+        if !done {
+            return Err("CRYPTO does not fit");
+        }
+    }
+    if let Some(largest) = ack {
+        let frame = q::Frame::Ack(q::Ack {
+            head: q::AckHead {
+                largest: integer(largest)?,
+                delay: integer(0)?,
+                count: integer(0)?,
+                first_range: integer(0)?,
+            },
+            ranges: fictionet_codec::layout::List::new(Span::EMPTY, 0),
+        });
+        let mut emit = q::Frame::emitter(&frame, &[]).map_err(|_| "ACK frame")?;
+        let (_, done) = emit.emit(bytes.get_mut(at..1184).ok_or("ACK storage")?);
+        if !done {
+            return Err("ACK does not fit");
+        }
+    }
+    let (header, body) = bytes
+        .split_at_mut_checked(header_end)
+        .ok_or("packet split")?;
+    let data_end = body.len().checked_sub(16).ok_or("packet tag")?;
+    let tag = keys
+        .local
+        .packet
+        .encrypt_in_place(
+            u64::from(number),
+            header,
+            body.get_mut(..data_end).ok_or("packet payload")?,
+        )
+        .map_err(|_| "client packet encryption")?;
+    body.get_mut(data_end..)
+        .ok_or("packet tag")?
+        .copy_from_slice(tag.as_ref());
+    let sample: [u8; 16] = body
+        .get(..16)
+        .ok_or("header sample")?
+        .try_into()
+        .map_err(|_| "header sample")?;
+    let (first, rest) = header.split_first_mut().ok_or("header byte")?;
+    keys.local
+        .header
+        .encrypt_in_place(
+            &sample,
+            first,
+            rest.get_mut(pn.checked_sub(1).ok_or("packet number")?..)
+                .ok_or("packet number")?,
+        )
+        .map_err(|_| "client header protection")?;
+    Ok(bytes)
+}
+
+fn server_crypto(
+    keys: &rustls::quic::Keys,
+    bytes: &mut [u8],
+    space: Space,
+) -> TestResult<(u64, usize)> {
+    let pn: usize = match space {
+        Space::Initial => 26,
+        Space::Handshake => 25,
+        Space::Application => 9,
+    };
+    let end = pn.checked_add(4).ok_or("header length")?;
+    let sample_end = end.checked_add(16).ok_or("sample length")?;
+    let sample: [u8; 16] = bytes
+        .get(end..sample_end)
+        .ok_or("server sample")?
+        .try_into()
+        .map_err(|_| "server sample")?;
+    let (first, rest) = bytes.split_first_mut().ok_or("server header")?;
+    keys.remote
+        .header
+        .decrypt_in_place(
+            &sample,
+            first,
+            rest.get_mut(
+                pn.checked_sub(1).ok_or("server number")?
+                    ..end.checked_sub(1).ok_or("server number")?,
+            )
+            .ok_or("server number")?,
+        )
+        .map_err(|_| "server header protection")?;
+    let number = u64::from(u32::from_be_bytes(
+        bytes
+            .get(pn..end)
+            .ok_or("server number")?
+            .try_into()
+            .map_err(|_| "server number")?,
+    ));
+    let (header, body) = bytes
+        .split_at_mut_checked(end)
+        .ok_or("server packet split")?;
+    let plain = keys
+        .remote
+        .packet
+        .decrypt_in_place(number, header, body)
+        .map_err(|_| "independent packet authentication")?;
+    Ok((number, plain.len()))
+}
+
+#[test]
+fn rustls_quic_authenticates_the_shared_handshake_and_its_packet_keys() -> TestResult {
+    for chunk in [1, 2, 17, 8192] {
+        quic_exchange(chunk)?;
+    }
+    Ok(())
+}
+
+fn quic_exchange(chunk: usize) -> TestResult {
+    use crate::quic_conn as q;
+    use fictionet_codec::{layout::Layout, parse::Fed};
+    use fictionet_protocols::quic as wire;
+    let (certificate, private) = credentials()?;
+    let trust = Bytes::from_slice(certificate.as_ref())?;
+    let mut connection = q::Connection::<_, Aes128Gcm, Sha256>::new(
+        q::Settings {
+            role: q::Role::Server,
+            version: wire::VERSION_1,
+            local_id: crate::quic_endpoint::Id::new(&[2; 8]).map_err(|_| "local identifier")?,
+            peer_id: crate::quic_endpoint::Id::new(&[1; 8]).map_err(|_| "peer identifier")?,
+            initial_id: crate::quic_endpoint::Id::new(&[9; 8]).map_err(|_| "initial identifier")?,
+            original_id: crate::quic_endpoint::Id::new(&[9; 8])
+                .map_err(|_| "original identifier")?,
+            retry_id: None,
+            send_capacity: 8192,
+            sent_capacity: 64,
+            closing_period: 100,
+        },
+        [
+            alloc::vec![0;8192],
+            alloc::vec![0;8192],
+            alloc::vec![0;8192],
+        ],
+    )
+    .map_err(|_| "QUIC connection")?;
+    let mut local = alloc::vec![0;128];
+    let length = connection
+        .parameters(&mut local)
+        .map_err(|_| "local parameters")?;
+    local.truncate(length);
+    let expected_parameters = local.clone();
+    let peer_parameters = alloc::vec![15, 8, 1, 1, 1, 1, 1, 1, 1, 1];
+    let mut handshake = Handshake::<_, Sha256, X25519, EcdsaP256Sha256, _>::server(
+        entropy as fn(&mut [u8]),
+        private,
+        certificate.as_ref().to_vec(),
+        alloc::vec![0;8192],
+        Some((local, alloc::vec![0;8192])),
+    )
+    .map_err(|_| "QUIC handshake")?;
+    let name = rustls::pki_types::ServerName::try_from("localhost").map_err(|_| "QUIC name")?;
+    let mut client = rustls::quic::ClientConnection::new(
+        client_config(&trust)?.into(),
+        rustls::quic::Version::V1,
+        name,
+        peer_parameters.clone(),
+    )
+    .map_err(|_| "QUIC client")?;
+    let initial = rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256
+        .tls13()
+        .and_then(|suite| suite.quic_suite())
+        .ok_or("QUIC suite")?
+        .keys(&[9; 8], rustls::Side::Client, rustls::quic::Version::V1);
+    let mut handshake_keys = None;
+    let mut application_keys = None;
+    let mut client_bytes = alloc::vec::Vec::new();
+    client.write_hs(&mut client_bytes);
+    let hello = client_packet(&initial, Space::Initial, 0, 0, &client_bytes, None)?;
+    connection.step(
+        Time(1),
+        &mut FromIter(core::iter::once(q::Network::Datagram(Piece::new(hello)))),
+    );
+    connection.step(
+        Time(1),
+        &mut FromIter(core::iter::once(q::Handshake::Buffer(alloc::vec![0;chunk]))),
+    );
+    let mut client_numbers = [1u32, 0u32];
+    let mut finished_sent = false;
+    let mut confirmed = false;
+    while !confirmed {
+        let mut progress = handshake.step(Time(1), &mut connection).is_some();
+        if handshake.transmit.is_none() && flight_pending(handshake.state()) {
+            progress |= handshake
+                .step(
+                    Time(1),
+                    &mut FromIter(core::iter::once(super::Input::Buffer(alloc::vec![0;8192]))),
+                )
+                .is_some();
+        }
+        progress |= connection.step(Time(1), &mut handshake).is_some();
+        assert!(!matches!(
+            connection.state(),
+            q::State::Closing | q::State::Draining | q::State::Closed
+        ));
+        connection.step(
+            Time(1),
+            &mut FromIter(core::iter::once(q::Network::Buffer(alloc::vec![0;1200]))),
+        );
+        if let Some(mut packet) = Source::<q::Datagram<alloc::vec::Vec<u8>>>::next(&mut connection)
+        {
+            progress = true;
+            let first = *packet.bytes.first().ok_or("packet byte")?;
+            let space = if first & 0x80 == 0 {
+                Space::Application
+            } else if first & 0x30 == 0 {
+                Space::Initial
+            } else {
+                Space::Handshake
+            };
+            let keys = match space {
+                Space::Initial => &initial,
+                Space::Handshake => handshake_keys.as_ref().ok_or("handshake keys")?,
+                Space::Application => application_keys.as_ref().ok_or("application keys")?,
+            };
+            let (number, length) = server_crypto(
+                keys,
+                packet
+                    .bytes
+                    .get_mut(..packet.length)
+                    .ok_or("datagram length")?,
+                space,
+            )?;
+            let header: usize = match space {
+                Space::Initial => 30,
+                Space::Handshake => 29,
+                Space::Application => 13,
+            };
+            let end = header.checked_add(length).ok_or("payload length")?;
+            let mut payload = Piece::new(packet.bytes.get(header..end).ok_or("payload")?);
+            while !payload.is_empty() {
+                let start = payload.start();
+                let mut parser = wire::Frame::parser();
+                parser.step(Time(1), &mut payload);
+                match parser.next() {
+                    Some(Ok(Fed::Last(wire::Frame::Crypto(crypto)))) => {
+                        let data = payload.buffer().get(start..).ok_or("frame origin")?;
+                        client
+                            .read_hs(crypto.data.data.of(data).ok_or("CRYPTO bytes")?)
+                            .map_err(|_| "rustls handshake authentication")?;
+                    }
+                    Some(Ok(Fed::Last(wire::Frame::HandshakeDone(_)))) => confirmed = true,
+                    Some(Ok(Fed::Last(_))) => {}
+                    _ => return Err("server frame"),
+                }
+            }
+            let mut output = alloc::vec::Vec::new();
+            match client.write_hs(&mut output) {
+                Some(rustls::quic::KeyChange::Handshake { keys }) => handshake_keys = Some(keys),
+                Some(rustls::quic::KeyChange::OneRtt { keys, .. }) => application_keys = Some(keys),
+                None => {}
+            }
+            if space != Space::Application {
+                let index = if space == Space::Initial { 0 } else { 1 };
+                let pn = client_numbers.get_mut(index).ok_or("client number")?;
+                let keys = if space == Space::Initial {
+                    &initial
+                } else {
+                    handshake_keys.as_ref().ok_or("handshake keys")?
+                };
+                let bytes = client_packet(keys, space, *pn, 0, &output, Some(number))?;
+                *pn = pn.checked_add(1).ok_or("client number exhausted")?;
+                finished_sent |= !output.is_empty();
+                connection.step(
+                    Time(1),
+                    &mut FromIter(core::iter::once(q::Network::Datagram(Piece::new(bytes)))),
+                );
+            }
+        }
+        if !progress {
+            return Err("QUIC handshake stopped making progress");
+        }
+    }
+    assert!(finished_sent && confirmed && !client.is_handshaking());
+    assert!(matches!(handshake.state(), State::Connected));
+    assert!(matches!(connection.state(), q::State::Confirmed));
+    assert!(
+        client
+            .quic_transport_parameters()
+            .is_some_and(|parameters| parameters == expected_parameters)
+    );
+    assert!(
+        connection
+            .peer_parameters()
+            .is_some_and(|parameters| parameters == peer_parameters)
+    );
+    handshake.step(
+        Time(1),
+        &mut FromIter(core::iter::once(super::Input::KeyUpdate)),
+    );
+    assert!(matches!(handshake.state(), State::Failed));
+    assert!(matches!(
+        Source::<super::Output<_, Sha256>>::next(&mut handshake),
+        Some(super::Output::Alert(Error::UnexpectedMessage))
+    ));
+    Ok(())
+}
+
+#[test]
+fn quic_requires_transport_parameters_before_releasing_handshake_secrets() -> TestResult {
+    let (certificate, private) = credentials()?;
+    let mut peer = client(&certificate)?;
+    let mut bytes = Bytes::empty();
+    let mut cursor = Cursor::new(bytes.as_mut());
+    peer.write_tls(&mut cursor).map_err(|_| "ClientHello")?;
+    let used = usize::try_from(cursor.position()).map_err(|_| "ClientHello length")?;
+    let raw = bytes.as_ref().get(5..used).ok_or("ClientHello body")?;
+    let length = raw.len();
+    let mut handshake = Hello::server(
+        entropy,
+        private,
+        certificate,
+        Bytes::empty(),
+        Some((Bytes::from_slice(&[])?, Bytes::empty())),
+    )
+    .map_err(|_| "QUIC handshake")?;
+    handshake.step(
+        Time(1),
+        &mut FromIter(core::iter::once(super::Input::Crypto {
+            space: Space::Initial,
+            offset: 0,
+            bytes: Bytes::from_slice(raw)?,
+            start: 0,
+            length,
+            boundary: false,
+        })),
+    );
+    assert!(matches!(handshake.state(), State::Failed));
+    assert!(matches!(
+        Source::<super::Output<Bytes, Sha256>>::next(&mut handshake),
+        Some(super::Output::Alert(Error::MissingExtension))
+    ));
+    assert!(Source::<super::Output<Bytes, Sha256>>::next(&mut handshake).is_none());
     Ok(())
 }

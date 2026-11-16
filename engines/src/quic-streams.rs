@@ -36,11 +36,12 @@ pub struct Settings {
 }
 
 /// Decoded stream frames. Offsets and limits have the RFC's absolute meaning.
+#[derive(Clone)]
 pub enum Frame<B> {
     Stream {
         stream: u64,
         offset: u64,
-        bytes: B,
+        bytes: Piece<B>,
         length: usize,
         fin: bool,
     },
@@ -76,7 +77,8 @@ pub enum Frame<B> {
         maximum: u64,
     },
     Close {
-        error: Error,
+        application: bool,
+        error: u64,
     },
 }
 
@@ -91,6 +93,7 @@ pub enum Input<B> {
 
 pub enum Command<B> {
     Open { unidirectional: bool },
+    Close { application: bool, error: u64 },
     Write { stream: u64, bytes: Piece<B> },
     Read { stream: u64, more: usize },
     Finish { stream: u64 },
@@ -411,6 +414,8 @@ pub struct Streams<B> {
     error: Option<Error>,
     closed: bool,
     close_pending: bool,
+    close_application: bool,
+    close_code: u64,
     close_event: bool,
 }
 
@@ -455,12 +460,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
             error: None,
             closed: false,
             close_pending: false,
+            close_application: false,
+            close_code: 0,
             close_event: false,
         })
     }
 
     fn fail(&mut self, error: Error) {
         if !self.closed {
+            self.close_code = match error {
+                Error::FlowControl => 3,
+                Error::StreamLimit => 4,
+                Error::StreamState => 5,
+                Error::FinalSize => 6,
+                Error::Encoding => 7,
+                Error::Capacity => 1,
+            };
             self.error = Some(error);
             self.closed = true;
             self.close_pending = true;
@@ -651,6 +666,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
             return Ok(());
         }
         match command {
+            Command::Close { application, error } => {
+                if error > MAX {
+                    return Err(Error::Encoding);
+                }
+                self.closed = true;
+                self.close_event = true;
+                self.close_pending = true;
+                self.close_application = application;
+                self.close_code = error;
+            }
             Command::Open { unidirectional } => self.open(unidirectional)?,
             Command::Buffer(bytes) => {
                 if self.read_buffer.is_none() {
@@ -743,7 +768,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
         &mut self,
         id: u64,
         offset: u64,
-        bytes: B,
+        bytes: Piece<B>,
         length: usize,
         fin: bool,
     ) -> Result<(), Error> {
@@ -924,8 +949,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                     return Err(Error::Encoding);
                 }
             }
-            Frame::Close { error } => {
-                self.error = Some(error);
+            Frame::Close { .. } => {
                 self.closed = true;
                 self.close_event = true;
             }
@@ -1092,7 +1116,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                 let mut running = true;
                 while running
                     && current < slot.written
-                    && length < buffer.as_ref().iter().len()
+                    && length < buffer.as_ref().iter().len().min(1000)
                     && result.is_ok()
                 {
                     match slot.transmit(current, buffer, length) {
@@ -1119,7 +1143,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                     return Ok(Some(Frame::Stream {
                         stream: id,
                         offset,
-                        bytes,
+                        bytes: Piece::new(bytes),
                         length,
                         fin,
                     }));
@@ -1132,7 +1156,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                 return Ok(Some(Frame::Stream {
                     stream: id,
                     offset: slot.written,
-                    bytes: buffer,
+                    bytes: Piece::new(buffer),
                     length: 0,
                     fin: true,
                 }));
@@ -1318,7 +1342,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Source<Frame<B>> for Streams<B> {
     fn next(&mut self) -> Option<Frame<B>> {
         if self.close_pending {
             self.close_pending = false;
-            return Some(Frame::Close { error: self.error? });
+            return Some(Frame::Close {
+                application: self.close_application,
+                error: self.close_code,
+            });
         }
         if self.closed {
             return None;
