@@ -16,6 +16,7 @@ pub mod http2;
 pub mod http3;
 pub mod ip;
 pub mod modbus;
+pub mod net;
 #[path = "quic-conn.rs"]
 pub mod quic_conn;
 #[path = "quic-endpoint.rs"]
