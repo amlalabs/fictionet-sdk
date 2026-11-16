@@ -5,6 +5,46 @@ public import Mathlib.Tactic
 /-!
 # QUIC streams: RFC 9000 sections 2 through 4
 
+## MUST and MUST NOT coverage
+
+Names are in `QuicStreamSpec`. Wire-level rejection and transport parameter
+validation are supplied by the connection as described in INTERFACE.
+The table includes the section nineteen rules referenced by sections two
+through four; optional final-size reporting remains optional.
+
+| RFC section | Mandatory obligation | Definition |
+| --- | --- | --- |
+| 9000 2.1 | Never reuse stream ID in a connection | `createdIds`, `openThrough`, `Names`, `MachineStep` |
+| 9000 2.2 | Ordered byte-stream delivery remains available; buffer reordered data up to advertised credit | `insertBytes`, `DeliveryAvailable`, `StreamStep`, `EngineDuties` |
+| 9000 2.2 | Bytes at a repeated offset never change | `Content`, `StreamStep`, `ConflictingData` |
+| 9000 2.2, 4.1 | Send neither connection nor stream data beyond peer credit | `StreamStep`, `MachineStep`, `FlowControl` |
+| 9000 3.2 | Create all lower streams of same type first | `createdIds`, `openThrough`, `opened`, `prepare` |
+| 9000 3.3 | No STREAM, STREAM_DATA_BLOCKED or RESET_STREAM from terminal sending state | `MaySend`, `StreamStep` |
+| 9000 3.3 | No STREAM or STREAM_DATA_BLOCKED after RESET_STREAM | `MaySend`, `StreamStep` |
+| 9000 3.5 | STOP_SENDING in Ready or Send sends RESET_STREAM; deferred Data Sent reset follows loss | `EntersReset`, `StreamStep`, `EngineDuties` |
+| 9000 4.1 | Excess received stream or connection data closes with FLOW_CONTROL_ERROR | `DataError`, `Violation`, `Applicable`, `MachineStep` |
+| 9000 4.1 | Ignore non-increasing MAX_DATA and MAX_STREAM_DATA | `StreamStep`, `MachineStep` |
+| 9000 4.2 | Never wait for DATA_BLOCKED or STREAM_DATA_BLOCKED before issuing credit | `StreamStarved`, `ConnectionStarved`, `EngineDuties` |
+| 9000 4.4 | Reset of one direction preserves opposite direction's flow-control state | `resetSend`, `resetStream`, `StreamSafe`, `FlowControl` |
+| 9000 4.5 | Account every stream's final size at connection level | `charge`, `replace`, `resetStream`, `FlowControl` |
+| 9000 4.5 | Never send data at or beyond final size; established final size immutable | `StreamStep`, `ConsistentSize`, `StreamSafe` |
+| 9000 4.6 | Initial stream limits and MAX_STREAMS at most two to the sixtieth | `Parameters.Valid`, `Violation`, `MachineStep` |
+| 9000 4.6 | Do not open beyond peer stream limit; peer excess closes with STREAM_LIMIT_ERROR | `prepare`, `IdError`, `MachineStep` |
+| 9000 4.6 | Ignore non-increasing MAX_STREAMS | `MachineStep`, `raiseOwnLimit` |
+| 9000 4.6 | Never wait for STREAMS_BLOCKED before advertising more streams | `NamesStarved`, `EngineDuties` |
+| 9000 11.2 | RESET_STREAM instigated only by application action or application's response to STOP_SENDING | `Choice.resetCode`, `StreamStep` |
+| 9000 13.3 | Repeated RESET_STREAM contents immutable | `resetFrame`, `StreamStep`, `Retransmits` |
+| 9000 19.4 | RESET_STREAM on send-only stream closes with STREAM_STATE_ERROR | `IdError`, `Violation`, `MachineStep` |
+| 9000 19.5 | STOP_SENDING on locally uncreated or receive-only stream closes with STREAM_STATE_ERROR | `IdError`, `Violation`, `MachineStep` |
+| 9000 19.8 | STREAM on locally uncreated or send-only stream closes with STREAM_STATE_ERROR | `IdError`, `Violation`, `MachineStep` |
+| 9000 19.8 | End offset outside varint range closes with encoding or flow-control error | `DataError`, `Violation`, `closeCodeFor`, `MachineStep` |
+| 9000 19.9 | Sum of all final sizes, including terminal streams, never exceeds MAX_DATA; excess closes | `charge`, `replace`, `FlowControl`, `DataError`, `MachineStep` |
+| 9000 19.10 | Reject MAX_STREAM_DATA on locally uncreated or receive-only stream | `IdError`, `Violation`, `MachineStep` |
+| 9000 19.10 | Data never exceeds greatest advertised stream maximum; excess closes | `StreamStep`, `DataError`, `MachineStep` |
+| 9000 19.11 | Count overflow is FRAME_ENCODING_ERROR; ignore smaller limits; no excess stream creation and close on peer excess | `Violation`, `prepare`, `MachineStep` |
+| 9000 19.13 | STREAM_DATA_BLOCKED on send-only stream closes with STREAM_STATE_ERROR | `IdError`, `Violation`, `MachineStep` |
+| 9000 19.14 | STREAMS_BLOCKED above two to the sixtieth closes with STREAM_LIMIT_ERROR or FRAME_ENCODING_ERROR | `Violation`, `MachineStep` |
+
 ## INTERFACE
 
 One endpoint of one QUIC connection, between its application and its packet
@@ -19,7 +59,7 @@ The caller drains them without changing stream state. Every emitted frame is
 handed to recovery before further engine inputs are processed.
 
 `Frame` mirrors the stream-related constructors of `QuicSpec.Frame` in
-`protocols/quic/verification/spec/Spec.lean`; `Dir` mirrors `QuicSpec.Dir`.
+`protocols/quic/verification/spec/QuicProtoSpec.lean`; `Dir` mirrors `QuicSpec.Dir`.
 The constructors have the same names, field order and meaning. STREAM byte
 lists are `QuicSpec.Bytes` (List UInt8). `Parameters` is the decoded subset of
 RFC 9000 section 18.2 described below; the protocol spec has no corresponding
@@ -1895,6 +1935,72 @@ theorem tick_advances (h : MachineStep m (.tick elapsed count) effects next) :
 /-- RFC 9000 section 3.3: a closed connection emits no more stream frames. -/
 theorem closed_input_absorbing (closed : m.closed = true) :
     input c m frame = (m, []) := by simp [input, closed]
+
+/-! ## RFC examples and rejected runs -/
+
+/-- RFC 9000 section 3.1, Figure 2: a complete clean sender run. -/
+private def cleanSendRun : List (SendState × SendMessage × SendState) :=
+  [(.ready, .data, .send), (.send, .finish, .dataSent),
+   (.dataSent, .acknowledge, .dataReceived)]
+
+example : ∀ edge ∈ cleanSendRun, SendStep edge.1 edge.2.1 edge.2.2 := by
+  intro edge member
+  simp only [cleanSendRun, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl
+  · exact .data (.inl rfl)
+  · exact .finish (.inr rfl)
+  · exact .acknowledge
+
+/-- RFC 9000 section 3.3: a terminal sender cannot restart the run. -/
+private def reopenedSendRun : List (SendState × SendMessage × SendState) :=
+  cleanSendRun ++ [(.dataReceived, .data, .send)]
+
+example : ¬ (∀ edge ∈ reopenedSendRun, SendStep edge.1 edge.2.1 edge.2.2) := by
+  intro valid
+  have bad := valid (.dataReceived, .data, .send) (by simp [reopenedSendRun])
+  cases bad with
+  | data allowed => cases allowed <;> contradiction
+
+/-- RFC 9000 section 3.2, Figure 3: FIN, complete reassembly, then application read. -/
+example : ReceiveStep .receive .fin .sizeKnown ∧
+    ReceiveStep .sizeKnown .complete .dataReceived ∧
+    ReceiveStep .dataReceived .read .dataRead :=
+  ⟨.fin, .complete, .read⟩
+
+/-- RFC 9000 section 19.11: server uni limit three permits three, seven,
+and eleven but rejects fifteen at preparation, including its implicit lower streams. -/
+private def threeStreams : Parameters := ⟨100, 100, 100, 100, 3, 3⟩
+
+example : (prepare (init false threeStreams threeStreams) 11 false).isOk = true := by
+  decide
+
+example : prepare (init false threeStreams threeStreams) 15 false = .error .streamLimit := by
+  rfl
+
+example : createdIds (init true threeStreams threeStreams) 11 = [3, 7, 11] := by
+  rfl
+
+example : MachineStep (openThrough (init true threeStreams threeStreams) 7) (.open .uni)
+    [.deliver (.opened 11 true)]
+    { openThrough (openThrough (init true threeStreams threeStreams) 7) 11 with
+      openDemand := Function.update (init true threeStreams threeStreams).openDemand .uni false } := by
+  exact .open rfl rfl (by decide) rfl
+
+example : ¬ ∃ after, MachineStep (openThrough (init true threeStreams threeStreams) 11)
+    (.open .uni) [.deliver (.opened 15 true)] after := by
+  rintro ⟨after, bad⟩
+  cases bad with
+  | stream _ _ step _ _ _ => cases step
+  | «open» live kind credit name =>
+    subst kind
+    have impossible : ¬ ((openThrough (init true threeStreams threeStreams) 11).nextNames 3 <
+        (openThrough (init true threeStreams threeStreams) 11).nameLimit 3) := by decide
+    exact impossible credit.1
+
+/-- RFC 9000 section 2.2: gap and duplicate input do not invent missing bytes. -/
+example : insertBytes (fun _ => none) 2 [10, 11] 0 = none ∧
+    insertBytes (insertBytes (fun _ => none) 2 [10, 11]) 2 [99] 2 = some 10 := by
+  decide
 
 end
 
