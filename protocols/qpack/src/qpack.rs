@@ -1,14 +1,14 @@
 //! QPACK instructions and field lines, RFC 9204.
 //! Parsers retain positions and Huffman flags; the connection table owns decoded entries.
-use fictionet_proto_hpack::hpack::Literal;
-use fictionet_proto_huffman::huffman::{self, Decode, Encode};
-use fictionet_proto_prefix_int::prefix_int::{self, Integer, PutInteger};
 use fictionet_codec::Emit;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_core::{SM, Source, Time};
+use fictionet_proto_hpack::hpack::Literal;
+use fictionet_proto_huffman::huffman::{self, Decode, Encode};
+use fictionet_proto_prefix_int::prefix_int::{self, Integer, PutInteger};
 extern crate alloc;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;

@@ -3,12 +3,12 @@
 //! Parsers retain values and absolute spans. The byte holder calls `check`
 //! after each event to validate comparisons between encoded fields.
 
-use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time as Now};
+use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
 
 pub const MAX_CERT: usize = 64 * 1024;
 pub const MAX_CRL: usize = asn1::MAX_INPUT;

@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 use core::fmt::Debug;
+use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Value, View};
-use fictionet_codec::layout::Layout;
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{Piece, Time};
 use std::vec::Vec;
@@ -310,10 +310,7 @@ where
     }
 }
 
-pub fn property<'wire, L>(
-    value: &L::Value,
-    source: &'wire [u8],
-) -> Result<Vec<u8>, L::Error>
+pub fn property<'wire, L>(value: &L::Value, source: &'wire [u8]) -> Result<Vec<u8>, L::Error>
 where
     L: Layout<'wire>,
     L::Value: core::fmt::Debug + PartialEq,
