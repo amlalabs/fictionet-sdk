@@ -35,6 +35,13 @@ folding here. `AsciiBoundary` states the boundary without supplying an IDNA
 algorithm or an axiom. A caller must not treat ASCII LDH syntax as proof that
 an A-label is valid Punycode.
 
+`Inputs` supplies the actual translated argument types and conversion-only
+views. Obligations quantify over every such input, including malformed
+protocol data; they do not require a machine slice for an unrepresentable
+unbounded mathematical list. The closing proof must instantiate these types
+with the real translated types and audit the views as structural conversions.
+An empty surrogate input type or a view that validates, normalizes, parses or
+discards input is not a conversion and cannot establish refinement.
 `Implementation` exposes total observations as `Option`: `none` represents
 failure, including panic or divergence in a translated implementation.
 `Conforms` at the end requires `some` with the specified result on every
@@ -551,63 +558,75 @@ theorem exact_dnsId_example :
 
 /-! The implementation boundary. Each function returns `some` even when its
 answer is false. Invalid inputs must not be represented as evaluation failure.
-Names and bytes here are converted values, never a second implementation. -/
+Returned names and bytes are converted values, never a second implementation. -/
+
+/-- Representation boundary for the RFC rules in the MUST table. The views
+only project stored octets, label boundaries and fields from actual translated
+arguments. The implementation proof supplies these conversions explicitly. -/
+structure Inputs where
+  Octets : Type
+  Names : Type
+  ServerNames : Type
+  octets : Octets → Bytes
+  names : Names → Name
+  serverNames : ServerNames → List ServerName
 
 /-- RFC rules in the table: observations of the future translated helper. -/
-structure Implementation where
-  labelValid : Label → Option Bool
-  nameValid : Name → Option Bool
-  uncompressed : Name → Option (Option Bytes)
+structure Implementation (input : Inputs) where
+  labelValid : input.Octets → Option Bool
+  nameValid : input.Names → Option Bool
+  uncompressed : input.Names → Option (Option Bytes)
   foldCase : Byte → Option Byte
-  caseEqual : Bytes → Bytes → Option Bool
-  sameName : Name → Name → Option Bool
-  preferredLabel : Label → Option Bool
-  preferredName : Bytes → Option Bool
-  hostLabel : Label → Option Bool
-  hostName : Bytes → Option Bool
-  absoluteHostName : Bytes → Option Bool
-  sniHostName : Bytes → Option Bool
-  sniListValid : List ServerName → Option Bool
-  certificateDnsName : Bool → DnsIdentity → SanEncoding → Bytes → Option Bool
-  dnsIdMatch : WildcardPolicy → Bytes → Bytes → Option Bool
-  commonNameMatch : WildcardPolicy → Bool → Bool → Bytes → Bytes → Option Bool
-  regName : Bytes → Option Bool
-  uriHost : Bytes → Option Bool
-  httpHost : Bytes → Option Bool
-  httpUriHost : Bytes → Option Bool
-  sameRegName : RegNameComparison → Bytes → Bytes → Option Bool
+  caseEqual : input.Octets → input.Octets → Option Bool
+  sameName : input.Names → input.Names → Option Bool
+  preferredLabel : input.Octets → Option Bool
+  preferredName : input.Octets → Option Bool
+  hostLabel : input.Octets → Option Bool
+  hostName : input.Octets → Option Bool
+  absoluteHostName : input.Octets → Option Bool
+  sniHostName : input.Octets → Option Bool
+  sniListValid : input.ServerNames → Option Bool
+  certificateDnsName : Bool → DnsIdentity → SanEncoding → input.Octets → Option Bool
+  dnsIdMatch : WildcardPolicy → input.Octets → input.Octets → Option Bool
+  commonNameMatch : WildcardPolicy → Bool → Bool → input.Octets → input.Octets → Option Bool
+  regName : input.Octets → Option Bool
+  uriHost : input.Octets → Option Bool
+  httpHost : input.Octets → Option Bool
+  httpUriHost : input.Octets → Option Bool
+  sameRegName : RegNameComparison → input.Octets → input.Octets → Option Bool
 
 /-- Every obligation is unconditional in its input. No validity or soundness
 hypothesis hides protocol logic in conversion. Relational predicates require
 both acceptance and rejection; a function that always rejects cannot conform.
 RFC sources and scope for every field are given by the MUST table above. -/
-structure Conforms (impl : Implementation) : Prop where
-  labelSyntax : ∀ l, impl.labelValid l = some (labelValid l)
-  nameSyntax : ∀ n, impl.nameValid n = some (nameValid n)
-  directEncoding : ∀ n, impl.uncompressed n = some (uncompressed n)
+structure Conforms (input : Inputs) (impl : Implementation input) : Prop where
+  labelSyntax : ∀ l, impl.labelValid l = some (labelValid (input.octets l))
+  nameSyntax : ∀ n, impl.nameValid n = some (nameValid (input.names n))
+  directEncoding : ∀ n, impl.uncompressed n = some (uncompressed (input.names n))
   octetCase : ∀ b, impl.foldCase b = some (foldCase b)
-  byteComparison : ∀ a b, impl.caseEqual a b = some (caseEqual a b)
-  labelComparison : ∀ a b, impl.sameName a b = some (sameName a b)
-  originalLabel : ∀ l, impl.preferredLabel l = some (preferredLabel l)
-  originalName : ∀ s, impl.preferredName s = some (preferredName s)
-  hostLabelSyntax : ∀ l, impl.hostLabel l = some (hostLabel l)
-  hostNameSyntax : ∀ s, impl.hostName s = some (hostName s)
-  absoluteNameSyntax : ∀ s, impl.absoluteHostName s = some (absoluteHostName s)
-  sniSyntax : ∀ s, impl.sniHostName s = some (sniHostName s)
-  sniListSyntax : ∀ ns, impl.sniListValid ns = some (sniListValid ns)
+  byteComparison : ∀ a b, impl.caseEqual a b = some (caseEqual (input.octets a) (input.octets b))
+  labelComparison : ∀ a b, impl.sameName a b = some (sameName (input.names a) (input.names b))
+  originalLabel : ∀ l, impl.preferredLabel l = some (preferredLabel (input.octets l))
+  originalName : ∀ s, impl.preferredName s = some (preferredName (input.octets s))
+  hostLabelSyntax : ∀ l, impl.hostLabel l = some (hostLabel (input.octets l))
+  hostNameSyntax : ∀ s, impl.hostName s = some (hostName (input.octets s))
+  absoluteNameSyntax : ∀ s, impl.absoluteHostName s = some (absoluteHostName (input.octets s))
+  sniSyntax : ∀ s, impl.sniHostName s = some (sniHostName (input.octets s))
+  sniListSyntax : ∀ ns, impl.sniListValid ns = some (sniListValid (input.serverNames ns))
   certificateSyntax : ∀ choice identity encoding s,
     ∃ answer, impl.certificateDnsName choice identity encoding s = some answer ∧
-      (answer = true ↔ certificateDnsName choice identity encoding s)
+      (answer = true ↔ certificateDnsName choice identity encoding (input.octets s))
   certificateMatching : ∀ p presented reference,
     ∃ answer, impl.dnsIdMatch p presented reference = some answer ∧
-      (answer = true ↔ dnsIdMatch p presented reference)
+      (answer = true ↔ dnsIdMatch p (input.octets presented) (input.octets reference))
   commonNameFallback : ∀ p allow san cn reference,
     ∃ answer, impl.commonNameMatch p allow san cn reference = some answer ∧
-      (answer = true ↔ commonNameMatch p allow san cn reference)
-  regNameSyntax : ∀ s, impl.regName s = some (regName s)
-  uriHostSyntax : ∀ s, impl.uriHost s = some (uriHost s)
-  hostFieldSyntax : ∀ s, impl.httpHost s = some (httpHost s)
-  httpUriSyntax : ∀ s, impl.httpUriHost s = some (httpUriHost s)
-  regNameComparison : ∀ choice a b, impl.sameRegName choice a b = some (sameRegName choice a b)
+      (answer = true ↔ commonNameMatch p allow san (input.octets cn) (input.octets reference))
+  regNameSyntax : ∀ s, impl.regName s = some (regName (input.octets s))
+  uriHostSyntax : ∀ s, impl.uriHost s = some (uriHost (input.octets s))
+  hostFieldSyntax : ∀ s, impl.httpHost s = some (httpHost (input.octets s))
+  httpUriSyntax : ∀ s, impl.httpUriHost s = some (httpUriHost (input.octets s))
+  regNameComparison : ∀ choice a b,
+    impl.sameRegName choice a b = some (sameRegName choice (input.octets a) (input.octets b))
 
 end DomainNames
