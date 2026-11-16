@@ -116,7 +116,8 @@ Sources (cited as [APP] and [TCP] below):
    available, and the server closing the connection). `SeparateFlows` is the
    connection rule of [TCP] 4.2.1 rule 5.
 6. INTERFACE, at the end (`Modbus.Interface`): the codec as the engine
-   uses it, the engine's TCP messages as wire messages, and
+   uses it, a connection's received bytes as ADUs (`readStream`), the
+   engine's TCP messages as wire messages, and
    `CodecObligations`, what a codec implementation proves.
 
 ## Scope
@@ -2044,7 +2045,9 @@ structure Codec where
   encodeAdu : Adu → Option Bytes
 
 /-- An exception response PDU: the response function code, then the
-exception code ([APP] 4.1, 7; `ResponseAdu`). -/
+exception code ([APP] 4.1, 7). The function code is `exceptionFcByte` of
+the request's; the response header around it is the engine package's
+`Modbus.ResponseAdu` (`ModbusEngineSpec.Application`). -/
 def exceptionPdu (fc : Nat) (code : Byte) : Bytes := [Wire.byte fc, code]
 
 /-- A request the decoder accepts is one to 253 bytes long ([APP] 4.1). -/
@@ -2145,6 +2148,245 @@ theorem decodeFrame_adu {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a
     rw [this, hback]
     simp
   · cases h
+
+/-! ### A connection's received bytes ([TCP] 3.1.2)
+
+What the engine assumes of the layer below: a connection's received bytes
+become complete ADUs, each once, in stream order, including every ADU
+already buffered without another read ("additional length information is
+carried in the MBAP header to allow the recipient to recognize message
+boundaries even if the message has been split into multiple packets or
+if multiple messages are packed into a single packet", [TCP] 3.1.2).
+`readStream` is that reading, by repeated `decodeFrame`. -/
+
+/-- The MBAP header fields of a frame the stream reader refused
+([TCP] 3.1.3). -/
+structure Header where
+  transactionId : Nat
+  protocolId : Nat
+  unitId : Byte
+  deriving DecidableEq, Repr
+
+/-- How a connection's received bytes end, after their complete ADUs. -/
+inductive StreamEnd where
+  /-- An incomplete ADU, kept until more bytes arrive. -/
+  | needMore (rest : Bytes)
+  /-- A Length field no ADU can have ([TCP] 3.1.3, [APP] 4.1), with the
+  header that carried it. The Length field is the only message boundary
+  on the stream ([TCP] 3.1.2), so no later byte of the connection can be
+  framed. -/
+  | error (e : FrameError) (header : Header)
+  deriving DecidableEq, Repr
+
+theorem decodeFrame_adu_shorter {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a rest) :
+    rest.length < bs.length := by
+  obtain ⟨-, rfl⟩ := decodeFrame_adu h
+  simp only [encodeAdu, List.length_append, List.length_cons, List.length_nil]
+  omega
+
+/-- The complete ADUs at the head of a connection's received bytes, in
+stream order, and how the bytes end ([TCP] 3.1.2-3.1.3). -/
+def readStream : Bytes → List Adu × StreamEnd
+  | t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail =>
+    match h : decodeFrame (t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail) with
+    | .adu a rest =>
+      have := decodeFrame_adu_shorter h
+      let r := readStream rest
+      (a :: r.1, r.2)
+    | .needMore => ([], .needMore (t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail))
+    | .error e => ([], .error e ⟨be16 t1 t0, be16 p1 p0, u⟩)
+  | bs => ([], .needMore bs)
+termination_by bs => bs.length
+decreasing_by simp only [List.length_cons] at *; omega
+
+theorem readStream_of_adu {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a rest) :
+    readStream bs = (a :: (readStream rest).1, (readStream rest).2) := by
+  match bs, h with
+  | t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail, h =>
+    rw [readStream.eq_def]; dsimp only; split <;> simp_all
+  | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h | [_, _, _, _, _], h
+  | [_, _, _, _, _, _], h => simp [decodeFrame] at h
+
+theorem readStream_of_needMore {bs : Bytes} (h : decodeFrame bs = .needMore) :
+    readStream bs = ([], .needMore bs) := by
+  match bs, h with
+  | t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail, h =>
+    rw [readStream.eq_def]; dsimp only; split <;> simp_all
+  | [], _ | [_], _ | [_, _], _ | [_, _, _], _ | [_, _, _, _], _ | [_, _, _, _, _], _
+  | [_, _, _, _, _, _], _ => rw [readStream.eq_def]
+
+theorem readStream_of_error {bs : Bytes} {e : FrameError} (h : decodeFrame bs = .error e) :
+    ∃ t1 t0 p1 p0 l1 l0 u tail, bs = t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail ∧
+      readStream bs = ([], .error e ⟨be16 t1 t0, be16 p1 p0, u⟩) := by
+  match bs, h with
+  | t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail, h =>
+    refine ⟨t1, t0, p1, p0, l1, l0, u, tail, rfl, ?_⟩
+    rw [readStream.eq_def]; dsimp only; split <;> simp_all
+  | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h | [_, _, _, _, _], h
+  | [_, _, _, _, _, _], h => simp [decodeFrame] at h
+
+/-- A whole ADU at the head stays one when more bytes arrive. -/
+theorem decodeFrame_append_adu {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a rest)
+    (more : Bytes) : decodeFrame (bs ++ more) = .adu a (rest ++ more) := by
+  obtain ⟨hw, rfl⟩ := decodeFrame_adu h
+  rw [List.append_assoc]
+  exact decodeFrame_encodeAdu a _ hw
+
+/-- A refused header stays refused when more bytes arrive. -/
+theorem decodeFrame_append_error {bs : Bytes} {e : FrameError} (h : decodeFrame bs = .error e)
+    (more : Bytes) : decodeFrame (bs ++ more) = .error e := by
+  match bs, h with
+  | t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail, h =>
+    simp only [decodeFrame, List.cons_append] at h ⊢
+    by_cases hs : be16 l1 l0 < 2
+    · simp only [hs, ite_true] at h ⊢; exact h
+    by_cases hb : be16 l1 l0 > maxPduLength + 1
+    · simp only [hs, hb, ite_true, ite_false] at h ⊢; exact h
+    by_cases hm : tail.length < be16 l1 l0 - 1
+    · simp only [hs, hb, hm, ite_true, ite_false] at h; cases h
+    · simp only [hs, hb, hm, ite_false] at h; cases h
+  | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h | [_, _, _, _, _], h
+  | [_, _, _, _, _, _], h => simp [decodeFrame] at h
+
+/-- Reading in pieces reads the same ADUs as reading at once: the bytes
+kept after one read, with the bytes that arrive next, give exactly the
+rest of the stream ([TCP] 3.1.2). No ADU is read twice, skipped or
+reordered, however the stream is split into reads. -/
+theorem readStream_append_needMore {bs rest : Bytes} {adus : List Adu}
+    (h : readStream bs = (adus, .needMore rest)) (more : Bytes) :
+    readStream (bs ++ more) =
+      (adus ++ (readStream (rest ++ more)).1, (readStream (rest ++ more)).2) := by
+  induction bs using (measure List.length).wf.induction generalizing adus with
+  | h bs ih =>
+  match hf : decodeFrame bs with
+  | .adu a r =>
+    rw [readStream_of_adu hf] at h
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, h2⟩ := h
+    rw [readStream_of_adu (decodeFrame_append_adu hf more),
+      ih r (decodeFrame_adu_shorter hf) (Prod.ext rfl h2)]
+    simp
+  | .needMore =>
+    rw [readStream_of_needMore hf] at h
+    simp only [Prod.mk.injEq, StreamEnd.needMore.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp
+  | .error e =>
+    obtain ⟨_, _, _, _, _, _, _, _, -, he⟩ := readStream_of_error hf
+    rw [he] at h; cases h
+
+/-- After a refused header, more bytes change nothing ([TCP] 3.1.2). -/
+theorem readStream_append_error {bs : Bytes} {adus : List Adu} {e : FrameError} {hd : Header}
+    (h : readStream bs = (adus, .error e hd)) (more : Bytes) :
+    readStream (bs ++ more) = (adus, .error e hd) := by
+  induction bs using (measure List.length).wf.induction generalizing adus with
+  | h bs ih =>
+  match hf : decodeFrame bs with
+  | .adu a r =>
+    rw [readStream_of_adu hf] at h
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, h2⟩ := h
+    rw [readStream_of_adu (decodeFrame_append_adu hf more),
+      ih r (decodeFrame_adu_shorter hf) (Prod.ext rfl h2)]
+  | .needMore =>
+    rw [readStream_of_needMore hf] at h; cases h
+  | .error e' =>
+    obtain ⟨t1, t0, p1, p0, l1, l0, u, tail, rfl, he⟩ := readStream_of_error hf
+    obtain ⟨_, _, _, _, _, _, _, _, hb, he'⟩ :=
+      readStream_of_error (decodeFrame_append_error hf more)
+    rw [he] at h
+    simp only [List.cons_append, List.cons.injEq] at hb
+    obtain ⟨rfl, rfl, rfl, rfl, -, -, rfl, -⟩ := hb
+    rw [he', ← h]
+
+/-- Every ADU read is well formed, and the ADUs and the kept bytes are
+exactly the bytes received ([TCP] 3.1.2-3.1.3). -/
+theorem readStream_bytes {bs rest : Bytes} {adus : List Adu}
+    (h : readStream bs = (adus, .needMore rest)) :
+    (∀ a ∈ adus, a.WellFormed) ∧ bs = adus.flatMap encodeAdu ++ rest := by
+  induction bs using (measure List.length).wf.induction generalizing adus with
+  | h bs ih =>
+  match hf : decodeFrame bs with
+  | .adu a r =>
+    rw [readStream_of_adu hf] at h
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, h2⟩ := h
+    obtain ⟨hw, hb⟩ := decodeFrame_adu hf
+    obtain ⟨ihw, ihb⟩ := ih r (decodeFrame_adu_shorter hf) (Prod.ext rfl h2)
+    refine ⟨?_, ?_⟩
+    · intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact hw
+      · exact ihw x hx
+    · rw [hb]; simp only [List.flatMap_cons, List.append_assoc]; exact congrArg (encodeAdu a ++ ·) ihb
+  | .needMore =>
+    rw [readStream_of_needMore hf] at h
+    simp only [Prod.mk.injEq, StreamEnd.needMore.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp
+  | .error e =>
+    obtain ⟨_, _, _, _, _, _, _, _, -, he⟩ := readStream_of_error hf
+    rw [he] at h; cases h
+
+/-- Every ADU read is well formed, however the bytes end. -/
+theorem readStream_wellFormed {bs : Bytes} {a : Adu} (h : a ∈ (readStream bs).1) :
+    a.WellFormed := by
+  induction bs using (measure List.length).wf.induction with
+  | h bs ih =>
+  match hf : decodeFrame bs with
+  | .adu b r =>
+    rw [readStream_of_adu hf] at h
+    rcases List.mem_cons.mp h with rfl | hx
+    · exact (decodeFrame_adu hf).1
+    · exact ih r (decodeFrame_adu_shorter hf) hx
+  | .needMore => rw [readStream_of_needMore hf] at h; cases h
+  | .error e =>
+    obtain ⟨_, _, _, _, _, _, _, _, -, he⟩ := readStream_of_error hf
+    rw [he] at h; cases h
+
+/-- The kept bytes hold no whole ADU: every ADU already buffered is read
+([TCP] 3.1.2). -/
+theorem readStream_needMore {bs rest : Bytes} (h : (readStream bs).2 = .needMore rest) :
+    decodeFrame rest = .needMore := by
+  induction bs using (measure List.length).wf.induction with
+  | h bs ih =>
+  match hf : decodeFrame bs with
+  | .adu a r =>
+    rw [readStream_of_adu hf] at h
+    exact ih r (decodeFrame_adu_shorter hf) h
+  | .needMore =>
+    rw [readStream_of_needMore hf] at h
+    cases h; exact hf
+  | .error e =>
+    obtain ⟨_, _, _, _, _, _, _, _, -, he⟩ := readStream_of_error hf
+    rw [he] at h; cases h
+
+/-- A well-formed ADU's bytes are read as that ADU, then the rest. -/
+theorem readStream_encodeAdu (a : Adu) (rest : Bytes) (h : a.WellFormed) :
+    readStream (encodeAdu a ++ rest) = (a :: (readStream rest).1, (readStream rest).2) :=
+  readStream_of_adu (decodeFrame_encodeAdu a rest h)
+
+-- [TCP] 3.1.2: two ADUs packed into one read (the [TCP] 4.4.1.2 example
+-- header, transactions 0x1501 and 0x1502) are both read, and the start of
+-- a third waits for more bytes.
+example : readStream [0x15, 0x01, 0x00, 0x00, 0x00, 0x06, 0xFF, 0x03, 0x00, 0x04, 0x00, 0x01,
+    0x15, 0x02, 0x00, 0x00, 0x00, 0x06, 0xFF, 0x03, 0x00, 0x04, 0x00, 0x01, 0x15, 0x03] =
+    ([⟨0x1501, 0, 0xFF, [0x03, 0x00, 0x04, 0x00, 0x01]⟩,
+      ⟨0x1502, 0, 0xFF, [0x03, 0x00, 0x04, 0x00, 0x01]⟩], .needMore [0x15, 0x03]) := by
+  show readStream (encodeAdu ⟨0x1501, 0, 0xFF, [0x03, 0x00, 0x04, 0x00, 0x01]⟩ ++
+    (encodeAdu ⟨0x1502, 0, 0xFF, [0x03, 0x00, 0x04, 0x00, 0x01]⟩ ++ [0x15, 0x03])) = _
+  rw [readStream_encodeAdu _ _ (by decide), readStream_encodeAdu _ _ (by decide),
+    readStream_of_needMore (bs := [0x15, 0x03]) rfl]
+
+-- [TCP] figure 16: an MBAP Length of 1 ends the stream with its header.
+example : readStream [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF, 0x03] =
+    ([], .error (.lengthTooSmall 1) ⟨1, 0, 0xFF⟩) := by
+  obtain ⟨t1, t0, p1, p0, l1, l0, u, tail, hb, he⟩ :=
+    readStream_of_error (bs := [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF, 0x03])
+      (e := .lengthTooSmall 1) (by decide)
+  simp only [List.cons.injEq] at hb
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hb
+  rw [he]; rfl
 
 private theorem be16_lt (x y : Byte) : be16 x y < 65536 := by
   simpa using Wire.beNat_lt [x, y]
