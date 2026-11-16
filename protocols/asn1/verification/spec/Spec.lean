@@ -19,14 +19,16 @@ definition names its source.
 
 * `readTlv` reads one identifier, length and contents (X.690 8.1, 10.1) and
   says which header defect stops it.
-* `PrimDecodes` states, for each primitive type in scope, exactly which
-  contents octets are valid DER and the value they denote.
-* `Enc` states which tree of TLVs encodes a value of a schema. Since DER
-  allows no alternative encodings (X.690 7.4, with no exception), this is
-  also what an encoder must produce. For TeletexString, X.690 11.4 fixes the
-  escape sequences and shifts (`teletexDerCoding`).
-  `Decodes` turns it into bytes. An absent DEFAULT component decodes to its
-  default value, and a component whose value is its default is left out.
+* `PrimDecodes` states primitive contents and their values, subject to the
+  remaining character-standard precision requirements below.
+* `Enc` and `Decodes` describe receiver acceptance: DER for assigned types,
+  and the visible envelope rules for unknown SEQUENCE additions. Those
+  envelopes do not certify DER for an unknown actual type.
+* `Encodes` states the sender's strict DER obligation. It closes opaque
+  extension tails recursively, so the sender must list every component it
+  emits and resolve every open field's assigned type. DER allows no
+  alternative encodings of a value (X.690 7.4). An absent DEFAULT component
+  decodes to its default value, and a default value is left out of encoding.
 * `Fails` states which errors a decoder may report for an input that is not a
   valid encoding. Where several rules are broken at once, each of the matching
   errors is allowed; X.690 defines no error codes and fixes no checking order.
@@ -44,6 +46,23 @@ UniversalString, BMPString, UTCTime, GeneralizedTime, SEQUENCE (with and
 without an extension marker), SEQUENCE OF, SET, SET OF, CHOICE, explicitly and
 implicitly tagged types, and open types (ANY / ANY DEFINED BY, X.690 8.15),
 with SIZE constraints on strings and on SEQUENCE OF / SET OF.
+
+The user of ASN.1 has not permitted announcers in this profile. X.690
+8.23.5.4 forbids them without that explicit permission; its note leaves
+application protocols to specify the manner of any permitted use.
+
+## Remaining character-standard precision requirements
+
+The UCS predicates reject surrogates and permanent noncharacters, but do
+not yet restrict graphic characters to the assigned repertoire of the
+dated ISO/IEC 10646:2003 reference (X.680 41.6, 41.7; ISO/IEC 10646 7 b)).
+The external identifier collections referenced by some ISO/IEC 6429 control
+parameters are not checked by `csiParameters`. Its decimal separator form
+does not specify other application-defined separator conventions (5.4.2 b)).
+The abstract identity and SIZE of Teletex control sequences across their
+permitted spellings still require reconciliation with X.680 3.8.2, 39 and
+51.5.4. These are unresolved precision requirements, not scope exclusions;
+the current character clauses must not be treated as a complete DER oracle.
 
 ## Left out, with reasons
 
@@ -75,14 +94,6 @@ with SIZE constraints on strings and on SEQUENCE OF / SET OF.
   certain numbers): X.690 8.1.1.4 says constraints do not change encodings,
   and those checks belong to the format that sets them. SIZE is kept because
   X.509 uses SIZE (1..MAX) to forbid empty lists.
-* Two cells of registration 165 (TeletexString). The register entry says the
-  set has 8446 characters, 128 of them half-width (its 1.10). Its published
-  scan cuts off the last column of every chart section (columns 19, 38, 57
-  and 76), and the visible cells plus the counts the entry states fix all but
-  two cells, which must lie among row 11 columns 38, 57 and 76. Which two is
-  not recoverable from the register as published, so `ir165Rows` lists the
-  8444 cells that are fixed and leaves those three out. This is an open item:
-  it needs a legible copy of the register's 165 chart.
 
 ## Sources besides X.690 and X.680
 
@@ -97,6 +108,14 @@ with SIZE constraints on strings and on SEQUENCE OF / SET OF.
   and the final bytes it allocates (Tables 3 and 4).
 * CCITT Rec. T.61 (11/88), which ISO-IR 103 note 3 refers to for the
   diacritical mark combinations (4.1.3.1 and Annex B, Figure B-1).
+* ISO/IEC 6937:1994, 8.1, 8.3 and Table 4: the ISO-IR 156 diacritical mark
+  combinations and spacing forms. Clause 10.3 identifies registration 156;
+  ISO/IEC 2375:2003 1.6 explains that registrations identify the documents
+  specifying their rules of use.
+* ITU-T T.52 (03/93), 7.2.2 and 8.3: the complete code table for ISO-IR 165.
+  It specifies 8444 characters and shows all columns, including the empty
+  cells after row 11 cell 32. The registration scan's counts of 8446 and
+  128 half-width characters do not agree with this complete table.
 -/
 
 namespace Asn1Spec
@@ -237,6 +256,9 @@ inductive Error where
   | integerEmpty
   /-- INTEGER or ENUMERATED not in the fewest octets (X.690 8.3.2, 8.4). -/
   | integerNotMinimal
+  /-- An ENUMERATED associated integer is not one of the declared values
+  (X.680 20.1, 20.2, 20.8; X.690 8.4). -/
+  | invalidEnumeratedValue
   /-- NULL with contents octets (X.690 8.8.2). -/
   | nullNotEmpty
   /-- BIT STRING with no initial octet (X.690 8.6.2). -/
@@ -487,10 +509,11 @@ structure GenTime where
   fraction : List Nat
   deriving DecidableEq, Repr
 
-/-- One character of a TeletexString value. X.680 41 Table 8 defines the type
-by registrations of the ISO International Register; a character is a cell of
-one of their code tables (X.680 43.2: a character corresponds to a cell,
-control or graphic, combining or not). The ISO/IEC 2022 code extension
+/-- One element of a TeletexString value. X.680 41 Table 8 defines the type
+by registrations of the ISO International Register. Combining graphic
+characters remain separate characters of those collections (ISO/IEC 2022
+6.3.1 and 6.3.3), including for SIZE (X.680 51.5.4).
+The ISO/IEC 2022 code extension
 functions (designating escape sequences, LS0, LS1, SS2, SS3) select tables
 and are not characters. -/
 inductive TeletexElem where
@@ -580,7 +603,8 @@ inductive Presence where
 inductive Schema where
   | boolean
   | integer
-  | enumerated
+  /-- The distinct associated integers of the enumeration (X.680 20). -/
+  | enumerated (values : List Int)
   /-- `namedBits` is true for a BIT STRING type with a named bit list, the case
   X.680 22.7 and X.690 11.2.2 refer to. The size counts bits. -/
   | bitString (namedBits : Bool) (size : SizeRange)
@@ -592,9 +616,10 @@ inductive Schema where
   | string (kind : StringKind) (size : SizeRange)
   | utcTime
   | generalizedTime
-  /-- ANY, ANY DEFINED BY, or an open type field: any one complete
-  encoding (X.690 8.15). -/
-  | openType
+  /-- An open field with its assigned type resolved by the enclosing format
+  (for example from an object identifier). X.690 8.15 requires the encoding
+  of that type, including its DER restrictions. -/
+  | openType (assigned : Schema)
   /-- SEQUENCE; `extensible` is true when the type has an extension marker
   after the listed components (X.680 25). -/
   | sequence (fields : List (Schema × Presence)) (extensible : Bool)
@@ -603,6 +628,34 @@ inductive Schema where
   | setOf (item : Schema) (size : SizeRange)
   | choice (alternatives : List Schema)
   | tagged (tag : Tag) (mode : TagMode) (inner : Schema)
+
+/-- The sender's complete schema: preserve every listed component and its
+presence, recursively resolve its type, and disable opaque extension tails.
+X.690 8.9.2 and 8.9.3 encode the specified SEQUENCE components in order;
+X.680 25 and 52 permit a sender's schema to list its extension additions.
+An extension marker does not change the encoding of those listed values.
+X.690 8.15 requires open fields to use their assigned types, also closed
+here. DEFAULT values are preserved; `EncoderCorrect` requires this closed
+schema to be well formed, so unresolved defaults cannot be emitted. -/
+def Schema.closed : Schema → Schema
+  | .openType s => .openType s.closed
+  | .sequence fs _ => .sequence (fs.map (fun f => (f.1.closed, f.2))) false
+  | .sequenceOf s sz => .sequenceOf s.closed sz
+  | .set fs => .set (fs.map (fun f => (f.1.closed, f.2)))
+  | .setOf s sz => .setOf s.closed sz
+  | .choice alts => .choice (alts.map Schema.closed)
+  | .tagged t m s => .tagged t m s.closed
+  | s => s
+termination_by s => sizeOf s
+decreasing_by
+  all_goals
+    first
+    | decreasing_tactic
+    | simp_wf
+      have h := List.sizeOf_lt_of_mem ‹_ ∈ _›
+      cases ‹Schema × Presence›
+      simp_all only [Prod.mk.sizeOf_spec]
+      omega
 
 /-! ## Primitive types: valid contents and their values -/
 
@@ -658,7 +711,7 @@ def PrimKind.ofUniversal : Nat → Option PrimKind
 def Schema.primKind : Schema → Option PrimKind
   | .boolean => some .boolean
   | .integer => some .integer
-  | .enumerated => some .enumerated
+  | .enumerated _ => some .enumerated
   | .bitString nb _ => some (.bitString nb)
   | .octetString _ => some .octetString
   | .null => some .null
@@ -725,6 +778,11 @@ def OidContent (c : Bytes) (arcs : List Nat) : Prop :=
 excluded (ISO/IEC 10646 clause 9 code space; Annex D for UTF-8). -/
 def IsScalar (ch : Nat) : Prop := ch ≤ 0x10FFFF ∧ ¬ (0xD800 ≤ ch ∧ ch ≤ 0xDFFF)
 
+/-- ISO/IEC 10646:2003 7 a) and 8 permanently reserve the last two code
+positions of every plane and FDD0 to FDEF. These are not coded characters. -/
+def IsNoncharacter (ch : Nat) : Prop :=
+  ch % 0x10000 = 0xFFFE ∨ ch % 0x10000 = 0xFFFF ∨ (0xFDD0 ≤ ch ∧ ch ≤ 0xFDEF)
+
 /-- The UTF-8 octets of a scalar value in the smallest number of octets
 (X.690 8.23.10; ISO/IEC 10646 Annex D, the same form as RFC 3629 3). -/
 def utf8Encode (ch : Nat) : List Nat :=
@@ -733,27 +791,266 @@ def utf8Encode (ch : Nat) : List Nat :=
   else if ch < 0x10000 then [0xE0 + ch / 4096, 0x80 + ch / 64 % 64, 0x80 + ch % 64]
   else [0xF0 + ch / 262144, 0x80 + ch / 4096 % 64, 0x80 + ch / 64 % 64, 0x80 + ch % 64]
 
-/-- Characters X.690 8.23.9 a) to c) and f) forbid in BMPString and
-UniversalString: ESCAPE, which introduces every ISO/IEC 2022 announcer,
-designating, identifying and invoking escape sequence, and the invoking
-control functions SHIFT OUT (LS1), SHIFT IN (LS0), SINGLE SHIFT TWO and
-SINGLE SHIFT THREE. -/
-def iso2022Controls : List Nat := [0x0E, 0x0F, 0x1B, 0x8E, 0x8F]
+/-- ECMA-48 5.4.2: semicolons separate parameter substrings, including
+empty substrings that select defaults. -/
+def csiFields : List Nat → List (List Nat)
+  | [] => [[]]
+  | p :: ps =>
+    let fields := csiFields ps
+    if p = 0x3B then [] :: fields else
+      match fields with
+      | [] => [[p]]
+      | f :: fs => (p :: f) :: fs
 
-/-- X.690 8.23.9 e): no control sequence identifying a subset of graphic
-characters (ISO/IEC 10646 16.3, IDENTIFY UNIVERSAL CHARACTER SUBSET). It is an
-ISO/IEC 6429 control sequence: CSI (U+009B; the 7-bit form ESC [ is already
-excluded since ESCAPE is), parameter characters U+0030 to U+003F, the single
-intermediate SPACE U+0020, and a final byte that ISO/IEC 6429 reserves for
-ISO/IEC 10646. ECMA-48 5th edition Table 4 leaves both 06/13 and 06/14
-unallocated after the intermediate 02/00, and sources differ on which one
-IUCS uses. Both are excluded: one is IUCS (8.23.9 e)), and the other is no
-control function of ISO/IEC 6429 (ECMA-48 5.4: unallocated combinations
-"shall not be used"; 8.23.9 permits only ISO/IEC 6429 control functions). -/
-def NoSubsetIdentification (chars : List Nat) : Prop :=
-  ¬ ∃ pre params f post,
-    chars = pre ++ [0x9B] ++ params ++ [0x20, f] ++ post ∧
-    (∀ p, p ∈ params → 0x30 ≤ p ∧ p ≤ 0x3F) ∧ (f = 0x6D ∨ f = 0x6E)
+/-- The decimal notation of ECMA-48 5.4.2 a) and the colon-separated
+fraction expressly described in 5.4.2 b). Both parts contain decimal digits.
+Other separator conventions are not defined by that clause and are not
+modeled here. Leading zeros are permitted (5.4.2 f)). -/
+def csiDecimalParts (field : List Nat) : Option (Nat × List Nat) :=
+  let whole := field.takeWhile (· != 0x3A)
+  if whole.isEmpty || !whole.all (fun p => 0x30 ≤ p && p ≤ 0x39) then none
+  else
+    let n := whole.foldl (fun n p => 10 * n + (p - 0x30)) 0
+    match field.dropWhile (· != 0x3A) with
+    | [] => some (n, [])
+    | _ :: fraction =>
+        if !fraction.isEmpty && fraction.all (fun p => 0x30 ≤ p && p ≤ 0x39)
+        then some (n, fraction) else none
+
+/-- A decimal parameter with an integer value. Fractional digits must all
+be zero when selecting an integer-numbered action (ECMA-48 5.4.3). -/
+def csiInteger (field : List Nat) : Option Nat := do
+  let (n, fraction) ← csiDecimalParts field
+  if fraction.all (· == 0x30) then some n else none
+
+/-- The general numeric substring syntax of ECMA-48 5.4.2 b). A colon
+is permitted as an internal separator, including for fractional values.
+Whether an omitted value is allowed is specified by the control function. -/
+def csiNumber (hasDefault : Bool) (field : List Nat) : Bool :=
+  if field.isEmpty then hasDefault
+  else (csiDecimalParts field).isSome
+
+/-- A selective parameter names an assigned action in the function's
+numbered list (ECMA-48 5.4.3); an empty field uses its specified default. -/
+def csiSelection (default : Option Nat) (assigned : Nat → Bool)
+    (field : List Nat) : Bool :=
+  (if field.isEmpty then default else csiInteger field).any assigned
+
+/-- Fixed arity, with omitted trailing fields interpreted as defaults,
+as permitted by ECMA-48 5.4.2 h). Extra fields are not permitted. -/
+def csiArguments : List (List Nat → Bool) → List (List Nat) → Bool
+  | [], [] => true
+  | [], _ :: _ => false
+  | rule :: rules, [] => rule [] && csiArguments rules []
+  | rule :: rules, field :: fields => rule field && csiArguments rules fields
+
+/-- Parameter counts, defaults and assigned selective values of the
+control functions in ECMA-48 8.3. Private parameter strings and private
+finals retain their application-defined meaning (5.4 and 5.4.1).
+
+DA device identifiers and FNT font identifiers depend on external registers;
+this predicate checks their parameter shape, not membership in those
+collections. STAB identifiers refer to application-defined tabulation tables
+(8.3.144). No public IGS identifier exists: 8.3.66 requires ISO 7350
+registration, and the registration authority reported that none had ever
+been registered (Unicode liaison report to JTC1/SC2, July 2021, page 2).
+SGR 26 and 50 are included by T.416 11.1.8 note 4; they are not reserved for
+future standardization. Colon-separated numbers use the decimal fractional
+convention described in 5.4.2 b); other conventions are not modeled. -/
+def csiParameters (params intermediates : List Nat) (final : Nat) : Bool :=
+  let fields := csiFields params
+  let bounded (max : Nat) := csiSelection (some 0) (· ≤ max)
+  let number := csiNumber true
+  let required := csiNumber false
+  let count := csiSelection (some 1) (fun _ => true)
+  let requiredCount := csiSelection none (fun _ => true)
+  let fixed := fun rules => csiArguments rules fields
+  if (0x70 ≤ final && final ≤ 0x7E) || params.head?.any (· ≥ 0x3C) then true
+  else match intermediates, final with
+  -- ICH, CNL, CPL, CHA, CHT, IL, DL, DCH, SU, SD, NP, PP, ECH,
+  -- CVT, CBT and REP count characters, lines, pages or tabulation stops.
+  | [], 0x40 | [], 0x45 | [], 0x46 | [], 0x47 | [], 0x49 | [], 0x4C
+  | [], 0x4D | [], 0x50 | [], 0x53 | [], 0x54 | [], 0x55
+  | [], 0x56 | [], 0x58 | [], 0x59 | [], 0x5A | [], 0x62 => fixed [count]
+  -- CUU, CUD, CUF, CUB, HPA, HPR, VPA, VPR, HPB and VPB may
+  -- use size units under positioning unit mode (F.4.1).
+  | [], 0x41 | [], 0x42 | [], 0x43 | [], 0x44 | [], 0x60
+  | [], 0x61 | [], 0x64 | [], 0x65 | [], 0x6A
+  | [], 0x6B => fixed [number]
+  | [], 0x48 | [], 0x52 => fixed [count, count]         -- CUP, CPR
+  | [], 0x66 => fixed [number, number]                 -- HVP, including PUM
+  -- ED, EL, EF and EA; SDS.
+  | [], 0x4A | [], 0x4B | [], 0x4E | [], 0x4F
+  | [], 0x5D => fixed [bounded 2]
+  | [], 0x51 => fixed [bounded 4]                       -- SEE
+  | [], 0x57 => fields.all (bounded 6)                  -- CTC
+  | [], 0x5B | [], 0x5E => fixed [bounded 1]            -- SRS, SIMD
+  | [], 0x5C => fixed [bounded 5]                       -- PTX
+  | [], 0x63 => fixed [csiSelection (some 0) (fun _ => true)] -- DA
+  | [], 0x67 => fixed [bounded 5]                       -- TBC
+  -- SM and RM: 19 and 20 shall not be used; no default parameter.
+  | [], 0x68 | [], 0x6C =>
+      fields.all (csiSelection none (fun n =>
+        (1 ≤ n && n ≤ 18) || n == 21 || n == 22))
+  | [], 0x69 => fixed [bounded 7]                       -- MC
+  -- SGR: 38, 48 and 56 to 59 are reserved for future standardization.
+  -- 26 and 50 refer to proportional spacing and its cancellation in T.61.
+  | [], 0x6D => fields.all (csiSelection (some 0) (fun n =>
+      (n ≤ 55 && n != 38 && n != 48) || (60 ≤ n && n ≤ 65)))
+  | [], 0x6E => fixed [bounded 6]                       -- DSR
+  | [], 0x6F => fields.all (bounded 11)                 -- DAQ
+  -- SL, SR, PPA, PPR and PPB count positions or pages.
+  | [0x20], 0x40 | [0x20], 0x41 | [0x20], 0x50
+  | [0x20], 0x51 | [0x20], 0x52 => fixed [count]
+  | [0x20], 0x5C | [0x20], 0x66 => fixed [number]       -- SACS, SRCS
+  | [0x20], 0x42 => fixed [number, number]              -- GSM
+  -- GSS, TSS, SLH, SLL, SSW, SCS and SLS use size units and have
+  -- one numeric parameter with no default.
+  | [0x20], 0x43 | [0x20], 0x45 | [0x20], 0x55
+  | [0x20], 0x56 | [0x20], 0x5B
+  | [0x20], 0x67 | [0x20], 0x68 => fixed [required]
+  -- FNK identifies a key; TATE, TALE, TAC, TSR, SPH and SPL identify
+  -- a position. None has a default parameter.
+  | [0x20], 0x57
+  | [0x20], 0x60 | [0x20], 0x61 | [0x20], 0x62
+  | [0x20], 0x64 | [0x20], 0x69 | [0x20], 0x6A => fixed [requiredCount]
+  | [0x20], 0x44 => fixed [bounded 9,
+      csiSelection (some 0) (fun _ => true)]            -- FNT
+  | [0x20], 0x46 => fields.all (bounded 8)              -- JFY
+  | [0x20], 0x47 | [0x20], 0x54 => fixed [required, required] -- SPI, DTA
+  | [0x20], 0x48 => fields.all (bounded 6)              -- QUAD
+  | [0x20], 0x49 => fixed [bounded 8]                  -- SSU
+  | [0x20], 0x4A => fixed [bounded 15]                 -- PFS
+  | [0x20], 0x4B => fixed [bounded 6]                  -- SHS
+  | [0x20], 0x4C => fixed [bounded 9]                  -- SVS
+  | [0x20], 0x4D => false                             -- IGS: no registered repertoire
+  | [0x20], 0x4F => fixed [csiSelection none (fun n => n == 1 || n == 2)] -- IDCS
+  | [0x20], 0x53 => fixed [bounded 7, bounded 2]        -- SPD
+  | [0x20], 0x58 | [0x20], 0x5A | [0x20], 0x5F => fixed [bounded 2] -- SPQR, PEC, GCC
+  | [0x20], 0x59 => fixed [csiSelection (some 0) (fun _ => true),
+      csiSelection (some 0) (fun _ => true)]            -- SEF
+  | [0x20], 0x5D => fields.all (bounded 22)             -- SAPV
+  | [0x20], 0x5E => fixed [csiSelection none (fun _ => true)] -- STAB
+  -- TCC requires a position; its target character defaults to SPACE.
+  | [0x20], 0x63 => fixed [requiredCount, csiSelection (some 32) (fun n =>
+      (32 ≤ n && n ≤ 127) || (160 ≤ n && n ≤ 255))]
+  | [0x20], 0x65 => fixed [bounded 7]                  -- SCO
+  | [0x20], 0x6B => fixed [csiSelection none (fun n => n == 1 || n == 2),
+      csiSelection none (· ≤ 2)]                       -- SCP
+  | _, _ => false
+
+/-- ECMA-48 5.4 and Tables 3 and 4: a control sequence uses an allocated
+intermediate/final combination, or a final from 07/00 to 07/14 reserved for
+private use. Section 5.4.1 permits private parameter strings only when the
+first parameter byte is 03/12 to 03/15; otherwise 5.4.2 permits only digits,
+the fractional separator and the parameter separator. Section 9 also permits
+the corresponding bytes in columns 10 to 15 in an eight-bit environment;
+their high bits do not change the control syntax. The raw characters remain
+part of the string value. The individual definitions of SPH and SPL in
+8.3.131 and 8.3.133 allocate SPACE 06/09 and SPACE 06/10, despite their
+omission from the summary in Table 4. -/
+def csiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
+  params.all (fun p => p < 0x100 && 0x30 ≤ p % 0x80 && p % 0x80 ≤ 0x3F) &&
+  intermediates.all (fun i => i < 0x100 && 0x20 ≤ i % 0x80 && i % 0x80 ≤ 0x2F) &&
+  (match params with
+   | [] => true
+   | p :: _ => p % 0x80 ≥ 0x3C || params.all (fun q => q % 0x80 ≤ 0x3B)) &&
+  final < 0x100 &&
+  (let f := final % 0x80
+   (0x70 ≤ f && f ≤ 0x7E) ||
+   (intermediates == [] && 0x40 ≤ f && f ≤ 0x6F && f != 0x5F) ||
+   (intermediates.map (· % 0x80) == [0x20] &&
+     (0x40 ≤ f && f ≤ 0x6B && f != 0x4E))) &&
+  csiParameters (params.map (· % 0x80)) (intermediates.map (· % 0x80)) (final % 0x80)
+
+/-- Teletex control-sequence coding (T.61 4.2.3.1 c)): parameter,
+intermediate and final bytes use columns 3, 2 and 4 to 7 respectively.
+Its note forbids leading zeros in numeric parameter representations;
+a single zero before a fractional separator is not a leading zero.
+Optional control functions and parameter values retain their ISO definitions
+(T.61 E.3.2). Private parameter strings have no standardized numeric meaning
+(ISO/IEC 6429 5.4.1 b)). The wider high-bit aliases of ISO/IEC 6429 clause 9
+remain available to UCS strings through `csiSyntax`. -/
+def teletexCsiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
+  csiSyntax params intermediates final &&
+  params.all (· < 0x80) && intermediates.all (· < 0x80) && final < 0x80 &&
+  (params.head?.any (· ≥ 0x3C) ||
+    (csiFields params).all (fun field => match field with
+      | 0x30 :: d :: _ => !(0x30 ≤ d && d ≤ 0x39)
+      | _ => true))
+
+/-- ISO/IEC 2022 13.1 (ECMA-35): an escape sequence consists of ESC,
+zero or more intermediate octets 02/00 to 02/15, and a final octet 03/00
+to 07/14. A lone ESC character is not an escape sequence. ISO-IR 1 NULL
+permits insertion or removal anywhere, so NUL fill cannot hide a sequence. -/
+def NoEscapeSequence (chars : List Nat) : Prop :=
+  ¬ ∃ pre intermediates final post,
+    chars.filter (· ≠ 0) = pre ++ [0x1B] ++ intermediates ++ [final] ++ post ∧
+    (∀ i, i ∈ intermediates → 0x20 ≤ i ∧ i ≤ 0x2F) ∧
+    0x30 ≤ final ∧ final ≤ 0x7E
+
+/-- The ISO/IEC 6429 representations of a C1 control function
+(ECMA-48 5.3), padded to UCS characters by ISO/IEC 10646:2003 15. -/
+def C1Representation (ch : Nat) (chars : List Nat) : Prop :=
+  chars = [ch] ∨ chars = [0x1B, ch - 0x40]
+
+/-- A command-string octet, also the octet following SCI
+(ECMA-48 5.6 and 8.3.109). -/
+def IsCommandOctet (ch : Nat) : Prop :=
+  (0x08 ≤ ch ∧ ch ≤ 0x0D) ∨ (0x20 ≤ ch ∧ ch ≤ 0x7E)
+
+/-- C0 and C1 control syntax for BMPString and UniversalString.
+X.690 8.23.9 permits ISO/IEC 6429 controls but excludes ISO/IEC 2022
+designation, identification, announcer and shift functions. ESC is permitted
+as part of a C1 representation; it is not itself a forbidden character.
+ECMA-48 5.3 to 5.6 supply the control and control-string syntax. The
+unallocated C1 positions 80, 81, 84 and 99 are not controls (Table 2b).
+The CSI syntax excludes IUCS, whose intermediate is SPACE and final is
+06/13 (ISO/IEC 10646:2003 16.3), as required by X.690 8.23.9 e).
+Control-string payload octets are data, not independently invoked controls.
+ECMA-48 9 also permits command-string octets A0 to FE as equivalents of
+20 to 7E; their values remain distinct characters of the ASN.1 string. -/
+inductive UcsControlContent : List Nat → Prop where
+  | empty : UcsControlContent []
+  | character {ch rest} :
+      ((ch < 0x20 ∧ ch ≠ 0x0E ∧ ch ≠ 0x0F ∧ ch ≠ 0x1B) ∨
+        (0x20 ≤ ch ∧ ch < 0x80) ∨ 0xA0 ≤ ch) →
+      UcsControlContent rest → UcsControlContent (ch :: rest)
+  | escapeCharacter {rest} :
+      (¬ ∃ intermediates final post,
+        rest.filter (· ≠ 0) = intermediates ++ [final] ++ post ∧
+        (∀ i, i ∈ intermediates → 0x20 ≤ i ∧ i ≤ 0x2F) ∧
+        0x30 ≤ final ∧ final ≤ 0x7E) →
+      UcsControlContent rest → UcsControlContent (0x1B :: rest)
+  | control {ch repr rest} :
+      ((0x82 ≤ ch ∧ ch ≤ 0x83) ∨ (0x85 ≤ ch ∧ ch ≤ 0x8D) ∨
+        (0x91 ≤ ch ∧ ch ≤ 0x97) ∨ ch = 0x9C) →
+      C1Representation ch repr → UcsControlContent rest →
+      UcsControlContent (repr ++ rest)
+  | sequence {repr params intermediates final rest} :
+      C1Representation 0x9B repr → csiSyntax params intermediates final = true →
+      UcsControlContent rest →
+      UcsControlContent (repr ++ params ++ intermediates ++ [final] ++ rest)
+  | single {repr ch rest} :
+      C1Representation 0x9A repr → IsCommandOctet ch →
+      UcsControlContent rest → UcsControlContent (repr ++ [ch] ++ rest)
+  | command {ch repr payload terminator rest} :
+      (ch = 0x90 ∨ ch = 0x9D ∨ ch = 0x9E ∨ ch = 0x9F) →
+      C1Representation ch repr →
+      (∀ p, p ∈ payload → IsCommandOctet p ∨ (0xA0 ≤ p ∧ p ≤ 0xFE)) →
+      C1Representation 0x9C terminator → UcsControlContent rest →
+      UcsControlContent (repr ++ payload ++ terminator ++ rest)
+  | string {repr payload terminator rest} :
+      C1Representation 0x98 repr →
+      (∀ p, p ∈ payload → p < 0x100 ∧ p ≠ 0x98 ∧ p ≠ 0x9C) →
+      (¬ ∃ pre post, payload.filter (· ≠ 0) = pre ++ [0x1B, 0x58] ++ post) →
+      (¬ ∃ pre post, payload.filter (· ≠ 0) = pre ++ [0x1B, 0x5C] ++ post) →
+      C1Representation 0x9C terminator → UcsControlContent rest →
+      UcsControlContent (repr ++ payload ++ terminator ++ rest)
+  /-- ECMA-48 8.3.88 permits NUL fill within the data stream. The
+  character is preserved in the ASN.1 value, including within a sequence. -/
+  | fill {pre post} : UcsControlContent (pre ++ post) →
+      UcsControlContent (pre ++ [0] ++ post)
 
 /-- PrintableString characters (X.680 41.4 Table 10). -/
 def IsPrintable (ch : Nat) : Prop :=
@@ -764,10 +1061,13 @@ def IsPrintable (ch : Nat) : Prop :=
 All are primitive in DER (X.690 10.2). -/
 def StringContent : StringKind → Bytes → List Nat → Prop
   -- X.690 8.23.10: ISO/IEC 10646 Annex D in the fewest octets, with no
-  -- announcers or escape sequences.
+  -- announcers or escape sequences. Unlike 8.23.9, this clause does not
+  -- prescribe ISO/IEC 6429 as the control set. ISO/IEC 10646:2003 15 also
+  -- permits similarly structured standards; codepoint values alone do not
+  -- select the meaning or grammar of such control functions.
   | .utf8, c, chars =>
     c.map UInt8.toNat = chars.flatMap utf8Encode ∧
-    ∀ ch, ch ∈ chars → IsScalar ch ∧ ch ≠ 0x1B
+    (∀ ch, ch ∈ chars → IsScalar ch ∧ ¬ IsNoncharacter ch) ∧ NoEscapeSequence chars
   -- X.680 41.2 Table 9: digits and SPACE; X.690 8.23.4: coded as in
   -- VisibleString; Table 3: no escape sequences.
   | .numeric, c, chars =>
@@ -778,24 +1078,24 @@ def StringContent : StringKind → Bytes → List Nat → Prop
   -- TeletexString values are not lists of numbers; see `TeletexContent`.
   | .teletex, _, _ => False
   -- X.680 41 Table 8: registrations 1 and 6, SPACE and DELETE, so 00 to 7F;
-  -- X.690 Table 3: explicit escape sequences not allowed, so no ESCAPE.
+  -- X.690 Table 3: explicit escape sequences not allowed.
   | .ia5, c, chars =>
-    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → ch < 0x80 ∧ ch ≠ 0x1B
+    chars = c.map UInt8.toNat ∧ (∀ ch, ch ∈ chars → ch < 0x80) ∧ NoEscapeSequence chars
   -- X.680 41 Table 8: registration 6 and SPACE, so 20 to 7E; Table 3.
   | .visible, c, chars =>
     chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → 0x20 ≤ ch ∧ ch ≤ 0x7E
-  -- X.690 8.23.7: four-octet canonical form, no signature (no leading
-  -- FEFF), 8.23.9.
+  -- X.690 8.23.7: four-octet canonical form, no added signature, 8.23.9.
+  -- FEFF, including at the start, is a character (ISO/IEC 10646:2003 H).
   | .universal, c, chars =>
     c.map UInt8.toNat =
       chars.flatMap (fun ch => [ch / 16777216, ch / 65536 % 256, ch / 256 % 256, ch % 256]) ∧
-    (∀ ch, ch ∈ chars → IsScalar ch ∧ ch ∉ iso2022Controls) ∧
-    chars.head? ≠ some 0xFEFF ∧ NoSubsetIdentification chars
+    (∀ ch, ch ∈ chars → IsScalar ch ∧ ¬ IsNoncharacter ch) ∧
+    UcsControlContent chars
   -- X.690 8.23.8: two-octet BMP form, no signature, 8.23.9.
   | .bmp, c, chars =>
     c.map UInt8.toNat = chars.flatMap (fun ch => [ch / 256, ch % 256]) ∧
-    (∀ ch, ch ∈ chars → ch < 0x10000 ∧ IsScalar ch ∧ ch ∉ iso2022Controls) ∧
-    chars.head? ≠ some 0xFEFF ∧ NoSubsetIdentification chars
+    (∀ ch, ch ∈ chars → ch < 0x10000 ∧ IsScalar ch ∧ ¬ IsNoncharacter ch) ∧
+    UcsControlContent chars
 
 /-! ## TeletexString contents (X.690 8.23.5)
 
@@ -878,9 +1178,9 @@ def jis87Rows : RowTable :=
     (48, 83, [(1, 94)]),
     (84, 84, [(1, 4)]) ]
 
-/-- ISO-IR 165 (GB 2312 with GB 6345.1 and GB 8565.2): the 8444 cells fixed
-by its code table and stated counts (see "Left out" in the header for the
-other two). Row 6 adds Greek final sigma at 6/57 and 22 background
+/-- ISO-IR 165 (GB 2312 with GB 6345.1 and GB 8565.2): the 8444 cells in
+ITU-T T.52 8.3, with the total specified in 7.2.2. Row 11 cells 33 to 94
+are empty in that complete chart. Row 6 adds Greek final sigma at 6/57 and 22 background
 characters at 6/60 to 6/81; row 8 has the six special syllable characters
 8/27 to 8/32; rows 10 and 11 are the half-width characters; rows 12 to 15
 and 90 to 94 are the added Chinese characters (row 14 ends at 92); rows 88
@@ -1066,7 +1366,7 @@ def teletexParse (area : SsArea) : Nat → TeletexState → List Nat → Option 
       let is := r1.takeWhile (inRange 0x20 0x2F)
       match r1.drop is.length with
       | f :: r2 =>
-        if inRange 0x40 0x7E f then
+        if teletexCsiSyntax ps is f then
           (teletexParse area fuel st r2).map (.controlSequence ps is f :: ·)
         else none
       | [] => none
@@ -1108,7 +1408,9 @@ def t61Combinations : List (Nat × String × List Nat) :=
     (0x4E, "aeiu", []),               -- ogonek
     (0x4F, "cdelnrstz", []) ]         -- caron
 
-/-- Diacritical mark `d` combines with the letter at cell `l`. -/
+/-- Diacritical mark `d` combines with the letter at cell `l`. The pairs in
+T.61 Annex B also give the coded pairs of ISO/IEC 6937:1994 Table 4. In the
+latter, small g with cedilla retains its acute-mark coding (8.3 Note 11). -/
 def t61Combines (d l : Nat) : Bool :=
   t61Combinations.any (fun (d', both, single) =>
     d' == d &&
@@ -1116,7 +1418,8 @@ def t61Combines (d l : Nat) : Bool :=
        small.contains l || (inRange 0x41 0x5A l && small.contains (l + 0x20)) || single.contains l))
 
 /-- The ISO-IR 103 cells that are non-spacing diacritical marks (its note 3:
-4/1 to 4/8, 4/10, 4/11, 4/13 to 4/15). -/
+4/1 to 4/8, 4/10, 4/11, 4/13 to 4/15). ISO-IR 156 has the same mark cells
+(ISO/IEC 6937:1994 Tables 3 and 4). -/
 def t61Diacritic (p : Nat) : Bool :=
   inRange 0x41 0x48 p || p == 0x4A || p == 0x4B || inRange 0x4D 0x4F p
 
@@ -1132,6 +1435,11 @@ def TeletexElem.isControl : TeletexElem → Bool
   of registration 6;
 * the non-spacing underline 4/12 is never used alone: a graphic character
   or SPACE follows it, possibly after control functions (e)).
+ISO-IR 156 identifies ISO/IEC 6937 as its rules of use (ISO/IEC 2375:2003
+1.6). ISO/IEC 6937:1994 8.1, 8.3 and Table 4 require the same letter pairs,
+with a primary-set letter (registration 6, by 10.3). Its 8.3(b) permits only
+the other ten marks with SPACE: grave, circumflex and tilde use their
+single primary-set characters instead.
 Code extension functions (designations and shifts) are not characters and
 may come between. -/
 def T61Combining : List TeletexElem → Prop
@@ -1143,6 +1451,11 @@ def T61Combining : List TeletexElem → Prop
     (p = 0x4C →
       (rest.dropWhile TeletexElem.isControl).head? = some .space ∨
       ∃ r cs tl, rest.dropWhile TeletexElem.isControl = .graphic r cs :: tl) ∧
+    T61Combining rest
+  | .graphic 156 [p] :: rest =>
+    (t61Diacritic p = true →
+      (p ≠ 0x41 ∧ p ≠ 0x43 ∧ p ≠ 0x44 ∧ rest.head? = some .space) ∨
+      ∃ l tl, rest = .graphic 6 [l] :: tl ∧ t61Combines p l = true) ∧
     T61Combining rest
   | _ :: rest => T61Combining rest
 
@@ -1161,7 +1474,11 @@ a value (`TeletexElem` list) names the entry of every graphic character, and
   (ESC 2/8 7/5 LS0).
 Every entry of X.680 Table 8 has a G0 or a G1 sequence (the 94 and 94×94
 sets G0, the 96 sets G1), so G2 and G3 are never designated and no single
-shift occurs. 106 and 107 are C0 and C1 from the start and no other control
+shift occurs. Table 3 initially invokes only G0 through LS0: designation of
+G1 does not establish a GR shift status (ISO/IEC 2022 8.3.3). Invoking G1
+in GR would require LS1R, an escape sequence not specified by the defining
+registrations and therefore forbidden by X.690 8.23.5.1. Registration 106
+supplies LS1, which invokes G1 in GL. 106 and 107 are C0 and C1 from the start and no other control
 set is allowed, so no control set designation occurs. X.690 7.4 allows no
 alternative encoding, so nothing else occurs either: no escape sequence or
 shift a character does not need, none at the end, and no shift that invokes
@@ -1228,8 +1545,8 @@ def teletexDerCoding : TeletexState → List TeletexElem → Option (List Nat)
 * they read as a valid coding of `chars` from the initial state of Table 3
   (X.690 8.23.5). The DER coding has no single shift, so the single-shift
   area plays no part; GL is used;
-* `chars` meet the T.61 combination rules of ISO-IR 103. The non-spacing
-  marks of ISO-IR 156 carry no combination rule: its entry states none;
+* `chars` meet the T.61 and ISO/IEC 6937 combination rules referenced by
+  ISO-IR 103 and 156;
 * `c` is exactly the coding X.690 11.4 and 7.4 leave (`teletexDerCoding`).
 -/
 def TeletexContent (c : Bytes) (chars : List TeletexElem) : Prop :=
@@ -1279,7 +1596,8 @@ X.690 11.7.1: ends in Z. 11.7.2: seconds present. 11.7.3: no trailing zeros
 in the fraction, and no decimal point when the fraction is zero. 11.7.4: the
 decimal point is a full stop. 11.7.5: midnight is 000000.
 Seconds run 00 to 59, and 60 is allowed for a positive leap second, which
-ISO 8601 4.2.1 permits and which ITU-R TF.460-6 places at 23:59:60 UTC. -/
+ISO 8601 4.2.1 permits and which ITU-R TF.460-6 Annex 1 2.2 places at
+23:59:60 UTC at the end of a month. -/
 def GenTimeContent (c : Bytes) (t : GenTime) : Prop :=
   c.map UInt8.toNat =
     digits4 t.year ++ digits2 t.month ++ digits2 t.day ++
@@ -1287,7 +1605,8 @@ def GenTimeContent (c : Bytes) (t : GenTime) : Prop :=
     (if t.fraction = [] then [] else 0x2E :: t.fraction.map (· + 0x30)) ++ [0x5A] ∧
   t.year < 10000 ∧ ValidDate t.year t.month t.day ∧
   t.hour < 24 ∧ t.minute < 60 ∧
-  (t.second < 60 ∨ (t.second = 60 ∧ t.hour = 23 ∧ t.minute = 59)) ∧
+  (t.second < 60 ∨ (t.second = 60 ∧ t.hour = 23 ∧ t.minute = 59 ∧
+    t.day = daysInMonth t.year t.month)) ∧
   (∀ d, d ∈ t.fraction → d < 10) ∧ t.fraction.getLast? ≠ some 0
 
 /-- The contents octets `c` of a primitive DER encoding of kind `k` denote
@@ -1350,6 +1669,13 @@ def Schema.SizeOk : Schema → Value → Prop
   | .string _ sz, .string _ chars => sz.Contains chars.length
   | _, _ => True
 
+/-- ENUMERATED values belong to the declared enumeration. This is part of
+the base type (X.680 20), not an optional subtype constraint. -/
+def Schema.ValueOk : Schema → Value → Prop
+  | .enumerated values, .enumerated i => i ∈ values
+  | .enumerated _, _ => False
+  | _, _ => True
+
 /-- A schema is a BIT STRING type with named bits. -/
 def Schema.IsNamedBits : Schema → Prop
   | .bitString true _ => True
@@ -1362,7 +1688,7 @@ CHOICE, the tag of the chosen alternative, X.690 8.1.2.6; an open type can
 have any tag, X.690 8.15). -/
 inductive HasTag : Schema → Tag → Prop where
   | prim {s : Schema} {k : PrimKind} : s.primKind = some k → HasTag s (Tag.univ k.tagNumber)
-  | openType {t : Tag} : HasTag .openType t
+  | openType {s : Schema} {t : Tag} : HasTag (.openType s) t
   | sequence {fs : List (Schema × Presence)} {ext : Bool} : HasTag (.sequence fs ext) (Tag.univ 16)
   | sequenceOf {s : Schema} {sz : SizeRange} : HasTag (.sequenceOf s sz) (Tag.univ 16)
   | set {fs : List (Schema × Presence)} : HasTag (.set fs) (Tag.univ 17)
@@ -1374,17 +1700,20 @@ inductive HasTag : Schema → Tag → Prop where
 /-- Two schemas share no outermost tag. -/
 def TagsDisjoint (a b : Schema) : Prop := ∀ t, HasTag a t → ¬ HasTag b t
 
-/-! ## Open types
+/-! ## Unknown extension envelopes
 
-An open type holds one complete encoding of a value of some type
-(X.690 8.15), and under DER that encoding meets clauses 10 and 11 as well. The
-bytes alone do not say which type; an encoding is valid when some type in
-scope makes it valid DER. For universal tags in scope that means the content
-rules of the type; for universal SET (tag 17), whose components may be a SET
-or a SET OF, one of the two orders; for other classes, an implicitly tagged
-OCTET STRING or SEQUENCE accepts any primitive contents or any list of valid
-encodings. A universal tag of a type left out of scope is rejected (see the
-header), so no contents are accepted without their type's rules. -/
+An open field's assigned type is part of its schema, and `Enc.openType`
+checks that type's complete DER rules (X.690 8.15). The enclosing format
+resolves the assigned type, for example using an object identifier.
+
+Unknown SEQUENCE extension additions have no assigned schema available.
+`OpenValid` checks only the rules their tags reveal: universal primitive
+contents, recursively framed constructed contents, and either SET or SET OF
+ordering for universal tag 17. Other classes can denote implicitly tagged
+OCTET STRING or SEQUENCE, so their hidden type's primitive rules, component
+defaults, named-bit rules and constraints cannot be checked from bytes alone.
+This envelope check does not certify DER for the actual unknown type.
+Universal types outside the stated scope are rejected. -/
 
 /-- Universal tags of the types this spec leaves out (X.680 8.4 Table 1):
 ObjectDescriptor 7, EXTERNAL and INSTANCE OF 8, REAL 9, EMBEDDED PDV 11,
@@ -1405,7 +1734,8 @@ def SetOrderAnyType (cs : List Node) : Prop :=
   cs.Pairwise (fun a b => PaddedLe a.encode b.encode) ∨
   cs.Pairwise (fun a b => Tag.lt a.tag b.tag)
 
-/-- A valid open type value. -/
+/-- An unknown extension envelope satisfying the rules visible in its tags.
+Known open fields use their assigned schema instead. -/
 inductive OpenValid : Node → Prop where
   | univPrim {n : Nat} {k : PrimKind} {c : Bytes} {v : Value} :
       PrimKind.ofUniversal n = some k → PrimDecodes k c v → OpenValid (.prim (Tag.univ n) c)
@@ -1419,10 +1749,11 @@ inductive OpenValid : Node → Prop where
 
 /-! ## Encoding: values to TLV trees
 
-`Enc s v n` holds when `n` is the DER encoding of value `v` of schema `s`.
-DER permits no alternative encodings (X.690 7.4), so for a given abstract
-value the tree is fixed; for a TeletexString, X.690 11.4 fixes the escape
-sequences and shifts (`TeletexContent`). Several `Value` terms can denote one abstract value
+`Enc s v n` checks the DER rules of every assigned type in `s`. Unknown
+SEQUENCE additions satisfy only `OpenValid`, the visible envelope rules.
+The sender's `Encodes` relation closes those opaque tails recursively.
+For fully assigned values DER permits no alternative encoding (X.690 7.4).
+Several `Value` terms can denote one abstract value
 (`SameValue`): SET OF items in any order (X.690 8.12.3), a named-bit BIT
 STRING with any number of trailing 0 bits (X.680 22.7), and a DEFAULT
 component given as any of its default's terms. -/
@@ -1494,7 +1825,7 @@ inductive Enc : Schema → Value → Node → Prop where
   contents denote the value (X.690 8.2 to 8.8, 8.19, 8.23, 8.25, 10.2,
   11.1, 11.2, 11.7, 11.8), within the SIZE constraint. -/
   | prim {s : Schema} {k : PrimKind} {c : Bytes} {v : Value} :
-      s.primKind = some k → ¬ s.IsNamedBits → PrimDecodes k c v → s.SizeOk v →
+      s.primKind = some k → ¬ s.IsNamedBits → PrimDecodes k c v → s.SizeOk v → s.ValueOk v →
       Enc s v (.prim (Tag.univ k.tagNumber) c)
   /-- A BIT STRING with named bits. X.690 11.2.2: the encoder removes every
   trailing 0 bit, so `c` carries `bits`, which do not end in 0. X.680 22.7
@@ -1507,7 +1838,8 @@ inductive Enc : Schema → Value → Node → Prop where
       BitStringContent true c bits → sz.Contains (bits.length + k) →
       Enc (.bitString true sz) (.bitString (bits ++ List.replicate k false)) (.prim (Tag.univ 3) c)
   /-- X.690 8.15: the complete encoding of the value. -/
-  | openType {n : Node} : OpenValid n → Enc .openType (.openType n) n
+  | openType {s : Schema} {v : Value} {n : Node} :
+      Enc s v n → Enc (.openType s) (.openType n) n
   /-- X.690 8.9: constructed, universal 16; the components in schema order
   (8.9.2, 8.9.3), then the extension additions this schema does not list.
   Unlisted additions appear only when the type has an extension marker
@@ -1567,9 +1899,11 @@ inductive EncFields : List (Schema × Presence) → List (Option Value) → List
   | absent {s : Schema}
       {fs : List (Schema × Presence)} {vs : List (Option Value)} {ns : List Node} :
       EncFields fs vs ns → EncFields ((s, .optional) :: fs) (none :: vs) ns
-  | defaultOmitted {s : Schema} {d v : Value}
+  /-- X.690 11.5 omits the default; 11.2.2 NOTE 1 and X.680 51.5 still
+  require the delivered representative to satisfy its type's constraints. -/
+  | defaultOmitted {s : Schema} {d v : Value} {n : Node}
       {fs : List (Schema × Presence)} {vs : List (Option Value)} {ns : List Node} :
-      SameValue s v d → EncFields fs vs ns →
+      SameValue s v d → Enc s v n → EncFields fs vs ns →
       EncFields ((s, .default d) :: fs) (some v :: vs) ns
 
 /-- Items of a SEQUENCE OF or SET OF, each encoded. -/
@@ -1582,19 +1916,29 @@ end
 
 /-! ## Decoding -/
 
-/-- `b` is exactly the DER encoding of value `v` of schema `s`. -/
+/-- Receiver acceptance of exactly `b`: assigned types meet DER and unknown
+extension additions meet `OpenValid`. -/
 def Decodes (s : Schema) (b : Bytes) (v : Value) : Prop :=
   ∃ n, Enc s v n ∧ LengthsOk n ∧ n.encode = b
 
-/-- `b` starts with the DER encoding of `v`, followed by `rest`. -/
+/-- Strict sender encoding, with every component's type assigned. X.690
+8.9.2, 8.11.2 and 8.15 require the component and assigned-type encodings;
+clauses 10 and 11 make them DER. Opaque receiver extensions cannot serve as
+evidence for a sender's encoding. -/
+def Encodes (s : Schema) (v : Value) (b : Bytes) : Prop :=
+  Decodes s.closed b v
+
+/-- Receiver acceptance of a prefix denoting `v`, followed by `rest`, with
+the same unknown-extension envelope guarantee as `Decodes`. -/
 def DecodesPrefix (s : Schema) (b : Bytes) (v : Value) (rest : Bytes) : Prop :=
   ∃ n, Enc s v n ∧ LengthsOk n ∧ b = n.encode ++ rest
 
-/-- `b` starts with a valid open type encoding `n`, followed by `rest`. -/
+/-- `b` starts with an unknown extension envelope `n`, followed by `rest`. -/
 def OpenPrefix (b : Bytes) (n : Node) (rest : Bytes) : Prop :=
   OpenValid n ∧ LengthsOk n ∧ b = n.encode ++ rest
 
-/-- `b` is a valid DER message of schema `s`. -/
+/-- `b` meets receiver acceptance, including the limited envelope guarantee
+for unknown additions. -/
 def Valid (s : Schema) (b : Bytes) : Prop := ∃ v, Decodes s b v
 
 /-! ## Rejection: which errors fit an invalid input
@@ -1627,6 +1971,9 @@ inductive ContentFails : Schema → Header → Bytes → Error → Prop where
   | primSize {s : Schema} {k : PrimKind} {h : Header} {c : Bytes} {v : Value} :
       s.primKind = some k → ¬ s.IsNamedBits → h.constructed = false → PrimDecodes k c v →
       ¬ s.SizeOk v → ContentFails s h c .sizeConstraint
+  | enumeratedValue {values : List Int} {h : Header} {c : Bytes} {i : Int} :
+      h.constructed = false → PrimDecodes .enumerated c (.enumerated i) → i ∉ values →
+      ContentFails (.enumerated values) h c .invalidEnumeratedValue
   /-- A BIT STRING with named bits fails its SIZE constraint only when no
   number of added trailing 0 bits meets it (X.690 11.2.2 NOTE 1; see
   `Enc.namedBits`). -/
@@ -1634,8 +1981,10 @@ inductive ContentFails : Schema → Header → Bytes → Error → Prop where
       h.constructed = false → BitStringContent true c bits →
       (¬ ∃ k, sz.Contains (bits.length + k)) →
       ContentFails (.bitString true sz) h c .sizeConstraint
-  | openType {h : Header} {c : Bytes} {e : Error} :
-      OpenContentFails h c e → ContentFails .openType h c e
+  | openTypeTag {s : Schema} {h : Header} {c : Bytes} :
+      ¬ HasTag s h.tag → ContentFails (.openType s) h c .unexpectedTag
+  | openType {s : Schema} {h : Header} {c : Bytes} {e : Error} :
+      HasTag s h.tag → ContentFails s h c e → ContentFails (.openType s) h c e
   | sequenceForm {fs : List (Schema × Presence)} {ext : Bool} {h : Header} {c : Bytes} :
       h.constructed = false → ContentFails (.sequence fs ext) h c .wrongForm
   | sequence {fs : List (Schema × Presence)} {ext : Bool} {h : Header} {c : Bytes} {e : Error} :
@@ -1698,7 +2047,7 @@ inductive FieldsFail : List (Schema × Presence) → Bool → Bytes → Error �
       FieldsFail ((s, p) :: fs) ext [] e
   | childHeader {f : Schema × Presence} {fs : List (Schema × Presence)} {ext : Bool}
       {c : Bytes} {e : Error} :
-      readTlv c = .error e → FieldsFail (f :: fs) ext c e
+      c ≠ [] → readTlv c = .error e → FieldsFail (f :: fs) ext c e
   | childFails {s : Schema} {p : Presence} {fs : List (Schema × Presence)} {ext : Bool}
       {c c' r : Bytes} {h : Header} {e : Error} :
       readTlv c = .ok (h, c', r) → HasTag s h.tag → Fails s c e →
@@ -1754,9 +2103,10 @@ inductive SetFails : List (Schema × Presence) → Bytes → Error → Prop wher
       SplitTlvs c ts → ts.map tlvTag? = tgs.map some →
       ¬ tgs.Pairwise Tag.lt → SetFails fs c .setNotSorted
 
-/-- Splitting `c` into consecutive TLVs hits a header error. -/
+/-- Splitting `c` into consecutive TLVs hits a header error. Empty contents
+finish a component list successfully (X.690 8.11.2 and 8.11.3). -/
 inductive SplitFails : Bytes → Error → Prop where
-  | here {c : Bytes} {e : Error} : readTlv c = .error e → SplitFails c e
+  | here {c : Bytes} {e : Error} : c ≠ [] → readTlv c = .error e → SplitFails c e
   | next {c c' r : Bytes} {h : Header} {e : Error} :
       readTlv c = .ok (h, c', r) → SplitFails r e → SplitFails c e
 
@@ -1846,52 +2196,162 @@ def SeqTagsDistinct (fs : List (Schema × Presence)) : Prop :=
 def PairwiseTagsDisjoint (ss : List Schema) : Prop :=
   ∀ (i j : Nat) (a b : Schema), i ≠ j → ss[i]? = some a → ss[j]? = some b → TagsDisjoint a b
 
+/-- X.680 52.7.3: only an open type, directly or in an untagged CHOICE,
+matches the conceptual tag at an extension insertion point. -/
+inductive HasExtensionTag : Schema → Prop where
+  | openType {s : Schema} : HasExtensionTag (.openType s)
+  | choice {alts : List Schema} {a : Schema} :
+      a ∈ alts → HasExtensionTag a → HasExtensionTag (.choice alts)
+
+/-- X.680 25.6.1 and 52.7.1 to 52.7.4: the trailing OPTIONAL or DEFAULT
+components must have tags distinct from the conceptual extension element. -/
+def SeqExtensionTagsDistinct (fs : List (Schema × Presence)) : Prop :=
+  ∀ (i : Nat) (f : Schema × Presence), fs[i]? = some f →
+    (∀ (j : Nat) (g : Schema × Presence), i ≤ j → fs[j]? = some g →
+      g.2 ≠ Presence.required) → ¬ HasExtensionTag f.1
+
 /-- A schema is an untagged CHOICE or an untagged open type. -/
 def Schema.IsChoiceOrOpen : Schema → Prop
   | .choice _ => True
-  | .openType => True
+  | .openType _ => True
   | _ => False
 
+/-- A SIZE subtype has at least one value (X.680 49.7, 51.5.3). -/
+def SizeRange.Nonempty (sz : SizeRange) : Prop := sz.Contains sz.min
+
+/-- Primitive type declarations have nonempty SIZE ranges and nonempty,
+distinct ENUMERATED associated integers (X.680 20.1, 20.2, 49.7). -/
+def Schema.PrimTypeOk : Schema → Prop
+  | .enumerated values => values ≠ [] ∧ values.Nodup
+  | .bitString _ sz | .octetString sz | .string _ sz => sz.Nonempty
+  | _ => True
+
 inductive WellFormed : Schema → Prop where
-  | prim {s : Schema} {k : PrimKind} : s.primKind = some k → WellFormed s
-  | openType : WellFormed .openType
+  | prim {s : Schema} {k : PrimKind} : s.primKind = some k → s.PrimTypeOk → WellFormed s
+  | openType {s : Schema} : WellFormed s → WellFormed (.openType s)
   | sequence {fs : List (Schema × Presence)} {ext : Bool} :
       (∀ f, f ∈ fs → WellFormed f.1) → SeqTagsDistinct fs →
+      (ext = true → SeqExtensionTagsDistinct fs) →
       -- a DEFAULT value is a value of the component's type (X.680 25.1)
       (∀ s d, (s, Presence.default d) ∈ fs → ∃ n, Enc s d n ∧ LengthsOk n) →
       WellFormed (.sequence fs ext)
-  | sequenceOf {s : Schema} {sz : SizeRange} : WellFormed s → WellFormed (.sequenceOf s sz)
+  | sequenceOf {s : Schema} {sz : SizeRange} :
+      WellFormed s → sz.Nonempty → WellFormed (.sequenceOf s sz)
   | set {fs : List (Schema × Presence)} :
       (∀ f, f ∈ fs → WellFormed f.1) → PairwiseTagsDisjoint (fs.map Prod.fst) →
       (∀ s d, (s, Presence.default d) ∈ fs → ∃ n, Enc s d n ∧ LengthsOk n) →
       WellFormed (.set fs)
-  | setOf {s : Schema} {sz : SizeRange} : WellFormed s → WellFormed (.setOf s sz)
+  | setOf {s : Schema} {sz : SizeRange} :
+      WellFormed s → sz.Nonempty → WellFormed (.setOf s sz)
   | choice {alts : List Schema} :
       alts ≠ [] → (∀ a, a ∈ alts → WellFormed a) → PairwiseTagsDisjoint alts →
       WellFormed (.choice alts)
-  /-- X.680 31.2.9: IMPLICIT is not used on an untagged CHOICE or open type. -/
+  /-- X.680 31.2.5 reserves UNIVERSAL for standard-defined types, represented
+  by the corresponding schema constructors. X.680 31.2.9 forbids IMPLICIT
+  on an untagged CHOICE or open type. -/
   | tagged {t : Tag} {m : TagMode} {s : Schema} :
-      WellFormed s → (m = .implicit → ¬ s.IsChoiceOrOpen) → WellFormed (.tagged t m s)
+      WellFormed s → t.cls ≠ .universal → (m = .implicit → ¬ s.IsChoiceOrOpen) →
+      WellFormed (.tagged t m s)
 
 /-! ## What an implementation must do -/
 
-/-- A decoder meets the spec when, for every well-formed schema and every
-input:
-* every value it returns is the value the input encodes;
-* it returns a value for every valid input;
-* every error it returns names a rule the input breaks. -/
+/-- A decoder meets receiver acceptance for every well-formed schema and
+input: results satisfy `Decodes`, all accepted inputs produce a value, and
+errors identify broken rules. Unknown additions carry the `OpenValid`
+envelope guarantee, not a claim about their actual hidden types. -/
 def DecoderCorrect (dec : Schema → Bytes → Except Error Value) : Prop :=
   ∀ s, WellFormed s → ∀ b,
     (∀ v, dec s b = .ok v → Decodes s b v) ∧
     ((∃ v, Decodes s b v) → ∃ v, dec s b = .ok v) ∧
     (∀ e, dec s b = .error e → MessageFails s b e)
 
-/-- An encoder meets the spec when, for every well-formed schema and value,
-what it produces is the DER encoding of that value, and it produces one
-whenever the value has a DER encoding. -/
+/-- An encoder emits strict DER under a complete, well-formed sender schema
+(X.690 8.9.2, 8.11.2, 8.15, 10 and 11). Every successful output requires
+the recursively closed schema to be well formed, including its DEFAULT
+values. For such a schema it produces an encoding whenever one exists.
+A sender lists every addition it emits among the component schemas; opaque
+receiver additions are not valid encoder input. -/
 def EncoderCorrect (enc : Schema → Value → Option Bytes) : Prop :=
   ∀ s, WellFormed s → ∀ v,
-    (∀ b, enc s v = some b → Decodes s b v) ∧
-    ((∃ b, Decodes s b v) → ∃ b, enc s v = some b)
+    (∀ b, enc s v = some b → WellFormed s.closed ∧ Encodes s v b) ∧
+    (WellFormed s.closed → (∃ b, Encodes s v b) → ∃ b, enc s v = some b)
+
+/-! ## Boundary examples -/
+
+/-- UCS permits high-bit CSI aliases that Teletex coding excludes. -/
+example : teletexCsiSyntax [0xB0] [0xA0] 0xCB = false ∧
+    csiSyntax [0xB0] [0xA0] 0xCB = true := by decide
+
+/-- T.61 excludes a leading zero even when the parameter value is valid. -/
+example : teletexCsiSyntax [0x30, 0x30] [0x20] 0x4B = false ∧
+    csiSyntax [0x30, 0x30] [0x20] 0x4B = true := by decide
+
+/-- An extensible type can be encoded when all its emitted fields are known. -/
+example : Encodes (.sequence [] true) (.sequence [] []) [0x30, 0] := by
+  refine ⟨.cons (Tag.univ 16) [], ?_, ?_, rfl⟩
+  · simp only [Schema.closed, List.map_nil]
+    refine Enc.sequence EncFields.nil ?_ ?_ ?_ <;> simp
+  · exact LengthsOk.cons (by simp [LengthEncodable, Node.encodeAll, base256]) (by simp)
+
+/-- Strict sender encoding cannot forward an opaque extension tail. -/
+example {fs : List (Schema × Presence)} {ext : Bool} {vs : List (Option Value)}
+    {xs : List Node} {b : Bytes}
+    (h : Encodes (.sequence fs ext) (.sequence vs xs) b) : xs = [] := by
+  obtain ⟨n, hn, _, _⟩ := h
+  simp only [Schema.closed] at hn
+  cases hn with
+  | prim hk _ _ _ _ => simp [Schema.primKind] at hk
+  | sequence _ hx _ _ => exact hx rfl
+
+/-- End of constructed contents is not a truncated child header. -/
+example (e : Error) : ¬ SplitFails [] e := by
+  intro h
+  cases h with
+  | here hn _ => exact hn rfl
+  | next hr _ => simp [readTlv, readIdentifier] at hr
+
+/-- An omitted default still denotes a value of its component type. -/
+example {s : Schema} {d v : Value}
+    (h : EncFields [(s, .default d)] [some v] []) : ∃ n, Enc s v n := by
+  cases h with
+  | defaultOmitted _ hv _ => exact ⟨_, hv⟩
+
+/-- Resolving an open field to BOOLEAN preserves the DER TRUE rule. -/
+example : ¬ Enc (.openType .boolean) (.openType (.prim (Tag.univ 1) [1]))
+    (.prim (Tag.univ 1) [1]) := by
+  have booleanContents : ∀ v n, Enc .boolean v n → n ≠ .prim (Tag.univ 1) [1] := by
+    intro v n h
+    cases h with
+    | prim hk _ hp _ _ =>
+      simp [Schema.primKind] at hk
+      cases hk
+      intro he
+      cases he
+      simp [PrimDecodes] at hp
+  have assigned : ∀ v n, Enc (.openType .boolean) v n → ∃ w, Enc .boolean w n := by
+    intro v n h
+    cases h with
+    | prim hk _ _ _ _ => simp [Schema.primKind] at hk
+    | openType hv => exact ⟨_, hv⟩
+  intro h
+  obtain ⟨w, hw⟩ := assigned _ _ h
+  exact booleanContents w _ hw rfl
+
+/-- A well-encoded integer does not create a new enumeration member. -/
+example {n : Node} : ¬ Enc (.enumerated [0, 1]) (.enumerated 2) n := by
+  intro h
+  cases h with
+  | prim _ _ _ _ hv => simp [Schema.ValueOk] at hv
+
+/-- User tags cannot claim a reserved universal identifier. -/
+example : ¬ WellFormed (.tagged (Tag.univ 0) .implicit .integer) := by
+  intro h
+  cases h with
+  | prim hk _ => simp [Schema.primKind] at hk
+  | tagged _ ht _ => exact ht rfl
+
+/-- A reversed SIZE range has no legal subtype declaration. -/
+example : ¬ SizeRange.Nonempty ⟨2, some 1⟩ := by
+  simp [SizeRange.Nonempty, SizeRange.Contains]
 
 end Asn1Spec
