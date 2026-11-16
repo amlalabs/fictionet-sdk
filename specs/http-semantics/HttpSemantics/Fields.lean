@@ -59,7 +59,7 @@ one meaning; dangerous values permit rejection or complete SP replacement. -/
 def ReceiveValue (safeContext : Bool) (raw : Bytes) (out : Option Bytes) : Prop :=
   let cleaned := repair raw
   let allowed := fieldChars cleaned || safeContext
-  (out = none ∧ (raw.any dangerous = true ∨ allowed = false)) ∨
+  (out = none ∧ (raw.any dangerous = true ∨ fieldChars cleaned = false)) ∨
   (allowed = true ∧ out = some (trim cleaned))
 
 /-- RFC 9110 section 5.6.3: BWS is not generated and has no received meaning. -/
@@ -188,8 +188,8 @@ def listBasedField (other : Bytes → Bool) (fname : Bytes) : Bool :=
   else if ["connection", "trailer", "te", "upgrade", "expect", "transfer-encoding"].any
       (fun n => sameName fname (ascii n)) then true
   else other (lower fname)
-/-- RFC 9110 section 5.3: same-name repetition is checked within each section,
-not across headers and trailers, which remain distinct sections. -/
+/-- RFC 9110 section 5.3: check same-name repetition over all field lines in
+the message, including both headers and trailers. -/
 def SendRepeats (listBased : Bytes → Bool) (fs : List Field) : Prop :=
   ∀ f ∈ fs, (values fs f.name).length ≤ 1 ∨ MayRepeat (listBasedField listBased) f.name = true
 /-- RFC 9110 section 5.3: recombination cannot change meaning or Set-Cookie.
