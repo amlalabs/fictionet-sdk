@@ -333,6 +333,19 @@ pub struct ReadName {
 }
 
 impl Bytewise for ReadName {
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(usize::from(self.scan.left))
+            .min(usize::MAX.saturating_sub(self.offset));
+        self.offset = self.offset.saturating_add(count);
+        self.scan.left = self.scan.left.saturating_sub(count as u8);
+        count
+    }
+
     fn full(&self) -> bool {
         self.done || self.out.is_some()
     }
@@ -787,26 +800,51 @@ impl Bytewise for ReadMessage {
             self.stage = Stage::Done;
             self.out = Some(Err(error));
         }
-        if self.out.is_some() {
-            return;
-        }
     }
 
     fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full()
-            || !matches!(self.stage, Stage::Data)
-            || !matches!(self.data, DataRule::Opaque)
-        {
+        if self.full() {
             return 0;
         }
+        if matches!(self.stage, Stage::Name) {
+            let count = bytes
+                .len()
+                .min(usize::from(self.scan.left))
+                .min(usize::MAX.saturating_sub(self.offset));
+            self.offset = self.offset.saturating_add(count);
+            self.scan.left = self.scan.left.saturating_sub(count as u8);
+            return count;
+        }
+        if !matches!(self.stage, Stage::Data) {
+            return 0;
+        }
+        let available = match &self.data {
+            DataRule::Opaque => bytes.len(),
+            DataRule::Names { skip, .. } if *skip != 0 => usize::from(*skip),
+            DataRule::Names { left, scan, .. } if *left != 0 => usize::from(scan.left),
+            DataRule::Names { tail, .. } => usize::from(*tail),
+            DataRule::Characters { left, .. } => usize::from(*left),
+        };
         let count = bytes
             .len()
+            .min(available)
             .min(self.record.data.end.saturating_sub(self.offset));
         let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
             return 0;
         };
         let skipped = before.len();
         self.offset = self.offset.saturating_add(skipped);
+        match &mut self.data {
+            DataRule::Opaque => {}
+            DataRule::Names { skip, .. } if *skip != 0 => {
+                *skip = skip.saturating_sub(skipped as u8)
+            }
+            DataRule::Names { left, scan, .. } if *left != 0 => {
+                scan.left = scan.left.saturating_sub(skipped as u8)
+            }
+            DataRule::Names { tail, .. } => *tail = tail.saturating_sub(skipped as u8),
+            DataRule::Characters { left, .. } => *left = left.saturating_sub(skipped as u8),
+        }
         self.byte(*last);
         count
     }
