@@ -1,5 +1,5 @@
 import CodecMeaning
-import Proofs
+import CodecMeaning.Uint
 
 /-! # What an emitter writes
 
@@ -643,47 +643,6 @@ theorem array_emitter {N : Usize} (a : Array U8 N) (bytes : Slice U8) :
 #print axioms u8_emitter
 #print axioms array_emitter
 
-/-! ### Number types -/
-
-/-- What `Prefixed` needs of a length type's `Number` impl: `MAX` is `max`,
-and a value up to `max` narrows to a number that widens back to it. Proved
-below for `u8`, `u16`, `u32` and `u64`. -/
-structure NumberNarrows {T : Type} (NI : parse.Number T) (max : Nat) : Prop where
-  max_eq : ∃ M : U64, NI.MAX = ok M ∧ M.val = max
-  narrow : ∀ v : U64, v.val ≤ max → ∃ x, NI.narrow v = ok x ∧ NI.wide x = ok v
-
-theorem u8_narrows : NumberNarrows U8.Insts.Fictionet_codecParseNumber 255 := by
-  refine ⟨⟨_, by simp only [U8.Insts.Fictionet_codecParseNumber.MAX]; rfl, by simp [core.num.U8.MAX, U8.rMax]⟩,
-    fun v hv => ?_⟩
-  refine ⟨_, rfl, ?_⟩
-  simp only [U8.Insts.Fictionet_codecParseNumber.wide, ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-  omega
-
-theorem u16_narrows : NumberNarrows U16.Insts.Fictionet_codecParseNumber 65535 := by
-  refine ⟨⟨_, by simp only [U16.Insts.Fictionet_codecParseNumber.MAX]; rfl, by simp [core.num.U16.MAX, U16.rMax]⟩,
-    fun v hv => ?_⟩
-  refine ⟨_, rfl, ?_⟩
-  simp only [U16.Insts.Fictionet_codecParseNumber.wide,
-    ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-  omega
-
-theorem u32_narrows : NumberNarrows U32.Insts.Fictionet_codecParseNumber 4294967295 := by
-  refine ⟨⟨_, by simp only [U32.Insts.Fictionet_codecParseNumber.MAX]; rfl, by simp [core.num.U32.MAX, U32.rMax]⟩,
-    fun v hv => ?_⟩
-  refine ⟨_, rfl, ?_⟩
-  simp only [U32.Insts.Fictionet_codecParseNumber.wide,
-    ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-  omega
-
-theorem u64_narrows : NumberNarrows U64.Insts.Fictionet_codecParseNumber 18446744073709551615 :=
-  ⟨⟨_, rfl, by simp [U64.Insts.Fictionet_codecParseNumber.MAX, U64.rMax]⟩, fun v _ => ⟨v, rfl, rfl⟩⟩
-
 /-! ### `Prefixed<P>` -/
 
 /-- The prelude's span with the ends of a translated span. -/
@@ -704,13 +663,12 @@ def prefixedWrites (max : Nat) (enc : Nat → Bytes) (span : parse.Span) (bytes 
 /-- `Prefixed<P>`'s emitter writes `prefixedWrites`: the payload span's
 length as `P` writes it, then the payload, and refuses exactly the spans
 outside `bytes` and the lengths `P` cannot hold. Given that `P`'s numbers
-narrow as `NumberNarrows` says, and that `P`'s emitter writes each number `v`
-as `enc v`. -/
+narrow as `NumberReads` says (each length `n` up to `max` to `ofNat n`), and
+that `P`'s emitter writes each such `ofNat n` as `enc n`. -/
 theorem prefixed_emitter {P V PP PE PE2 : Type} (LP : layout.Layout P V error.Flaw PP PE PE2)
-    (NI : parse.Number V) (max : Nat) (hN : NumberNarrows NI max) (enc : Nat → Bytes)
-    (bytes : Slice U8)
-    (hP : ∀ (x : V) (v : U64), NI.wide x = ok v →
-      EmitsAs LP.emitEmitInst (LP.emitter x bytes) (.Ok (enc v.val)))
+    (NI : parse.Number V) (max : Nat) (ofNat : Nat → V) (hN : NumberReads NI max ofNat)
+    (enc : Nat → Bytes) (bytes : Slice U8)
+    (hP : ∀ n, n ≤ max → EmitsAs LP.emitEmitInst (LP.emitter (ofNat n) bytes) (.Ok (enc n)))
     (span : parse.Span) :
     EmitsAs
       (layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
@@ -740,8 +698,8 @@ theorem prefixed_emitter {P V PP PE PE2 : Type} (LP : layout.Layout P V error.Fl
     simp only [parse.narrow, hM, bind_ok]
     by_cases hle : span.end.val - span.start.val ≤ max
     · have hiM : i1 ≤ M := by scalar_tac
-      obtain ⟨x, hx, hw⟩ := hN.narrow i1 (by omega)
-      obtain ⟨h, hh, hwr⟩ := hP x i1 hw
+      have hx := hN.narrow i1 (by omega)
+      obtain ⟨h, hh, hwr⟩ := hP i1.val (by omega)
       simp only [hiM, ↓reduceIte, hx, bind_ok, hh, emit.PutBytes.new, parse.Seq.new, hle]
       refine ⟨_, rfl, ?_⟩
       rw [hcast] at hwr
@@ -769,14 +727,11 @@ theorem prefixed_u8_emitter (bytes : Slice U8) (span : parse.Span) :
         U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         U8.Insts.Fictionet_codecParseNumber).emitter span bytes)
       (prefixedWrites 255 (beBytes 1) span bytes.val) := by
-  refine prefixed_emitter _ _ 255 u8_narrows (beBytes 1) bytes (fun x v hw => ?_) span
-  simp only [U8.Insts.Fictionet_codecParseNumber.wide,
-    ok.injEq] at hw
-  subst hw
-  have hv : (UScalar.cast UScalarTy.U64 x).val = x.val := by
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by have := x.hBounds; simp_all [UScalarTy.numBits]; omega)]
-  rw [hv]
-  exact u8_emitter x bytes
+  refine prefixed_emitter _ _ 255 (uintOf .U8) u8_number (beBytes 1) bytes
+    (fun n hn => ?_) span
+  have hv : (uintOf .U8 n).val = n := by rw [uintOf_val]; simp [UScalarTy.numBits]; omega
+  have := u8_emitter (uintOf .U8 n) bytes
+  rwa [hv] at this
 
 section PrefixedInt
 
@@ -794,14 +749,11 @@ theorem prefixed_int16_emitter (bytes : Slice U8) (span : parse.Span) :
         (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError I)
         U16.Insts.Fictionet_codecParseNumber).emitter span bytes)
       (prefixedWrites 65535 (enc 2) span bytes.val) := by
-  refine prefixed_emitter _ _ 65535 u16_narrows (enc 2) bytes (fun x v hw => ?_) span
-  simp only [U16.Insts.Fictionet_codecParseNumber.wide,
-    ok.injEq] at hw
-  subst hw
-  have hv : (UScalar.cast UScalarTy.U64 x).val = x.val := by
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by have := x.hBounds; simp_all [UScalarTy.numBits]; omega)]
-  rw [hv]
-  exact int16_emitter I enc law x bytes
+  refine prefixed_emitter _ _ 65535 (uintOf .U16) u16_number (enc 2) bytes
+    (fun n hn => ?_) span
+  have hv : (uintOf .U16 n).val = n := by rw [uintOf_val]; simp [UScalarTy.numBits]; omega
+  have := int16_emitter I enc law (uintOf .U16 n) bytes
+  rwa [hv] at this
 
 include law in
 /-- `bytes(u32)` in byte order `E`: the length as `enc 4`, then the payload;
@@ -815,14 +767,11 @@ theorem prefixed_int32_emitter (bytes : Slice U8) (span : parse.Span) :
         (layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError I)
         U32.Insts.Fictionet_codecParseNumber).emitter span bytes)
       (prefixedWrites 4294967295 (enc 4) span bytes.val) := by
-  refine prefixed_emitter _ _ 4294967295 u32_narrows (enc 4) bytes (fun x v hw => ?_) span
-  simp only [U32.Insts.Fictionet_codecParseNumber.wide,
-    ok.injEq] at hw
-  subst hw
-  have hv : (UScalar.cast UScalarTy.U64 x).val = x.val := by
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by have := x.hBounds; simp_all [UScalarTy.numBits]; omega)]
-  rw [hv]
-  exact int32_emitter I enc law x bytes
+  refine prefixed_emitter _ _ 4294967295 (uintOf .U32) u32_number (enc 4) bytes
+    (fun n hn => ?_) span
+  have hv : (uintOf .U32 n).val = n := by rw [uintOf_val]; simp [UScalarTy.numBits]; omega
+  have := int32_emitter I enc law (uintOf .U32 n) bytes
+  rwa [hv] at this
 
 include law in
 /-- `bytes(u64)` in byte order `E`: the length as `enc 8`, then the payload;
@@ -836,12 +785,11 @@ theorem prefixed_int64_emitter (bytes : Slice U8) (span : parse.Span) :
         (layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError I)
         U64.Insts.Fictionet_codecParseNumber).emitter span bytes)
       (prefixedWrites 18446744073709551615 (enc 8) span bytes.val) := by
-  refine prefixed_emitter _ _ 18446744073709551615 u64_narrows (enc 8) bytes
-    (fun x v hw => ?_) span
-  simp only [U64.Insts.Fictionet_codecParseNumber.wide,
-    ok.injEq] at hw
-  subst hw
-  exact int64_emitter I enc law x bytes
+  refine prefixed_emitter _ _ 18446744073709551615 (uintOf .U64) u64_number (enc 8) bytes
+    (fun n hn => ?_) span
+  have hv : (uintOf .U64 n).val = n := by rw [uintOf_val]; simp [UScalarTy.numBits]; omega
+  have := int64_emitter I enc law (uintOf .U64 n) bytes
+  rwa [hv] at this
 
 end PrefixedInt
 
