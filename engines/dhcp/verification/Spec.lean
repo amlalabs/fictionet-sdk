@@ -1,3 +1,5 @@
+import HostDefaults
+
 namespace DhcpEngineSpec
 
 /-! # DHCP engine behavior
@@ -56,10 +58,17 @@ Server persistence writes are committed before the corresponding ACK is
 sent. Restart imports committed bindings, never uncommitted offers.
 The storage consumer sends `stored` only after the entire issued snapshot
 is durable; issuing or draining `persist` is insufficient. Clock origins
-for persisted expirations survive server restarts. Host-default tables are
-the defaults actually prescribed by RFC 1122 and RFC 1123 for recognized
-parameters, supplied by the surrounding host configuration model. They
-are fixed for the run, rather than selectable omissions in each response.
+for persisted expirations survive server restarts. `HostDefaults` catalogs
+every Appendix A parameter and the other RFC 2132 configuration options.
+Server Host Requirements defaults and client fallback are derived from
+that catalog and actual fixed capabilities. Explicit local settings may
+override defaults; missing universal values are not fabricated. A TCP
+keepalive interval sets the interval, not permission to enable probes:
+the TCP consumer defaults keepalives off until the application enables
+them (RFC 1122 section 4.2.3.6). Mask discovery, when enabled, uses its
+temporary classful mask while awaiting the first ICMP reply (RFC 1122
+section 3.2.2.9). Learning a mask does not confer mask-supplier authority;
+that requires explicit configuration, represented by option 30.
 
 SHOULD recommendations are the ordinary transitions: startup jitter,
 exponential retry, renewal schedule, conflict checks, announcements,
@@ -130,6 +139,18 @@ structure Parameter where
   code : UInt8
   value : Value
   deriving DecidableEq, Repr
+
+/-- The shared RFC catalog's values project directly to protocol option
+values. No selection rule or configurable replacement table lives here. -/
+def defaultParameter (code : UInt8) : DhcpHostDefaults.Value → Parameter
+  | .flag b => ⟨code, .flag b⟩
+  | .seconds n => ⟨code, .u32 n⟩
+  | .address a => ⟨code, .addr a⟩
+
+/-- RFC 2131 sections 3.5 and 4.3.1: enumerate exactly the catalog's
+defined option defaults; control options have no entries. -/
+def catalogParameters (lookup : Nat → Option DhcpHostDefaults.Value) : List Parameter :=
+  (List.range 256).filterMap (fun n => (lookup n).map (defaultParameter (UInt8.ofNat n)))
 
 /-- RFC 2132 sections 3 through 9: control options are separate fields. -/
 def configurationCode (c : UInt8) : Bool :=
@@ -270,7 +291,9 @@ structure ClientConfig where
   knownServer : Option IPv4
   maximumSize : UInt16
   canReceiveUnconfiguredUnicast : Bool
+  /-- Explicit local fallback settings, overriding the RFC defaults. -/
   defaults : List Parameter
+  hostContext : DhcpHostDefaults.Context := {}
   recognizedVendors : List Bytes
   acceptableServers : Option (List IPv4)
   requiredOfferParameters : List UInt8
@@ -282,6 +305,12 @@ structure ClientConfig where
   retransmissionIdentifiers : XidPolicy := .reuse
   initialRetryMilliseconds : Nat := 4000
   retry : Backoff := recommendedBackoff
+
+/-- RFC 2131 section 3.5 and Appendix A: missing server values fall back
+to explicit local settings, then the actual prescribed host defaults. -/
+def ClientConfig.fallback (c : ClientConfig) : List Parameter :=
+  c.defaults ++ (catalogParameters (DhcpHostDefaults.clientDefault c.hostContext)).filter
+    (fun p => !(c.defaults.any (fun q => q.code == p.code)))
 
 /-- RFC 2131 sections 4.1 and 4.4.1; RFC 2132 sections 9.10 and 9.14.
 Retry count and offer collection time are implementation policy; immediate
@@ -484,15 +513,40 @@ def replyMatches (c : ClientConfig) (s : ClientState) (m : Message) : Bool :=
    | none => m.htype == c.htype && m.hwAddr == c.hwAddr
    | some id => c.clientId == some id)
 
+/-- RFC 1122 section 3.3.6 and RFC 2132 section 5.3: derive the ordinary
+broadcast default from the effective address and mask. An explicit
+broadcast value wins; no address is invented when the mask is unknown. -/
+def broadcastDefault (address : IPv4) (ps : List Parameter) : List Parameter :=
+  if ps.any (fun p => p.code == 28) then ps else
+  match ps.find? (fun p => p.code == 1) with
+  | some ⟨_, .addr mask⟩ => ps ++ [⟨28, .addr (DhcpHostDefaults.broadcastAddress address mask)⟩]
+  | _ => ps
+
 /-- RFC 2131 sections 3.5, 4.4.1; RFC 2132 sections 8.4 and 9.13:
-defaults fill absent parameters, unknown vendor information is ignored. -/
+defaults fill absent parameters, unknown vendor information is ignored.
+Received settings win over both explicit local and catalog defaults. -/
 def configured (c : ClientConfig) (m : Message) : Configuration :=
   let vendor := m.vendorClass.orElse (fun _ => c.vendorClass)
   let ps := m.parameters.filter (fun p =>
     configurationCode p.code &&
     (p.code != 43 || (vendor.any (c.recognizedVendors.contains ·))))
-  let defaults := c.defaults.filter (fun p => !(ps.any (fun q => q.code == p.code)))
-  ⟨m.yiaddr, ps ++ defaults, m.siaddr, m.serverName, m.bootFile⟩
+  let defaults := c.fallback.filter (fun p => !(ps.any (fun q => q.code == p.code)))
+  ⟨m.yiaddr, broadcastDefault m.yiaddr (ps ++ defaults), m.siaddr, m.serverName, m.bootFile⟩
+
+/-- RFC 2131 section 4.4.3: unanswered INFORM uses the same real defaults
+as successful configuration, while retaining the externally set address. -/
+def informDefaults (c : ClientConfig) (address : IPv4) : Configuration :=
+  configured c { msgType := .ack, htype := c.htype, hwAddr := c.hwAddr, xid := 0, yiaddr := address }
+
+/-- RFC 1122 section 3.3.6: a configured subnet gets its own broadcast,
+while the absent forwarding parameter still receives the host default. -/
+example (c : ClientConfig) :
+    let cfg := configured { c with defaults := [], hostContext := {} }
+      { msgType := .ack, htype := 1, hwAddr := [], xid := 0, yiaddr := 0xc0000201,
+        parameters := [⟨1, .addr 0xffffff00⟩] }
+    cfg.parameters.find? (fun p => p.code == 28) = some ⟨28, .addr 0xc00002ff⟩ ∧
+    cfg.parameters.find? (fun p => p.code == 19) = some ⟨19, .flag false⟩ := by
+  constructor <;> rfl
 
 /-- RFC 2132 sections 8.4 and 9.13: missing or unrecognized vendor-specific
 data does not prevent ordinary network configuration. -/
@@ -608,7 +662,7 @@ lease MAY be used only for its original unexpired lifetime, never after NAK. -/
 def giveUpClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState :=
   if s.phase == .informing then
     { s with phase := .informed, nextAt := none, outputs := s.outputs ++ [.notice (.defaultsForInform
-        ⟨s.informAddress.getD 0, c.defaults, 0, [], []⟩)] }
+        (informDefaults c (s.informAddress.getD 0)))] }
   else match s.phase, s.remembered with
   | .rebooting, some l =>
       if c.rebootFallback && !(reached s.now l.expires) &&
@@ -726,7 +780,7 @@ def acceptAck (c : ClientConfig) (r : Entropy) (s : ClientState) (m : Message) (
 external address and never manufactures a lease from the ACK. -/
 def informAck (c : ClientConfig) (s : ClientState) (m : Message) : ClientState :=
   { s with phase := .informed, nextAt := none, outputs := s.outputs ++ vendorNotices c m ++ [.notice (.initialized
-      { configured c m with address := s.informAddress.getD 0 })] }
+      (configured c { m with yiaddr := s.informAddress.getD 0 }))] }
 
 /-- RFC 2131 sections 3.1 and 4.4.1: actual probe outcomes. -/
 inductive ProbeResult where
@@ -973,13 +1027,25 @@ structure ServerConfig where
   honorRequestedLease : Bool := true
   clientLeaseDurations : List (ClientKey × Duration) := []
   explicitDefaults : List Parameter
-  hostDefaults : List Parameter
+  /-- Actual recognition of Host Requirements parameters, fixed for the
+  run, rather than a per-reply choice to omit a known default. -/
+  recognizesHostParameter : UInt8 → Bool
+  hostContext : DhcpHostDefaults.Context := {}
   clientParameters : List (ClientKey × List Parameter)
   classParameters : List (Bytes × List Parameter)
   subnetParameters : List (Nat × List Parameter)
   bootServer : IPv4 := 0
   serverName : Bytes := []
   bootFile : Bytes := []
+
+/-- RFC 2131 section 4.3.1: server defaults come from the same catalog as
+the wire contract, filtered only by the server's actual recognition. -/
+def ServerConfig.hostDefaults (c : ServerConfig) (pool : Nat) : List Parameter :=
+  match c.pools[pool]? with
+  | some p =>
+    (catalogParameters (DhcpHostDefaults.subnetDefault c.hostContext p.network p.mask)).filter
+      (fun p => c.recognizesHostParameter p.code)
+  | none => []
 
 /-- RFC 2131 sections 4.1, 4.2 and 4.3.1: configured identifiers are own,
 known-reachable addresses, and pool addresses really belong to their subnet. -/
@@ -994,7 +1060,7 @@ def ServerConfig.Sound (c : ServerConfig) : Prop :=
   (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
     ∀ a ∈ entry.2, a ∈ c.addresses) ∧
   (∀ i, i < c.pools.length → ∃ as, (i, as) ∈ c.reachableIdentifiers) ∧
-  (∀ p ∈ c.explicitDefaults ++ c.hostDefaults, configurationCode p.code = true)
+  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true)
 
 /-- RFC 2131 sections 4.1 and 4.3.1: lower-layer packet context. The actual
 receiving interface address determines a direct client's subnet. -/
@@ -1101,13 +1167,36 @@ def selectParameters (c : ServerConfig) (existing : List Parameter)
   let requested := m.prl.getD []
   let requestedValues := requested.filterMap (fun code =>
     (c.explicitDefaults.find? (fun p => p.code == code)).orElse
-      (fun _ => c.hostDefaults.find? (fun p => p.code == code)))
+      (fun _ => (c.hostDefaults pool).find? (fun p => p.code == code)))
   let existing := existing.filter (fun p =>
-    !(c.hostDefaults.any (fun d => d == p)))
+    !((c.hostDefaults pool).any (fun d => d == p)))
   let classValues := m.vendorClass.toList.flatMap (lookupParameters c.classParameters)
   let ps := [existing, lookupParameters c.clientParameters (clientKey m), classValues, lookupParameters c.subnetParameters pool].foldl firstParameters []
   let unrequested := ps.filter (fun p => !requested.contains p.code)
   (firstParameters (firstParameters [] requestedValues) unrequested).filter (fun p => configurationCode p.code)
+
+/-- RFC 2131 section 4.3.1: a recognized requested default wins over the
+old binding; a requested parameter with no default stays absent despite
+the binding; a subnet-dependent default uses the client's own subnet. -/
+example (c : ServerConfig) :
+    selectParameters
+      { c with
+        explicitDefaults := []
+        recognizesHostParameter := fun _ => true
+        hostContext := {}
+        clientParameters := []
+        classParameters := []
+        subnetParameters := []
+        pools := [{
+          network := 0xc0000200
+          mask := 0xffffff00
+          addresses := []
+          defaultLease := .infinity
+          maximumLease := .infinity }] }
+      [⟨19, .flag true⟩, ⟨22, .u16 1500⟩]
+      { msgType := .inform, htype := 1, hwAddr := [], xid := 0, prl := some [19, 22, 28] } 0 =
+      [⟨19, .flag false⟩, ⟨28, .addr 0xc00002ff⟩] := by
+  rfl
 
 /-- RFC 2132 sections 3 through 9: encoded payload length of a validated
 configuration value; framing and overload remain protocol-layer work. -/
