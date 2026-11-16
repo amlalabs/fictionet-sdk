@@ -89,7 +89,8 @@ impl<'a> Layout<'a> for Positive {
     }
     fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let data = value.of(bytes).ok_or(Flaw::Span)?;
-        if !matches!(data.first(), Some(0..=0x7f)) {
+        let first = data.first().copied();
+        if !matches!(first, Some(0..=0x7f)) {
             return Err(Error::Mpint);
         }
         Mpint::emitter(value, bytes)
