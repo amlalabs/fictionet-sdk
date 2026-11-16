@@ -392,8 +392,7 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
   if let .reset e := m then
     if RfcState s.state == .closed then return (out, c)
     if d == .receive && e == .noError && c.role == .client && s.recvPhase == .ended then
-      return ({ out with events := [.reset id e] },
-        Put c id { s with state := .closed, sendPhase := .ended })
+      return (out, Put c id { s with state := .closed, sendPhase := .ended })
     let (resetOut, c') := Reset c id e false
     return ({ out with events := resetOut.events }, c')
   if let .pushPromise promised := m then
@@ -483,7 +482,7 @@ inductive Input where
 
 /- RFC 9113 sections 5.1, 5.4 and 8.1. END is delivered only after all
    buffered content. Reset discards undelivered content except that a client
-   retains a completed response after a received NO_ERROR cancellation. -/
+   retains a completed response after a received NO_ERROR reset (section 8.1). -/
 noncomputable def Advance (c : Connection) (input : Input) : Output × Connection := by
   classical
   exact if c.failure.isSome then ({}, c) else
@@ -747,6 +746,19 @@ theorem completed_response_retained (c : Connection) (id : Nat)
       (Lookup c id).received ∧
     ((AcceptFrame c .receive id (.reset .noError)).2.streams id).failed =
       (Lookup c id).failed := by
+  simp [AcceptFrame, nonzero, client, half, ended, RfcState, Put]
+
+/- RFC 9113 section 8.1. "Clients MUST NOT discard responses as a result of
+   receiving such a RST_STREAM": the NO_ERROR reset after a complete response
+   gives no reset indication, closes the stream, and keeps delivery open. -/
+theorem no_error_reset_keeps_response (c : Connection) (id : Nat)
+    (nonzero : id ≠ 0) (client : c.role = .client)
+    (half : (Lookup c id).state = .halfClosedRemote)
+    (ended : (Lookup c id).recvPhase = .ended) :
+    (AcceptFrame c .receive id (.reset .noError)).1.events = [] ∧
+    ((AcceptFrame c .receive id (.reset .noError)).2.streams id).state = .closed ∧
+    ((AcceptFrame c .receive id (.reset .noError)).2.streams id).delivered =
+      (Lookup c id).delivered := by
   simp [AcceptFrame, nonzero, client, half, ended, RfcState, Put]
 
 /- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
