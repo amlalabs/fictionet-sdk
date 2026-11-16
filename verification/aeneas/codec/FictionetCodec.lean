@@ -716,7 +716,7 @@ def fictionet_core.piece.Piece.impl.start
   ok self.start
 
 /-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
-    Source: 'core/src/piece.rs', lines 62:4-62:36
+    Source: 'core/src/piece.rs', lines 74:4-74:36
     Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::next]
     Visibility: public -/
 @[rust_fun
@@ -755,7 +755,7 @@ def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
       ok (o1, self)
 
 /-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 61:0-61:44
+    Source: 'core/src/piece.rs', lines 73:0-73:44
     Name pattern: [fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>] -/
 @[reducible, rust_trait_impl
   "fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>"]
