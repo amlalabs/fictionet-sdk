@@ -88,12 +88,6 @@ def MeetsAt (s : P) (l : Bytes) : Verdict α ε → Prop
   | .short e => ∃ s1, m.feed s l = (s1, []) ∧ m.full s1 = false ∧
       m.next s1 = ok (none, s1) ∧ m.Ends s1 e
 
-/-- The parser at state `s` reads `D`: its transitions are lawful, and on
-every input it does what `D` says. -/
-structure Reads (s : P) (D : Bytes → Verdict α ε) : Prop where
-  lawful : Lawful m.bytes m.full m.byte
-  meets : ∀ l, m.MeetsAt s l (D l)
-
 /-- The states the parser reaches from `s`: by bytes, and past a part that
 `next` gives with more to follow. -/
 inductive Reach (s : P) : P → Prop where
@@ -119,10 +113,10 @@ structure ReadsFrom (s : P) (D : Bytes → Verdict α ε) : Prop where
   lawful : m.LawfulFrom s
   meets : ∀ l, m.MeetsAt s l (D l)
 
-theorem Reads.reads_from {s : P} {D : Bytes → Verdict α ε} (h : m.Reads s D) :
-    m.ReadsFrom s D :=
-  ⟨⟨fun t _ => h.lawful.full_eq t, fun t _ => h.lawful.byte_eq t,
-    fun t _ hf r => h.lawful.run_eq t r hf⟩, h.meets⟩
+/-- A parser lawful on every state is lawful on the states it reaches. The
+leaf parsers (`ReadArray`, `Uint`, `Until`, `Tail`) are. -/
+theorem lawfulFrom_of_lawful (h : Lawful m.bytes m.full m.byte) (s : P) : m.LawfulFrom s :=
+  ⟨fun t _ => h.full_eq t, fun t _ => h.byte_eq t, fun t _ hf r => h.run_eq t r hf⟩
 
 /-- Every state that feeding leaves is reached. -/
 theorem feed_reach {s t : P} (ht : m.Reach s t) (l : Bytes) : m.Reach s (m.feed t l).1 := by
@@ -133,6 +127,42 @@ theorem feed_reach {s t : P} (ht : m.Reach s t) (l : Bytes) : m.Reach s (m.feed 
     · simpa [Parser.feed, CodecInputProofs.feed, hf] using ht
     · have := ih (ht.byte b)
       simpa [Parser.feed, CodecInputProofs.feed, hf] using this
+
+/-- The state that feeding a reached state leaves is reached. -/
+theorem reach_of_feed {s0 s s1 : P} {l rest : Bytes} (hr : m.Reach s0 s)
+    (h : m.feed s l = (s1, rest)) : m.Reach s0 s1 := by
+  have := m.feed_reach hr l
+  rw [h] at this
+  exact this
+
+/-- A parser whose verdicts never give `more`, full at the state some bytes
+leave it from its start, gives a value or a refusal next. -/
+theorem next_of_full {s0 σ : P} {D : Bytes → Verdict α ε} (h : ∀ l, m.MeetsAt s0 l (D l))
+    (hD : ∀ l v n rest, D l ≠ .more v n rest) (p : Bytes) (hp : m.feed s0 p = (σ, []))
+    (hf : m.full σ = true) :
+    (∃ v t, m.next σ = ok (some (.Ok (.Last v)), t)) ∨
+      ∃ e t, m.next σ = ok (some (.Err e), t) := by
+  have hm := h p
+  cases hDp : D p with
+  | last v n =>
+    rw [hDp] at hm
+    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
+    rw [hp] at hfeed
+    rw [(Prod.mk.inj hfeed).1]
+    exact Or.inl ⟨v, s2, hnext⟩
+  | more v n rest => exact absurd hDp (hD p v n rest)
+  | refuse e n =>
+    rw [hDp] at hm
+    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
+    rw [hp] at hfeed
+    rw [(Prod.mk.inj hfeed).1]
+    exact Or.inr ⟨e, s2, hnext⟩
+  | short e =>
+    rw [hDp] at hm
+    obtain ⟨s1, hfeed, hfull, _⟩ := hm
+    rw [hp] at hfeed
+    rw [← (Prod.mk.inj hfeed).1, hf] at hfull
+    cases hfull
 
 /-- A first piece taken whole leaves the rest to the state it left. -/
 theorem feed_append_eq {s s1 : P} (a b : Bytes) (h : m.feed s a = (s1, [])) :
@@ -200,5 +230,12 @@ theorem set_opt_some {α : Type} (l : List α) (i : Nat) (b : α) :
     cases i with
     | zero => simp [List.set_opt]
     | succ i => simp [List.set_opt, ih]
+
+theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {t : β}
+    (h : (x >>= f) = ok t) : ∃ a, x = ok a ∧ f a = ok t := by
+  cases x with
+  | ret r => exact ⟨r, rfl, by simpa using h⟩
+  | vis i k => simp [vis_not_ok] at h
+  | div => simp at h
 
 end CodecMeaning

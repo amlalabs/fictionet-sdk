@@ -2,6 +2,7 @@
 //! once the network is made from it.
 
 use super::header::{Address, Prefix};
+use crate::table::Fold;
 use crate::{Matches, Table, Time};
 
 /// A host's link: the delay a packet spends on it, and how many packets it
@@ -25,7 +26,7 @@ pub enum Condition {
 
 /// A condition on packets from port `from` to port `to`, from `start` until
 /// `stop`, or for good when `stop` is `None`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Window {
     pub from: usize,
     pub to: usize,
@@ -45,11 +46,18 @@ struct Route {
 /// the order it was added. A port is the position of its link. Routes,
 /// gateways and windows name only ports already attached, so every
 /// configuration is valid.
+///
+/// The links' room is laid end to end: each link's packets have the places
+/// from where the earlier links' room ends, so a network has a place for
+/// every packet its links can hold.
 pub struct Config<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> {
-    links: Table<Link, (), PORTS>,
+    /// Each link, with where its places start.
+    links: Table<Link, usize, PORTS>,
     routes: Table<Route, (), ROUTES>,
     gateways: Table<usize, (), PORTS>,
     windows: Table<Window, (), WINDOWS>,
+    /// The packets all links hold together.
+    room: usize,
 }
 
 impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Default
@@ -85,6 +93,50 @@ impl Matches<Window> for Applies {
     }
 }
 
+/// The route to `wanted` with the longest prefix, the first added among
+/// equals.
+struct Longest {
+    wanted: Address,
+}
+
+impl Fold<Route, (), Option<Route>> for Longest {
+    fn row(&self, best: Option<Route>, route: &Route, _: &()) -> Option<Route> {
+        if !route.prefix.covers(self.wanted) {
+            return best;
+        }
+        match best {
+            Some(previous) => {
+                if previous.prefix.length < route.prefix.length {
+                    Some(*route)
+                } else {
+                    best
+                }
+            }
+            None => Some(*route),
+        }
+    }
+}
+
+/// The first start or stop of any window after `now`.
+struct Edge {
+    now: Time,
+}
+
+impl Fold<Window, (), Option<Time>> for Edge {
+    fn row(&self, best: Option<Time>, window: &Window, _: &()) -> Option<Time> {
+        after(window, self.now, best)
+    }
+}
+
+/// A gateway row naming one port.
+struct Port(usize);
+
+impl Matches<usize> for Port {
+    fn matches(&self, port: &usize) -> bool {
+        *port == self.0
+    }
+}
+
 impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS, ROUTES, WINDOWS> {
     /// No links, routes, gateways or windows.
     pub fn new() -> Self {
@@ -93,14 +145,21 @@ impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS
             routes: Table::new(),
             gateways: Table::new(),
             windows: Table::new(),
+            room: 0,
         }
     }
 
     /// Attaches a link and gives its port, or `None` when every port is
-    /// taken.
+    /// taken or the links together would hold more than a `usize` counts.
     pub fn attach(&mut self, link: Link) -> Option<usize> {
-        match self.links.insert(link, ()) {
-            Ok(port) => Some(port),
+        if link.holds > usize::MAX - self.room {
+            return None;
+        }
+        match self.links.insert(link, self.room) {
+            Ok(port) => {
+                self.room += link.holds;
+                Some(port)
+            }
             Err(_) => None,
         }
     }
@@ -119,8 +178,9 @@ impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS
     }
 
     /// Marks `port` as leading outside the world. It changes nothing the
-    /// network does: it names the ports a world's claims are about.
-    /// Refused when the port is not attached or `PORTS` are marked.
+    /// network does: it names the ports a world's claims are about. Each
+    /// mark is kept, in order, as the spec's list of gateways is. Refused
+    /// when the port is not attached or `PORTS` marks are taken.
     pub fn mark_gateway(&mut self, port: usize) -> bool {
         if !self.attached(port) {
             return false;
@@ -176,39 +236,24 @@ impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS
         }
     }
 
-    /// The port the routes send `wanted` to.
-    pub(super) fn port_for(&self, wanted: Address) -> Option<usize> {
-        let mut best = None;
-        let mut at = 0;
-        while at < ROUTES {
-            best = self.prefer(at, wanted, best);
-            at += 1;
-        }
-        match best {
-            Some(route) => Some(route.port),
+    /// The packets all links hold together.
+    pub(super) fn room(&self) -> usize {
+        self.room
+    }
+
+    /// Where the places of the link at `port` start.
+    pub(super) fn start(&self, port: usize) -> Option<usize> {
+        match self.links.get(port) {
+            Some(start) => Some(*start),
             None => None,
         }
     }
 
-    /// The route in row `at` if it covers `wanted` with a longer prefix
-    /// than `best`, else `best`.
-    fn prefer(&self, at: usize, wanted: Address, best: Option<Route>) -> Option<Route> {
-        let route = match self.routes.key(at) {
-            Some(route) => *route,
-            None => return best,
-        };
-        if !route.prefix.covers(wanted) {
-            return best;
-        }
-        match best {
-            Some(previous) => {
-                if previous.prefix.length < route.prefix.length {
-                    Some(route)
-                } else {
-                    best
-                }
-            }
-            None => Some(route),
+    /// The port the routes send `wanted` to.
+    pub(super) fn port_for(&self, wanted: Address) -> Option<usize> {
+        match self.routes.fold(&Longest { wanted }, None) {
+            Some(route) => Some(route.port),
+            None => None,
         }
     }
 
@@ -223,67 +268,41 @@ impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS
         }
     }
 
-    /// The earliest start or stop after `now` of a window from `from` to
-    /// `to`: the first time the condition on a held packet may change.
-    pub(super) fn boundary(&self, now: Time, from: usize, to: usize) -> Option<u128> {
-        let mut best = None;
-        let mut at = 0;
-        while at < WINDOWS {
-            best = self.window_boundary(at, now, from, to, best);
-            at += 1;
-        }
-        best
+    /// The first start or stop of any window after `now`: until then, every
+    /// condition stays as it is now.
+    pub(super) fn edge(&self, now: Time) -> Option<Time> {
+        self.windows.fold(&Edge { now }, None)
     }
 
-    fn window_boundary(
-        &self,
-        at: usize,
-        now: Time,
-        from: usize,
-        to: usize,
-        best: Option<u128>,
-    ) -> Option<u128> {
-        let window = match self.windows.key(at) {
-            Some(window) => *window,
-            None => return best,
-        };
-        if window.from != from {
-            return best;
-        }
-        if window.to != to {
-            return best;
-        }
-        let mut found = best;
-        if now.0 < window.start.0 {
-            found = sooner(found, window.start.0 as u128);
-        }
-        match window.stop {
-            Some(stop) => {
-                if now.0 < stop.0 {
-                    sooner(found, stop.0 as u128)
-                } else {
-                    found
-                }
-            }
-            None => found,
-        }
+    pub(super) fn windows(&self) -> &Table<Window, (), WINDOWS> {
+        &self.windows
     }
 }
 
-/// A gateway row naming one port.
-struct Port(usize);
-
-impl Matches<usize> for Port {
-    fn matches(&self, port: &usize) -> bool {
-        *port == self.0
+/// The earlier of `best` and the first start or stop of `window` after
+/// `now`.
+pub(super) fn after(window: &Window, now: Time, best: Option<Time>) -> Option<Time> {
+    let mut found = best;
+    if now.0 < window.start.0 {
+        found = sooner(found, window.start);
+    }
+    match window.stop {
+        Some(stop) => {
+            if now.0 < stop.0 {
+                sooner(found, stop)
+            } else {
+                found
+            }
+        }
+        None => found,
     }
 }
 
 /// The earlier of `best` and `at`; `None` is never.
-pub(super) fn sooner(best: Option<u128>, at: u128) -> Option<u128> {
+fn sooner(best: Option<Time>, at: Time) -> Option<Time> {
     match best {
         Some(earlier) => {
-            if earlier <= at {
+            if earlier.0 <= at.0 {
                 best
             } else {
                 Some(at)
