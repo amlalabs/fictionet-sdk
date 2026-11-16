@@ -2,8 +2,9 @@
 //! CHANNEL_OPEN_CONFIRMATION, CHANNEL_OPEN_FAILURE, CHANNEL_WINDOW_ADJUST,
 //! CHANNEL_DATA, CHANNEL_EXTENDED_DATA, CHANNEL_EOF, CHANNEL_CLOSE,
 //! CHANNEL_REQUEST, CHANNEL_SUCCESS and CHANNEL_FAILURE; RFC 4254 sections
-//! 4 through 8. Named requests cover forwarding, terminal allocation,
-//! environment, shell, command, subsystem, window changes, signals and exits.
+//! 4 through 8. Named requests cover forwarding, X11, terminal allocation,
+//! environment, shell, command, subsystem, window changes, flow control,
+//! signals and exits.
 //!
 //! Input ends at the transport payload boundary. Unknown named requests
 //! retain spans through that boundary. The caller owns channels, windows,
@@ -32,6 +33,10 @@ layout! { pub struct TcpIp else Error {
     host: Octets, port: u32 be, originator: Octets, originator_port: u32 be,
 } }
 layout! { pub struct Forward else Error { address: Octets, port: u32 be, } }
+layout! { pub struct X11 else Error { originator: Octets, originator_port: u32 be, } }
+layout! { pub struct X11Request else Error {
+    single: Boolean, protocol: Octets, cookie: Octets, screen: u32 be,
+} }
 layout! { pub struct GlobalHead else Error { want_reply: Boolean, } }
 layout! { pub struct OpenHead {
     sender: u32 be, window: u32 be, max_packet: u32 be,
@@ -41,6 +46,7 @@ layout! { pub struct Env else Error { name: Octets, value: Octets, } }
 layout! { pub struct Exec else Error { command: Octets, } }
 layout! { pub struct Subsystem else Error { name: ServiceName, } }
 layout! { pub struct Signal else Error { name: SignalName, } }
+layout! { pub struct XonXoff else Error { client: Boolean, } }
 layout! { pub struct ExitStatus { status: u32 be, } }
 layout! { pub struct ExitSignal else Error {
     signal: SignalName, core_dumped: Boolean, message: Utf8, language: Language,
@@ -640,11 +646,14 @@ named! { ChannelOpen, OpenKind, OpenHead;
     Session([u8; 0]) = b"session",
     DirectTcpIp(TcpIp) = b"direct-tcpip",
     ForwardedTcpIp(TcpIp) = b"forwarded-tcpip",
+    X11(X11) = b"x11",
 }
 named! { Request, SessionRequest, RequestHead;
     Pty(Pty) = b"pty-req", Shell([u8; 0]) = b"shell", Exec(Exec) = b"exec",
     Env(Env) = b"env", Subsystem(Subsystem) = b"subsystem",
+    X11(X11Request) = b"x11-req",
     WindowChange(Dimensions) = b"window-change", Signal(Signal) = b"signal",
+    XonXoff(XonXoff) = b"xon-xoff",
     ExitStatus(ExitStatus) = b"exit-status", ExitSignal(ExitSignal) = b"exit-signal",
 }
 
@@ -655,6 +664,7 @@ layout! { pub struct ChannelRequest else Error {
         where {
             request.head.want_reply.value == 0 || !matches!(request.request,
                 SessionRequest::WindowChange(_) | SessionRequest::Signal(_)
+                | SessionRequest::XonXoff(_)
                 | SessionRequest::ExitStatus(_) | SessionRequest::ExitSignal(_)),
             else Error::Reserved
         },
@@ -804,10 +814,15 @@ mod tests {
                 source,
             ));
             messages.push((Message::RequestFailure([]), vec![]));
-            for name in ["session", "direct-tcpip", "forwarded-tcpip"] {
+            for name in ["session", "direct-tcpip", "forwarded-tcpip", "x11"] {
                 let mut source = vec![0; 17 + name.len()];
                 let kind = if name == "session" {
                     OpenKind::Session([])
+                } else if name == "x11" {
+                    OpenKind::X11(X11 {
+                        originator: field(&mut source, b"192.0.2.9"),
+                        originator_port: id,
+                    })
                 } else {
                     let host = field(&mut source, b"localhost");
                     source.extend_from_slice(&[0; 4]);
@@ -892,12 +907,14 @@ mod tests {
             ]);
             for name in [
                 "pty-req",
+                "x11-req",
                 "shell",
                 "exec",
                 "env",
                 "subsystem",
                 "window-change",
                 "signal",
+                "xon-xoff",
                 "exit-status",
                 "exit-signal",
             ] {
@@ -922,6 +939,18 @@ mod tests {
                             modes,
                         })
                     }
+                    "x11-req" => {
+                        source.push(flag);
+                        let protocol = field(&mut source, b"MIT-MAGIC-COOKIE-1");
+                        let cookie = field(&mut source, b"0123456789abcdef");
+                        source.extend_from_slice(&id.to_be_bytes());
+                        SessionRequest::X11(X11Request {
+                            single: Boolean { value: flag },
+                            protocol,
+                            cookie,
+                            screen: id,
+                        })
+                    }
                     "shell" => SessionRequest::Shell([]),
                     "exec" => SessionRequest::Exec(Exec {
                         command: field(&mut source, text),
@@ -937,6 +966,12 @@ mod tests {
                     "signal" => SessionRequest::Signal(Signal {
                         name: field(&mut source, b"TERM"),
                     }),
+                    "xon-xoff" => {
+                        source.push(flag);
+                        SessionRequest::XonXoff(XonXoff {
+                            client: Boolean { value: flag },
+                        })
+                    }
                     "exit-status" => SessionRequest::ExitStatus(ExitStatus { status: id }),
                     _ => {
                         let signal = field(&mut source, b"ABRT");
@@ -1066,6 +1101,7 @@ mod tests {
                     request.request.request,
                     SessionRequest::WindowChange(_)
                         | SessionRequest::Signal(_)
+                        | SessionRequest::XonXoff(_)
                         | SessionRequest::ExitStatus(_)
                         | SessionRequest::ExitSignal(_)
                 ) {
@@ -1073,6 +1109,7 @@ mod tests {
                     let flag_at = 9usize.saturating_add(match request.request.request {
                         SessionRequest::WindowChange(_) => b"window-change".len(),
                         SessionRequest::Signal(_) => b"signal".len(),
+                        SessionRequest::XonXoff(_) => b"xon-xoff".len(),
                         SessionRequest::ExitStatus(_) => b"exit-status".len(),
                         _ => b"exit-signal".len(),
                     });
