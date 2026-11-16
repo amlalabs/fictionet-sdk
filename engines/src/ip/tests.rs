@@ -182,7 +182,13 @@ fn accepting_an_overlapping_fragment_breaks_the_reassembly_property() -> Result<
 fn coverage_rejects_conflicting_ends_and_unrepresentable_ranges_transactionally()
 -> Result<(), Error> {
     let mut coverage = Coverage::<4>::new();
-    assert!(!coverage.insert(8, 8, false)?);
+    assert!(!{
+        coverage.step(
+            Time(0),
+            &mut fictionet_core::FromIter(core::iter::once((8, 8, false))),
+        );
+        coverage.next().ok_or(Error::Capacity)?
+    }?);
     for (offset, length, more) in [
         (16, 8, true),
         (0, 24, false),
@@ -190,7 +196,16 @@ fn coverage_rejects_conflicting_ends_and_unrepresentable_ranges_transactionally(
         (0, 7, true),
     ] {
         let before = coverage;
-        assert!(coverage.insert(offset, length, more).is_err());
+        assert!(
+            {
+                coverage.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((offset, length, more))),
+                );
+                coverage.next().ok_or(Error::Capacity)?
+            }
+            .is_err()
+        );
         assert!(
             coverage.count == before.count
                 && coverage.received == before.received
@@ -198,7 +213,13 @@ fn coverage_rejects_conflicting_ends_and_unrepresentable_ranges_transactionally(
         );
         assert!(coverage.ranges == before.ranges);
     }
-    assert!(coverage.insert(0, 8, true)?);
+    assert!({
+        coverage.step(
+            Time(0),
+            &mut fictionet_core::FromIter(core::iter::once((0, 8, true))),
+        );
+        coverage.next().ok_or(Error::Capacity)?
+    }?);
     Ok(())
 }
 
