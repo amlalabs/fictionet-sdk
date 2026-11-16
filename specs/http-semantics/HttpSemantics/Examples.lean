@@ -1,4 +1,4 @@
-import HttpSemantics.Authority
+import HttpSemantics.Endpoint
 
 namespace HttpSemantics.Examples
 
@@ -288,6 +288,171 @@ theorem data_after_trailers_rejected (body : Bytes) (ts : List Field) :
   intro h
   cases h
 
+/-- RFC 9110 section 5.5: safe context permits retaining a control character
+but never removes the recipient's choice to reject it. -/
+theorem safe_control_choices :
+    ReceiveValue true [Wire.byte 1] none ∧
+    ReceiveValue true [Wire.byte 1] (some [Wire.byte 1]) ∧
+    ¬ ReceiveValue false [Wire.byte 1] (some [Wire.byte 1]) := by
+  unfold ReceiveValue
+  decide +kernel
+
+/-- RFC 9110 section 5.3: trailer permission does not make a singleton field
+repeatable. Header and trailer checks must use their concatenation. -/
+theorem singleton_across_sections :
+    SendTrailers (fun _ => true) [⟨ascii "x-singleton", ascii "b"⟩] ∧
+    ¬ SendRepeats (fun _ => false)
+      ([⟨ascii "x-singleton", ascii "a"⟩] ++ [⟨ascii "X-Singleton", ascii "b"⟩]) := by
+  constructor
+  · simp only [SendTrailers, List.mem_singleton, forall_eq]
+    decide +kernel
+  · intro h
+    have repeated := h ⟨ascii "x-singleton", ascii "a"⟩ (by simp)
+    revert repeated
+    decide +kernel
+
+/-- RFC 9112 section 6.3: POST content is framed in HTTP/1 even though
+HTTP/2 and HTTP/3 can carry the same content without Content-Length. -/
+theorem request_body_framing :
+    ¬ SendMessage .http1 (.request (ascii "POST")) none [] (ascii "x") [] ∧
+    SendMessage .http3 (.request (ascii "POST")) none [] (ascii "x") [] ∧
+    RequestBodyFramed [⟨ascii "content-length", ascii "1"⟩] (ascii "x") ∧
+    RequestBodyFramed [⟨ascii "transfer-encoding", ascii "gzip, chunked"⟩] (ascii "x") ∧
+    ¬ RequestBodyFramed [⟨ascii "transfer-encoding", ascii "gzip"⟩] (ascii "x") := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro h
+    rcases h.2.2.2.1 rfl (by decide +kernel) with h | ⟨raw, h, _⟩
+    · contradiction
+    · contradiction
+  · have permitted : contentPermitted (.request (ascii "POST")) = true := by decide +kernel
+    simp [SendMessage, SendContent, SendLength, SendTransferEncoding, contentLength,
+      evaluatedValues, lengthApplies, permitted]
+  · intro _
+    exact Or.inl (by decide +kernel)
+  · intro _
+    exact Or.inr ⟨ascii "gzip, chunked", by decide +kernel, by decide +kernel⟩
+  · intro h
+    rcases h (by decide +kernel) with h | ⟨raw, h, final⟩
+    · have absent : contentLength .http1 [⟨ascii "transfer-encoding", ascii "gzip"⟩] = .absent := by decide +kernel
+      rw [absent] at h
+      contradiction
+    · have combinedValue : combined [⟨ascii "transfer-encoding", ascii "gzip"⟩]
+          (ascii "transfer-encoding") = some (ascii "gzip") := by decide +kernel
+      rw [combinedValue] at h
+      have rawEq : raw = ascii "gzip" := Option.some.inj h.symm
+      subst raw
+      revert final
+      decide +kernel
+
+/-- RFC 9112 section 6.3 item 5; RFC 9110 section 5.6.1.2: HTTP/1 list
+recovery forwards a single numeral. HTTP/3 cannot recover the empty member. -/
+theorem length_forwarding_versions :
+    ForwardLength .http1 [⟨ascii "content-length", ascii "42,"⟩]
+      [⟨ascii "content-length", ascii "42"⟩] false ∧
+    ¬ ForwardLength .http3 [⟨ascii "content-length", ascii "42,"⟩]
+      [⟨ascii "content-length", ascii "42"⟩] false := by
+  have recovered : contentLength .http1 [⟨ascii "content-length", ascii "42,"⟩] = .repeated 42 := by decide +kernel
+  have invalid : contentLength .http3 [⟨ascii "content-length", ascii "42,"⟩] = .invalid := by decide +kernel
+  constructor
+  · refine ⟨rfl, ?_, ?_⟩
+    · rw [recovered]
+      exact ⟨ascii "42", by decide +kernel, by decide +kernel⟩
+    · intro fname different
+      have unequal : lower (ascii "content-length") ≠ lower fname := by
+        intro equal
+        have : sameName fname (ascii "content-length") = true := by
+          simp [sameName, equal]
+        simp_all
+      simp [values, sameName, unequal]
+  · simp only [ForwardLength, invalid, and_false, false_and, not_false_eq_true]
+
+/-- RFC 9114 section 4.3.1: optional-authority schemes permit Host alone
+when the target URI has authority. Omission of both fields remains permitted. -/
+theorem optional_authority_requests :
+    requestPseudo .http3 (fun _ => false)
+      [⟨ascii ":method", ascii "GET"⟩, ⟨ascii ":scheme", ascii "x"⟩,
+       ⟨ascii ":path", ascii "/"⟩, ⟨ascii "host", ascii "example.com"⟩] = true ∧
+    requestPseudo .http3 (fun _ => false)
+      [⟨ascii ":method", ascii "GET"⟩, ⟨ascii ":scheme", ascii "x"⟩,
+       ⟨ascii ":path", ascii "/"⟩] = true := by decide +kernel
+
+/-- RFC 9113 section 8.3.1; RFC 9114 section 4.3.1: an empty HTTP(S)
+path becomes slash without losing its query, including an empty query. -/
+theorem query_without_path :
+    targetPath ⟨ascii "GET", ascii "https", some (ascii "example.com"), ascii "?q", .direct⟩ = ascii "/?q" ∧
+    targetPath ⟨ascii "GET", ascii "https", some (ascii "example.com"), ascii "?", .direct⟩ = ascii "/?" ∧
+    requestPath .http2 true (ascii "GET") (ascii "/?q") = true ∧
+    requestPath .http3 true (ascii "GET") (ascii "/?q") = true := by decide +kernel
+
+/-- RFC 9114 section 4.3.1: the target with only a query has a generated
+control section satisfying the complete sender contract. -/
+theorem query_control_sent :
+    RequestControlSent .http3 (fun _ => false)
+      ⟨ascii "GET", ascii "https", some (ascii "example.com"), ascii "?q", .direct⟩
+      [⟨ascii ":method", ascii "GET"⟩, ⟨ascii ":scheme", ascii "https"⟩,
+       ⟨ascii ":path", ascii "/?q"⟩, ⟨ascii "host", ascii "example.com"⟩] := by
+  refine ⟨by decide +kernel, ?_, by decide +kernel, ?_, ?_⟩
+  · intro _
+    exact ⟨ascii "example.com", rfl, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  · rw [ite_eq_right (by decide +kernel : ascii "GET" ≠ ascii "CONNECT")]
+    refine ⟨by decide +kernel, by decide +kernel, ?_, ?_, ?_, ?_, ?_⟩
+    · intro h
+      contradiction
+    · intro _ h
+      contradiction
+    · intro _ _ a h
+      have absent : evaluatedValues
+          [⟨ascii ":method", ascii "GET"⟩, ⟨ascii ":scheme", ascii "https"⟩,
+           ⟨ascii ":path", ascii "/?q"⟩, ⟨ascii "host", ascii "example.com"⟩]
+          (ascii ":authority") = [] := by decide +kernel
+      rw [absent] at h
+      contradiction
+    · intro _ h
+      contradiction
+    · intro _
+      decide +kernel
+  · intro h
+    contradiction
+
+/-- RFC 9114 section 4.3.1: Host-only optional-authority requests are
+permitted for a target with authority, but forbidden for a target without it. -/
+theorem target_authority_context :
+    TargetAuthorityOmitted .http3 (some (ascii "example.com"))
+      [⟨ascii "host", ascii "example.com"⟩] ∧
+    ¬ TargetAuthorityOmitted .http3 none [⟨ascii "host", ascii "example.com"⟩] := by
+  unfold TargetAuthorityOmitted
+  decide +kernel
+
+/-- RFC 9110 section 15.2: forwarding is compulsory for unsolicited 1xx;
+proxy-solicited responses may be forwarded or suppressed. -/
+theorem interim_forwarding_choices :
+    ForwardInterim 103 false true ∧ ¬ ForwardInterim 103 false false ∧
+    ForwardInterim 100 true false ∧ ForwardInterim 100 true true := by
+  unfold ForwardInterim
+  decide +kernel
+
+/-- RFC 9113 section 8.1.1; RFC 9114 section 4.1.2: an empty received
+message cannot disappear without a protocol error, even if nothing is accepted
+or forwarded. Both version-specific error outputs satisfy the contract. -/
+theorem malformed_requires_output :
+    ¬ ReceiveMessage .http3 (.request (ascii "GET")) none (fun _ => false) (fun _ => false)
+      [] [] [] ⟨false, false, none⟩ ∧
+    ReceiveMessage .http3 (.request (ascii "GET")) none (fun _ => false) (fun _ => false)
+      [] [] [] ⟨false, false, some ⟨.stream, 0x10e, false⟩⟩ ∧
+    ReceiveMessage .http2 (.request (ascii "GET")) none (fun _ => false) (fun _ => false)
+      [] [] [] ⟨false, false, some ⟨.stream, 1, false⟩⟩ := by
+  simp [ReceiveMessage, ReceivedMessageValid, MultiplexMessage, MalformedHandling]
+
+#print axioms safe_control_choices
+#print axioms singleton_across_sections
+#print axioms request_body_framing
+#print axioms length_forwarding_versions
+#print axioms optional_authority_requests
+#print axioms query_without_path
+#print axioms query_control_sent
+#print axioms target_authority_context
+#print axioms interim_forwarding_choices
+#print axioms malformed_requires_output
 #print axioms combined_example
 #print axioms field_boundaries
 #print axioms repair_example
