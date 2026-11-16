@@ -1,6 +1,122 @@
 /-!
 # HTTP/2 framing layer: specification from RFC 9113
 
+## MUST and MUST NOT coverage
+
+Names in this table are in `Http2`. Receive errors are selected by
+`ReceiveAllowed`, emitted by `ResponseFrames`, and incorporated by `Conn.Step`;
+send restrictions are required by `SendValid`. Separate entries distinguish
+the sender and receiver obligations even when they use the same predicate.
+
+| RFC section | Requirement | Definition |
+| --- | --- | --- |
+| §3.4 | Client magic is followed by SETTINGS. | `clientMagic`, `sendViolations`, `Conn.Step.magicValid` |
+| §3.4 | The server's first frame is SETTINGS. | `sendViolations`, `prefaceViolations` |
+| §3.4 | Acknowledge the peer's preface SETTINGS after sending one's own preface. | `Conn.afterRecv`, `Conn.afterSend`, `Conn.Run.RepliesSent` |
+| §3.4 | Invalid connection prefaces cause connection PROTOCOL_ERROR. | `prefaceViolations`, `Conn.Step.magicInvalid` |
+| §4.1 | Do not send payloads larger than 16384 without a larger peer setting. | `sendViolations` |
+| §4.1 | Ignore and discard unknown frame types. | `decodeBody`, `Conn.applyAccepted`, `ReceiveAllowed` |
+| §4.1 | Ignore unused flags on receipt. | `decodeBody`, `FrameHeader.endStream`, `FrameHeader.endHeaders`, `FrameHeader.ack` |
+| §4.1 | Send unused flags as zero. | `Frame.flagBits`, `encode` |
+| §4.1 | Send the reserved bit unset. | `encodeHeader`, `encode` |
+| §4.1 | Ignore the reserved bit on receipt. | `parseHeader`, `decodeBody` |
+| §4.2 | Accept and minimally process frames through 16384 octets. | `Settings.initial`, `Conn.localMaxFrameSize`, `sizeLimitViolations` |
+| §4.2 | Report FRAME_SIZE_ERROR for oversize, undersize or invalid per-type lengths. | `structuralViolations`, `sizeLimitViolations`, `sizeViolation` |
+| §4.2 | Frame size errors affecting connection state are connection errors. | `sizeScope`, `sizeViolation` |
+| §4.3 | Transmit field blocks contiguously without other frames or streams. | `fieldBlockViolations`, `sendViolations` |
+| §4.3 | Decompression of an undecodable block terminates the connection with COMPRESSION_ERROR. | `fieldSectionViolations`, `compressionViolations`, `Conn.afterRecv` |
+| §4.3 | Treat any field block decoding error as connection COMPRESSION_ERROR. | `fieldSectionViolations`, `rfcHpackDecoder` |
+| §4.3.1 | After acknowledging a capacity reduction, the encoder starts the next block with a conforming size update. | `reducedBound`, `SendCompressionValid`, `sizeUpdatePrefixOk` |
+| §4.3.1 | Reject omission of that update after an acknowledged reduction with connection COMPRESSION_ERROR. | `fieldSectionViolations`, `compressionViolations` |
+| §5.1 idle | Reject frames other than HEADERS or PRIORITY with connection PROTOCOL_ERROR; reject a promise referring to a non-idle stream. | `stateViolations`, `pushViolations` |
+| §5.1 reserved local | Send only HEADERS, RST_STREAM or PRIORITY. | `stateAllowsSend`, `sendViolations` |
+| §5.1 reserved local | Reject frames other than RST_STREAM, PRIORITY or WINDOW_UPDATE with connection PROTOCOL_ERROR. | `stateViolations` |
+| §5.1 reserved remote | Send only RST_STREAM, WINDOW_UPDATE or PRIORITY. | `stateAllowsSend`, `sendViolations` |
+| §5.1 reserved remote | Reject frames other than HEADERS, RST_STREAM or PRIORITY with connection PROTOCOL_ERROR. | `stateViolations` |
+| §5.1 half closed remote | Respond to disallowed frames with stream STREAM_CLOSED. | `stateViolations` |
+| §5.1 closed | Send no frame other than PRIORITY, subject to the RFC's reset and WINDOW_UPDATE exceptions. | `stateAllowsSend`, `sendViolations` |
+| §5.1 closed | Process racing frames that affect compression or flow control after sending RST_STREAM. | `Conn.recvCommon`, `Conn.afterRecv`, `compressionViolations` |
+| §5.1.1 | Client stream identifiers are odd; server identifiers are even. | `initiatorOf`, `stateViolations`, `pushViolations`, `sendViolations` |
+| §5.1.1 | New stream identifiers strictly increase. | `Streams.maxOf`, `Streams.state`, `Streams.bump`, `sendViolations` |
+| §5.1.1 | Unexpected stream identifiers cause connection PROTOCOL_ERROR. | `stateViolations`, `pushViolations` |
+| §5.1.2 | Do not exceed the peer's concurrent-stream limit. | `Streams.activeCount`, `sendViolations` |
+| §5.1.2 | Excess HEADERS cause stream PROTOCOL_ERROR or REFUSED_STREAM. | `stateViolations`, `ReceiveAllowedAt` |
+| §5.2.1 | Senders respect receiver flow-control limits. | `fitsWindows`, `sendViolations`, `dataFlowViolations` |
+| §5.4 | Report an applicable connection error when one is detected. | `ReceiveAllowedAt`, `ResponseFrames` |
+| §5.4.1 | Close TCP after GOAWAY for an error condition. | `Conn.afterSend`, `Conn.afterRecv`, `Conn.Step` |
+| §5.4.2 | A sender of RST_STREAM remains prepared for racing frames. | `afterStreamReported`, `Conn.recvCommon`, `Conn.afterRecv` |
+| §5.4.2 | Never answer RST_STREAM with RST_STREAM. | `CanReportStream`, `ResponseFrames` |
+| §5.5 | Ignore unknown or unsupported extensible values and discard unknown frame types. | `FrameType.ofNat`, `Settings.apply`, `decodeBody` |
+| §5.5 | Extension frames within a field block cause connection PROTOCOL_ERROR. | `fieldBlockViolations` |
+| §6.1 | Send zero DATA padding. | `padSendViolations` |
+| §6.1 | DATA has a nonzero stream identifier; reject zero with connection PROTOCOL_ERROR. | `streamIdViolations`, `sendViolations` |
+| §6.1 | DATA outside open or half-closed local causes stream STREAM_CLOSED. | `stateViolations` |
+| §6.1 | Padding consuming the payload or more causes connection PROTOCOL_ERROR. | `padViolations` |
+| §6.2 | Send zero HEADERS padding. | `padSendViolations` |
+| §6.2 | HEADERS without END_HEADERS is followed by same-stream CONTINUATION; reject any interruption with connection PROTOCOL_ERROR. | `fieldBlockViolations`, `sendViolations` |
+| §6.2 | HEADERS has a nonzero stream identifier; reject zero with connection PROTOCOL_ERROR. | `streamIdViolations`, `sendViolations` |
+| §6.2 | Excess HEADERS padding causes connection PROTOCOL_ERROR. | `padViolations` |
+| §6.3 | PRIORITY on stream zero causes connection PROTOCOL_ERROR. | `streamIdViolations` |
+| §6.3 | PRIORITY length other than five causes stream FRAME_SIZE_ERROR. | `structuralViolations`, `sizeViolation` |
+| §6.4 | Do not send additional stream frames after receiving RST_STREAM. | `Streams.onRecv`, `stateAllowsSend`, `sendViolations` |
+| §6.4 | Process frames racing with a sent RST_STREAM. | `afterStreamReported`, `Conn.recvCommon`, `Conn.afterRecv` |
+| §6.4 | RST_STREAM has a nonzero identifier; reject zero with connection PROTOCOL_ERROR. | `streamIdViolations`, `sendViolations` |
+| §6.4 | Do not send RST_STREAM on idle streams; reject receipt with connection PROTOCOL_ERROR. | `stateAllowsSend`, `stateViolations` |
+| §6.4 | RST_STREAM length other than four causes connection FRAME_SIZE_ERROR. | `structuralViolations` |
+| §6.5 | Both endpoints send initial SETTINGS and support the defined settings. | `Conn.init`, `sendViolations`, `Settings.apply` |
+| §6.5 | SETTINGS ACK has empty payload; reject nonempty ACK with connection FRAME_SIZE_ERROR. | `structuralViolations`, `sendViolations` |
+| §6.5 | SETTINGS uses stream zero; reject a nonzero identifier with connection PROTOCOL_ERROR. | `streamIdViolations`, `encode` |
+| §6.5 | Incomplete SETTINGS at termination causes connection PROTOCOL_ERROR. | `incompleteSettings`, `Conn.Step.eofSettings` |
+| §6.5 | SETTINGS payload length not divisible by six causes connection FRAME_SIZE_ERROR. | `structuralViolations` |
+| §6.5.2 | Do not push when the peer disables push; reject push after one's disabling setting is acknowledged. | `pushViolations`, `Conn.pushDisabled`, `sendViolations` |
+| §6.5.2 | Reject ENABLE_PUSH outside zero and one with connection PROTOCOL_ERROR. | `settingValueViolations` |
+| §6.5.2 | Servers never set ENABLE_PUSH to one; clients reject that value from servers. | `settingSendViolations`, `settingValueViolations` |
+| §6.5.2 | Reject INITIAL_WINDOW_SIZE above the maximum with connection FLOW_CONTROL_ERROR. | `settingValueViolations` |
+| §6.5.2 | MAX_FRAME_SIZE is within 16384 through 16777215; reject out-of-range values with connection PROTOCOL_ERROR. | `settingSendViolations`, `settingValueViolations` |
+| §6.5.2 | Ignore unknown setting identifiers. | `Settings.apply` |
+| §6.5.3 | Apply non-ACK settings promptly and in wire order; ignore unknown settings. | `Settings.applyAll`, `Conn.applyAccepted` |
+| §6.5.3 | Immediately emit SETTINGS ACK once all entries have been processed. | `sendViolations`, `Conn.Run.RepliesSent` |
+| §6.6 | A promised identifier is a valid next idle stream. | `pushViolations`, `sendViolations` |
+| §6.6 | Send zero PUSH_PROMISE padding. | `padSendViolations` |
+| §6.6 | Without END_HEADERS, continue on the same stream; reject interruptions with connection PROTOCOL_ERROR. | `fieldBlockViolations`, `sendViolations` |
+| §6.6 | Send PUSH_PROMISE only on a peer-initiated open or half-closed remote stream. | `sendViolations` |
+| §6.6 | Reject PUSH_PROMISE on stream zero with connection PROTOCOL_ERROR. | `streamIdViolations` |
+| §6.6 | Do not send push after ENABLE_PUSH zero; acknowledged disabling makes received push a connection PROTOCOL_ERROR. | `pushViolations`, `sendViolations` |
+| §6.6 | Reject a promise on a stream other than open or half-closed local with connection PROTOCOL_ERROR, retaining the reset-race exception. | `stateViolations`, `afterStreamReported` |
+| §6.6 | Process PUSH_PROMISE received after resetting its associated stream to preserve compression state. | `compressionViolations`, `Conn.recvCommon`, `Conn.afterRecv` |
+| §6.6 | Reject an illegal promised identifier with connection PROTOCOL_ERROR. | `pushViolations` |
+| §6.6 | Excess PUSH_PROMISE padding causes connection PROTOCOL_ERROR. | `padViolations` |
+| §6.7 | PING contains eight opaque octets. | `structuralViolations`, `sendViolations` |
+| §6.7 | Reply to non-ACK PING with identical payload and ACK set. | `Conn.afterRecv`, `Conn.afterSend`, `Conn.Run.RepliesSent` |
+| §6.7 | Do not reply to ACK PING. | `Conn.afterRecv`, `sendViolations` |
+| §6.7 | Reject PING on a nonzero stream with connection PROTOCOL_ERROR. | `streamIdViolations` |
+| §6.7 | Reject a PING length other than eight with connection FRAME_SIZE_ERROR. | `structuralViolations` |
+| §6.8 | Do not open new streams after receiving GOAWAY. | `sendViolations` |
+| §6.8 | Reject GOAWAY with a nonzero stream identifier with connection PROTOCOL_ERROR. | `streamIdViolations` |
+| §6.8 | Never increase the last stream identifier across sent GOAWAY frames. | `goawayLastViolations`, `sendViolations` |
+| §6.8 | Even discarded HEADERS, PUSH_PROMISE and CONTINUATION update compression state; discarded DATA consumes connection credit. | `Conn.recvCommon`, `Conn.afterRecv`, `Conn.applyAccepted` |
+| §6.9 | Accept flow-control-exempt frames unless resources cannot be assigned. | `resourceViolations`, `ReceiveAllowedAt` |
+| §6.9 | Zero WINDOW_UPDATE increments cause stream PROTOCOL_ERROR, or connection PROTOCOL_ERROR on stream zero. | `windowUpdateViolations` |
+| §6.9 | Do not reject WINDOW_UPDATE merely because a stream is half closed remote or closed. | `stateViolations`, `Conn.applyAccepted` |
+| §6.9 | Account every flow-controlled frame against connection credit even on errored streams. | `Conn.recvCommon`, `Conn.afterRecv` |
+| §6.9 | WINDOW_UPDATE length other than four causes connection FRAME_SIZE_ERROR. | `structuralViolations` |
+| §6.9.1 | Do not send more DATA than either available window permits. | `fitsWindows`, `sendViolations` |
+| §6.9.1 | Never let a send window exceed 2147483647; an overflowing update terminates the stream or connection with FLOW_CONTROL_ERROR. | `windowUpdateViolations`, `Conn.applyAccepted` |
+| §6.9.2 | Adjust all maintained stream windows by an initial-window setting delta. | `initialWindowViolations`, `Conn.applyAccepted`, `Conn.afterRecv` |
+| §6.9.2 | Track negative windows and send no new flow-controlled data until positive. | `Conn.sendStreamDelta`, `Conn.sendStreamBlocked`, `fitsWindows` |
+| §6.9.2 | An initial-window change overflowing any window causes connection FLOW_CONTROL_ERROR. | `initialWindowViolations` |
+| §6.9.3 | Be prepared for DATA already in flight after reducing a receive window. | `Conn.localViews`, `receiveViolationsAt`, `Conn.localInitialWindowMax` |
+| §6.10 | Without END_HEADERS, CONTINUATION must continue on the same stream; reject other frames with connection PROTOCOL_ERROR. | `fieldBlockViolations`, `sendViolations` |
+| §6.10 | CONTINUATION requires a nonzero identifier; reject zero with connection PROTOCOL_ERROR. | `streamIdViolations`, `sendViolations` |
+| §6.10 | CONTINUATION requires an unfinished HEADERS, PUSH_PROMISE or CONTINUATION; reject violations with connection PROTOCOL_ERROR. | `fieldBlockViolations`, `sendViolations` |
+| §7 | Unknown error codes cause no special behavior. | `ErrorCode.ofNat`, `substitutes`, `Conn.afterRecv` |
+| §8.4 | Servers reject any PUSH_PROMISE with connection PROTOCOL_ERROR. | `pushViolations` |
+
+Driver scheduling (§5.2.2), extension negotiation and safe initial values for
+new extension settings (§5.5), and protection of persistently stored GOAWAY
+debug data (§6.8) require operations outside this base framing model. They
+remain external obligations, not claims discharged by a framing predicate.
+
 This file states the HTTP/2 framing rules of RFC 9113 in Lean. It is written
 from the RFC text alone and imports no translation of any implementation, so
 an implementation can be judged against it.
@@ -3291,5 +3407,193 @@ example :
     discarded.streamState 3 = .closed .skipped false false ∧
       discarded.streams.activeCount .client = 0 ∧
       stateViolations discarded .headers 3 = [conn .unexpectedStreamId .protocolError] := by decide
+
+/-! ## RFC 7541 Appendix C wire blocks
+
+The examples below check bytes, ordered decoded fields, and the complete
+dynamic table. Successive checks use the preceding expected context, so an
+index that is shifted by insertion or eviction cannot silently change meaning.
+-/
+
+namespace Examples
+
+private def pair (name value : String) : Bytes × Bytes := (hpackText name, hpackText value)
+private def field (name value : String) : HpackField := ⟨hpackText name, hpackText value, false⟩
+private def authority : Bytes × Bytes := pair ":authority" "www.example.com"
+private def cache : Bytes × Bytes := pair "cache-control" "no-cache"
+private def requestContext : HpackContext := { entries := [authority] }
+private def cachedContext : HpackContext := { entries := [cache, authority] }
+private def customContext : HpackContext :=
+  { entries := [pair "custom-key" "custom-value", cache, authority] }
+private def firstRequest : List HpackField := [field ":method" "GET", field ":scheme" "http",
+  field ":path" "/", field ":authority" "www.example.com"]
+private def thirdRequest : List HpackField := [field ":method" "GET", field ":scheme" "https",
+  field ":path" "/index.html", field ":authority" "www.example.com", field "custom-key" "custom-value"]
+
+/-- C.2.1 through C.2.4: all four independent representation examples. -/
+example : hpackBlock {} ([0x40, 0x0a] ++ hpackText "custom-key" ++ [0x0d] ++ hpackText "custom-header") =
+    some ({ entries := [pair "custom-key" "custom-header"] }, [field "custom-key" "custom-header"]) := by decide
+example : hpackBlock {} ([0x04, 0x0c] ++ hpackText "/sample/path") =
+    some ({}, [field ":path" "/sample/path"]) := by decide
+example : hpackBlock {} ([0x10, 0x08] ++ hpackText "password" ++ [0x06] ++ hpackText "secret") =
+    some ({}, [⟨hpackText "password", hpackText "secret", true⟩]) := by decide
+example : hpackBlock {} [0x82] = some ({}, [field ":method" "GET"]) := by decide
+
+/-- C.3: the three consecutive requests without Huffman coding. -/
+example : hpackBlock {} ([0x82, 0x86, 0x84, 0x41, 0x0f] ++ hpackText "www.example.com") =
+    some (requestContext, firstRequest) := by decide
+example : hpackBlock requestContext
+    ([0x82, 0x86, 0x84, 0xbe, 0x58, 0x08] ++ hpackText "no-cache") =
+    some (cachedContext, firstRequest ++ [field "cache-control" "no-cache"]) := by decide
+example : hpackBlock cachedContext
+    ([0x82, 0x87, 0x85, 0xbf, 0x40, 0x0a] ++ hpackText "custom-key" ++ [0x0c] ++ hpackText "custom-value") =
+    some (customContext, thirdRequest) := by decide
+
+/- C.4: the same three requests with Huffman coding. -/
+set_option maxRecDepth 10000 in
+example : hpackBlock {} [0x82, 0x86, 0x84, 0x41, 0x8c, 0xf1, 0xe3, 0xc2, 0xe5,
+    0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff] =
+    some (requestContext, firstRequest) := by decide
+set_option maxRecDepth 10000 in
+example : hpackBlock requestContext
+    [0x82, 0x86, 0x84, 0xbe, 0x58, 0x86, 0xa8, 0xeb, 0x10, 0x64, 0x9c, 0xbf] =
+    some (cachedContext, firstRequest ++ [field "cache-control" "no-cache"]) := by decide
+set_option maxRecDepth 10000 in
+example : hpackBlock cachedContext
+    [0x82, 0x87, 0x85, 0xbf, 0x40, 0x88, 0x25, 0xa8, 0x49, 0xe9, 0x5b, 0xa9, 0x7d,
+      0x7f, 0x89, 0x25, 0xa8, 0x49, 0xe9, 0x5b, 0xb8, 0xe8, 0xb4, 0xbf] =
+    some (customContext, thirdRequest) := by decide
+
+private def date : Bytes × Bytes := pair "date" "Mon, 21 Oct 2013 20:13:21 GMT"
+private def location : Bytes × Bytes := pair "location" "https://www.example.com"
+private def privateCache : Bytes × Bytes := pair "cache-control" "private"
+private def responseContext : HpackContext :=
+  { entries := [location, date, privateCache, pair ":status" "302"], capacity := 256, maximum := 256 }
+private def redirectedContext : HpackContext :=
+  { responseContext with entries := [pair ":status" "307", location, date, privateCache] }
+private def response (status : String) : List HpackField := [field ":status" status,
+  field "cache-control" "private", field "date" "Mon, 21 Oct 2013 20:13:21 GMT",
+  field "location" "https://www.example.com"]
+private def cookie : String := "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1"
+private def finalContext : HpackContext := { capacity := 256, maximum := 256, entries := [
+  pair "set-cookie" cookie, pair "content-encoding" "gzip", pair "date" "Mon, 21 Oct 2013 20:13:22 GMT"] }
+private def finalResponse : List HpackField := [field ":status" "200", field "cache-control" "private",
+  field "date" "Mon, 21 Oct 2013 20:13:22 GMT", field "location" "https://www.example.com",
+  field "content-encoding" "gzip", field "set-cookie" cookie]
+
+/-- C.5: the three consecutive responses, including all evictions. -/
+example : hpackBlock { capacity := 256, maximum := 256 }
+    ([0x48, 0x03] ++ hpackText "302" ++ [0x58, 0x07] ++ hpackText "private" ++
+      [0x61, 0x1d] ++ hpackText "Mon, 21 Oct 2013 20:13:21 GMT" ++
+      [0x6e, 0x17] ++ hpackText "https://www.example.com") =
+    some (responseContext, response "302") := by decide
+example : hpackBlock responseContext [0x48, 0x03, 0x33, 0x30, 0x37, 0xc1, 0xc0, 0xbf] =
+    some (redirectedContext, response "307") := by decide
+example : hpackBlock redirectedContext
+    ([0x88, 0xc1, 0x61, 0x1d] ++ hpackText "Mon, 21 Oct 2013 20:13:22 GMT" ++
+      [0xc0, 0x5a, 0x04] ++ hpackText "gzip" ++ [0x77, 0x38] ++ hpackText cookie) =
+    some (finalContext, finalResponse) := by decide
+
+/- C.6: Huffman coding changes the wire size, but not fields or eviction. -/
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 8000000 in
+example : hpackBlock { capacity := 256, maximum := 256 }
+    [0x48, 0x82, 0x64, 0x02, 0x58, 0x85, 0xae, 0xc3, 0x77, 0x1a, 0x4b, 0x61,
+      0x96, 0xd0, 0x7a, 0xbe, 0x94, 0x10, 0x54, 0xd4, 0x44, 0xa8, 0x20, 0x05,
+      0x95, 0x04, 0x0b, 0x81, 0x66, 0xe0, 0x82, 0xa6, 0x2d, 0x1b, 0xff, 0x6e,
+      0x91, 0x9d, 0x29, 0xad, 0x17, 0x18, 0x63, 0xc7, 0x8f, 0x0b, 0x97, 0xc8,
+      0xe9, 0xae, 0x82, 0xae, 0x43, 0xd3] = some (responseContext, response "302") := by decide
+set_option maxRecDepth 10000 in
+example : hpackBlock responseContext [0x48, 0x83, 0x64, 0x0e, 0xff, 0xc1, 0xc0, 0xbf] =
+    some (redirectedContext, response "307") := by decide
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 8000000 in
+example : hpackBlock redirectedContext
+    [0x88, 0xc1, 0x61, 0x96, 0xd0, 0x7a, 0xbe, 0x94, 0x10, 0x54, 0xd4, 0x44, 0xa8,
+      0x20, 0x05, 0x95, 0x04, 0x0b, 0x81, 0x66, 0xe0, 0x84, 0xa6, 0x2d, 0x1b, 0xff,
+      0xc0, 0x5a, 0x83, 0x9b, 0xd9, 0xab, 0x77, 0xad, 0x94, 0xe7, 0x82, 0x1d, 0xd7,
+      0xf2, 0xe6, 0xc7, 0xb3, 0x35, 0xdf, 0xdf, 0xcd, 0x5b, 0x39, 0x60, 0xd5, 0xaf,
+      0x27, 0x08, 0x7f, 0x36, 0x72, 0xc1, 0xab, 0x27, 0x0f, 0xb5, 0x29, 0x1f, 0x95,
+      0x87, 0x31, 0x60, 0x65, 0xc0, 0x03, 0xed, 0x4e, 0xe5, 0xb1, 0x06, 0x3d, 0x50,
+      0x07] = some (finalContext, finalResponse) := by decide
+
+/-- RFC 9113 section 6.9.2: the worked negative-window example. -/
+example :
+    let c := { Conn.init .client with
+      prefaceSent := true
+      streams := Streams.init.onSend (.headers 1 false true none none [])
+      sendStreamDelta := fun _ => -61440 }
+    let next := c.applyAccepted (.settings false [⟨4, 16384⟩]) 6
+    (next.peerSettings.initialWindowSize : Int) + next.sendStreamDelta 1 = -45056 := by decide
+
+/-- RFC 9113 section 3.4: the literal client preface octets. -/
+example : clientMagic = [0x50, 0x52, 0x49, 0x20, 0x2a, 0x20, 0x48, 0x54, 0x54,
+    0x50, 0x2f, 0x32, 0x2e, 0x30, 0x0d, 0x0a, 0x0d, 0x0a, 0x53, 0x4d,
+    0x0d, 0x0a, 0x0d, 0x0a] := by decide
+
+/-- A named valid trace begins with the server receiving the exact client magic. -/
+private def serverStart : Conn := Conn.init .server
+private def serverAfterMagic : Conn := { serverStart with magicReceived := true }
+private def validPreface : Event := .magic clientMagic []
+private def invalidPreface : Event := .magic [0] []
+private def environment : Env := ⟨false, false, fun _ => false⟩
+
+example : Conn.Step rfcHpackDecoder environment serverStart validPreface serverAfterMagic :=
+  .magicValid rfl rfl
+
+/-- A malformed magic string cannot take that successful transition. -/
+example : ¬ Conn.Step rfcHpackDecoder environment serverStart invalidPreface serverAfterMagic := by
+  intro h
+  cases h
+
+/-- A continuing client run sends its actual SETTINGS preface and remains
+    quiescent while no peer frame arrives. -/
+private def startupRun : Conn.Run rfcHpackDecoder where
+  role := .client
+  state := fun n => match n with
+    | 0 => Conn.init .client
+    | _ + 1 => (Conn.init .client).afterSend (.settings false [])
+  event := fun n => match n with
+    | 0 => .send (.settings false [])
+    | _ + 1 => .peerSaw 1
+  env := fun _ => environment
+  start := rfl
+  step := by
+    intro n
+    cases n with
+    | zero => exact .send ⟨by decide, trivial⟩
+    | succ n => exact .peerSaw 1 rfl
+
+example : startupRun.Conforms := by
+  have noReceive (q : Frame → Bool) (n : Nat) : startupRun.received q n = 0 := by
+    have emptyEvent (k : Nat) : (startupRun.event k).accepted = none := by
+      cases k <;> rfl
+    unfold Conn.Run.received
+    simp only [emptyEvent]
+    induction n with
+    | zero => rfl
+    | succ n ih => simpa [sumBelow] using ih
+  refine ⟨rfl, ⟨?_, ?_⟩, ?_⟩
+  · intro i
+    exact ⟨0, by rw [noReceive]; exact Nat.zero_le _⟩
+  · intro payload i
+    exact ⟨0, by rw [noReceive]; exact Nat.zero_le _⟩
+  · intro i h
+    cases i <;> contradiction
+
+/-- A client run cannot start with DATA instead of its SETTINGS preface. -/
+example : ¬ ∃ run : Conn.Run rfcHpackDecoder,
+    run.role = .client ∧ run.event 0 = .send (.data 1 true none [1]) := by
+  rintro ⟨run, role, first⟩
+  have step := run.step 0
+  rw [run.start, role, first] at step
+  have allowed {c c' : Conn} {env : Env} {f : Frame}
+      (h : Conn.Step rfcHpackDecoder env c (.send f) c') : SendValid c f := by
+    cases h with
+    | send valid => exact valid
+  have invalid : sendViolations (Conn.init .client) (.data 1 true none [1]) ≠ [] := by decide
+  exact invalid (allowed step).1
+
+end Examples
 
 end Http2

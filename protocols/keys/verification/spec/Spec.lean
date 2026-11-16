@@ -455,7 +455,9 @@ def PrintableOctet (x : UInt8) : Prop :=
   (97 ≤ x.toNat ∧ x.toNat ≤ 122) ∨ x.toNat ∈ [32,39,40,41,43,44,45,46,47,58,61,63]
 
 /-- X.690 8.21.7, 8.21.8 and 8.21.10: Unicode scalar values have no
-surrogate code points. UTF-8 uses the shortest encoding of each scalar. -/
+surrogate code points. UTF-8 uses the shortest encoding of each scalar.
+Every scalar value is accepted, whichever version of Unicode assigned it
+(RFC 3629 section 3: U+0000 to U+10FFFF without the surrogates). -/
 def UnicodeScalar (n : Nat) : Prop := n ≤ 0x10ffff ∧ ¬ (0xd800 ≤ n ∧ n ≤ 0xdfff)
 
 def Utf8Scalar (n : Nat) : Bytes :=
