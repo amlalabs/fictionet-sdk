@@ -1566,6 +1566,202 @@ def piece.take
         (piece.Piece B) residual
     ok (o1, held1)
 
+/-- [fictionet_core::settle::example::Evens]
+    Source: 'core/src/settle/example.rs' -/
+structure settle.example.Evens where
+  held : Option Std.U8
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}::step]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Evens.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Evens)
+  (now : Time) (inputs : I) :
+  Result ((Option Time) × settle.example.Evens × I)
+  := do
+  let b := core.option.Option.is_some self.held
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some byte =>
+      let i ← lift (byte &&& 1#u8)
+      if i = 0#u8
+      then ok (some now, { held := o }, inputs1)
+      else ok (some now, self, inputs1)
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Evens.Insts.Fictionet_coreSMU8 : SM settle.example.Evens
+  Std.U8 := {
+  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
+    settle.example.Evens.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+}
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}::next]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Evens.Insts.Fictionet_coreSourceU8.next
+  (self : settle.example.Evens) :
+  Result ((Option Std.U8) × settle.example.Evens)
+  := do
+  ok (self.held, { held := none })
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Evens.Insts.Fictionet_coreSourceU8 : Source
+  settle.example.Evens Std.U8 := {
+  next := settle.example.Evens.Insts.Fictionet_coreSourceU8.next
+  ready := Source.ready.default Std.U8
+  skip := Source.skip.default Std.U8
+}
+
+/-- [fictionet_core::settle::example::Slot]
+    Source: 'core/src/settle/example.rs' -/
+structure settle.example.Slot where
+  held : Option Std.U8
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}::step]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Slot.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Slot)
+  (now : Time) (inputs : I) :
+  Result ((Option Time) × settle.example.Slot × I)
+  := do
+  let b := core.option.Option.is_some self.held
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some _ => ok (some now, { held := o }, inputs1)
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Slot.Insts.Fictionet_coreSMU8 : SM settle.example.Slot
+  Std.U8 := {
+  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
+    settle.example.Slot.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+}
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}::next]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Slot.Insts.Fictionet_coreSourceU8.next
+  (self : settle.example.Slot) :
+  Result ((Option Std.U8) × settle.example.Slot)
+  := do
+  ok (self.held, { held := none })
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Slot.Insts.Fictionet_coreSourceU8 : Source
+  settle.example.Slot Std.U8 := {
+  next := settle.example.Slot.Insts.Fictionet_coreSourceU8.next
+  ready := Source.ready.default Std.U8
+  skip := Source.skip.default Std.U8
+}
+
+/-- [fictionet_core::settle::busy]:
+    Source: 'core/src/settle.rs' -/
+def settle.busy (answer : Option Time) (now : Time) : Result Bool := do
+  match answer with
+  | none => ok false
+  | some «at» => ok («at» = now)
+
+/-- [fictionet_core::settle::earliest]:
+    Source: 'core/src/settle.rs' -/
+def settle.earliest
+  (a : Option Time) (b : Option Time) : Result (Option Time) := do
+  match a with
+  | none => ok b
+  | some x =>
+    match b with
+    | none => ok a
+    | some y => if x <= y
+                then ok a
+                else ok b
+
+/-- [fictionet_core::settle::round]:
+    Source: 'core/src/settle.rs' -/
+def settle.round
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result ((Option Time) × S × L × U)
+  := do
+  let (below, lower1, inputs1) ← SMInst.step SourceInst lower now inputs
+  let (above, upper1, lower2) ← SMInst1.step SourceInst1 upper now lower1
+  let b ← settle.busy below now
+  if b
+  then ok (some now, inputs1, lower2, upper1)
+  else
+    let b1 ← settle.busy above now
+    if b1
+    then ok (some now, inputs1, lower2, upper1)
+    else let o ← settle.earliest below above
+         ok (o, inputs1, lower2, upper1)
+
+/-- [fictionet_core::settle::settle]: loop body 0:
+    Source: 'core/src/settle.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def settle.settle_loop.body
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result (ControlFlow (S × L × U) (S × L × U))
+  := do
+  let (o, inputs1, lower1, upper1) ←
+    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
+  let b ← settle.busy o now
+  if b
+  then ok (cont (inputs1, lower1, upper1))
+  else ok (done (inputs1, lower1, upper1))
+
+/-- [fictionet_core::settle::settle]: loop 0:
+    Source: 'core/src/settle.rs'
+    Visibility: public -/
+@[rust_loop]
+def settle.settle_loop
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result (S × L × U)
+  := do
+  loop
+    (fun (inputs1, lower1, upper1) => settle.settle_loop.body SourceInst SMInst
+      SourceInst1 SMInst1 now inputs1 lower1 upper1)
+    (inputs, lower, upper)
+
+/-- [fictionet_core::settle::settle]:
+    Source: 'core/src/settle.rs'
+    Visibility: public -/
+def settle.settle
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result ((Option Time) × S × L × U)
+  := do
+  let (first, inputs1, lower1, upper1) ←
+    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
+  let b ← settle.busy first now
+  if b
+  then
+    let (inputs2, lower2, upper2) ←
+      settle.settle_loop SourceInst SMInst SourceInst1 SMInst1 now inputs1
+        lower1 upper1
+    ok (some now, inputs2, lower2, upper2)
+  else ok (first, inputs1, lower1, upper1)
+
 /-- Trait declaration: [fictionet_core::table::Matches]
     Source: 'core/src/table.rs'
     Visibility: public -/
