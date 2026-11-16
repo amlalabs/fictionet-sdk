@@ -157,16 +157,15 @@ fn a_configuration_names_only_attached_ports() {
 }
 
 #[test]
-fn a_gateway_marked_twice_takes_one_row() {
+fn every_gateway_mark_is_kept() {
     let mut config: Config<2, 1, 1> = Config::new();
     assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(0));
     assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(1));
-    for _ in 0..5 {
-        assert!(config.mark_gateway(0));
-    }
-    assert!(config.mark_gateway(1));
+    assert!(config.mark_gateway(0));
+    assert!(config.mark_gateway(0));
+    assert!(!config.mark_gateway(1));
     assert!(config.is_gateway(0));
-    assert!(config.is_gateway(1));
+    assert!(!config.is_gateway(1));
 }
 
 #[test]

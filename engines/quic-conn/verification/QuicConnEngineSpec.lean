@@ -1,4 +1,5 @@
 import Std.Tactic
+import Spec
 
 /-!
 Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
@@ -7,8 +8,8 @@ Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
 
 Names below are in this module's `QuicSpec` namespace unless marked
 "protocol" (`QuicSpec` in protocols/quic/verification/spec/QuicProtoSpec.lean)
-or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean).
-TLS obligations are `TlsContract`; the security of cryptographic sources is
+or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (protocols/tls/verification/spec/Spec.lean); "engine tls" names are in engines/tls/verification/Spec.lean.
+TLS obligations are `TlsContract` and `TicketExecution`; the security of cryptographic sources is
 assumed, not proved.
 
 | RFC section | Mandatory obligation | Definition |
@@ -44,7 +45,7 @@ assumed, not proved.
 | 9000 9.5 | Never reuse destination ID across paths except authenticated NAT rebinding | `IdOnPath`, `SendFrame`, `Step.send` |
 | 9000 9.6.1, 9.6.2; 21.5.3 | Validate preferred address before non-probing migration; retain original path on failure | `Step.preferred`, `validatePath`, `expirePaths`, `SendFrame` |
 | 9000 9.6.3 | Successful preferred-path validation supersedes original-address validation | `validatePath` |
-| 9000 9.7 | Flow label generation minimizes linkability with previously used labels | endpoint `QuicEndpointSpec.Crypto.flowLabel`, `QuicEndpointSpec.Crypto.flowLabelsUnlinkable`, `QuicEndpointSpec.UdpSendOk` |
+| 9000 9.7 | Flow label generation minimizes linkability with previously used labels | endpoint `QuicEndpointSpec.Crypto.flowLabel`, `QuicEndpointSpec.Crypto.flowLabelsUnlinkable`, `QuicEndpointSpec.UdpSendOk` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
 | 9000 10.1 | Idle timeout at least three current PTOs | `EffectiveIdle`, `IdleDue`, `Step.idle` |
 | 9000 10.2.1 | Closing output remains amplification limited even after key discard and on new addresses | `Step.send`, `Step.replayClose`, `SendPermit` |
 | 9000 10.2.2 | Draining sends no further packets beyond the single response allowed before entering it | `draining`, `Step.drainingPacket`, `Step.send`, `Step.flush` |
@@ -67,7 +68,7 @@ assumed, not proved.
 | 9000 13.3; 9002 7 | Loss invokes congestion control | `RecoveryContract`, `Step.lost`, `Effect.recoveryReset` |
 | 9000 13.4.1 | ECN feedback even when not sending ECN; counts per successfully processed packet and number space | `countEcn`, `recordReceive`, `SendFrame` |
 | 9000 14 | Stop ordinary traffic on paths below twelve hundred bytes; do not close merely on undersized received datagram | `Step.minimumMtuFailed`, `SendPermit`, `MayDiscard` |
-| 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | endpoint `QuicEndpointSpec.UdpSendOk` |
+| 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | endpoint `QuicEndpointSpec.UdpSendOk`, `QuicEndpointSpec.DontFragmentPossible` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
 | 9000 14.1 | Pad client Initial and ack-eliciting server Initial; server discards small Initial, optionally closes | `Step.flush`, `SmallInitial`, `MayDiscard`, `Step.badPacket` |
 | 9000 14.2, 14.2.1 | Validate ICMP quote and tuple; ignore subminimum MTU and ICMP increases; stop on unusable route | `BoundaryContract`, `Step.mtu`, `Step.routeMtu`, `Step.minimumMtuFailed` |
 | 9000 17.1 | Encode full number before ACK, then sufficient range; recover against largest plus one | `NumberEncoding`, `Expected`, `DecodeNumber` |
@@ -89,20 +90,20 @@ assumed, not proved.
 | 9001 4.9.2 | Discard Handshake keys on confirmation | `Step.completeServer`, `FrameStep.handshakeDone`, `FrameStep.ackConfirms` |
 | 9001 5.6, 5.7 | Never decrypt zero-RTT or decrypt one-RTT before completion | `Routable` |
 | 9001 4.6.2, 4.9.3, 9.2 | No 0-RTT is offered, accepted or processed, so no 0-RTT keys are held and its replay and stream-reset duties never arise | `Space` (no 0-RTT space), `Routable`, `Step.send` |
-| 9001 6 | No TLS KeyUpdate sent; a received one is CRYPTO_ERROR | `TlsSendOk`, `PacketError.encoding`; protocol `FrameViolation.tlsKeyUpdate`, `TlsMsgWhole` |
+| 9001 6 | No TLS KeyUpdate sent; a received one is CRYPTO_ERROR | `TlsSendOk`, `TlsContract.sends`, `PacketError.encoding`; protocol `FrameViolation.tlsKeyUpdate`, `TlsMsgWhole` |
 | 9001 6.1 | No update before confirmation or ACK of current phase; retain old keys until new-key success | `UpdatePermitted`, `Step.keyUpdate`, `Step.dropOldKeys` |
 | 9001 6.2 | Update send keys before acknowledging next-generation success | `applyGeneration`, `SendFrame` |
 | 9001 6.3 | Current and next receive generations remain available | `Routable`, `Step.dropOldKeys` |
 | 9001 6.4 | Packet numbers increase with same or newer keys; old keys on higher numbers close with KEY_UPDATE_ERROR | `recordSend`, `OldKeysAfterNew`, `PacketError.oldKeys` |
 | 9001 5.3, 6.6 | Only cipher suites with header protection (never TLS_AES_128_CCM_8_SHA256); count sends per key; update before confidentiality exhaustion; stop if update impossible | `Aead`, `recordSend`, `KeysSpent`, `Unusable`, `Step.keysExhausted` |
 | 9001 6.6 | Count authentication failures over connection; close immediately on integrity excess | `recordFailure`, `AuthenticationLimit`, `Step.integrityLimit` |
-| 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated | `TlsSendOk`, `TlsContract.completeVersion`, `TlsContract.oldVersion` |
-| 9001 4.4 | Client authenticates the server; no post-handshake CertificateRequest; client rejects it as PROTOCOL_VIOLATION | `TlsContract.completeAuthenticated`, `TlsSendOk`, `TlsReceiveViolation`, `TlsContract.violation` |
-| 9001 4.6.1 | NEW_SESSION_TICKET early-data limit is the full four-byte unsigned maximum; reject other values | `TlsSendOk`, `TlsReceiveViolation`, `TlsContract.violation` |
+| 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated; complete only with TLS 1.3 or later | `TlsSendOk`, `TlsContract.sends`, `TlsNegotiates`, `ServerHelloAt`, `TlsContract.oldVersion`, `EndsNow`, `TlsContract.completeVersion` |
+| 9001 4.4 | Client authenticates the server; no post-handshake CertificateRequest; client rejects it as PROTOCOL_VIOLATION | `TlsContract.serverAuthenticated` (validation: engine tls `certificateChecks`, `cvChecks`), `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
+| 9001 4.6.1 | NEW_SESSION_TICKET early-data limit is the full four-byte unsigned maximum; reject other values as PROTOCOL_VIOLATION | `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9001 8.1 | Negotiate compatible ALPN or close with no_application_protocol at either role | `Step.noProtocol`, `Step.completeClient`, `Step.completeServer`, `LocalValid` |
 | 9001 8.2 | Send transport parameter extension; close on its absence | `Step.configure`, `Step.missingParameters`, `BoundaryContract.configured`, `BoundaryContract.configuredSecrets` |
-| 9001 8.3 | Client never sends EndOfEarlyData; server rejects CRYPTO in 0-RTT | `TlsSendOk`; protocol `FrameViolation.notPermitted` |
-| 9001 8.4 | Client never requests TLS middlebox compatibility mode | `TlsSendOk` |
+| 9001 8.3 | Client never sends EndOfEarlyData; server rejects CRYPTO in 0-RTT | `TlsSendOk`, `TlsContract.sends`; protocol `FrameViolation.notPermitted` |
+| 9001 8.4 | Client never requests TLS middlebox compatibility mode (empty legacy_session_id) | `TlsSendOk`, `TlsContract.sends` |
 | 9002 5.1 | RTT sample only for newly ACKed eliciting packets, using largest ACKed send time | `RttSample`, `RecoveryContract.estimator` |
 | 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` |
 | 9002 5.3 | Cap confirmed ACK Delay; never subtract below min RTT; initialize and update estimator in prescribed order | `RttUpdate`, `RecoveryContract.initialEstimate`, `RecoveryContract.estimator` |
@@ -112,7 +113,7 @@ assumed, not proved.
 | 9002 6.2.1 | PTO at least granularity; exponential backoff doubles periods; application ACK Delay only after confirmation | `PtoPeriod` |
 | 9002 6.2.1 | Arm eligible PTO, omit application delay before confirmation; exponential backoff persists until ACK | `PtoPeriod`, `RecoveryContract.pto`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
 | 9002 6.2.1 | Never arm application PTO before confirmation; ACK-only traffic does not start PTO | `ElicitingInFlight`, `RecoveryContract` |
-| 9002 6.2.2 | Reset PTO and loss timers when Initial or Handshake keys are discarded | `RecoveryContract.discardReset`, `discard` |
+| 9002 6.2.2 | Reset PTO and loss timers when Initial or Handshake keys are discarded | `discard` (clears the timer), `RecoveryContract.discardReset`, `ResetDeadline` |
 | 9002 6.2.2.1 | Server PTO unarmed when amplification prevents sending; client anti-deadlock probe until validated | `RecoveryContract.ptoAmplification`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
 | 9002 6.2.4 | Expired PTO sends an eliciting probe in the indicated space, or the explicitly allowed loss alternative; PTO alone never closes | `ProbeDuty`, `PromptDuty`, `RecoveryContract.loss`, `RecoveryContract` |
 | 9002 6.4 | Key discard removes recovery and flight state | `discard`, `OutstandingBytes`, `SpaceFlight` |
@@ -120,12 +121,12 @@ assumed, not proved.
 | 9002 7.3.1, 7.3.2, 7.3.3 | Reference NewReno: leave slow start on loss, halve on recovery entry, additive increase; section 7 permits other controllers | `RenoAckWindow`, `RenoLossWindow` |
 | 9002 7.4 | Never ignore loss of packets sent after the earliest acknowledged one in their space | `RecoveryContract.unignored`, `LossAllowed` |
 | 9002 7.6.2 | Persistent congestion reduces window to minimum | `PersistentCongestion`, `PersistentWindow`, `RecoveryContract.persistent` |
-| 9002 7.7 | Pace or limit bursts | `SendPermit` (bytes in flight never exceed the congestion window) |
+| 9002 7.7 | Pace or limit bursts, to the initial window at one clock value plus one millisecond of pacing | `RecoveryContract.paced`, `FlightSentFrom`, `FlightSent` |
 | 9368 2.2, 2.3 | Explicitly compatible supported offered selection; convert entire actual first flight and abort if conversion fails | `CompatibleSelection`, `CompatibleFirstFlight`, `Step.convert`, `Step.conversionFailed` |
 | 9368 3, 4, 8; 9369 4 | Send and validate authenticated version information, malformed and downgrade errors, and legacy fallback | `LocalVersionInformation`, `PeerVersionError`, `Step.parameters`, `Step.badParameters` |
 | 9368 6; 9369 7 | Compatible ALPN; fresh application negotiation on incompatible restart | `LocalValid`, `Restart`, `VersionNegotiatedExecution` |
 | 9369 4.1 | Original-version Retry and continuation; authenticated Retry IDs; negotiated CRYPTO, Handshake and one-RTT; retain original Initial keys until negotiated Handshake success | `PacketVersionAllowed`, `recordReceive`, `Step.send`, `Step.retry`, `IdsMatch` |
-| 9369 5 | Session tickets resume only in their originating QUIC version; servers accept no other | `TlsSendOk`, `TlsContract.sends`, `Restart` |
+| 9369 5 | Session tickets resume only in their originating QUIC version; servers accept no other | `TicketExecution`, `TicketOffered`, `TicketAccepted`, `TicketIssued`, `TicketReceived`, `EndpointExecution`, `Restart` |
 
 Version negotiation obligations:
 | RFC section | Obligation | Definition |
@@ -154,7 +155,8 @@ application notifications, endpoint token requests and recovery notifications.
 `Step` appends its effect list to the output queue; consuming that queue does
 not change protocol state. `Run` together with `EngineDuties`,
 `RecoveryContract`, `BoundaryContract` and `TlsContract` defines a conforming
-connection.
+connection. `EndpointExecution` gathers every connection of an endpoint and adds
+`TicketExecution` across them.
 `VersionNegotiatedExecution` also requires every requested incompatible restart
 to start a fresh connection and TLS/ALPN negotiation.
 
@@ -166,7 +168,7 @@ performs parsing, packet protection, Retry integrity, reserved-bit checks after
 authentication and constant-time reset token comparison. It must use the keys,
 packet number spaces and generations prescribed here, and never decrypt 1-RTT
 before TLS completion. TLS implements RFC 9001 sections 4.2, 4.4, 4.6.1,
-8.1 to 8.4 and RFC 9369 section 5 (`TlsContract`; ALPN and the parameter
+8.1 to 8.4 and RFC 9369 section 5 (`TlsContract` and `TicketExecution`; ALPN and the parameter
 extension are `Step.noProtocol` and `Step.missingParameters`):
 TLS 1.3 or later, server identity authentication, version-compatible ALPN,
 transport parameter extension, no post-handshake CertificateRequest,
@@ -177,7 +179,7 @@ are delivered as fatal alerts, including unexpected_message for KeyUpdate.
 Streams owns RFC 9000 sections 2 to 4 and the associated frame semantics;
 it must accept or reject a frame before its enclosing packet is acknowledged.
 UDP/IP never fragments outgoing datagrams and sets IPv4 DF where available
-(endpoint `QuicEndpointSpec.NetworkHandoff`).
+(endpoint `QuicEndpointSpec.UdpSendOk`, a premise of every endpoint operation that hands UDP a datagram).
 If available, IP applies the endpoint's unlinkable IPv6 flow label as required by
 RFC 9000 section 9.7 (endpoint `QuicEndpointSpec.Crypto.flowLabel`).
 The endpoint supplies unlinkable connection IDs, unpredictable challenge data,
@@ -246,6 +248,9 @@ Left out, with reasons:
 * Sending ECT markings and validating ECN paths (RFC 9000 section 13.4.2)
   are optional and disabled. Required receiver feedback (section 13.4.1) is
   included whenever IP supplies ECN metadata; peer counts reach recovery.
+* Bursts above the initial window on a path known to absorb them (RFC 9002
+  section 7.7 MAY): this engine has no such knowledge of a path, so it limits
+  bursts as the section's SHOULD says (`RecoveryContract.paced`).
 * Extension frames (DATAGRAM, ACK frequency) are defined by other documents.
   Versions one and two and RFC 9368 negotiation are included.
 * Stream, flow-control and stream-limit frames: the stream machine.
@@ -1299,7 +1304,11 @@ def recordFailure (s : Machine) (p : Packet) : Machine :=
              setAt s.initialFailures p.version (s.initialFailures p.version + 1) else s.initialFailures }
 
 /-- RFC 9001 section 4.9; RFC 9002 section 6.4: remove keys and pending
-retransmissions without resetting the space's packet number counter. -/
+retransmissions without resetting the space's packet number counter. RFC 9002
+section 6.2.2: "When Initial or Handshake keys are discarded, the PTO and loss
+detection timers MUST be reset": the timer is cleared, so a deadline armed for
+the discarded space cannot fire, and recovery reports a new one
+(`RecoveryContract.discardReset`). -/
 def discard (s : Machine) (space : Space) : Machine :=
   { s with readKeys := setAt s.readKeys space false,
            writeKeys := setAt s.writeKeys space false,
@@ -1307,7 +1316,8 @@ def discard (s : Machine) (space : Space) : Machine :=
            sent := setAt s.sent space (fun _ => none),
            inFlight := s.inFlight - SpaceFlight s space,
            ackOwed := setAt s.ackOwed space (fun _ => none),
-           probeOwed := if s.probeOwed = some space then none else s.probeOwed }
+           probeOwed := if s.probeOwed = some space then none else s.probeOwed,
+           recoveryDeadline := none }
 
 /-- RFC 9000 section 10.2: entering closing records the close to send and a
 deadline. "These states SHOULD persist for at least three times the current
@@ -3660,28 +3670,61 @@ structure BoundaryContract (run : Run) : Prop where
       (∃ payload, run.event m = .routeMtu address payload) ∨
       run.event m = .minimumMtuFailed address ∨ ¬ Live (run.state m).phase)
 
-/-- RFC 9001 sections 4.2, 4.4, 4.6.1, 6, 8.3 and 8.4, and RFC 9369 section 5:
-the TLS handshake messages carried in this connection's CRYPTO streams,
-reduced to the fields those sections constrain. `clientHello` carries the
-supported_versions entries, legacy_session_id, and the QUIC version of the
-connection that issued the session ticket it offers for resumption, if any.
-`serverHello` carries the QUIC version of the connection that issued the
-ticket whose resumption it accepts, if any. `certificateRequest` says whether
-it came after the handshake (RFC 8446 section 4.6.2); `newSessionTicket`
-carries the max_early_data_size of its early_data extension, if any. -/
-inductive TlsMessage where
-  | clientHello (versions : List Nat) (legacySessionId : List UInt8) (ticketVersion : Option Nat)
-  | serverHello (resumedTicketVersion : Option Nat)
-  | certificateRequest (postHandshake : Bool)
-  | newSessionTicket (maxEarlyData : Option Nat)
-  | endOfEarlyData
-  | keyUpdate
-  | other
-  deriving DecidableEq
+/-! ### TLS over QUIC
 
-/-- What an endpoint's TLS stack may send over QUIC, given the QUIC version of
-the connection when TLS produces the message.
-RFC 9001 4.2: "Clients MUST NOT offer TLS versions older than 1.3" (0x0304).
+RFC 9001 sections 4.2, 4.4, 4.6.1, 6, 8.3 and 8.4, and RFC 9369 section 5. TLS
+gives the connection the bytes to send at each encryption level
+(`Event.write`), and the connection gives TLS the CRYPTO bytes it received, in
+stream order (`Effect.crypto`). Each of these byte streams is a sequence of
+TLS handshake messages (RFC 8446 sections 4 and 5.1). The TLS protocol spec
+(protocols/tls/verification/spec/Spec.lean) splits a stream into messages
+(`Tls.StreamSplits`) and gives each message its meaning through its grammars.
+The rules below are stated on the run's own streams, at the steps that carry
+them. -/
+
+/-- RFC 9001 section 4.1.3: the bytes TLS gave the connection to send at
+`space` in the steps before `n`, in order. -/
+def TlsSent (run : Run) (space : Space) : Nat → List UInt8
+  | 0 => []
+  | n + 1 => TlsSent run space n ++
+      match run.event n with
+      | .write level data => if level = space then data else []
+      | _ => []
+
+/-- The CRYPTO bytes one step's output gives TLS at `space`. -/
+def DeliveredData (space : Space) : List Effect → List UInt8
+  | [] => []
+  | .crypto level _ data :: rest => (if level = space then data else []) ++ DeliveredData space rest
+  | _ :: rest => DeliveredData space rest
+
+/-- RFC 9001 section 4.1.3: the CRYPTO bytes the connection gave TLS at `space`
+in the steps before `n`. `Step.deliver` delivers them in stream order. -/
+def TlsReceived (run : Run) (space : Space) : Nat → List UInt8
+  | 0 => []
+  | n + 1 => TlsReceived run space n ++ DeliveredData space (run.output n)
+
+/-- RFC 8446 sections 4 and 5.1: `m` is the `k`th complete handshake message of
+the TLS byte stream `stream`. -/
+def TlsMessageAt (stream : List UInt8) (k : Nat) (m : Tls.Handshake) : Prop :=
+  ∃ msgs pending, Tls.StreamSplits stream msgs pending ∧ msgs[k]? = some m
+
+/-- The `k`th message TLS sent at `space` is completed by the bytes of step `n`. -/
+def TlsWritten (run : Run) (space : Space) (n k : Nat) (m : Tls.Handshake) : Prop :=
+  TlsMessageAt (TlsSent run space (n + 1)) k m ∧ ∀ m', ¬ TlsMessageAt (TlsSent run space n) k m'
+
+/-- The `k`th message TLS received at `space` is completed by the delivery of
+step `n`. -/
+def TlsDelivered (run : Run) (space : Space) (n k : Nat) (m : Tls.Handshake) : Prop :=
+  TlsMessageAt (TlsReceived run space (n + 1)) k m ∧
+    ∀ m', ¬ TlsMessageAt (TlsReceived run space n) k m'
+
+/-- What TLS may send over QUIC at encryption level `space`. Handshake
+messages after the handshake travel at the 1-RTT level (RFC 9001 sections
+4.1.3 and 4.1.4), so a CertificateRequest there is a post-handshake one.
+RFC 9001 4.2: "Clients MUST NOT offer TLS versions older than 1.3". A
+ClientHello offers TLS 1.3 or later only through supported_versions (RFC 8446
+section 4.2.1); without that extension it offers its legacy_version, TLS 1.2
+or older.
 4.4: "servers MUST NOT send post-handshake TLS CertificateRequest messages".
 4.6.1: "Servers MUST NOT send the early_data extension with a
 max_early_data_size field set to any value other than 0xffffffff".
@@ -3689,62 +3732,169 @@ max_early_data_size field set to any value other than 0xffffffff".
 8.3: "Clients MUST NOT send the EndOfEarlyData message".
 8.4: "A client MUST NOT request the use of the TLS 1.3 compatibility mode",
 which a client requests with a nonempty legacy_session_id (RFC 8446 Appendix
-D.4).
-RFC 9369 5: "Clients MUST NOT use a session ticket or token from a QUIC version
-1 connection to initiate a QUIC version 2 connection, and vice versa";
-"Servers MUST validate the originating version of any session ticket or token
-and not accept one issued from a different version". A ticket issued after
-compatible negotiation originates from the negotiated version, which is the
-connection's version when TLS sends the NewSessionTicket. -/
-def TlsSendOk : Role → Nat → TlsMessage → Prop
-  | .client, quic, .clientHello versions session ticket =>
-      (∀ v ∈ versions, 0x0304 ≤ v) ∧ session = [] ∧ ∀ t, ticket = some t → t = quic
-  | .server, quic, .serverHello resumed => ∀ t, resumed = some t → t = quic
-  | .server, _, .certificateRequest postHandshake => postHandshake = false
-  | .server, _, .newSessionTicket limit => ∀ n, limit = some n → n = 0xffffffff
-  | .client, _, .endOfEarlyData => False
-  | _, _, .keyUpdate => False
-  | _, _, _ => True
+D.4). -/
+def TlsSendOk (role : Role) (space : Space) (m : Tls.Handshake) : Prop :=
+  (role = .client → m.msgType = Tls.HsType.clientHello →
+    ∀ ch, Tls.clientHelloG.Parses m.body ch →
+      (∃ versions, Tls.ExtIs ch.exts Tls.ExtType.supportedVersions Tls.supportedVersionsCH versions ∧
+        ∀ v ∈ versions, Tls.Version.tls13 ≤ v) ∧
+      ch.legacySessionId = []) ∧
+  (role = .server → space = .application → m.msgType ≠ Tls.HsType.certificateRequest) ∧
+  (role = .server → m.msgType = Tls.HsType.newSessionTicket →
+    ∀ ticket, Tls.newSessionTicketG.Parses m.body ticket →
+      ∀ limit, Tls.ExtIs ticket.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit →
+        limit = 0xffffffff) ∧
+  m.msgType ≠ Tls.HsType.keyUpdate ∧
+  (role = .client → m.msgType ≠ Tls.HsType.endOfEarlyData)
 
 /-- RFC 9001 sections 4.4 and 4.6.1: received messages that are a connection
-error of type PROTOCOL_VIOLATION: "clients MUST treat receipt of such
-messages [post-handshake CertificateRequest] as a connection error of type
-PROTOCOL_VIOLATION"; "A client MUST treat receipt of a NewSessionTicket that
-contains an early_data extension with any other value as a connection error of
-type PROTOCOL_VIOLATION". A received KeyUpdate is the protocol layer's
-`QuicSpec.FrameViolation.tlsKeyUpdate`, and a CRYPTO frame in a 0-RTT packet
-(section 8.3) is its `QuicSpec.FrameViolation.notPermitted`. -/
-def TlsReceiveViolation : Role → TlsMessage → Prop
-  | .client, .certificateRequest postHandshake => postHandshake = true
-  | .client, .newSessionTicket limit => ∃ n, limit = some n ∧ n ≠ 0xffffffff
-  | _, _ => False
+error of type PROTOCOL_VIOLATION at a client: "clients MUST treat receipt of
+such messages [post-handshake CertificateRequest] as a connection error of
+type PROTOCOL_VIOLATION"; "A client MUST treat receipt of a NewSessionTicket
+that contains an early_data extension with any other value as a connection
+error of type PROTOCOL_VIOLATION". A received KeyUpdate is the protocol
+layer's `QuicSpec.FrameViolation.tlsKeyUpdate`, and a CRYPTO frame in a 0-RTT
+packet (section 8.3) is its `QuicSpec.FrameViolation.notPermitted`. -/
+def TlsReceiveViolation (role : Role) (space : Space) (m : Tls.Handshake) : Prop :=
+  role = .client ∧
+    ((space = .application ∧ m.msgType = Tls.HsType.certificateRequest) ∨
+     (m.msgType = Tls.HsType.newSessionTicket ∧ ∃ ticket limit,
+        Tls.newSessionTicketG.Parses m.body ticket ∧
+        Tls.ExtIs ticket.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit ∧
+        limit ≠ 0xffffffff))
 
-/-- RFC 9001 sections 4.2, 4.4, 4.6.1, 6, 8.3 and 8.4, and RFC 9369 section 5:
-the obligations of the TLS stack and of the connection toward it. `sent` lists
-each message TLS sent with the QUIC version of the connection at that time;
-`received` lists the messages TLS received; `negotiated` is the TLS version
-TLS negotiated, if any; `serverAuthenticated` says whether TLS authenticated
-the server's identity. Like packet protection, these are facts reported by
-TLS, not computed here. TLS reports completion only for TLS 1.3 or later and,
-at a client, only after authenticating the server (4.4: "A client MUST
-authenticate the identity of the server"). An older negotiated version
-terminates the connection (4.2: "An endpoint MUST terminate the connection if
-a version of TLS older than 1.3 is negotiated"), and a received violation
-closes it with PROTOCOL_VIOLATION, unless the connection has already ended. -/
-structure TlsContract (run : Run) (sent : List (Nat × TlsMessage)) (received : List TlsMessage)
-    (negotiated : Option Nat) (serverAuthenticated : Bool) : Prop where
-  sends : ∀ quic m, (quic, m) ∈ sent → TlsSendOk (run.state 0).role quic m
-  sentVersion : ∀ quic m, (quic, m) ∈ sent → ∃ n, (run.state n).version = quic
-  completeVersion : ∀ n mine theirs protocol, run.event n = .complete mine theirs protocol →
-    ∃ v, negotiated = some v ∧ 0x0304 ≤ v
-  completeAuthenticated : (run.state 0).role = .client →
-    ∀ n mine theirs protocol, run.event n = .complete mine theirs protocol →
-      serverAuthenticated = true
-  oldVersion : ∀ v, negotiated = some v → v < 0x0304 →
-    ∃ n, (∃ alert, run.event n = .alert alert) ∨ (∃ error reason, run.event n = .close error reason) ∨
-      ¬ Live (run.state n).phase
-  violation : ∀ m ∈ received, TlsReceiveViolation (run.state 0).role m →
-    ∃ n, (∃ reason, run.event n = .close .protocolViolation reason) ∨ ¬ Live (run.state n).phase
+/-- RFC 8446 sections 4.1.3 and 4.2.1: the TLS version a ServerHello that is
+not a HelloRetryRequest negotiates. That is its supported_versions selection,
+or, without that extension, its legacy_version (TLS 1.2 or older). -/
+def TlsNegotiates (sh : Tls.ServerHello) (v : UInt16) : Prop :=
+  ¬ sh.IsRetry ∧
+    (Tls.ExtIs sh.exts Tls.ExtType.supportedVersions Tls.supportedVersionsSH v ∨
+      ¬ Tls.HasExt sh.exts Tls.ExtType.supportedVersions ∧ v = sh.legacyVersion)
+
+/-- The ServerHello of this connection's handshake, at the Initial level, at
+step `n`: written by a server's TLS, or delivered to a client's TLS. -/
+def ServerHelloAt (run : Run) (n : Nat) (sh : Tls.ServerHello) : Prop :=
+  ∃ k m, (match (run.state 0).role with
+      | .client => TlsDelivered run .initial n k m
+      | .server => TlsWritten run .initial n k m) ∧
+    m.msgType = Tls.HsType.serverHello ∧ Tls.serverHelloG.Parses m.body sh ∧ ¬ sh.IsRetry
+
+/-- Events by which the connection or its TLS stack carries the handshake on,
+or ends the connection by its own choice. -/
+def TlsProgress : Event → Prop
+  | .write _ _ | .deliver _ _ | .readSecret _ | .writeSecret _ | .parameters _
+  | .complete _ _ _ | .close _ _ | .alert _ => True
+  | _ => False
+
+/-- RFC 9001 sections 4.2, 4.4 and 4.6.1: the connection ends at the clock
+value of step `n`, by `ends`. From step `n` until then it takes no step that
+carries the handshake on or ends the connection another way by its own choice.
+It may instead stop being live for a reason not its own, such as a received
+CONNECTION_CLOSE, a stateless reset or the idle timeout. -/
+def EndsNow (run : Run) (n : Nat) (ends : Event → Prop) : Prop :=
+  ∃ k, n ≤ k ∧ (run.state k).now = (run.state n).now ∧
+    (ends (run.event k) ∨ ¬ Live (run.state k).phase) ∧
+    ∀ j, n ≤ j → j < k → ¬ TlsProgress (run.event j)
+
+/-- RFC 9001 sections 4.2, 4.4, 4.6.1, 6, 8.3 and 8.4: the obligations of the
+TLS stack and of the connection, on the run's TLS byte streams. -/
+structure TlsContract (run : Run) : Prop where
+  /- 4.2, 4.4, 4.6.1, 6, 8.3 and 8.4: every message TLS sends (`TlsSendOk`). -/
+  sends : ∀ space n k m, TlsMessageAt (TlsSent run space n) k m →
+    TlsSendOk (run.state 0).role space m
+  /- 4.2: "An endpoint MUST terminate the connection if a version of TLS older
+  than 1.3 is negotiated". The ServerHello that negotiates it ends the
+  connection at once, by an alert or a close. -/
+  oldVersion : ∀ n sh v, ServerHelloAt run n sh → TlsNegotiates sh v → v < Tls.Version.tls13 →
+    EndsNow run (n + 1) (fun e => (∃ alert, e = .alert alert) ∨ ∃ error reason, e = .close error reason)
+  /- 4.2: the handshake completes only after a ServerHello that negotiates
+  TLS 1.3 or later. -/
+  completeVersion : ∀ n, Effect.established ∈ run.output n →
+    ∃ j sh v, j < n ∧ ServerHelloAt run j sh ∧ TlsNegotiates sh v ∧ Tls.Version.tls13 ≤ v
+  /- 4.4: "A client MUST authenticate the identity of the server". A client
+  completes only after its TLS has received, at the Handshake level, the
+  server's Certificate with a certificate and its CertificateVerify, or after a
+  ServerHello that accepts a pre-shared key (RFC 8446 section 2.2). TLS
+  validates them: engine tls `certificateChecks` and `cvChecks`
+  (engines/tls/verification/Spec.lean). -/
+  serverAuthenticated : (run.state 0).role = .client → ∀ n, Effect.established ∈ run.output n →
+    (∃ j k m cert, j < n ∧ TlsDelivered run .handshake j k m ∧
+        m.msgType = Tls.HsType.certificate ∧ Tls.certificateG.Parses m.body cert ∧
+        cert.certificateList ≠ [] ∧
+      ∃ j' k' m', j' < n ∧ TlsDelivered run .handshake j' k' m' ∧
+        m'.msgType = Tls.HsType.certificateVerify) ∨
+    ∃ j sh, j < n ∧ ServerHelloAt run j sh ∧ Tls.HasExt sh.exts Tls.ExtType.preSharedKey
+  /- 4.4 and 4.6.1: a received violation is a PROTOCOL_VIOLATION connection
+  error at once (`TlsReceiveViolation`). -/
+  violation : ∀ space n k m, TlsDelivered run space n k m →
+    TlsReceiveViolation (run.state 0).role space m →
+    EndsNow run (n + 1) (fun e => ∃ reason, e = .close .protocolViolation reason)
+
+/-- RFC 8446 section 4.2.11: the last ClientHello of a TLS byte stream (the
+second one after a HelloRetryRequest). -/
+def LastClientHello (stream : List UInt8) (ch : Tls.ClientHello) : Prop :=
+  ∃ k m, TlsMessageAt stream k m ∧ m.msgType = Tls.HsType.clientHello ∧
+    Tls.clientHelloG.Parses m.body ch ∧
+    ∀ i m', k < i → TlsMessageAt stream i m' → m'.msgType ≠ Tls.HsType.clientHello
+
+/-- RFC 8446 sections 4.2.11 and 4.6.1: the ClientHello TLS writes at step `n`
+offers `ticket` as the identity of a pre-shared key. -/
+def TicketOffered (run : Run) (n : Nat) (ticket : List UInt8) : Prop :=
+  ∃ k m ch psks, TlsWritten run .initial n k m ∧ m.msgType = Tls.HsType.clientHello ∧
+    Tls.clientHelloG.Parses m.body ch ∧
+    Tls.ExtIs ch.exts Tls.ExtType.preSharedKey Tls.offeredPsksG psks ∧
+    ∃ identity ∈ psks.identities, identity.identity = ticket
+
+/-- RFC 8446 section 4.2.11: the ServerHello TLS writes at step `n` accepts
+`ticket`. Its pre_shared_key selects that identity of the last ClientHello
+TLS received. -/
+def TicketAccepted (run : Run) (n : Nat) (ticket : List UInt8) : Prop :=
+  ∃ k m sh selected ch psks identity, TlsWritten run .initial n k m ∧
+    m.msgType = Tls.HsType.serverHello ∧ Tls.serverHelloG.Parses m.body sh ∧
+    Tls.ExtIs sh.exts Tls.ExtType.preSharedKey Tls.preSharedKeySH selected ∧
+    LastClientHello (TlsReceived run .initial n) ch ∧
+    Tls.ExtIs ch.exts Tls.ExtType.preSharedKey Tls.offeredPsksG psks ∧
+    psks.identities[selected.toNat]? = some identity ∧ identity.identity = ticket
+
+/-- RFC 8446 section 4.6.1: a NewSessionTicket TLS writes at step `n` issues
+`ticket`. -/
+def TicketIssued (run : Run) (n : Nat) (ticket : List UInt8) : Prop :=
+  ∃ k m t, TlsWritten run .application n k m ∧ m.msgType = Tls.HsType.newSessionTicket ∧
+    Tls.newSessionTicketG.Parses m.body t ∧ t.ticket = ticket
+
+/-- RFC 8446 section 4.6.1: a NewSessionTicket delivered to TLS at step `n`
+carries `ticket`. -/
+def TicketReceived (run : Run) (n : Nat) (ticket : List UInt8) : Prop :=
+  ∃ k m t, TlsDelivered run .application n k m ∧ m.msgType = Tls.HsType.newSessionTicket ∧
+    Tls.newSessionTicketG.Parses m.body t ∧ t.ticket = ticket
+
+/-- RFC 9369 section 5 across `connections`: every connection attempt of one
+endpoint, together with those of the endpoints that share its session tickets
+(the connections whose tickets a client stores, or the servers that share its
+ticket keys). A ticket originates from the QUIC version of the connection at
+the step its NewSessionTicket is sent or received. After compatible
+negotiation that is the negotiated version, which does not change again.
+"Clients MUST NOT use a session ticket or token from a QUIC version 1
+connection to initiate a QUIC version 2 connection, and vice versa": a client
+offers a ticket only in a connection that starts in the version the ticket
+came from. That is the version of the client's first Initial packets, before
+compatible negotiation can move it. A ClientHello written after a
+HelloRetryRequest keeps the ticket of the first one (RFC 8446 section 4.1.2),
+so the starting version, not the version at the write, is the one compared.
+"Servers MUST validate the originating version of any session ticket or token
+and not accept one issued from a different version": a server accepts a
+ticket only in a ServerHello written at the version that issued it. A
+server's TLS writes only once the version is known (`Step.write`), so that is
+the negotiated version. -/
+structure TicketExecution (connections : List Run) : Prop where
+  client : ∀ run ∈ connections, ∀ origin ∈ connections, ∀ n m ticket,
+    (run.state 0).role = .client → TicketOffered run n ticket →
+    (origin.state 0).role = .client → TicketReceived origin m ticket →
+    (origin.state m).version = (run.state 0).version
+  server : ∀ run ∈ connections, ∀ origin ∈ connections, ∀ n m ticket,
+    (run.state 0).role = .server → TicketAccepted run n ticket →
+    (origin.state 0).role = .server → TicketIssued origin m ticket →
+    (origin.state m).version = (run.state n).version
 
 /-- RFC 9002 section 6.2.4: a PTO probe admits a full-sized ack-eliciting
 packet whatever the congestion window: "Probe packets MUST NOT be blocked by
@@ -4349,6 +4499,44 @@ def RttBounded (run : Run) (estimates : Nat → Rtt) : Prop :=
   ∃ bound, ∀ n, PtoPeriod (estimates n) .application true
     (((run.state n).parameters.map (·.maxAckDelay)).getD 25 ) 0 ≤ bound
 
+/-- RFC 9002 sections 6.1.2, 6.2.1, 6.2.2 and 6.2.2.1: a loss detection or PTO
+deadline computed afresh, as section 6.2.2 requires after a key discard, from
+the spaces whose keys remain. It is one of:
+* the time threshold loss time of an unacknowledged packet in flight that has
+  an acknowledged later packet in its space (section 6.1.2);
+* the PTO of the last ack-eliciting packet in flight in a space, without
+  backoff (section 6.2.1: "When an ack-eliciting packet is transmitted, the
+  sender schedules a timer for the PTO period"; the reset clears the backoff),
+  never for Application data before confirmation;
+* at a client with no ack-eliciting packet in flight, which must still arm the
+  timer (section 6.2.2.1), one PTO without backoff from now. -/
+def ResetDeadline (s : Machine) (rtt : Rtt) (deadline : Nat) : Prop :=
+  (∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
+    record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
+    (∃ later, number < later ∧ s.peerAcked space later = true) ∧
+    deadline = record.time + LossDelay rtt) ∨
+  (∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
+    record.acknowledged = false ∧ record.lost = false ∧ record.frames.any Eliciting = true ∧
+    (space = .application → s.phase = .confirmed) ∧
+    (∀ other later, s.sent space other = some later → later.acknowledged = false →
+      later.lost = false → later.frames.any Eliciting = true → later.time ≤ record.time) ∧
+    deadline = record.time + PtoPeriod rtt space (decide (s.phase = .confirmed))
+      ((s.parameters.map (·.maxAckDelay)).getD 25) 0) ∨
+  (s.role = .client ∧ ¬ ElicitingInFlight s ∧ deadline = s.now + PtoPeriod rtt .handshake false 0 0)
+
+/-- RFC 9002 section 7.7: the bytes of packets counted in flight that one
+step's output transmits. -/
+def FlightSent : List Effect → Nat
+  | [] => 0
+  | .transmit _ _ bytes _ frames :: rest =>
+      (if CountsInFlight frames then bytes else 0) + FlightSent rest
+  | _ :: rest => FlightSent rest
+
+/-- The bytes counted in flight that steps `n` to `n + count - 1` transmit. -/
+def FlightSentFrom (run : Run) (n : Nat) : Nat → Nat
+  | 0 => 0
+  | count + 1 => FlightSentFrom run n count + FlightSent (run.output (n + count))
+
 /-- RFC 9002 sections 5, 6 and 7; RFC 9000 section 8.1: obligations on the
 recovery neighbor's notification history. `estimates` is its path RTT history
 (`estimates n` is the estimate before step `n`): it starts at the initial RTT
@@ -4471,13 +4659,32 @@ structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
   /- RFC 9002 section 6.2.2: "When Initial or Handshake keys are discarded,
   the PTO and loss detection timers MUST be reset, because discarding keys
   indicates forward progress and the loss detection timer might have been set
-  for a now-discarded packet number space". Every reported PTO period is
-  computed for a packet number space whose keys are not discarded. -/
-  discardReset : ∀ n deadline window flight pto entering,
-    run.event n = .recovery deadline window flight pto entering →
-    ∃ space, (run.state n).discarded space = false ∧ pto = PtoPeriod (estimates n) space
-      (decide ((run.state n).phase = .confirmed))
-      (((run.state n).parameters.map (·.maxAckDelay)).getD 25) 0
+  for a now-discarded packet number space". `discard` clears the timer, so a
+  deadline armed for the discarded space never fires (`fires`, `probe` and
+  `loss` need a set deadline). Before the clock advances, recovery's next
+  report sets the timer afresh (`ResetDeadline`): no backoff, and only for
+  spaces whose keys remain. -/
+  discardReset : ∀ n space, Effect.recoveryDiscard space ∈ run.output n →
+    Live (run.state (n + 1)).phase →
+    ∃ m, n < m ∧ (run.state m).now = (run.state (n + 1)).now ∧
+      (∀ k, n < k → k < m → ∀ d w f p e, run.event k ≠ .recovery d w f p e) ∧
+      ((∃ deadline window flight pto entering,
+          run.event m = .recovery deadline window flight pto entering ∧
+          ∀ d, deadline = some d → ResetDeadline (run.state m) (estimates m) d) ∨
+        ¬ Live (run.state m).phase)
+  /- RFC 9002 section 7.7: "Senders MUST either use pacing or limit such
+  bursts. Senders SHOULD limit bursts to the initial congestion window",
+  adopted. Times are whole milliseconds, so packets sent at one clock value
+  have no delay between them. At one clock value the sender transmits at most
+  the initial window, plus what pacing at the section's rate sends in one
+  millisecond: "rate = N * congestion_window / smoothed_rtt", with N = 5/4
+  ("small, but at least 1 (for example, 1.25)"). The window and RTT are those
+  of a step in the burst. This engine does not use the section's MAY of a
+  higher limit on a path known to absorb larger bursts. -/
+  paced : ∀ n count, (∀ i, i < count → (run.state (n + i)).now = (run.state n).now) →
+    ∃ i, i ≤ count ∧ FlightSentFrom run n count ≤
+      InitialWindow (run.state (n + i)).maxDatagram +
+        5 * (run.state (n + i)).window / (4 * max 1 (estimates (n + i)).smoothed)
   /- RFC 9002 section 7.4: "Endpoints MUST NOT ignore the loss of packets
   that were sent after the earliest acknowledged packet in a given packet
   number space." A packet above an acknowledged one in its space that meets a
@@ -4506,8 +4713,7 @@ structure VersionNegotiatedExecution where
   duties : ∀ run ∈ attempts, EngineDuties run
   boundary : ∀ run ∈ attempts, BoundaryContract run
   recovery : ∀ run ∈ attempts, ∃ estimates, RecoveryContract run estimates
-  tls : ∀ run ∈ attempts, ∃ sent received negotiated authenticated,
-    TlsContract run sent received negotiated authenticated
+  tls : ∀ run ∈ attempts, TlsContract run
   linked : ∀ i previous next, attempts[i]? = some previous → attempts[i + 1]? = some next →
     ∃ n version offered, Effect.restartVersion version offered ∈ previous.output n ∧
       Restart (previous.state n) (next.state 0) version offered
@@ -4518,6 +4724,14 @@ structure VersionNegotiatedExecution where
       ∃ m bytes header frames,
         next.event m = .send .initial 0 bytes header frames ∧
         Effect.transmit .initial 0 bytes header frames ∈ next.output m
+
+/-- RFC 9369 section 5: the conformance entry point for every connection of an
+endpoint, with the endpoints that share its session tickets. Each connection
+is a `VersionNegotiatedExecution`, and all their attempts together are a
+`TicketExecution`. -/
+structure EndpointExecution where
+  connections : List VersionNegotiatedExecution
+  tickets : TicketExecution (connections.flatMap (·.attempts))
 
 /-- RFC 9002 section 6.1.2: the loss time threshold cannot undercut the
 timer's granularity, independently of the measured RTT. -/
@@ -4731,41 +4945,124 @@ example : ¬ RttUpdate lowerSampleBefore .handshake 50 10 25 false lowerSampleSt
   have := keeps _ h
   simp [lowerSampleStale] at this
 
-/-- RFC 9001 sections 4.2 and 8.4: a client offering only TLS 1.3 with an
-empty legacy_session_id is allowed; offering TLS 1.2 (0x0303) or a 32-byte
-compatibility session ID is not. -/
-example : TlsSendOk .client 1 (.clientHello [0x0304] [] none) := by
-  simp [TlsSendOk]
-example : ¬ TlsSendOk .client 1 (.clientHello [0x0304, 0x0303] [] none) := by
-  simp [TlsSendOk]
-example : ¬ TlsSendOk .client 1 (.clientHello [0x0304] (List.replicate 32 0) none) := by
-  simp [TlsSendOk]
+/-- RFC 8446 section 4: a stream holding one encoded handshake message holds
+that message, first. -/
+theorem tls_message_first (m : Tls.Handshake) (valid : Tls.handshakeG.syn m) :
+    TlsMessageAt (Tls.handshakeG.enc m) 0 m := by
+  refine ⟨[m], [], ⟨?_, by simp, ?_⟩, rfl⟩
+  · intro other mem
+    simp at mem
+    exact mem ▸ valid
+  · rintro ⟨other, rest, _, empty⟩
+    simp [Tls.handshakeG, Tls.u8] at empty
 
-/-- RFC 9369 section 5: a version 1 ticket can start a version 1 connection,
-not a version 2 one, and a version 2 server cannot accept it. -/
-example : TlsSendOk .client 1 (.clientHello [0x0304] [] (some 1)) := by
-  simp [TlsSendOk]
-example : ¬ TlsSendOk .client 0x6b3343cf (.clientHello [0x0304] [] (some 1)) := by
-  simp [TlsSendOk]
-example : ¬ TlsSendOk .server 0x6b3343cf (.serverHello (some 1)) := by
-  simp [TlsSendOk]
+/-- RFC 9001 section 6: a stream TLS sends that holds a KeyUpdate breaks
+`TlsContract.sends`, at every level and for both roles. -/
+private def keyUpdateMessage : Tls.Handshake := ⟨Tls.HsType.keyUpdate, [0]⟩
 
-/-- RFC 9001 section 4.6.1: a ticket allowing early data must carry
-0xffffffff; a client receiving 16384 instead has a PROTOCOL_VIOLATION. -/
-example : TlsSendOk .server 1 (.newSessionTicket (some 0xffffffff)) := by
-  simp [TlsSendOk]
-example : ¬ TlsSendOk .server 1 (.newSessionTicket (some 16384)) := by
-  simp [TlsSendOk]
-example : TlsReceiveViolation .client (.newSessionTicket (some 16384)) := by
-  simp [TlsReceiveViolation]
-example : ¬ TlsReceiveViolation .client (.newSessionTicket none) := by
-  simp [TlsReceiveViolation]
+example : TlsMessageAt (Tls.handshakeG.enc keyUpdateMessage) 0 keyUpdateMessage ∧
+    ¬ TlsSendOk .client .application keyUpdateMessage ∧
+    ¬ TlsSendOk .server .handshake keyUpdateMessage :=
+  ⟨tls_message_first _ (by show keyUpdateMessage.body.length < 2 ^ 24; decide),
+    fun ok => ok.2.2.2.1 rfl, fun ok => ok.2.2.2.1 rfl⟩
 
-/-- RFC 9001 sections 4.4, 6 and 8.3: forbidden sends. -/
-example : ¬ TlsSendOk .server 1 (.certificateRequest true) ∧
-    TlsSendOk .server 1 (.certificateRequest false) ∧
-    ¬ TlsSendOk .client 1 .keyUpdate ∧ ¬ TlsSendOk .client 1 .endOfEarlyData := by
-  simp [TlsSendOk]
+/-- RFC 9001 sections 4.4 and 8.3: a server's CertificateRequest at the 1-RTT
+level is post-handshake and forbidden, one at the Handshake level is allowed;
+a client's EndOfEarlyData is forbidden. A client receiving the 1-RTT
+CertificateRequest has a PROTOCOL_VIOLATION. -/
+private def requestMessage : Tls.Handshake := ⟨Tls.HsType.certificateRequest, []⟩
+
+example : ¬ TlsSendOk .server .application requestMessage ∧
+    TlsSendOk .server .handshake requestMessage ∧
+    TlsReceiveViolation .client .application requestMessage ∧
+    ¬ TlsReceiveViolation .client .handshake requestMessage ∧
+    ¬ TlsSendOk .client .handshake ⟨Tls.HsType.endOfEarlyData, []⟩ := by
+  refine ⟨fun ok => ok.2.1 rfl rfl rfl, ?_, ?_, ?_, fun ok => ok.2.2.2.2 rfl rfl⟩
+  · unfold TlsSendOk
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro h
+      cases h
+    · intro _ h
+      cases h
+    · intro _ h
+      simp [requestMessage, Tls.HsType.certificateRequest, Tls.HsType.newSessionTicket] at h
+    · simp [requestMessage, Tls.HsType.certificateRequest, Tls.HsType.keyUpdate]
+    · intro h
+      cases h
+  · exact ⟨rfl, .inl ⟨rfl, rfl⟩⟩
+  · rintro ⟨-, ⟨h, -⟩ | ⟨h, -⟩⟩
+    · cases h
+    · simp [requestMessage, Tls.HsType.certificateRequest, Tls.HsType.newSessionTicket] at h
+
+/-- RFC 9001 section 4.6.1: a NewSessionTicket whose early_data extension
+allows 16384 bytes is a forbidden send for a server and a PROTOCOL_VIOLATION
+for a client receiving it. -/
+private def limitedTicket : Tls.NewSessionTicket :=
+  { ticketLifetime := 7200, ticketAgeAdd := 0, ticketNonce := [], ticket := [1],
+    extensions := [⟨Tls.ExtType.earlyData, Tls.earlyDataNST.enc 16384⟩] }
+
+private def limitedTicketMessage : Tls.Handshake :=
+  ⟨Tls.HsType.newSessionTicket, Tls.newSessionTicketG.enc limitedTicket⟩
+
+private theorem limited_parses :
+    Tls.newSessionTicketG.Parses limitedTicketMessage.body limitedTicket :=
+  ⟨by simp only [Tls.newSessionTicketG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds]; decide, rfl⟩
+
+private theorem limited_extension :
+    Tls.ExtIs limitedTicket.extensions Tls.ExtType.earlyData Tls.earlyDataNST 16384 :=
+  ⟨_, rfl, trivial, rfl⟩
+
+example : ¬ TlsSendOk .server .application limitedTicketMessage ∧
+    TlsReceiveViolation .client .application limitedTicketMessage := by
+  refine ⟨fun ok => ?_, ⟨rfl, .inr ⟨rfl, limitedTicket, 16384, limited_parses,
+    limited_extension, by decide⟩⟩⟩
+  have := ok.2.2.1 rfl rfl limitedTicket limited_parses 16384 limited_extension
+  exact absurd this (by decide)
+
+/-- RFC 9001 section 8.4: a ClientHello with a 32-byte legacy_session_id asks
+for compatibility mode. RFC 9001 section 4.2: a ClientHello without
+supported_versions offers only its legacy_version, TLS 1.2. Both are
+forbidden client sends. -/
+private def helloWith (session : List UInt8) (extensions : List Tls.Extension) : Tls.ClientHello :=
+  { legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionId := session,
+    cipherSuites := [0x1301], legacyCompressionMethods := [0], extensions := some extensions }
+
+private def helloMessage (ch : Tls.ClientHello) : Tls.Handshake :=
+  ⟨Tls.HsType.clientHello, Tls.clientHelloG.enc ch⟩
+
+private def onlyTls13 : List Tls.Extension :=
+  [⟨Tls.ExtType.supportedVersions, Tls.supportedVersionsCH.enc [Tls.Version.tls13]⟩]
+
+example : ¬ TlsSendOk .client .initial (helloMessage (helloWith (List.replicate 32 0) onlyTls13)) := by
+  intro ok
+  have := (ok.1 rfl rfl _ ⟨by simp only [Tls.clientHelloG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, helloWith]; decide, rfl⟩).2
+  simp [helloWith] at this
+
+example : ¬ TlsSendOk .client .initial (helloMessage (helloWith [] [])) := by
+  intro ok
+  obtain ⟨⟨_, found, _⟩, _⟩ := ok.1 rfl rfl _ ⟨by simp only [Tls.clientHelloG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, helloWith]; decide, rfl⟩
+  simp [helloWith, Tls.ClientHello.exts, Tls.ExtIs, Tls.findExt] at found
+
+/-- RFC 8446 sections 4.1.3 and 4.2.1: a ServerHello without
+supported_versions negotiates its legacy_version, here TLS 1.2, which RFC 9001
+section 4.2 makes `TlsContract.oldVersion` end the connection for. -/
+private def oldServerHello : Tls.ServerHello :=
+  { legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionIdEcho := [],
+    cipherSuite := 0x1301, legacyCompressionMethod := 0, extensions := some [] }
+
+example : TlsNegotiates oldServerHello 0x0303 ∧ (0x0303 : UInt16) < Tls.Version.tls13 :=
+  ⟨⟨by simp only [Tls.ServerHello.IsRetry, oldServerHello]; decide,
+    .inr ⟨by simp [Tls.HasExt, oldServerHello, Tls.ServerHello.exts], rfl⟩⟩, by decide⟩
+
+/-- RFC 9002 section 6.2.2: discarding keys clears the recovery timer. -/
+example (s : Machine) : (discard s .initial).recoveryDeadline = none := rfl
+
+/-- RFC 9002 section 7.7: with a window of ten 1200-byte datagrams and the
+initial 333 ms smoothed RTT, thirteen full datagrams at one clock value
+exceed the burst `RecoveryContract.paced` allows; ten do not. -/
+example : ¬ 13 * 1200 ≤ InitialWindow 1200 + 5 * (10 * 1200) / (4 * max 1 initialRtt.smoothed) ∧
+    10 * 1200 ≤ InitialWindow 1200 + 5 * (10 * 1200) / (4 * max 1 initialRtt.smoothed) := by
+  decide
 
 /-- RFC 9000 Appendix A.3: the connection reconstructs the published number. -/
 example : DecodeNumber 0x9b32 16 (0xa82f30ea + 1) = 0xa82f9b32 := by decide
