@@ -21,26 +21,21 @@ where
     }
 }
 
-enum Held<B> {
-    Empty,
-    Bytes(Piece<B>),
-}
-
 pub(super) struct Receiver<B> {
     parser: <Frame as Layout<'static>>::Parser,
-    held: Held<B>,
+    held: Option<Piece<B>>,
     bytes: [u8; wire::MAX_FRAME],
     used: usize,
 }
 
 impl<B: AsRef<[u8]>> Receiver<B> {
     pub(super) fn clear(&mut self) {
-        self.held = Held::Empty;
+        self.held = None;
     }
     pub(super) fn new() -> Self {
         Self {
             parser: Frame::parser(),
-            held: Held::Empty,
+            held: None,
             bytes: [0; wire::MAX_FRAME],
             used: 0,
         }
@@ -48,8 +43,7 @@ impl<B: AsRef<[u8]>> Receiver<B> {
 
     // Processes at most one piece and one ADU. Unconsumed bytes keep their owner.
     fn read(&mut self, now: Time) -> Result<Option<(Frame, Packet)>, wire::Error> {
-        let held = core::mem::replace(&mut self.held, Held::Empty);
-        let Held::Bytes(mut piece) = held else {
+        let Some(mut piece) = self.held.take() else {
             return Ok(None);
         };
         let start = piece.start();
@@ -68,7 +62,7 @@ impl<B: AsRef<[u8]>> Receiver<B> {
         to.copy_from_slice(from);
         self.used = end;
         if !piece.is_empty() {
-            self.held = Held::Bytes(piece);
+            self.held = Some(piece);
         }
         match self.parser.next() {
             Some(Ok(Fed::Last(frame))) => {
@@ -170,7 +164,7 @@ fn submitted<B: AsRef<[u8]>>(now: Time, piece: Piece<B>) -> Result<Submitted, wi
 }
 impl<B: AsRef<[u8]>> Client<B> {
     fn pump(&mut self, now: Time) -> bool {
-        if !Takes::<Reply>::room(self) || matches!(self.receiver.held, Held::Empty) {
+        if !Takes::<Reply>::room(self) || self.receiver.held.is_none() {
             return false;
         }
         match self.receiver.read(now) {
@@ -215,12 +209,12 @@ impl<B: AsRef<[u8]>> Takes<ClientCommand<B>> for Client<B> {
 }
 impl<B: AsRef<[u8]>> Takes<WireInput<B>> for Client<B> {
     fn room(&self) -> bool {
-        Takes::<Reply>::room(self) && matches!(self.receiver.held, Held::Empty)
+        Takes::<Reply>::room(self) && self.receiver.held.is_none()
     }
     fn take(&mut self, now: Time, input: WireInput<B>) {
         match input {
             WireInput::Bytes(piece) => {
-                self.receiver.held = Held::Bytes(piece);
+                self.receiver.held = Some(piece);
                 self.pump(now);
             }
             WireInput::Close => Takes::take(self, now, Reply::Close(Error::Closed)),
@@ -240,34 +234,29 @@ impl<B: AsRef<[u8]>> SM<WireInput<B>> for Client<B> {
 fn asked(now: Time, frame: Frame, packet: Packet) -> Result<Asked, wire::Error> {
     let pdu = frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?;
     let function = *pdu.first().ok_or(Flaw::Cut)?;
-    let mut pending = Pending {
+    let exception = match parse(Request::parser(), now, pdu) {
+        Ok(parsed) => match request(frame, function, parsed) {
+            Ok(pending) => {
+                return Ok(Asked::Question(Question {
+                    pending,
+                    bytes: *packet.buffer(),
+                    len: packet.len(),
+                }));
+            }
+            Err(_) => Exception::IllegalFunction,
+        },
+        Err(error) => error.exception().ok_or(error)?,
+    };
+    Ok(Asked::Refused(Answer::Refused {
         transaction: frame.transaction,
         unit: frame.unit,
         function,
-        address: 0,
-        quantity: 0,
-        value: 0,
-    };
-    let exception = match parse(Request::parser(), now, pdu) {
-        Ok(parsed) => match request(frame, function, parsed) {
-            Ok(value) => {
-                pending = value;
-                None
-            }
-            Err(_) => Some(Exception::IllegalFunction),
-        },
-        Err(error) => Some(error.exception().ok_or(error)?),
-    };
-    Ok(Asked {
-        pending,
-        bytes: *packet.buffer(),
-        len: packet.len(),
         exception,
-    })
+    }))
 }
 impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
     fn pump(&mut self, now: Time) -> bool {
-        if !Takes::<Asked>::room(self) || matches!(self.receiver.held, Held::Empty) {
+        if !Takes::<Asked>::room(self) || self.receiver.held.is_none() {
             return false;
         }
         match self.receiver.read(now).and_then(|read| match read {
@@ -310,12 +299,12 @@ impl<B: AsRef<[u8]>, const N: usize> Timed for Server<B, N> {
 }
 impl<B: AsRef<[u8]>, const N: usize> Takes<WireInput<B>> for Server<B, N> {
     fn room(&self) -> bool {
-        Takes::<Asked>::room(self) && matches!(self.receiver.held, Held::Empty)
+        Takes::<Asked>::room(self) && self.receiver.held.is_none()
     }
     fn take(&mut self, now: Time, input: WireInput<B>) {
         match input {
             WireInput::Bytes(piece) => {
-                self.receiver.held = Held::Bytes(piece);
+                self.receiver.held = Some(piece);
                 self.pump(now);
             }
             WireInput::Close => self.close(Error::Closed),
@@ -348,21 +337,27 @@ impl<B: AsRef<[u8]>, const N: usize> Source<WireOutput> for Server<B, N> {
         match Source::<Said>::next(self)? {
             Said::Closed(error) => Some(WireOutput::Closed(error)),
             Said::Send(Answer::Bytes { bytes, len }) => Some(WireOutput::Send(packet(bytes, len))),
-            Said::Send(Answer::Refused { pending, exception }) => {
-                let [high, low] = pending.transaction.to_be_bytes();
-                let mut bytes = [0; wire::MAX_FRAME];
-                bytes.get_mut(..9)?.copy_from_slice(&[
+            Said::Send(Answer::Refused {
+                transaction,
+                unit,
+                function,
+                exception,
+            }) => {
+                let [high, low] = transaction.to_be_bytes();
+                let head = [
                     high,
                     low,
                     0,
                     0,
                     0,
                     3,
-                    pending.unit,
-                    pending.function | 0x80,
+                    unit,
+                    function | 0x80,
                     exception.code(),
-                ]);
-                Some(WireOutput::Send(packet(bytes, 9)))
+                ];
+                let mut bytes = [0; wire::MAX_FRAME];
+                bytes.get_mut(..head.len())?.copy_from_slice(&head);
+                Some(WireOutput::Send(packet(bytes, head.len())))
             }
         }
     }
