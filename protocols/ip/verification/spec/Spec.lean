@@ -78,10 +78,12 @@ every ICMP and ICMPv6 message type defined in RFC 792 and RFC 4443.
 
 ## Left out, with the reason
 
-* IPsec AH and ESP processing (protocols 51 and 50): defined by RFC 4302 and
-  RFC 4303, not in this task's RFC list. Here they are upper-layer protocol
-  numbers handed to whatever handles them; the AH length rule is used only to
-  walk the header chain of a first fragment (RFC 7112).
+* Cryptographic algorithms and key establishment have their own specifications.
+  AH/ESP header formats, structural checks and the protected-payload boundary
+  are specified here (RFC 4302 sections 2 and 3; RFC 4303 sections 2 and 3).
+  Association lookup, sequence allocation and replay state belong to the IP
+  engine. A syntactically decoded security header never authorizes delivery
+  of its protected contents.
 * Routing header types other than 0 (type 2 Mobile IPv6, type 3 RPL, type 4
   segment routing): each is defined by its own RFC outside this list. Every
   routing type is therefore unrecognized here, which RFC 8200 section 4.4 fully
@@ -1967,6 +1969,107 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
   | .informationReply .. => act = .discard ∨ act = .toIcmpUser x
   | .unknown .. => act = .discard
 
+/-! ## IPsec headers at an IP endpoint
+
+| Requirement | Definition | Source |
+| --- | --- | --- |
+| AH fixed fields, length and IPv6 alignment | `ahMeaning`, `AhEncodes` | RFC 4302 sections 2.1-2.6 |
+| Sender reserved zero; received reserved value retained for ICV | `AhEncodes`, `ahMeaning` | RFC 4302 section 2.3 |
+| ESP SPI, sequence and opaque protected body | `espMeaning`, `EspEncodes` | RFC 4303 sections 2.1-2.3 |
+| SPI zero forbidden | `ahMeaning`, `espMeaning` | RFC 4302 section 2.4; RFC 4303 section 2.1 |
+| ESP trailer length, padding and Next Header | `EspPlaintextEncodes`, `espPlaintextMeaning` | RFC 4303 sections 2.4-2.6 |
+| Reassembly before security; no unauthenticated upper delivery | `Ipv6Tail.ipsec`, engine security dispatch | RFC 4302 section 3.4.1; RFC 4303 section 3.4.1 |
+
+An AH length is not an eight-octet IPv6 extension length. ESP's Next Header is
+in its protected trailer; a chain walker cannot discover it by reading the first
+octet of ESP. SA-selected IV, integrity length, encryption and ICV computation
+are inputs from the cryptographic provider, not inferences from these octets.
+-/
+
+structure AhPacket where
+  nextHeader : BitVec 8
+  reserved : BitVec 16
+  spi : BitVec 32
+  sequence : BitVec 32
+  /-- Includes explicit alignment padding; its size is selected by the SA. -/
+  integrity : Bytes
+  payload : Bytes
+  deriving DecidableEq, Repr
+
+/-- RFC 4302 sections 2.2-2.6. Reserved bits are not a structural rejection:
+they are ignored semantically but remain covered by integrity verification. -/
+def ahMeaning (ipv6 : Bool) (b : Bytes) : Option AhPacket :=
+  let size := (byteAt b 1 + 2) * 4
+  if b.length ≥ 12 ∧ size ≥ 12 ∧ size ≤ b.length ∧ be32 b 4 ≠ 0 ∧
+      (ipv6 = true → size % 8 = 0) then
+    some ⟨BitVec.ofNat 8 (byteAt b 0), BitVec.ofNat 16 (be16 b 2),
+      BitVec.ofNat 32 (be32 b 4), BitVec.ofNat 32 (be32 b 8),
+      slice b 12 (size - 12), b.drop size⟩
+  else none
+
+def AhEncodes (ipv6 : Bool) (p : AhPacket) (b : Bytes) : Prop :=
+  ahMeaning ipv6 b = some p ∧ p.reserved.toNat = 0 ∧
+  p.spi.toNat ≥ 256 ∧
+  b = [UInt8.ofNat p.nextHeader.toNat, UInt8.ofNat ((12 + p.integrity.length) / 4 - 2), 0, 0] ++
+    natBytes 4 p.spi.toNat ++ natBytes 4 p.sequence.toNat ++ p.integrity ++ p.payload
+
+structure EspPacket where
+  spi : BitVec 32
+  sequence : BitVec 32
+  /-- SA-dependent IV, ciphertext, padding/trailer and integrity tag. -/
+  sealed : Bytes
+  deriving DecidableEq, Repr
+
+/-- Only the eight-octet fixed header is inspectable without the SA. The SA
+provider must additionally check its IV, ciphertext and tag lengths. -/
+def espMeaning (b : Bytes) : Option EspPacket :=
+  if b.length ≥ 8 ∧ be32 b 0 ≠ 0 then
+    some ⟨BitVec.ofNat 32 (be32 b 0), BitVec.ofNat 32 (be32 b 4), b.drop 8⟩
+  else none
+
+def EspEncodes (p : EspPacket) (b : Bytes) : Prop :=
+  espMeaning b = some p ∧ p.spi.toNat ≥ 256 ∧
+  b = natBytes 4 p.spi.toNat ++ natBytes 4 p.sequence.toNat ++ p.sealed
+
+structure EspPlaintext where
+  payload : Bytes
+  padding : Bytes
+  nextHeader : BitVec 8
+  deriving DecidableEq, Repr
+
+/-- Applies after successful SA processing has separated IV and tag and opened
+the protected body (RFC 4303 sections 2.4-2.6, 3.4.3). Next Header 59 is a dummy
+packet to discard, not a transport delivery (section 2.6). -/
+def espPlaintextMeaning (b : Bytes) : Option EspPlaintext :=
+  let padding := byteAt b (b.length - 2)
+  if b.length ≥ 2 ∧ padding + 2 ≤ b.length then
+    some ⟨b.take (b.length - padding - 2),
+      slice b (b.length - padding - 2) padding, BitVec.ofNat 8 (byteAt b (b.length - 1))⟩
+  else none
+
+/-- The encryption transform specifies any algorithm-specific padding. Without
+such a convention RFC 4303 section 2.4 requires 1,2,...,Pad Length. Alignment
+includes the explicit IV and excludes SPI/Sequence (section 2.4). -/
+def EspPlaintextEncodes (ivLength blockSize : Nat) (defaultPadding : Bool)
+    (p : EspPlaintext) (b : Bytes) : Prop :=
+  espPlaintextMeaning b = some p ∧ p.padding.length ≤ 255 ∧ blockSize > 0 ∧
+  (ivLength + b.length) % blockSize = 0 ∧ (ivLength + b.length) % 4 = 0 ∧
+  (defaultPadding = true →
+    p.padding = (List.range p.padding.length).map (fun i => UInt8.ofNat (i + 1))) ∧
+  b = p.payload ++ p.padding ++ [UInt8.ofNat p.padding.length, UInt8.ofNat p.nextHeader.toNat]
+
+/-- Structural codecs cannot be implemented by always failing. Integrity, SA
+policy, replay checks and sequence generation are separate engine obligations. -/
+structure IpsecHeaderContract
+    (ahDecode : Bool → Bytes → Option AhPacket) (ahEncode : Bool → AhPacket → Option Bytes)
+    (espDecode : Bytes → Option EspPacket) (espEncode : EspPacket → Option Bytes) : Prop where
+  ah_decode : ∀ v b, ahDecode v b = ahMeaning v b
+  ah_encode : ∀ v p b, ahEncode v p = some b → AhEncodes v p b
+  ah_complete : ∀ v p, (∃ b, AhEncodes v p b) → ∃ b, ahEncode v p = some b
+  esp_decode : ∀ b, espDecode b = espMeaning b
+  esp_encode : ∀ p b, espEncode p = some b → EspEncodes p b
+  esp_complete : ∀ p, (∃ b, EspEncodes p b) → ∃ b, espEncode p = some b
+
 /-! # Part 3. IPv6 (RFC 8200, RFC 5095, RFC 7112) -/
 
 /-! ## IPv6 header layout (RFC 8200 section 3)
@@ -1996,7 +2099,7 @@ def nhFragment : Nat := 44
 def nhDestination : Nat := 60
 def nhNoNext : Nat := 59
 def nhIcmpv6 : Nat := 58
-/-- Authentication Header (RFC 4302); used only to walk a first fragment's chain. -/
+/-- Authentication Header (RFC 4302). -/
 def nhAuth : Nat := 51
 
 /-- What a node recognizes beyond this spec's fixed content. -/
@@ -2067,6 +2170,9 @@ inductive Ipv6Error where
   "SHOULD discard ... MAY include a configuration option that allows such
   fragments to be accepted"). May-reject; code 3, pointer 0. -/
   | firstFragmentIncomplete
+  /-- AH/ESP cannot supply their mandatory fixed fields or AH length/alignment.
+  Security failures are discarded, not passed to an ordinary upper protocol. -/
+  | ipsecMalformed (ptr : Nat)
   deriving DecidableEq, Repr
 
 def Ipv6Error.mandatory : Ipv6Error → Bool
@@ -2191,6 +2297,9 @@ structure Ipv6ExtEntry where
 inductive Ipv6Tail where
   /-- An upper-layer header of this protocol starts at `offset`. -/
   | upper (protocol : Nat) (offset : Nat)
+  /-- AH or ESP requires SA processing before any protected content is used.
+  The engine resumes the chain only after successful security processing. -/
+  | ipsec (protocol : Nat) (offset : Nat)
   /-- No Next Header: "those octets must be ignored and passed on unchanged if the
   packet is forwarded" (RFC 8200 4.7). -/
   | noNext (offset : Nat)
@@ -2236,6 +2345,8 @@ def chainUpperAt (nh pos : Nat) (l : Bytes) : Option (Nat × Nat) :=
   else if nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth then
     if l.length < 2 then none
     else if nh = nhFragment ∧ be16 l 2 / 8 ≠ 0 then none
+    else if nh = nhAuth ∧
+        (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0) then none
     else if _h : extSize nh (byteAt l 1) ≤ l.length then
       chainUpperAt (byteAt l 0) (pos + extSize nh (byteAt l 1)) (l.drop (extSize nh (byteAt l 1)))
     else none
@@ -2258,19 +2369,25 @@ ESP and every other value is the upper-layer header ("if an Encapsulating
 Security Payload (ESP) header appears in the header chain, it is considered to be
 an Upper-Layer Header"), which must have `upperHeaderSize` octets present; No
 Next Header ends the chain. -/
-def chainComplete (cfg : Ipv6Config) (nh : Nat) (l : Bytes) : Bool :=
-  if nh = nhNoNext then true
+def chainHeaderSize (cfg : Ipv6Config) (nh : Nat) (l : Bytes) : Option Nat :=
+  if nh = nhNoNext then some 0
   else if nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth then
-    if l.length < 2 then false
+    if l.length < 2 then none
+    else if nh = nhAuth ∧
+        (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0) then none
     else if _h : extSize nh (byteAt l 1) ≤ l.length then
-      chainComplete cfg (byteAt l 0) (l.drop (extSize nh (byteAt l 1)))
-    else false
-  else decide (upperHeaderSize cfg nh l ≤ l.length)
+      (chainHeaderSize cfg (byteAt l 0) (l.drop (extSize nh (byteAt l 1)))).map
+        (extSize nh (byteAt l 1) + ·)
+    else none
+  else if upperHeaderSize cfg nh l ≤ l.length then some (upperHeaderSize cfg nh l) else none
 termination_by l.length
 decreasing_by
   have := extSize_pos nh (byteAt l 1)
   simp [List.length_drop]
   omega
+
+def chainComplete (cfg : Ipv6Config) (nh : Nat) (l : Bytes) : Bool :=
+  (chainHeaderSize cfg nh l).isSome
 
 /-- Process the header chain. `l` is the rest of the payload, starting at packet
 offset `pos`; `nh` is the Next Header value found at packet offset `nhPos`;
@@ -2335,6 +2452,14 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
           else []
         if errs = [] then { exts := [entry], soft := soft, result := .ok (.fragmentData (pos + 8)) }
         else { exts := [], soft := soft, result := .error errs }
+  else if nh = nhAuth then
+    if (ahMeaning true l).isSome then
+      { exts := [], soft := [], result := .ok (.ipsec nh pos) }
+    else { exts := [], soft := [], result := .error [.ipsecMalformed pos] }
+  else if nh = 50 then
+    if (espMeaning l).isSome then
+      { exts := [], soft := [], result := .ok (.ipsec nh pos) }
+    else { exts := [], soft := [], result := .error [.ipsecMalformed pos] }
   else if nh = nhIcmpv6 ∨ cfg.recognizesUpper nh then
     { exts := [], soft := [], result := .ok (.upper nh pos) }
   else { exts := [], soft := [], result := .error [.nextHeaderUnrecognized nhPos] }
@@ -2389,6 +2514,7 @@ structure Ipv6Packet where
 
 def Ipv6Tail.offset : Ipv6Tail → Nat
   | .upper _ o => o
+  | .ipsec _ o => o
   | .noNext o => o
   | .fragmentData o => o
 
@@ -2545,6 +2671,8 @@ fields zero ("Initialized to zero for transmission"), every extension header a
 multiple of 8 octets (by the length encoding), and meaning `p`. -/
 def Ipv6Encodes (cfg : Ipv6Config) (p : Ipv6Packet) (b : Bytes) : Prop :=
   Ipv6Valid cfg b ∧ b.length = 40 + v6PayloadLength b ∧ ipv6Meaning cfg b = some p ∧
+  (∀ off, p.tail = .ipsec nhAuth off → ∃ a, AhEncodes true a p.body) ∧
+  (∀ off, p.tail = .ipsec 50 off → ∃ e, EspEncodes e p.body) ∧
   ∀ e ∈ p.exts, ∀ o m i, e.ext = .fragment o m i →
     byteAt b (e.pos + 1) = 0 ∧ (be16 b (e.pos + 2) / 2) % 4 = 0
 
@@ -2606,6 +2734,8 @@ def Ipv6Split (cfg : Ipv6Config) (upperLen : Nat) (orig : Bytes) (parts : Ipv6Pa
     (∀ e ∈ p.exts, ∀ o m i, e.ext ≠ .fragment o m i) ∧
     (match p.tail with
      | .upper nh o => upperLen = upperHeaderSize cfg nh (orig.drop o) ∧ o + upperLen ≤ orig.length
+     | .ipsec nh o => chainHeaderSize cfg nh (orig.drop o) = some upperLen ∧
+         o + upperLen ≤ orig.length
      | .noNext _ => upperLen = 0
      | .fragmentData _ => False) ∧
     let perEnd :=
@@ -2621,6 +2751,7 @@ def Ipv6Split (cfg : Ipv6Config) (upperLen : Nat) (orig : Bytes) (parts : Ipv6Pa
       | none => 6
     let fragStartOff := match p.tail with
       | .upper _ o => o + upperLen
+      | .ipsec _ o => o + upperLen
       | .noNext o => o
       | .fragmentData o => o
     parts.perFragment = orig.take perEnd ∧ parts.nhField = nhField ∧
@@ -3466,10 +3597,27 @@ def Icmp6NotForCongestion (droppedForCongestion : Bool) (originated : Bool) : Pr
 /- The following boundary facts exercise the RFC obligations independently of
 any codec implementation. -/
 
+/-- RFC 4302 section 2.2: an eight-octet AH omits mandatory fixed fields. -/
+example : ahMeaning true [59, 0, 0, 0, 0, 0, 1, 0] = none := by rfl
+
+/-- RFC 4302 section 2.3: nonzero reserved bits remain receivable and are
+preserved for integrity verification rather than silently zeroed. -/
+example : ((ahMeaning true [59, 2, 1, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0]).map
+    (fun p => p.reserved.toNat)) = some 258 := by rfl
+
+/-- RFC 8200 section 4 and RFC 4303 section 2: configuration cannot bypass
+the security boundary by declaring ESP to be an ordinary upper protocol. -/
+example (cfg : Ipv6Config) :
+    (walkChain cfg 8 50 6 true 40 [0, 0, 1, 0, 0, 0, 0, 1]).result =
+      .ok (.ipsec 50 40) := by
+  have present : (espMeaning [0, 0, 1, 0, 0, 0, 0, 1]).isSome = true := by decide
+  rw [walkChain]
+  simp [nhNoNext, nhHopByHop, nhRouting, nhDestination, nhFragment, nhAuth, present]
+
 /-- RFC 8200 4.5 and RFC 9293 3.1: configuration cannot make an empty TCP
 header into a complete first-fragment header. -/
 example (cfg : Ipv6Config) : chainComplete cfg 6 [] = false := by
-  simp [chainComplete, upperHeaderSize, nhNoNext, nhHopByHop, nhRouting,
+  simp [chainComplete, chainHeaderSize, upperHeaderSize, nhNoNext, nhHopByHop, nhRouting,
     nhDestination, nhFragment, nhAuth, byteAt]
 
 /-- RFC 9293 3.1: TCP options count toward the whole header. -/
@@ -3480,7 +3628,7 @@ example (cfg : Ipv6Config) :
 upper-protocol recognition callback. -/
 example (cfg : Ipv6Config) :
     (walkChain cfg 0 nhIcmpv6 6 true 40 []).result = .ok (.upper nhIcmpv6 40) := by
-  simp [walkChain, nhIcmpv6, nhNoNext, nhHopByHop, nhRouting, nhDestination, nhFragment]
+  simp [walkChain, nhIcmpv6, nhNoNext, nhHopByHop, nhRouting, nhDestination, nhFragment, nhAuth]
 
 /-- RFC 6633 section 3: no octets encode an originated Source Quench. -/
 example (c : BitVec 8) (q m : Bytes) : ¬ Icmp4Encodes (.sourceQuench c q) m := by
