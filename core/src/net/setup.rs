@@ -1,9 +1,11 @@
-//! What a network is made of: links, routes, gateways and conditions. Fixed
+//! What a network is made of: links, routes, gateways and conditions. The
+//! world's own code builds it, so it has no limits of its own; it is fixed
 //! once the network is made from it.
 
 use super::header::{Address, Prefix};
-use crate::table::Fold;
-use crate::{Matches, Table, Time};
+use crate::table::{Fold, first_in, fold_in};
+use crate::{Matches, Time};
+use alloc::vec::Vec;
 
 /// A host's link: the delay a packet spends on it, and how many packets it
 /// holds on the way to its host, due or not, until the host pulls them.
@@ -42,27 +44,26 @@ struct Route {
     port: usize,
 }
 
-/// Up to `PORTS` links, `ROUTES` routes and `WINDOWS` windows, each kept in
-/// the order it was added. A port is the position of its link. Routes,
-/// gateways and windows name only ports already attached, so every
-/// configuration is valid.
-///
-/// The links' room is laid end to end: each link's packets have the places
-/// from where the earlier links' room ends, so a network has a place for
-/// every packet its links can hold.
-pub struct Config<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> {
-    /// Each link, with where its places start.
-    links: Table<Link, usize, PORTS>,
-    routes: Table<Route, (), ROUTES>,
-    gateways: Table<usize, (), PORTS>,
-    windows: Table<Window, (), WINDOWS>,
-    /// The packets all links hold together.
-    room: usize,
+/// A window and its pair: the first window added with the same two ports.
+/// Packets a window holds between those ports are counted by pair.
+#[derive(Clone, Copy)]
+pub(super) struct Rule {
+    pub(super) window: Window,
+    pub(super) pair: usize,
 }
 
-impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Default
-    for Config<PORTS, ROUTES, WINDOWS>
-{
+/// Links, routes, gateways and windows, each kept in the order it was
+/// added. A port is the position of its link. Routes, gateways and windows
+/// name only ports already attached, so every configuration is valid.
+pub struct Config {
+    links: Vec<Link>,
+    /// Whether each port leads outside the world.
+    gateways: Vec<bool>,
+    routes: Vec<Route>,
+    rules: Vec<Rule>,
+}
+
+impl Default for Config {
     fn default() -> Self {
         Self::new()
     }
@@ -75,8 +76,9 @@ struct Applies {
     to: usize,
 }
 
-impl Matches<Window> for Applies {
-    fn matches(&self, window: &Window) -> bool {
+impl Matches<Rule> for Applies {
+    fn matches(&self, rule: &Rule) -> bool {
+        let window = &rule.window;
         if window.from != self.from {
             return false;
         }
@@ -90,6 +92,18 @@ impl Matches<Window> for Applies {
             Some(stop) => self.now.0 < stop.0,
             None => true,
         }
+    }
+}
+
+/// The windows between two ports, whenever they apply.
+struct Between {
+    from: usize,
+    to: usize,
+}
+
+impl Matches<Rule> for Between {
+    fn matches(&self, rule: &Rule) -> bool {
+        rule.window.from == self.from && rule.window.to == self.to
     }
 }
 
@@ -122,78 +136,57 @@ struct Edge {
     now: Time,
 }
 
-impl Fold<Window, (), Option<Time>> for Edge {
-    fn row(&self, best: Option<Time>, window: &Window, _: &()) -> Option<Time> {
-        after(window, self.now, best)
+impl Fold<Rule, (), Option<Time>> for Edge {
+    fn row(&self, best: Option<Time>, rule: &Rule, _: &()) -> Option<Time> {
+        after(&rule.window, self.now, best)
     }
 }
 
-/// A gateway row naming one port.
-struct Port(usize);
-
-impl Matches<usize> for Port {
-    fn matches(&self, port: &usize) -> bool {
-        *port == self.0
-    }
-}
-
-impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS, ROUTES, WINDOWS> {
+impl Config {
     /// No links, routes, gateways or windows.
     pub fn new() -> Self {
         Self {
-            links: Table::new(),
-            routes: Table::new(),
-            gateways: Table::new(),
-            windows: Table::new(),
-            room: 0,
+            links: Vec::new(),
+            gateways: Vec::new(),
+            routes: Vec::new(),
+            rules: Vec::new(),
         }
     }
 
-    /// Attaches a link and gives its port, or `None` when every port is
-    /// taken or the links together would hold more than a `usize` counts.
-    pub fn attach(&mut self, link: Link) -> Option<usize> {
-        if link.holds > usize::MAX - self.room {
-            return None;
-        }
-        match self.links.insert(link, self.room) {
-            Ok(port) => {
-                self.room += link.holds;
-                Some(port)
-            }
-            Err(_) => None,
-        }
+    /// Attaches a link and gives its port.
+    pub fn attach(&mut self, link: Link) -> usize {
+        let port = self.links.len();
+        self.links.push(link);
+        self.gateways.push(false);
+        port
     }
 
     /// Sends packets for `prefix` to `port`. The longest prefix that covers
     /// a destination wins, the first added among equals. Refused when the
-    /// port is not attached or every route is taken.
+    /// port is not attached.
     pub fn route(&mut self, prefix: Prefix, port: usize) -> bool {
         if !self.attached(port) {
             return false;
         }
-        match self.routes.insert(Route { prefix, port }, ()) {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        self.routes.push(Route { prefix, port });
+        true
     }
 
     /// Marks `port` as leading outside the world. It changes nothing the
-    /// network does: it names the ports a world's claims are about. Each
-    /// mark is kept, in order, as the spec's list of gateways is. Refused
-    /// when the port is not attached or `PORTS` marks are taken.
+    /// network does: it names the ports a world's claims are about. The
+    /// gateways are a set, so marking a port again changes nothing. Refused
+    /// when the port is not attached.
     pub fn mark_gateway(&mut self, port: usize) -> bool {
         if !self.attached(port) {
             return false;
         }
-        match self.gateways.insert(port, ()) {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        self.gateways[port] = true;
+        true
     }
 
     /// Adds a window. Of the windows that apply to a packet, the first added
     /// wins; with none, the link is open. Refused when a port is not
-    /// attached, `stop` is not after `start`, or every window is taken.
+    /// attached or `stop` is not after `start`.
     pub fn add_window(&mut self, window: Window) -> bool {
         if !self.attached(window.from) {
             return false;
@@ -206,64 +199,67 @@ impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS
                 return false;
             }
         }
-        match self.windows.insert(window, ()) {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        let between = Between {
+            from: window.from,
+            to: window.to,
+        };
+        let pair = match first_in(&self.rules, &between) {
+            Some(first) => first,
+            None => self.rules.len(),
+        };
+        self.rules.push(Rule { window, pair });
+        true
     }
 
     /// Whether a link is attached at `port`.
     pub fn attached(&self, port: usize) -> bool {
-        match self.links.key(port) {
-            Some(_) => true,
-            None => false,
-        }
+        port < self.links.len()
     }
 
     /// The link at `port`.
     pub fn link(&self, port: usize) -> Option<Link> {
-        match self.links.key(port) {
-            Some(link) => Some(*link),
-            None => None,
+        if port < self.links.len() {
+            Some(self.links[port])
+        } else {
+            None
         }
     }
 
     /// Whether `port` is marked as leading outside.
     pub fn is_gateway(&self, port: usize) -> bool {
-        match self.gateways.find(&Port(port)) {
-            Some(_) => true,
-            None => false,
+        if port < self.gateways.len() {
+            self.gateways[port]
+        } else {
+            false
         }
     }
 
-    /// The packets all links hold together.
-    pub(super) fn room(&self) -> usize {
-        self.room
-    }
-
-    /// Where the places of the link at `port` start.
-    pub(super) fn start(&self, port: usize) -> Option<usize> {
-        match self.links.get(port) {
-            Some(start) => Some(*start),
-            None => None,
-        }
+    /// How many links are attached.
+    pub(super) fn ports(&self) -> usize {
+        self.links.len()
     }
 
     /// The port the routes send `wanted` to.
     pub(super) fn port_for(&self, wanted: Address) -> Option<usize> {
-        match self.routes.fold(&Longest { wanted }, None) {
+        match fold_in(&self.routes, &Longest { wanted }, None) {
             Some(route) => Some(route.port),
+            None => None,
+        }
+    }
+
+    /// The window that decides now for packets from `from` to `to`: the
+    /// first added of those that apply. With none, the link is open.
+    pub(super) fn deciding(&self, now: Time, from: usize, to: usize) -> Option<Rule> {
+        match first_in(&self.rules, &Applies { now, from, to }) {
+            Some(at) => Some(self.rules[at]),
             None => None,
         }
     }
 
     /// What the windows do now to packets from `from` to `to`.
     pub(super) fn condition(&self, now: Time, from: usize, to: usize) -> Condition {
-        match self.windows.find(&Applies { now, from, to }) {
-            Some(at) => match self.windows.key(at) {
-                Some(window) => window.effect,
-                None => Condition::Open(0),
-            },
+        match self.deciding(now, from, to) {
+            Some(rule) => rule.window.effect,
             None => Condition::Open(0),
         }
     }
@@ -271,11 +267,11 @@ impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS
     /// The first start or stop of any window after `now`: until then, every
     /// condition stays as it is now.
     pub(super) fn edge(&self, now: Time) -> Option<Time> {
-        self.windows.fold(&Edge { now }, None)
+        fold_in(&self.rules, &Edge { now }, None)
     }
 
-    pub(super) fn windows(&self) -> &Table<Window, (), WINDOWS> {
-        &self.windows
+    pub(super) fn rules(&self) -> &[Rule] {
+        &self.rules
     }
 }
 
