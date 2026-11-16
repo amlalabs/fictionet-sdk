@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require protoMptcpSpec from "../../../protocols/mptcp/verification/spec"
+require tcpSpec from "../../tcp/verification"
 
 package mptcpProofs where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"

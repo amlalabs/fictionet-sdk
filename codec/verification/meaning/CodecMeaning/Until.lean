@@ -80,11 +80,12 @@ before the first `DELIM`, taking the delimiter; with none, every byte, and
 ending refuses with `Cut` unless no byte came; `Long` past `usize::MAX`
 bytes before a delimiter. -/
 theorem until_reads (s : parse.Until D) (hs : parse.Until.new D = ok s) :
-    (untilParser D).Reads s (untilReads D) := by
+    (untilParser D).ReadsFrom s (untilReads D) := by
   simp only [parse.Until.new, ok.injEq] at hs
   subst hs
   refine ⟨?_, fun l => ?_⟩
-  · show Lawful _ (untilParser D).full _
+  · apply Parser.lawfulFrom_of_lawful
+    show Lawful _ (untilParser D).full _
     rw [until_full]
     exact until_lawful D
   set p : Wire.Byte → Bool := fun b => b != D with hp

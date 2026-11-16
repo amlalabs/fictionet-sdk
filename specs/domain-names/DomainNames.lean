@@ -21,7 +21,7 @@ included when they constrain this interface.
 | RFC 6125 sections 6.4, 6.4.1 | Every reference label matches by case-insensitive ASCII comparison | `dnsIdMatch` |
 | RFC 6125 section 6.4.2; RFC 5280 section 7.2 | Convert U-labels before this ASCII interface; compare A-labels case-insensitively | `AsciiBoundary`, `dnsIdMatch` |
 | RFC 6125 section 6.4.3 | Wildcards and partial wildcards are optional; positional and A-label recommendations are explicit choices | `WildcardPolicy`, `WildcardPosition`, `dnsIdMatch` |
-| RFC 6125 section 6.4.4 | Never use CN fallback when a supported SAN identifier exists; otherwise fallback is optional and uses the same matching rules | `commonNameMatch` |
+| RFC 6125 section 6.4.4 | Never use CN fallback when any DNS-ID, SRV-ID or URI-ID is present, or a supported application-specific identifier is present; otherwise fallback is optional and uses the same matching rules | `PresentedIdentifiers`, `prohibitsCommonNameFallback`, `commonNameMatch` |
 | RFC 9110 sections 4.1, 7.2; RFC 3986 sections 3.2.2, 3.2.3 | Host is uri-host with optional colon and decimal port; no userinfo; reg-name is broader than a DNS hostname | `regName`, `uriHost`, `httpHost` |
 | RFC 9110 sections 4.2.1, 4.2.2 | An http/https URI cannot have an empty host | `httpUriHost` |
 | RFC 3986 sections 3.2.2, 6.2.2 | Host case is insignificant; optional percent normalization decodes only unreserved octets | `RegNameComparison`, `sameRegName` |
@@ -55,6 +55,11 @@ TLS handshake behavior, extension placement and alerts, HTTP field counts,
 Host forwarding/routing, origin/default-port equivalence, certificate paths,
 mailbox syntax, SRV/URI service-type checks, and DNS wildcard synthesis belong
 to their owning specs. `commonNameMatch` is only the DNS-shaped CN fallback.
+Its `PresentedIdentifiers` argument records DNS-ID, SRV-ID and URI-ID presence
+regardless of client support or a successful match. Only application-specific
+identifiers are filtered by client support. The certificate owner supplies
+these presence facts; absence of a supported match does not imply absence
+of a presented identifier.
 `httpHost` specifies a field value after field whitespace has been removed;
 `httpUriHost` adds the URI rule, so an empty Host value remains expressible.
 The requested certificate profile is RFC 6125, not its later replacement.
@@ -253,11 +258,27 @@ def dnsIdMatch (p : WildcardPolicy) (presented reference : Bytes) : Prop :=
               leading ≠ [] ∧
               (labels reference).map canonical = leading.map canonical ++ suffix.map canonical))))
 
-/-- RFC 6125 section 6.4.4: supported SANs prohibit fallback even if none
-matches; fallback is optional and the CN uses the identical DNS matcher. -/
-def commonNameMatch (p : WildcardPolicy) (allowFallback hasSupportedSan : Bool)
+/-- RFC 6125 section 6.4.4: DNS, SRV and URI presence is independent of client
+support. The final field records presence of any application-specific
+identifier whose type the client supports, independently of a match. -/
+structure PresentedIdentifiers where
+  dnsId : Bool
+  srvId : Bool
+  uriId : Bool
+  supportedApplicationId : Bool
+
+/-- RFC 6125 section 6.4.4: any standard identifier or supported
+application-specific identifier prohibits Common Name fallback. -/
+def prohibitsCommonNameFallback (ids : PresentedIdentifiers) : Bool :=
+  ids.dnsId || ids.srvId || ids.uriId || ids.supportedApplicationId
+
+/-- RFC 6125 section 6.4.4: presence prohibits fallback even if none matches
+or the standard identifier type is unsupported; otherwise fallback is optional
+and the CN uses the identical DNS matcher. -/
+def commonNameMatch (p : WildcardPolicy) (allowFallback : Bool) (ids : PresentedIdentifiers)
     (commonName reference : Bytes) : Prop :=
-  allowFallback = true ∧ hasSupportedSan = false ∧ dnsIdMatch p commonName reference
+  allowFallback = true ∧ prohibitsCommonNameFallback ids = false ∧
+    dnsIdMatch p commonName reference
 
 /-- RFC 3986 section 2.1: hexadecimal digits. -/
 def hex (b : Byte) : Bool := digit b ||
@@ -538,14 +559,47 @@ theorem wildcard_does_not_match_parent :
   · have hf : wholeLeftmost.spanLabels = false := rfl
     simp [hf] at h
 
-theorem no_commonName_with_supported_san (p : WildcardPolicy) (cn reference : Bytes)
-    (allow : Bool) : ¬ commonNameMatch p allow true cn reference := by
-  simp [commonNameMatch]
+theorem no_commonName_with_dnsId (p : WildcardPolicy) (cn reference : Bytes)
+    (allow srv uri app : Bool) :
+    ¬ commonNameMatch p allow ⟨true, srv, uri, app⟩ cn reference := by
+  simp [commonNameMatch, prohibitsCommonNameFallback]
+
+theorem no_commonName_with_srvId (p : WildcardPolicy) (cn reference : Bytes)
+    (allow dns uri app : Bool) :
+    ¬ commonNameMatch p allow ⟨dns, true, uri, app⟩ cn reference := by
+  simp [commonNameMatch, prohibitsCommonNameFallback]
+
+theorem no_commonName_with_uriId (p : WildcardPolicy) (cn reference : Bytes)
+    (allow dns srv app : Bool) :
+    ¬ commonNameMatch p allow ⟨dns, srv, true, app⟩ cn reference := by
+  simp [commonNameMatch, prohibitsCommonNameFallback]
+
+theorem no_commonName_with_supported_applicationId (p : WildcardPolicy) (cn reference : Bytes)
+    (allow dns srv uri : Bool) :
+    ¬ commonNameMatch p allow ⟨dns, srv, uri, true⟩ cn reference := by
+  simp [commonNameMatch, prohibitsCommonNameFallback]
 
 theorem exact_dnsId_example :
     dnsIdMatch wholeLeftmost (text "WWW.Example.Com") (text "www.example.com") := by
   apply And.intro (by decide +kernel)
   exact Or.inl ⟨by decide +kernel, by decide +kernel⟩
+
+/-- RFC 6125 section 6.4.4: even an unsupported SRV identifier blocks a
+matching CN; no supported application-specific identifier is needed. -/
+example : dnsIdMatch wholeLeftmost (text "WWW.Example.Com") (text "www.example.com") ∧
+    ¬ commonNameMatch wholeLeftmost true ⟨false, true, false, false⟩
+      (text "WWW.Example.Com") (text "www.example.com") := by
+  exact ⟨exact_dnsId_example, no_commonName_with_srvId _ _ _ _ _ _ _⟩
+
+/-- RFC 6125 section 6.4.4: absence of blocking identifiers permits the
+configured fallback, including when only unsupported application types exist. -/
+example : commonNameMatch wholeLeftmost true ⟨false, false, false, false⟩
+    (text "WWW.Example.Com") (text "www.example.com") := by
+  exact ⟨rfl, rfl, exact_dnsId_example⟩
+
+example : ¬ commonNameMatch wholeLeftmost false ⟨false, false, false, false⟩
+    (text "WWW.Example.Com") (text "www.example.com") := by
+  simp [commonNameMatch]
 
 #print axioms caseEqual_refl
 #print axioms sameName_refl
@@ -555,7 +609,10 @@ theorem exact_dnsId_example :
 #print axioms wildcard_does_not_span_labels
 #print axioms oversized_wildcard_rejected
 #print axioms wildcard_does_not_match_parent
-#print axioms no_commonName_with_supported_san
+#print axioms no_commonName_with_dnsId
+#print axioms no_commonName_with_srvId
+#print axioms no_commonName_with_uriId
+#print axioms no_commonName_with_supported_applicationId
 #print axioms exact_dnsId_example
 
 /-! The implementation boundary. Each function returns `some` even when its
@@ -599,7 +656,7 @@ structure Implementation (input : Inputs) where
   sniListValid : input.ServerNames → Option Bool
   certificateDnsName : DnsIdentity → SanEncoding → input.Octets → Option Bool
   dnsIdMatch : input.Octets → input.Octets → Option Bool
-  commonNameMatch : Bool → input.Octets → input.Octets → Option Bool
+  commonNameMatch : PresentedIdentifiers → input.Octets → input.Octets → Option Bool
   regName : input.Octets → Option Bool
   uriHost : input.Octets → Option Bool
   httpHost : input.Octets → Option Bool
@@ -630,9 +687,9 @@ structure Conforms (input : Inputs) (choices : Choices) (impl : Implementation i
   certificateMatching : ∀ presented reference,
     ∃ answer, impl.dnsIdMatch presented reference = some answer ∧
       (answer = true ↔ dnsIdMatch choices.wildcard (input.octets presented) (input.octets reference))
-  commonNameFallback : ∀ san cn reference,
-    ∃ answer, impl.commonNameMatch san cn reference = some answer ∧
-      (answer = true ↔ commonNameMatch choices.wildcard choices.commonNameFallback san
+  commonNameFallback : ∀ ids cn reference,
+    ∃ answer, impl.commonNameMatch ids cn reference = some answer ∧
+      (answer = true ↔ commonNameMatch choices.wildcard choices.commonNameFallback ids
         (input.octets cn) (input.octets reference))
   regNameSyntax : ∀ s, impl.regName s = some (regName (input.octets s))
   uriHostSyntax : ∀ s, impl.uriHost s = some (uriHost (input.octets s))

@@ -1,4 +1,4 @@
-import HttpSemantics.Authority
+import HttpSemantics.Endpoint
 import HttpSemantics.Examples
 
 /-!
@@ -37,6 +37,8 @@ import HttpSemantics.Examples
 | 9110 9.3.8 | TRACE requests do not disclose sensitive fields | `MethodSend` |
 | 9110 15 | Understand classes and treat unknown valid status as class x00 | `statusClass`, `StatusTreatment` |
 | 9110 15.2 | Do not send 1xx to HTTP/1.0; clients parse any number of interim responses | `InterimSend`, `ResponseSequence` |
+| 9110 15.2 | Proxies forward informational responses unless they requested their generation | `ForwardInterim`, `Obligations.interimForwarding` |
+| 9112 6.3 items 4, 6, 7 | HTTP/1 request content requires valid Content-Length or final chunked transfer coding | `RequestBodyFramed`, `SendMessage`, `Obligations.sentMessages` |
 | 9112 6.1, 6.2 | Do not generate both length and transfer coding; close after answering a request with both | `NoLengthWithTransfer`, `RequestMustClose` |
 | 9112 6.3 items 2 to 8 | Ordered body-length determination; tunnel ignores length/coding | `http1Framing` |
 | 9112 6.3 items 3 to 6 | Remove length when forwarding transfer-coded messages; required error, discard, closure and incomplete actions | `NoLengthWithTransfer`, `FramingFailure`, `ShortBody` |
@@ -49,10 +51,11 @@ import HttpSemantics.Examples
 | 9113 8.3.1; 9114 4.3.1 | Exactly one valid method/scheme/path, except CONNECT; http(s) authority has no userinfo, path nonempty | `requestPseudo`, `RequestControlSent` |
 | 9113 8.3.1 | Target authority overrides Host; generation/forwarding conveys original authority and replaces generated Host | `targetAuthority`, `AuthorityConveyed`, `HostFromAuthority` |
 | 9114 4.3.1 | Required authority or Host, nonempty, equal when both; omit method-specific translated authority | `requestPseudo`, `RequestControlSent`, `HostFromAuthority` |
+| 9114 4.3.1 | If the target has no authority, omit both :authority and Host; optional-authority schemes allow Host alone when the target has authority | `TargetAuthorityOmitted`, `ReceivedMessageValid`, `RequestControlSent` |
 | 9113 8.3.2; 9114 4.3.2 | One valid status in every response, including interim responses | `responsePseudo` |
 | 9113 8.5; 9114 4.4 | CONNECT carries authority host/port and omits scheme/path | `requestPseudo` |
 | 9113 8.1, 8.1.1; 9114 4.1, 4.1.2 | One header section, DATA, optional terminal trailers; interim before final; length equals content DATA octets except no-content messages | `MessageTail`, `MultiplexMessage`, `ResponseSequence` |
-| 9113 8.1.1, 5.4; 9114 4.1.2, 8 | Detected malformed message requires version's error; never accept or forward; generic HTTP/2 substitution and connection escalation remain choices | `MalformedHandling` |
+| 9113 8.1.1, 5.4; 9114 4.1.2, 8 | Every malformed message requires version's error; never accept or forward; generic HTTP/2 substitution and connection escalation remain choices | `ReceiveMessage`, `MalformedHandling`, `Obligations.receivedMessages` |
 
 ## Scope
 
@@ -97,10 +100,13 @@ its helper obligations. `Obligations`, at the end, also states the requirements 
 observable endpoint behavior over every input, including malformed inputs. A future
 Rust proof must instantiate those operations with translated functions and pure
 type conversion, and discharge each field; this spec does not claim such a proof.
-`SemanticEvent` records behavior and its actual context, never a claim that the
-behavior is correct. An engine's own refinement and progress obligations must
-connect all its observable actions to these events; empty traces are not a proof
-of engine progress or successful delivery.
+`EndpointInput` and `EndpointResult` separate actual inputs from results. The
+total `Implementation.endpoint` operation returns a complete result for every
+call, including received malformed messages. Obligations quantify over every
+call directly; no independently supplied event list can omit observations.
+Generation refusal means no bytes were sent; forwarding refusal means no bytes
+were forwarded. A refinement instantiates these results from actual translated
+outputs with conversion only. Transport progress remains the engine's duty.
 -/
 
 namespace HttpSemantics
@@ -157,57 +163,10 @@ def ConnectTargetReceived (target : Bytes) (rejected : Bool) : Prop :=
 /-- RFC 9110 section 15.2: HTTP/1.0 has no interim responses. -/
 def InterimSend (http10 : Bool) (status : Nat) : Prop := http10 = true → informational status = false
 
-/-- RFC 9110 sections 2.3, 5, 6, 7.6.1, 8.6, 9 and 15; RFC 9112 section 6.3;
-RFC 9113 section 8; RFC 9114 section 4: semantic observations an endpoint's
-refinement must account for. Context is the real resource/field/target context,
-supplied by the owner named in the interface, not an assumption of conformance.
-Frame transmission, timers, transport shutdown and resource execution are still
-observed by their owning engine specifications. -/
-inductive SemanticEvent where
-  | generatedFields (v : Version) (listBased : Bytes → Bool) (fields : List Field)
-  | generatedSection (v : Version) (site : Section) (extraConnection otherMandatory : Bytes → Bool)
-      (fields : List Field)
-  | generatedList (element : Language) (minimum : Nat) (maximum : Option Nat)
-      (raw : Bytes) (items : List Bytes)
-  | generatedBws (raw : Bytes)
-  | receivedBws (raw meaning : Bytes)
-  | receivedQuoted (raw meaning : Bytes)
-  | elementLengths (generated accepted : Nat → Prop)
-  | appliedRequest (headerComplete : Bool)
-  | requestFieldLimit (tooLarge : Bool) (response : Option Nat)
-  | forwardedFields (listBased configured : Bytes → Bool) (emptyLimit : Nat)
-      (headers trailers outHeaders outTrailers : List Field)
-  | sentConnectionOptions (control endToEnd : Bytes → Bool) (headers trailers : List Field)
-  | generatedTrailers (permitted : Bytes → Bool) (fields : List Field)
-  | repeatedTrailerDefinition (repeated listBased : Bool)
-  | mergedTrailer (merge : Bytes → Bytes → Bytes → Option Bytes) (header trailer out : Field)
-  | translatedFields (listBased extra : Bytes → Bool) (site : Section) (source out : List Field)
-  | deliveredCookies (source out : List Field)
-  | forwardedLength (source out : List Field) (knownIncorrect : Bool)
-  | serverSupport (supports : Bytes → Bool)
-  | resourceAction (extensionSafe : Bytes → Bool) (m : Bytes) (unsafeAction allowed : Bool)
-  | proxyRetry (extensionSafe extensionIdempotent : Bytes → Bool) (m : Bytes)
-      (requestKnownIdempotent automatic : Bool)
-  | sentMethodContent (m content : Bytes) (validContentType sensitiveFields : Bool)
-  | receivedConnectTarget (target : Bytes) (rejected : Bool)
-  | sentRequestControl (v : Version) (otherMandatory : Bytes → Bool)
-      (target : TargetControl) (fields : List Field)
-  | selectedAuthority (fields : List Field) (selected : Option Bytes)
-  | translatedHost (v : Version) (source out : List Field) (targetChanged : Bool)
-  | sentMessage (kind : MessageKind) (representationLength : Option Nat)
-      (headers : List Field) (content : Bytes) (trailers : List Field)
-  | sentInterim (http10 : Bool) (status : Nat)
-  | responseStatuses (statuses : List Nat)
-  | receivedMessage (v : Version) (kind : MessageKind) (extraConnection otherMandatory : Bytes → Bool)
-      (parts : List MessagePart) (content : Bytes) (trailers : List Field)
-  | detectedMalformed (v : Version) (error : MessageError) (accepted forwarded : Bool)
-  | framingFailure (role : Recipient) (error : FramingError) (closed discarded : Bool) (status : Option Nat)
-  | answeredRequest (input : Http1FramingInput) (closed : Bool)
-  | shortBody (expected received : Nat) (endedOrTimedOut incomplete closed : Bool)
-
 /-- RFC 9110 sections 5, 8.6, 9 and 15, and the shared version rules above:
 operations whose translated implementations must discharge `Conforms`. -/
 structure Implementation where
+  endpoint : (input : EndpointInput) → EndpointResult input
   nameValid : Bytes → Bool
   valueValid : Bytes → Bool
   equalName : Bytes → Bytes → Bool
@@ -265,79 +224,78 @@ There is no well-formed-input precondition. The endpoint refinement must supply
 the actual helper operations and a complete observation of its behavior, and
 prove its own progress; this structure supplies no decoder, protocol logic in
 conversion glue, or already-correct behavior hypothesis. -/
-structure Obligations (impl : Implementation) (events : Bytes → List SemanticEvent)
-    : Prop extends Conforms impl where
-  generatedFields : ∀ input v listBased fs,
-    .generatedFields v listBased fs ∈ events input →
-      fs.all (sentField v) = true ∧ SendRepeatsFor v listBased fs
-  generatedSections : ∀ input v site extra other fs,
-    .generatedSection v site extra other fs ∈ events input →
+structure Obligations (impl : Implementation) : Prop extends Conforms impl where
+  generatedFields : ∀ v listBased,
+    let out := impl.endpoint (.generateFields v listBased)
+    (out.1 ++ out.2).all (sentField v) = true ∧ SendRepeatsFor v listBased (out.1 ++ out.2)
+  generatedSections : ∀ v site extra other fs,
+    impl.endpoint (.generateSection v site extra other) = some fs →
       sectionValid v site extra other fs = true ∧ fs.all (sentField v) = true ∧ teSendValid fs = true
-  generatedLists : ∀ input element minimum maximum raw items,
-    .generatedList element minimum maximum raw items ∈ events input →
+  generatedLists : ∀ element minimum maximum raw items,
+    impl.endpoint (.generateList element minimum maximum) = some (raw, items) →
       SendList element minimum maximum raw items
-  generatedWhitespace : ∀ input raw, .generatedBws raw ∈ events input → SendBws raw
-  receivedWhitespace : ∀ input raw meaning,
-    .receivedBws raw meaning ∈ events input → ReceiveBws raw meaning
-  quotedPairs : ∀ input raw meaning,
-    .receivedQuoted raw meaning ∈ events input → Quoted raw meaning
-  lengthSupport : ∀ input generated accepted,
-    .elementLengths generated accepted ∈ events input → ElementLengths generated accepted
-  requestApplication : ∀ input complete,
-    .appliedRequest complete ∈ events input → complete = true
-  oversizedRequests : ∀ input tooLarge response,
-    .requestFieldLimit tooLarge response ∈ events input → RequestFieldLimit tooLarge response
-  forwarding : ∀ input listBased configured limit hs ts outHs outTs,
-    .forwardedFields listBased configured limit hs ts outHs outTs ∈ events input →
+  generatedWhitespace : SendBws (impl.endpoint .generateBws)
+  receivedWhitespace : ∀ raw,
+    match impl.endpoint (.receiveBws raw) with
+    | none => ows raw = false
+    | some meaning => ReceiveBws raw meaning
+  quotedPairs : ∀ raw,
+    (∀ meaning, impl.endpoint (.receiveQuoted raw) = some meaning → Quoted raw meaning) ∧
+    ((∃ meaning, Quoted raw meaning) → ∃ meaning, impl.endpoint (.receiveQuoted raw) = some meaning)
+  lengthSupport : let out := impl.endpoint .elementLengths; ElementLengths out.1 out.2
+  requestApplication : ∀ complete, ApplyRequest complete (impl.endpoint (.applyRequest complete))
+  oversizedRequests : ∀ tooLarge, RequestFieldLimit tooLarge (impl.endpoint (.requestFieldLimit tooLarge))
+  forwarding : ∀ listBased configured limit hs ts outHs outTs,
+    impl.endpoint (.forwardFields listBased configured limit hs ts) = some (outHs, outTs) →
       ConnectionSyntax limit hs ∧ ForwardFields listBased configured hs ts outHs outTs
-  connectionOptions : ∀ input control endToEnd hs ts,
-    .sentConnectionOptions control endToEnd hs ts ∈ events input → SendConnectionOptions control endToEnd hs ts
-  trailerGeneration : ∀ input permitted fs,
-    .generatedTrailers permitted fs ∈ events input → SendTrailers permitted fs
-  trailerDefinitions : ∀ input repeated listBased,
-    .repeatedTrailerDefinition repeated listBased ∈ events input → RepeatedTrailerDefinition repeated listBased
-  trailerMerging : ∀ input merge h t out,
-    .mergedTrailer merge h t out ∈ events input → MergeTrailer merge h t out
-  translation : ∀ input listBased extra site source out,
-    .translatedFields listBased extra site source out ∈ events input → ToMultiplex listBased extra site source out
-  cookies : ∀ input source out,
-    .deliveredCookies source out ∈ events input → CookiesDelivered source out
-  lengthForwarding : ∀ input source out incorrect,
-    .forwardedLength source out incorrect ∈ events input → ForwardLength source out incorrect
-  serverMethods : ∀ input supports,
-    .serverSupport supports ∈ events input → GeneralPurposeServer supports
-  safeActions : ∀ input extension m unsafeAction allowed,
-    .resourceAction extension m unsafeAction allowed ∈ events input → ResourceAction extension m unsafeAction allowed
-  retries : ∀ input es ei m known automatic,
-    .proxyRetry es ei m known automatic ∈ events input → ProxyRetry es ei m known automatic
-  methodContent : ∀ input m content contentType sensitive,
-    .sentMethodContent m content contentType sensitive ∈ events input → MethodSend m content contentType sensitive
-  connectTargets : ∀ input target rejected,
-    .receivedConnectTarget target rejected ∈ events input → ConnectTargetReceived target rejected
-  requestControl : ∀ input v other target fs,
-    .sentRequestControl v other target fs ∈ events input → RequestControlSent v other target fs
-  authoritySelection : ∀ input fs selected,
-    .selectedAuthority fs selected ∈ events input → selected = targetAuthority fs
-  hostTranslation : ∀ input v source out changed,
-    .translatedHost v source out changed ∈ events input → HostFromAuthority v source out changed
-  sentMessages : ∀ input kind representation hs content ts,
-    .sentMessage kind representation hs content ts ∈ events input →
-      SendMessage kind representation hs content ts ∧ NoLengthWithTransfer hs
-  interimResponses : ∀ input http10 status,
-    .sentInterim http10 status ∈ events input → InterimSend http10 status
-  responseOrder : ∀ input statuses,
-    .responseStatuses statuses ∈ events input → ResponseSequence statuses
-  receivedMessages : ∀ input v kind extra other parts content ts,
-    .receivedMessage v kind extra other parts content ts ∈ events input →
-      MultiplexMessage v kind extra other parts content ts
-  malformedMessages : ∀ input v error accepted forwarded,
-    .detectedMalformed v error accepted forwarded ∈ events input → MalformedHandling v error accepted forwarded
-  framingErrors : ∀ input role error closed discarded status,
-    .framingFailure role error closed discarded status ∈ events input → FramingFailure role error closed discarded status
-  closeAfterAmbiguity : ∀ input framing closed,
-    .answeredRequest framing closed ∈ events input → RequestMustClose framing = true → closed = true
-  incompleteBodies : ∀ input expected received ended incomplete closed,
-    .shortBody expected received ended incomplete closed ∈ events input →
-      ShortBody expected received ended incomplete closed
+  connectionOptions : ∀ control endToEnd,
+    let out := impl.endpoint (.sendConnectionOptions control endToEnd)
+    SendConnectionOptions control endToEnd out.1 out.2
+  trailerGeneration : ∀ permitted, SendTrailers permitted (impl.endpoint (.generateTrailers permitted))
+  trailerDefinitions : let out := impl.endpoint .repeatedTrailerDefinition
+    RepeatedTrailerDefinition out.1 out.2
+  trailerMerging : ∀ merge h t out,
+    impl.endpoint (.mergeTrailer merge h t) = some out → MergeTrailer merge h t out
+  translation : ∀ listBased extra site source,
+    ToMultiplex listBased extra site source (impl.endpoint (.translateFields listBased extra site source))
+  cookies : ∀ source, CookiesDelivered source (impl.endpoint (.deliverCookies source))
+  lengthForwarding : ∀ v source incorrect out,
+    impl.endpoint (.forwardLength v source incorrect) = some out → ForwardLength v source out incorrect
+  serverMethods : GeneralPurposeServer (impl.endpoint .serverSupport)
+  safeActions : ∀ extension m unsafeAction,
+    ResourceAction extension m unsafeAction (impl.endpoint (.resourceAction extension m unsafeAction))
+  retries : ∀ es ei m known, ProxyRetry es ei m known (impl.endpoint (.proxyRetry es ei m known))
+  methodContent : ∀ m contentType sensitive content,
+    impl.endpoint (.sendMethodContent m contentType sensitive) = some content →
+      MethodSend m content contentType sensitive
+  connectTargets : ∀ target, ConnectTargetReceived target (impl.endpoint (.receiveConnectTarget target))
+  requestControl : ∀ v other target fs,
+    impl.endpoint (.sendRequestControl v other target) = some fs → RequestControlSent v other target fs
+  authoritySelection : ∀ fs, impl.endpoint (.selectAuthority fs) = targetAuthority fs
+  hostTranslation : ∀ v source changed,
+    HostFromAuthority v source (impl.endpoint (.translateHost v source changed)) changed
+  sentMessages : ∀ v listBased kind representation out,
+    impl.endpoint (.sendMessage v listBased kind representation) = some out →
+      SendMessage v kind representation out.headers out.content out.trailers ∧
+      NoLengthWithTransfer out.headers ∧
+      SendRepeatsFor v listBased (out.headers ++ out.trailers) ∧
+      (out.headers ++ out.trailers).all (sentField v) = true
+  interimResponses : ∀ http10 status,
+    impl.endpoint (.sendInterim http10) = some status →
+      InterimSend http10 status ∧ informational status = true
+  interimForwarding : ∀ status requested,
+    ForwardInterim status requested (impl.endpoint (.forwardInterim status requested))
+  responseOrder : ResponseSequence (impl.endpoint .completeResponse)
+  receivedMessages : ∀ v kind target extra other parts content ts,
+    v ≠ .http1 → ReceiveMessage v kind target extra other parts content ts
+      (impl.endpoint (.receiveMessage v kind target extra other parts content ts))
+  framingErrors : ∀ role error,
+    let out := impl.endpoint (.framingFailure role error)
+    FramingFailure role error out.1 out.2.1 out.2.2
+  closeAfterAmbiguity : ∀ framing,
+    RequestMustClose framing = true → impl.endpoint (.answerRequest framing) = true
+  incompleteBodies : ∀ expected received ended,
+    let out := impl.endpoint (.shortBody expected received ended)
+    ShortBody expected received ended out.1 out.2
 
 end HttpSemantics

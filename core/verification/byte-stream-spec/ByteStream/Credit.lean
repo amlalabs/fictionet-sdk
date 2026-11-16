@@ -1,0 +1,224 @@
+import ByteStream.ReceiveBuffer
+
+/-!
+# The credit window
+
+A receiver limits how much a sender may send. Both sides keep the same
+account: the total the receiver allows (`limit`) and the total counted
+against it (`used`). What is left is `limit - used`, which can be negative.
+
+The three protocols keep this account in different units, and all fit it:
+
+* QUIC (RFC 9000 section 4.1): `limit` is the MAX_STREAM_DATA or MAX_DATA
+  value, an absolute byte offset or a sum of them; `used` is the highest
+  offset received (a stream) or the sum of those (the connection).
+* HTTP/2 (RFC 9113 section 6.9.1): `limit` starts at the initial window and
+  grows by each WINDOW_UPDATE increment; `used` is the DATA octets counted.
+  The window of RFC 9113 is `available`.
+* TCP (RFC 9293 section 3.8.6): on the sending side `limit` is the right
+  edge SND.UNA + SND.WND and `used` is SND.NXT, lifted out of modulo 2^32
+  arithmetic by the caller; `available` is the usable window. MPTCP (RFC 8684
+  section 3.3.5) keeps the same at the data level: DATA_ACK plus the receive
+  window.
+
+SSH (RFC 4254 section 5.2) keeps a channel window the same way.
+-/
+
+namespace ByteStream
+
+/-- One side's account of a flow-control window. -/
+structure Credit where
+  /-- The total the receiver allows. -/
+  limit : Int
+  /-- The total counted against it. -/
+  used : Nat
+  deriving DecidableEq, Repr
+
+namespace Credit
+
+/-- What is left. Negative after the window shrinks under data already sent:
+RFC 9113 section 6.9.2 ("can cause the available space in a flow-control
+window to become negative"); RFC 9293 section 3.8.6 (MUST-34: the "usable
+window" may become negative). -/
+def available (w : Credit) : Int := w.limit - w.used
+
+/-- What the sender may still send now: nothing while `available` is zero or
+negative. RFC 9293 section 3.8.6: if the usable window is negative "the
+sender SHOULD NOT send new data" (SHLD-15). RFC 9113 section 6.9.2: a sender
+"MUST NOT send new flow-controlled frames until it receives WINDOW_UPDATE
+frames that cause the flow-control window to become positive". -/
+def usable (w : Credit) : Nat := w.available.toNat
+
+/-- `n` more octets stay within the window. RFC 9000 section 4.1: "Senders
+MUST NOT send data in excess of either limit." RFC 9113 section 6.9.1: "The
+sender MUST NOT send a flow-controlled frame with a length that exceeds the
+space available in either of the flow-control windows". RFC 8684 section
+3.3.5: data-level sequence numbers between DATA_ACK and DATA_ACK plus the
+receive window. -/
+def Allows (w : Credit) (n : Nat) : Prop := (w.used + n : Int) ≤ w.limit
+
+instance (w : Credit) (n : Nat) : Decidable (w.Allows n) :=
+  inferInstanceAs (Decidable ((w.used + n : Int) ≤ w.limit))
+
+/-- An HTTP/2 DATA frame of `n` octets may be sent: it fits, or it is empty
+and ends the stream. RFC 9113 section 6.9.1: "Frames with zero length with
+the END_STREAM flag set (that is, an empty DATA frame) MAY be sent if there
+is no available space in either flow-control window." -/
+def MaySend (w : Credit) (n : Nat) (last : Bool) : Prop := w.Allows n ∨ (n = 0 ∧ last = true)
+
+instance (w : Credit) (n : Nat) (last : Bool) : Decidable (w.MaySend n last) :=
+  inferInstanceAs (Decidable (w.Allows n ∨ (n = 0 ∧ last = true)))
+
+/-- Count `n` octets. RFC 9113 section 6.9.1: "After sending a
+flow-controlled frame, the sender reduces the space available in both windows
+by the length of the transmitted frame." RFC 9113 section 6.9: the receiver
+"MUST always account for its contribution against the connection
+flow-control window ... even if the frame is in error". Counting is total:
+it never fails. -/
+def charge (w : Credit) (n : Nat) : Credit := { w with used := w.used + n }
+
+/-- Count up to the offset `stop`: the highest offset is what counts, so
+data sent again counts nothing new. RFC 9000 section 4.1: the receiver keeps
+"a cumulative sum of bytes received on all streams"; section 19.9: the sum
+of "the largest received offsets". RFC 9000 section 4.5: on RESET_STREAM or a
+FIN the receiver "MUST use the final size of the stream to account for all
+bytes sent on the stream in its connection-level flow controller". -/
+def chargeTo (w : Credit) (stop : Nat) : Credit := { w with used := max w.used stop }
+
+/-- More was counted than the receiver allowed. RFC 9000 section 4.1: "A
+receiver MUST close the connection with an error of type FLOW_CONTROL_ERROR
+if the sender violates the advertised connection or stream data limits." -/
+def Violated (w : Credit) : Prop := w.limit < w.used
+
+instance (w : Credit) : Decidable w.Violated := inferInstanceAs (Decidable (w.limit < (w.used : Int)))
+
+/-- A new limit that counts only if it is larger. RFC 9000 section 4.1: "A
+sender MUST ignore any MAX_STREAM_DATA or MAX_DATA frames that do not increase
+flow control limits"; for the receiver, a smaller limit "has no effect". RFC
+8684 section 3.3.5: the sender updates "only ... when the largest sequence
+number allowed (i.e., DATA_ACK + receive window) increases". -/
+def raise (w : Credit) (limit : Nat) : Credit := { w with limit := max w.limit limit }
+
+/-- A new right edge taken as it is, even if smaller. RFC 9293 section
+3.8.6: "a sending TCP peer MUST be robust against window shrinking" (MUST-34):
+the TCP sender takes SND.UNA + SND.WND from each acceptable segment. -/
+def setLimit (w : Credit) (limit : Int) : Credit := { w with limit := limit }
+
+/-- Add `more` to the window, refused (`none`) when the window would pass
+`max`. RFC 9113 section 6.9.1: "A sender MUST NOT allow a flow-control window
+to exceed 2^31-1 octets. If a sender receives a WINDOW_UPDATE that causes a
+flow-control window to exceed this maximum, it MUST terminate either the
+stream or the connection". RFC 4254 section 5.2: the window "MUST NOT be
+increased above 2^32 - 1 bytes". A zero increment is HTTP/2's frame error
+(RFC 9113 section 6.9) and is checked before this. -/
+def grant (w : Credit) (more max : Nat) : Option Credit :=
+  if (max : Int) < w.available + more then none else some { w with limit := w.limit + more }
+
+/-- Move the window by `new - old`, refused (`none`) when it would pass
+`max`. The window may become negative. RFC 9113 section 6.9.2: "When the
+value of SETTINGS_INITIAL_WINDOW_SIZE changes, a receiver MUST adjust the size
+of all stream flow-control windows that it maintains by the difference between
+the new value and the old value", and "MUST treat a change to
+SETTINGS_INITIAL_WINDOW_SIZE that causes any flow-control window to exceed the
+maximum size as a connection error". -/
+def shift (w : Credit) (old new max : Nat) : Option Credit :=
+  if (max : Int) < w.available + new - old then none
+  else some { w with limit := w.limit + new - old }
+
+/-! ## Facts -/
+
+theorem allows_iff (w : Credit) (n : Nat) : w.Allows n ↔ (n : Int) ≤ w.available := by
+  unfold Allows available; omega
+
+theorem available_charge (w : Credit) (n : Nat) : (w.charge n).available = w.available - n := by
+  unfold charge available; push_cast; omega
+
+theorem charge_charge (w : Credit) (a b : Nat) : (w.charge a).charge b = w.charge (a + b) := by
+  unfold charge; simp [Nat.add_assoc]
+
+/-- A sender that stays within the window never makes the receiver's
+account go past its limit. -/
+theorem charge_allows (w : Credit) (n : Nat) (h : w.Allows n) : ¬ (w.charge n).Violated := by
+  unfold Allows at h; unfold charge Violated; push_cast; omega
+
+/-- Nothing fits a window that is zero or negative except nothing; a
+negative window blocks every frame (RFC 9113 section 6.9.2). -/
+theorem not_allows_of_neg (w : Credit) (n : Nat) (h : w.available < 0) : ¬ w.Allows n := by
+  rw [allows_iff]; omega
+
+theorem usable_eq_zero (w : Credit) (h : w.available ≤ 0) : w.usable = 0 := by
+  unfold usable; omega
+
+/-- While the window is not negative, what fits is what is usable. -/
+theorem allows_usable (w : Credit) (n : Nat) (h : 0 ≤ w.available) : w.Allows n ↔ n ≤ w.usable := by
+  rw [allows_iff]; unfold usable; omega
+
+/-- Data sent again, at offsets already counted, counts nothing new. RFC
+9000 section 4.1. -/
+theorem chargeTo_of_le (w : Credit) (stop : Nat) (h : stop ≤ w.used) : w.chargeTo stop = w := by
+  unfold chargeTo; simp [Nat.max_eq_left h]
+
+theorem chargeTo_eq_charge (w : Credit) (stop : Nat) (h : w.used ≤ stop) :
+    w.chargeTo stop = w.charge (stop - w.used) := by
+  unfold chargeTo charge; congr 1; omega
+
+/-- The receiver's account goes past the limit exactly when data reaches past
+it. -/
+theorem violated_chargeTo (w : Credit) (stop : Nat) :
+    (w.chargeTo stop).Violated ↔ w.Violated ∨ w.limit < stop := by
+  unfold chargeTo Violated; simp only; omega
+
+theorem raise_limit (w : Credit) (limit : Nat) : (w.raise limit).limit = max w.limit limit := rfl
+
+/-- A limit that does not increase is ignored. RFC 9000 section 4.1. -/
+theorem raise_of_le (w : Credit) (limit : Nat) (h : (limit : Int) ≤ w.limit) : w.raise limit = w := by
+  unfold raise; congr 1; omega
+
+/-- Limits never move back under `raise`: the right edge does not shrink.
+RFC 8684 section 3.3.4. -/
+theorem le_raise (w : Credit) (limit : Nat) : w.limit ≤ (w.raise limit).limit := by
+  unfold raise; simp only; omega
+
+theorem grant_eq_some (w : Credit) (more max : Nat) (v : Credit) :
+    w.grant more max = some v ↔ w.available + more ≤ max ∧ v = { w with limit := w.limit + more } := by
+  unfold grant
+  split
+  · simp only [reduceCtorEq, false_iff, not_and]; intro h; omega
+  · simp only [Option.some.injEq]; constructor
+    · intro h; exact ⟨by omega, h.symm⟩
+    · intro h; exact h.2.symm
+
+theorem available_grant (w v : Credit) (more max : Nat) (h : w.grant more max = some v) :
+    v.available = w.available + more ∧ v.available ≤ max := by
+  obtain ⟨hle, rfl⟩ := (grant_eq_some w more max v).mp h
+  unfold available at *; simp only; constructor <;> omega
+
+theorem shift_eq_some (w : Credit) (old new max : Nat) (v : Credit) :
+    w.shift old new max = some v ↔
+      w.available + new - old ≤ max ∧ v = { w with limit := w.limit + new - old } := by
+  unfold shift
+  split
+  · simp only [reduceCtorEq, false_iff, not_and]; intro h; omega
+  · simp only [Option.some.injEq]; constructor
+    · intro h; exact ⟨by omega, h.symm⟩
+    · intro h; exact h.2.symm
+
+theorem available_shift (w v : Credit) (old new max : Nat) (h : w.shift old new max = some v) :
+    v.available = w.available + new - old ∧ v.available ≤ max := by
+  obtain ⟨hle, rfl⟩ := (shift_eq_some w old new max v).mp h
+  unfold available at *; simp only; constructor <;> omega
+
+/-! ## Credit and the buffer
+
+When the limit a receiver advertises is at or before its buffer's right
+edge, as absolute stream offsets, every segment the sender may send fits:
+RFC 9000 section 2.2 asks the receiver to "buffer any data that is received
+out of order, up to the advertised flow control limit". -/
+
+theorem fits_of_limit {α : Type} (b : ReceiveBuffer α) (w : Credit) (s : OffsetData α)
+    (edge : w.limit ≤ b.rightEdge) (sent : (s.stop : Int) ≤ w.limit) : ¬ b.Overflows s :=
+  b.not_overflows s (by omega)
+
+end Credit
+
+end ByteStream
