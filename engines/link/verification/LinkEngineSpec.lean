@@ -1611,4 +1611,266 @@ example : dadCollision.addresses = [] ∧
 
 end Examples
 
+/-! ## Interface in Lean
+
+The INTERFACE section at the top, as predicates. The engine API is the
+existing transition function:
+
+* Configuration: `Config`, with `Config.Valid`. Randomness: a `Choices`
+  source for every call.
+* Inputs: `Action`. Outputs: `Output`; a drain returns the oldest one.
+
+Between the Ethernet link and the engine sits an adapter, part of the
+engine implementation. It uses the protocol's codec (`Link.Interface`) and
+the actual IPv6 routing and security providers (`Link.Nd.Ipv6Layer`).
+
+* Receive: a frame becomes an `Action.arp` or an `Action.nd`. An ARP packet
+  is the one the frame carries (`ArpFrame`). An ND message is one the
+  protocol lets this host accept from the frame (`NdDelivers`): the
+  outcome `Link.Nd.Outcome.accept`, which keeps the fixed part and the used
+  options, less those a host must ignore (RFC 4861 section 6.3.4, RFC 2464
+  section 2) and any it may ignore (RFC 4861 section 4.6.2). The receiver
+  view comes from the state (`receiverOf`). The authenticated flag is set
+  exactly when the security provider opened AH or ESP protection in that
+  packet (`Opened`; RFC 4861 section 11.2). RFC 4862 section 5.5.3 lets
+  an authenticated advertisement shorten a lifetime. Frames addressed to the station (`Addressed`) that every permitted
+  decoder accepts are delivered when they carry ARP or a valid ND message
+  whose used options are all usable on Ethernet: none malformed, and each
+  link-layer address six octets (`Link.Nd.Receives` then allows no
+  discard). Other frames carry data for IP and are not this engine's.
+* Send: a drained `Output.arp`, `Output.ipv4` or `Output.ipv6` becomes an
+  untagged Ethernet frame from the station's address (`OutputFrame`). An
+  ND message is encoded by `Link.Nd.EncodesInEthernet` for the sender view
+  of the state (`senderOf`) and the event that caused it
+  (`Link.Nd.Cause`). An `Output` does not name that event, so the caller
+  of `transmit` supplies it: for a solicited Neighbor Advertisement it
+  keeps the Neighbor Solicitation that `receiveNs` answered. The other
+  outputs go to IP and MLD (`Output.onWire`).
+
+`Obligations`, at the end, is what an implementation proves. -/
+
+namespace Interface
+
+open Link.Nd (Receiver Sender Cause Ipv6Layer RawOption)
+
+/-- Addresses under Duplicate Address Detection that are still valid
+(RFC 4862 sections 5.4 and 5.5.4), as `receiveNs` finds them. -/
+def tentative (s : State) (a : Ip6) : Bool :=
+  s.addresses.any fun x => x.address == a && x.status == .tentative && alive s.now x.validUntil
+
+/-- The groups the interface listens to: all-nodes (RFC 4861 section 7.2.1)
+and the solicited-node group of every address it holds, tentative ones
+included (RFC 4862 section 5.4.2). `initial`, `installAddress` and
+`removeAddress` request exactly these. -/
+def listening (s : State) (g : Ip6) : Bool :=
+  g == allNodes || s.addresses.any fun a => solicitedNode a.address == g
+
+/-- A frame addressed to this station: its own address, broadcast, or the
+mapped address of a group it listens to (IEEE 802.3 clause 3.2.3; RFC
+2464 section 7). -/
+def Addressed (s : State) (f : Link.Eth.Frame) : Prop :=
+  f.dst = s.config.mac ∨ f.dst = Link.Eth.broadcast
+    ∨ ∃ g, listening s g = true ∧ f.dst = multicastMac g
+
+/-- The protocol's receiver view of the state (`Link.Nd.Receiver`): a host
+(this instance is always one), the current first hop of `currentHop` (RFC
+4861 section 8.1), the assigned addresses as valid, no proxied addresses,
+the tentative ones, and the manually configured MTU (RFC 2464 section 2). -/
+def receiverOf (s : State) : Receiver where
+  role := .host
+  firstHop := currentHop s
+  valid := assigned s
+  proxied := fun _ => false
+  tentative := tentative s
+  configuredMtu := s.config.manualMtu
+
+/-- The protocol's sender view of the state (`Link.Nd.Sender`): a host,
+the assigned addresses, the current MAC address (RFC 2464 section 6), the
+link MTU, the tentative addresses as those under Duplicate Address
+Detection, no proxied addresses, and advertisements disabled (RFC 4861
+section 6.2.4). MaxRtrAdvInterval is the section 6.2.1 default, 600
+seconds; only a Router Advertisement uses it, and a host sends none. -/
+def senderOf (s : State) : Sender where
+  role := .host
+  assigned := fun a => assigned s a = true
+  mac := s.config.mac
+  linkMtu := s.linkMtu
+  maxRtrAdvInterval := 600
+  dadInProgress := fun a => tentative s a = true
+  proxied := fun _ => False
+  advertisements := .disabled
+
+/-- Every permitted decoder accepts `wire` as `f`, whatever capacity and
+size enforcement it uses (IEEE 802.3 clauses 3.2.7 and 4.2.4.2.1). -/
+def Accepted (wire : Bytes) (f : Link.Eth.Frame) : Prop :=
+  ∀ limit enforce, Link.Eth.decodeFor limit enforce wire = .ok f
+
+/-- `wire` is a frame a permitted decoder reads as `f`, which carries the
+ARP packet `p` (RFC 826 Packet format). -/
+def ArpFrame (wire : Bytes) (f : Link.Eth.Frame) (p : ArpPacket) : Prop :=
+  Link.Eth.Receives wire (.ok f) ∧ Link.Arp.ofFrame f = some (.ok p)
+
+/-- The security provider opened AH or ESP protection in `packet` (RFC
+4302 section 3.4; RFC 4303 section 3.4). -/
+def Opened (layer : Ipv6Layer) (packet : Bytes) : Prop :=
+  ∃ proto suffix r, (proto = 50 ∨ proto = 51) ∧ suffix <:+ packet
+    ∧ layer.openSecurity packet proto suffix = some r
+
+/-- `wire` carries an IPv6 packet whose ND message, with IP fields `ip`,
+the receiver `rx` may accept as `m` (`Link.Nd.ReceivesInEthernet` with
+the outcome exposed), marked authenticated exactly when the provider
+opened protection in it. -/
+def NdDelivers (rx : Receiver) (layer : Ipv6Layer) (wire : Bytes) (ip : IpFields)
+    (m : NdMessage) (authenticated : Bool) : Prop :=
+  ∃ f data icmp, Link.Eth.Receives wire (.ok f) ∧ f.payload = .typed Link.Eth.etherTypeIPv6 data
+    ∧ Link.Nd.Ipv6PacketMatches layer false ip icmp (data.take (40 + Link.be16At data 4))
+    ∧ Link.Nd.Receives rx ip icmp (.accept m.body m.options)
+    ∧ (authenticated = true ↔ Opened layer (data.take (40 + Link.be16At data 4)))
+
+/-- What the adapter delivers is an outcome the protocol allows for the
+frame. -/
+theorem NdDelivers.receivesInEthernet {rx : Receiver} {layer : Ipv6Layer} {wire : Bytes}
+    {ip : IpFields} {m : NdMessage} {authenticated : Bool}
+    (h : NdDelivers rx layer wire ip m authenticated) :
+    Link.Nd.ReceivesInEthernet rx wire (.accept m.body m.options) layer := by
+  obtain ⟨f, data, icmp, he, hp, hb, hr, _⟩ := h
+  exact ⟨f, data, he, hp, Or.inl ⟨ip, icmp, hb, hr⟩⟩
+
+/-- The outputs that go on the wire. The rest go to IP and MLD. -/
+def Output.onWire : Output → Bool
+  | .arp .. | .ipv4 .. | .ipv6 .. => true
+  | _ => false
+
+/-- The frames the adapter may send for output `o` from state `s`, with the
+providers `layer` and, for an ND message, the event `cause` that caused it.
+Every frame is untagged and comes from the station's address. An ARP
+packet is well formed and framed as RFC 826 says (`Link.Arp.EthFrameFor`).
+An IPv4 packet goes in a frame of type 0x0800 (RFC 894) and IPv6 data in
+one of type 0x86DD (RFC 2464 sections 3 and 7), to the output's address. An
+ND message is encoded with options that read back as the engine's, from
+the packet's source to its destination (`Link.Nd.EncodesInEthernet`). -/
+def OutputFrame (s : State) (layer : Ipv6Layer) (cause : Cause) (o : Output)
+    (wire : Bytes) : Prop :=
+  match o with
+  | .arp dst p => ∃ r : Link.Eth.Request, r.tag = none ∧ Link.Arp.WellFormed p
+      ∧ Link.Arp.EthFrameFor s.config.mac.toList p (some dst) r ∧ Link.Eth.Encodes r wire
+  | .ipv4 dst p => ∃ r : Link.Eth.Request, r.src = s.config.mac ∧ r.dst.toList = dst
+      ∧ r.tag = none ∧ r.body = .typed Link.Eth.etherTypeIPv4 p.bytes ∧ Link.Eth.Encodes r wire
+  | .ipv6 dst p =>
+    match p.content with
+    | .data bytes => ∃ r : Link.Eth.Request, r.src = s.config.mac ∧ r.dst = dst
+        ∧ r.tag = none ∧ r.body = .typed Link.Eth.etherTypeIPv6 bytes
+        ∧ Link.Nd.EthFrameOk p.destination r ∧ Link.Eth.Encodes r wire
+    | .nd m => ∃ (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Link.Eth.Request),
+        opts.map Link.Nd.interpret = m.options ∧ ip.src = p.source ∧ ip.dst = p.destination
+        ∧ r.dst = dst ∧ r.tag = none
+        ∧ Link.Nd.EncodesInEthernet (senderOf s) cause m.body opts ip icmp r wire layer
+  | _ => False
+
+/-- An implementation over its own state `σ`. `view` is the spec state it
+stands for. Rust: the engine's constructor and `step` over the actions,
+and the adapter's `receive` (a frame, as an action) and `transmit` (a
+drained output, as a frame). -/
+structure Engine (σ : Type) where
+  start : Config → Choices → σ
+  step : σ → Action → Choices → Option Output × σ
+  view : σ → State
+  receive : σ → Bytes → Option Action
+  transmit : σ → Cause → Output → Option Bytes
+
+/-- The states reached from a start with `config`. -/
+inductive Engine.Reachable {σ : Type} (impl : Engine σ) (config : Config) : σ → Prop where
+  | start (c : Choices) : Engine.Reachable impl config (impl.start config c)
+  | step {st : σ} (a : Action) (c : Choices) : Engine.Reachable impl config st →
+      Engine.Reachable impl config (impl.step st a c).2
+
+/-- The implementation's run over actions, each with its choices. -/
+def Engine.run {σ : Type} (impl : Engine σ) : σ → List (Action × Choices) → List (Option Output) × σ
+  | st, [] => ([], st)
+  | st, (a, c) :: rest =>
+    let next := impl.step st a c
+    let tail := impl.run next.2 rest
+    (next.1 :: tail.1, tail.2)
+
+/-- An implementation whose steps compute the spec's `step` from reachable
+states runs as the spec's `Run` from every reachable state. -/
+theorem run_refines {σ : Type} {impl : Engine σ} {config : Config}
+    (hstep : ∀ st a c, impl.Reachable config st →
+      ((impl.step st a c).1, impl.view (impl.step st a c).2) = step (impl.view st) a c)
+    {st : σ} (hr : impl.Reachable config st) (acts : List (Action × Choices)) :
+    Run (impl.view st) (acts.map (·.1)) (impl.run st acts).1 (impl.view (impl.run st acts).2) := by
+  induction acts generalizing st with
+  | nil => exact .nil _
+  | cons ac rest ih =>
+    obtain ⟨a, c⟩ := ac
+    exact .cons ⟨c, (hstep st a c hr).symm⟩ (ih (.step a c hr))
+
+/-- An implementation that starts in the initial state and computes the
+spec's step from reachable states starts in a valid initial state and runs
+as the spec's `Run` over every list of actions. With `Obligations` these
+are its `start` and `refines` fields. -/
+theorem start_run {σ : Type} {impl : Engine σ} {config : Config} (hv : config.Valid)
+    (hstart : ∀ c, impl.view (impl.start config c) = initial config c)
+    (hstep : ∀ st a c, impl.Reachable config st →
+      ((impl.step st a c).1, impl.view (impl.step st a c).2) = step (impl.view st) a c)
+    (c : Choices) (acts : List (Action × Choices)) :
+    Initial (impl.view (impl.start config c))
+    ∧ Run (impl.view (impl.start config c)) (acts.map (·.1))
+        (impl.run (impl.start config c) acts).1
+        (impl.view (impl.run (impl.start config c) acts).2) :=
+  ⟨⟨config, c, hv, hstart c⟩, run_refines hstep (.start c) acts⟩
+
+/-! ### Checks
+
+The example host's start state (`Examples.start`): it listens to
+all-nodes and to its link-local address's solicited-node group, and that
+address is tentative, not yet valid, until Duplicate Address Detection
+ends. -/
+
+example : listening Examples.start allNodes = true
+    ∧ listening Examples.start (solicitedNode Examples.localAddress) = true := by decide
+
+example : (receiverOf Examples.start).tentative Examples.localAddress = true
+    ∧ (receiverOf Examples.start).valid Examples.localAddress = false := by decide
+
+/-! ### Obligations -/
+
+/-- What an implementation proves, with the actual IPv6 providers `layer`. -/
+structure Obligations {σ : Type} (layer : Ipv6Layer) (impl : Engine σ) : Prop where
+  /-- With a valid configuration it starts in the initial state. -/
+  start : ∀ config c, config.Valid → impl.view (impl.start config c) = initial config c
+  /-- At every reachable state each action computes the spec's step, with
+  the same choices. -/
+  refines : ∀ config st a c, config.Valid → impl.Reachable config st →
+    ((impl.step st a c).1, impl.view (impl.step st a c).2) = LinkEngineSpec.step (impl.view st) a c
+  /-- A frame is received as an ARP packet it carries, or as an ND message
+  the protocol lets this host accept from it. -/
+  receiveSound : ∀ config st wire a, impl.Reachable config st → impl.receive st wire = some a →
+    (∃ f p, a = .arp p ∧ ArpFrame wire f p)
+    ∨ ∃ ip m authenticated, a = .nd ip m authenticated
+      ∧ NdDelivers (receiverOf (impl.view st)) layer wire ip m authenticated
+  /-- An addressed frame that every decoder accepts and that carries an ARP
+  packet is received as that packet. -/
+  receiveArp : ∀ config st wire f p, impl.Reachable config st → Accepted wire f →
+    Addressed (impl.view st) f → Link.Arp.ofFrame f = some (.ok p) →
+    impl.receive st wire = some (.arp p)
+  /-- An addressed frame that every decoder accepts and that carries a
+  valid ND message whose used options are all usable on Ethernet is
+  received as an ND message. -/
+  receiveNd : ∀ config st wire f data ip icmp m, impl.Reachable config st → Accepted wire f →
+    Addressed (impl.view st) f → f.payload = .typed Link.Eth.etherTypeIPv6 data →
+    Link.Nd.Ipv6PacketMatches layer false ip icmp (data.take (40 + Link.be16At data 4)) →
+    Link.Nd.Valid (receiverOf (impl.view st)) ip icmp m →
+    (Link.Nd.usedOptions m).any Link.Nd.unusableOnEthernet = false →
+    ∃ ip' m' authenticated, impl.receive st wire = some (.nd ip' m' authenticated)
+  /-- A frame sent for an output is one `OutputFrame` allows. -/
+  transmitSound : ∀ config st cause o wire, impl.Reachable config st →
+    impl.transmit st cause o = some wire → OutputFrame (impl.view st) layer cause o wire
+  /-- An output that some frame carries is sent. -/
+  transmitComplete : ∀ config st cause o, impl.Reachable config st →
+    (∃ wire, OutputFrame (impl.view st) layer cause o wire) →
+    ∃ wire, impl.transmit st cause o = some wire
+
+end Interface
+
 end LinkEngineSpec
