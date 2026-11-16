@@ -35,8 +35,8 @@ What this file states:
 
 Allowed choices are relations, not schedules. The order in which a server
 sends ready responses, the transaction identifiers a client picks, the
-data a user application reads, and whether a failed send is retried are
-all left open where the documents leave them open.
+data a user application reads, and which of the allowed answers a user
+application gives are all left open where the documents leave them open.
 
 Left out, with the reason:
 
@@ -572,8 +572,12 @@ inductive ClientEvent where
 * "After the verification of the Protocol Identifier that must be 0x0000,
   the length gives the size of the MODBUS response"; Figure 13 sends a
   negative confirmation for "[Other_protocol]".
-* The unit identifier: [TCP 3.1.3] the server "must be returned with the
-  same value in the response", so a different one is an incorrect response.
+* The unit identifier is not checked. From a server directly on TCP/IP it
+  "is not significant (value 0xFF) and must be discarded"; from a gateway it
+  "identifies the remote MODBUS server which has originally sent the
+  response". Neither case makes the response incorrect. The 3.1.3 rule that
+  it "must be returned with the same value in the response" binds the
+  server, not the client.
 * "if the function code is the same as the one used in the request, and if
   the response format is correct" or "If the function code is a MODBUS
   exception code (Function code + 80H)": positive confirmation.
@@ -583,7 +587,7 @@ inductive ClientEvent where
   Negative Confirmation." -/
 def confirm (p : Pending) (h : Header) (pdu : List Nat) : Confirmation :=
   if h.protocol ≠ modbusProtocol then .negative p.demand .otherProtocol
-  else if ¬(2 ≤ h.length ∧ h.length ≤ maxPdu + 1) ∨ h.unit ≠ p.unit then
+  else if ¬(2 ≤ h.length ∧ h.length ≤ maxPdu + 1) then
     .negative p.demand .incorrectResponse
   else match pdu with
     | f :: _ =>
@@ -611,9 +615,6 @@ def Pending.onTimer (now : Nat) (p : Pending) : Option Pending :=
 /-- Figure 11 "[Send OK]" → "Set Waiting response timer". -/
 def Pending.markSent (transaction deadline : Nat) (p : Pending) : Pending :=
   if p.transaction = transaction then { p with sent := true, deadline := deadline } else p
-
-def Pending.spendRetry (transaction : Nat) (p : Pending) : Pending :=
-  if p.transaction = transaction then { p with retriesLeft := p.retriesLeft - 1 } else p
 
 def timeoutConfirmations (now : Nat) (ps : List Pending) : List Confirmation :=
   (ps.filter fun p => p.expired now && p.retriesLeft == 0).map fun p =>
@@ -647,13 +648,8 @@ inductive ClientTransition (c : ClientConfig) : ClientState → ClientEvent → 
       (unsent : p.sent = false) :
       ClientTransition c s (.transmit p.transaction now p.adu)
         { s with pending := s.pending.map (Pending.markSent p.transaction (now + c.timeout)) }
-  /-- "[Send Not OK]", retried while retries remain. Whether a failed send
-  is retried is the client's choice [TCP 4.4.1.1: "A new retry can be sent
-  on the network or a negative confirmation can be sent"]. -/
-  | sendRetry (s p) (member : p ∈ s.pending) (unsent : p.sent = false)
-      (left : 0 < p.retriesLeft) :
-      ClientTransition c s (.sendFailed p.transaction)
-        { s with pending := s.pending.map (Pending.spendRetry p.transaction) }
+  /-- [TCP 4.4.1.1] Figure 11: "[Send Not OK]" → "Send negative
+  confirmation to user Application"; the transaction ends. -/
   | sendFail (s p) (member : p ∈ s.pending) (unsent : p.sent = false) :
       ClientTransition c s (.sendFailed p.transaction)
         { s with pending := s.pending.filter (·.transaction ≠ p.transaction),
@@ -661,14 +657,16 @@ inductive ClientTransition (c : ClientConfig) : ClientState → ClientEvent → 
   /-- [TCP 4.4.1.3] "If the Transaction Identifier doesn't refer to any
   MODBUS pending transaction, the response must be discarded." -/
   | discard (s h pdu) (live : s.closed = false)
-      (none : ∀ p ∈ s.pending, p.sent = true → p.transaction ≠ h.transaction) :
+      (none : ∀ p ∈ s.pending, p.transaction ≠ h.transaction) :
       ClientTransition c s (.receive h pdu) s
   /-- [TCP 4.4.1.3] "If the Transaction Identifier refers to a MODBUS pending
   transaction, the response must be parsed in order to send a MODBUS
   Confirmation to the User Application (positive or negative
-  confirmation)"; the transaction then ends. -/
+  confirmation)"; the transaction then ends. This holds for every pending
+  transaction, including one whose response timer expired and that waits to
+  be sent again: a late response to the earlier send still answers it. -/
   | confirm (s h pdu p) (live : s.closed = false) (member : p ∈ s.pending)
-      (sent : p.sent = true) (bound : p.transaction = h.transaction) :
+      (bound : p.transaction = h.transaction) :
       ClientTransition c s (.receive h pdu)
         { s with pending := s.pending.filter (·.transaction ≠ p.transaction),
                  confirmations := s.confirmations ++ [confirm p h pdu] }
@@ -744,6 +742,10 @@ def Outgoing.adu (o : Outgoing) : List Nat := Spec.adu o.transaction o.unit o.re
 /-- What the user application may answer to an accepted request:
 
 * a correct normal response [APP 4.5, 6];
+* 01 when the device is in no state to serve it [APP 7, 01: "It could also
+  indicate that the server is in the wrong state to process a request of
+  this type, for example because it is unconfigured and is being asked to
+  return register values"];
 * 02 when the block is not all mapped in the device [APP Figures 11-16,
   21, 22: "Starting Address == OK AND Starting Address + Quantity == OK";
   4.3, 4.4: the mapping "is totally vendor device specific"; 7, 02: "the
@@ -758,6 +760,7 @@ expectation of the application program". The error tables of every
 function list "01 or 02 or 03 or 04" only. -/
 def AppAnswer (q : Request) (r : Reply) : Prop :=
   Reply.answers q r = true ∨
+  r = .exception q.function ExceptionCode.illegalFunction.code ∨
   r = .exception q.function ExceptionCode.illegalDataAddress.code ∨
   r = .exception q.function ExceptionCode.serverDeviceFailure.code
 
