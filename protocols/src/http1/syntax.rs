@@ -2,6 +2,7 @@
 
 use super::Target;
 use fictionet_codec::ascii::is_tchar;
+use fictionet_core::SM;
 
 pub(super) fn token(bytes: &[u8]) -> bool {
     !bytes.is_empty() && bytes.iter().all(|&byte| is_tchar(byte))
@@ -13,7 +14,11 @@ pub(super) fn field_byte(byte: u8) -> bool {
 
 pub(super) fn valid_target(method: &[u8], bytes: &[u8]) -> bool {
     let mut target = Target::new(method == b"CONNECT", method == b"OPTIONS");
-    bytes.iter().all(|&byte| target.byte(byte).is_ok()) && target.end()
+    target.step(
+        fictionet_core::Time(0),
+        &mut fictionet_core::Piece::new(bytes),
+    );
+    target.result.is_ok() && target.end()
 }
 
 /// The bytes of field content.

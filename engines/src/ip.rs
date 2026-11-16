@@ -458,7 +458,11 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                 failure = Some(Error::Header);
             } else {
                 let position = coverage.count;
-                match coverage.insert(offset, bytes.len(), more) {
+                coverage.step(
+                    now,
+                    &mut fictionet_core::FromIter(core::iter::once((offset, bytes.len(), more))),
+                );
+                match coverage.next().ok_or(Error::Capacity)? {
                     Ok(done) => {
                         if let Some(slot) = datagram.fragments.get_mut(position) {
                             *slot = Fragment::Held { offset, bytes };
@@ -525,18 +529,21 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
         if datagram.header.protocol != control {
             return Ok(Event::Datagram(datagram));
         }
-        let mut sum = wire::checksum::Checksum::new();
+        let mut sum = fictionet_codec::checksum::Internet::new();
         if let (Address::V6(source), Address::V6(destination)) =
             (datagram.header.source, datagram.header.destination)
         {
-            sum.add(&source);
-            sum.add(&destination);
-            sum.add(
-                &u32::try_from(datagram.len())
-                    .map_err(|_| Error::Length)?
-                    .to_be_bytes(),
+            sum.step(Time(0), &mut Piece::new(&source));
+            sum.step(Time(0), &mut Piece::new(&destination));
+            sum.step(
+                Time(0),
+                &mut Piece::new(
+                    &u32::try_from(datagram.len())
+                        .map_err(|_| Error::Length)?
+                        .to_be_bytes(),
+                ),
             );
-            sum.add(&[0, 0, 0, wire::protocol::ICMPV6]);
+            sum.step(Time(0), &mut Piece::new(&[0, 0, 0, wire::protocol::ICMPV6]));
         }
         let mut cursor = 0;
         let mut at = 0;
@@ -552,7 +559,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                 if let Some(Fragment::Held { offset, bytes }) = datagram.fragments.get(fragment_at)
                     && *offset == cursor
                 {
-                    sum.add(bytes.as_ref());
+                    sum.step(Time(0), &mut Piece::new(bytes.as_ref()));
                     parser.step(Time(0), &mut Piece::new(bytes.as_ref()));
                     match cursor.checked_add(bytes.len()) {
                         Some(end) => cursor = end,
@@ -568,7 +575,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
         if !valid {
             return Err(Error::Length);
         }
-        if sum.finish() != 0 {
+        if sum.value() != 0 {
             return Err(Error::Checksum);
         }
         let first = datagram
