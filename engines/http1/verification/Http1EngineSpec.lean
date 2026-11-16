@@ -1,5 +1,56 @@
+import Http1ProtoSpec
+
 /-!
 # HTTP/1 connection engine
+
+## MUST and MUST NOT coverage
+
+Rows name existing `HttpSpec` definitions. Per-message requirements are in
+`Http1ProtoSpec` and the codec contracts below. TLS operations use the ordered
+transport contract; authentication, resource semantics and intermediary duties
+remain with the owners specified below.
+
+| RFC section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 9112 3 | Answer a diagnosed overlong request-target with 414. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
+| 9112 3.2, 5.1, 5.2 | Answer diagnosed invalid Host, field-name whitespace and unrepaired obs-fold with 400. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
+| 9112 6.1 | Close after answering a request with both Transfer-Encoding and Content-Length. | `faultyReuse`, `exchange`, `closesResponse`, `finishSending` |
+| 9112 6.1 | Close after processing HTTP/1.0 Transfer-Encoding as faulty framing. | `faultyReuse`, `exchange`, `receiveResponse` |
+| 9112 6.3 item 2 | A successful CONNECT hands over the connection as a tunnel and ignores length and coding fields. | `TunnelKind`, `Move.clientTunnel`, `Move.serverTunnel`, `handOver` |
+| 9112 6.3 item 4 | A request without final chunked after Transfer-Encoding receives 400 and closure. | `ErrorStatus`, `ErrorCloses`, `Move.sendError` |
+| 9112 6.3 item 5 | Invalid Content-Length requires request 400 and closure, or client closure and response discard. | `ErrorStatus`, `ErrorCloses`, `Move.serverRejected`, `Move.clientRejected` |
+| 9112 6.3 item 6 | A truncated fixed-length message is incomplete and the connection closes. | `CanEnd`, `Move.bodyEof`, `failBody` |
+| 9112 6.3 | Extra bytes after the final outstanding response cannot become a new response. | `Move.extra`, `Move.clientFinal` |
+| 9112 7.1.2 | Retained trailers remain separate from headers unless their definitions permit merging. | `Move.receiveEnd`, `Move.receiveEndSelected`, `finishReceive` |
+| 9112 8 | Record premature response closure and failed chunked decoding as incomplete. | `Move.bodyFailure`, `Move.bodyEof`, `Move.clientEof`, `failBody`, `abandonResponse` |
+| 9112 9.2 | Keep requests in transmission order; associate each response with the first request without a final response. | `beginRequest`, `decoderMethod`, `Move.clientInterim`, `Move.clientFinal` |
+| 9112 9.2 | With no outstanding request, data is not a valid response. | `Move.extra`, `Move.clientFinal` |
+| 9112 9.3 | A client without persistence sends close on every request. | codec sender contract: `Http1Spec.RequestSendOk` |
+| 9112 9.3 | A server without persistence sends close on every noninformational response. | codec sender contract: `Http1Spec.ResponseSendOk`; `withClose`, `startResponse` |
+| 9112 9.3 | Read the full request or close after responding; read the full response before connection reuse. | `Move.serverHead`, `Move.clientFinal`, `finishReceive`, `Move.serverFinal` |
+| 9112 9.3.2 | Send responses in request order. | `Move.serverInterim`, `Move.serverFinal`, `Move.sendError` |
+| 9112 9.3.2 | Do not immediately pipeline retries after a failed pipeline. | `initial`, `CanPipeline`, `RetrySequence` |
+| 9112 9.6 | A client sending close sends no further requests. | `beginRequest`, `CanSendRequest` |
+| 9112 9.6 | That client closes after reading the corresponding final response. | `receiveResponse`, `finishReceive`, `close` |
+| 9112 9.6 | A server receiving close closes after that request's final response. | `exchange`, `closesResponse`, `startResponse`, `finishSending`, `ClosureLive` |
+| 9112 9.6 | That server processes no later requests. | `receiveRequest`, `CanProcess` |
+| 9112 9.6 | A server sending close initiates closure after that response. | `startResponse`, `finishSending`, `ClosureLive` |
+| 9112 9.6 | That server processes no later requests. | `startResponse`, `CanProcess` |
+| 9112 9.6 | A client receiving close ceases sending and closes after reading that response. | `receiveResponse`, `stopBody`, `finishReceive`, `close` |
+| 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, ordered TLS transport contract |
+| 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, ordered TLS transport contract |
+| 9110 5.4 | Answer diagnosed oversized request fields with an appropriate 4xx. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
+| 9110 6.1 | Retain request knowledge while interpreting its response. | `Exchange`, `decoderMethod`, `Move.clientFinal` |
+| 9110 7.8 | Switch only to protocols offered by the client and honoring its request. | `UpgradeAllowed`, `UpgradeReceived`, `Move.serverUpgrade`, `Move.clientUpgrade` |
+| 9110 7.8 | List switched protocol layers in ascending order. | codec sender contract: `Http1Spec.ResponseSendOk` |
+| 9110 7.8 | Ignore Upgrade in HTTP/1.0; send 100 before 101 when Expect accompanies Upgrade. | `UpgradeAllowed`, `Move.serverInterim`, `Move.continueNow` |
+| 9110 9.3.6 | CONNECT success switches immediately after the head. | `Move.clientTunnel`, `Move.serverTunnel`, `handOver` |
+| 9110 10.1.1 | A waiting client sends Expect; no Expect without actual content. | `CanSendRequest`, `Move.sendEnd`, codec sender contract |
+| 9110 10.1.1 | Ignore 100-continue in HTTP/1.0 requests. | `expects100`, `exchange` |
+| 9110 10.1.1 | Send an immediate final response or 100 for HTTP/1.1 Expect; do not wait for content. | `exchange`, `Move.continueNow`, `Move.serverFinal`, `ContinueLive` |
+| 9110 10.1.1 | After 100, send a final response once content is received and processed, unless the connection closes prematurely. | `FinalLive` |
+| 9110 15 | Interpret unrecognized valid status codes as the x00 of their class. | `effectiveStatus`, `receiveResponse`, `receiveInterim` |
+| 9110 15.2 | Do not send informational responses to HTTP/1.0; accept informational responses before the final one. | `Move.serverInterim`, `Move.clientInterim` |
 
 RFC 9112 and the connection-dependent rules of RFC 9110. Section numbers
 below always include the RFC number. This is a client (user agent) or origin
@@ -17,7 +68,7 @@ application (RFC 9110 3.3, 7.3, 7.6, 9.3.6; RFC 9111).
   transport reports EOF only after delivering all preceding data, and says
   whether closure was clean (RFC 9112 9.1, 9.5, 9.6, 9.8).
 * Between stream and engine: the HTTP/1 protocol codec specified in
-  protocols/http1/verification/spec/Spec.lean. It supplies decoded Request
+  protocols/http1/verification/spec/Http1ProtoSpec.lean. It supplies decoded Request
   and Response heads (content and trailers initially empty), BodyKind, content Bytes, end-of-body with trailers, and diagnosed errors. It gets
   the oldest outstanding request's method from decoderMethod when framing
   a response. It must stop at every head/body boundary until the engine
@@ -1484,5 +1535,183 @@ example :
     ¬ MayCloseLocally s := by
   dsimp only
   simp +decide [MayCloseLocally]
+
+/-! ## RFC exchanges as transition checks
+
+The codec supplies heads at its validated boundaries. These examples check
+the engine relation on those heads, rather than checking a separate model.
+-/
+
+private def helloRequest : Request :=
+  { getRequest with target := .origin (bytes "/hello.txt") none, headers :=
+      [⟨bytes "User-Agent", bytes "curl/7.64.1"⟩,
+       ⟨bytes "Host", bytes "www.example.com"⟩,
+       ⟨bytes "Accept-Language", bytes "en, mi"⟩], hostInfo := some (bytes "www.example.com") }
+
+private def helloResponse : Response :=
+  { okResponse with reason := bytes "OK", headers :=
+      [⟨bytes "Date", bytes "Mon, 27 Jul 2009 12:28:53 GMT"⟩,
+       ⟨bytes "Server", bytes "Apache"⟩,
+       ⟨bytes "Last-Modified", bytes "Wed, 22 Jul 2009 19:15:56 GMT"⟩,
+       ⟨bytes "ETag", bytes "\"34aa387-d-1568eb00\""⟩,
+       ⟨bytes "Accept-Ranges", bytes "bytes"⟩,
+       ⟨bytes "Content-Length", bytes "51"⟩,
+       ⟨bytes "Vary", bytes "Accept-Encoding"⟩,
+       ⟨bytes "Content-Type", bytes "text/plain"⟩] }
+
+private def helloSent : State := beginRequest {} (initial false) helloRequest .none false false
+
+private def helloExchange : Exchange := exchange (initial false) helloRequest .none true
+
+private def helloContent : Bytes := bytes "Hello World! My content includes a trailing CRLF.\r\n"
+
+private def helloReading (count : Nat) : Receiving :=
+  { exchange := helloExchange, kind := .length 51, count, response := some helloResponse }
+
+private def helloHead : State :=
+  receiveResponse {} helloSent helloExchange [] helloResponse (.length 51) true
+
+private def helloBody : State :=
+  emit { helloHead with read := .body (helloReading 51) } [] [.content 0 helloContent]
+
+private def helloComplete : State := finishReceive (active helloBody) (helloReading 51) []
+
+/-- RFC 9110 3.9: the GET is admitted and its response begins on the oldest exchange. -/
+example :
+    Transition {} noFacts (initial false) (.app (.request helloRequest .none false)) .silent helloSent ∧
+    Transition {} noFacts helloSent (.responseHead helloResponse (.length 51)) .silent
+      (receiveResponse {} helloSent (exchange (initial false) helloRequest .none true)
+        [] helloResponse (.length 51) true) := by
+  constructor
+  · apply Transition.move _ _ _ (by decide)
+    apply Move.clientRequest
+    simp +decide [CanSendRequest, CanPipeline, initial]
+  · apply Transition.move _ _ _ (by decide)
+    exact Move.clientFinal _ _ [] _ _ true (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide) rfl rfl (by dsimp [Persists]; decide)
+
+/-- RFC 9110 3.9: the literal response content occupies exactly its declared length. -/
+example : CanEnd (.length 51)
+    (bytes "Hello World! My content includes a trailing CRLF.\r\n").length [] := by
+  simp +decide [CanEnd]
+
+/-- RFC 9110 3.9: a complete named run receives the literal content and
+finishes its message before returning to idle blank-line handling. -/
+private def helloRun : Run {} noFacts where
+  state
+    | 0 => initial false
+    | 1 => helloSent
+    | 2 => helloHead
+    | 3 => helloBody
+    | _ => helloComplete
+  input
+    | 0 => .app (.request helloRequest .none false)
+    | 1 => .responseHead helloResponse (.length 51)
+    | 2 => .content helloContent
+    | 3 => .endBody []
+    | _ => .blank
+  observation := fun _ => .silent
+  start := ⟨false, none, rfl⟩
+  step n := by
+    match n with
+    | 0 =>
+      apply Transition.move _ _ _ (by decide)
+      apply Move.clientRequest
+      simp +decide [CanSendRequest, CanPipeline, initial]
+    | 1 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.clientFinal _ _ [] _ _ true (by decide) (by decide) (by decide)
+        (by decide) (by decide) (by decide) (by decide) rfl rfl (by dsimp [Persists]; decide)
+    | 2 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.receiveData helloHead (helloReading 0) helloContent (by decide)
+        (by dsimp [CanTakeData, helloReading]; decide)
+    | 3 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.receiveEnd helloBody (helloReading 51) [] (by decide)
+        (by dsimp [CanEnd, helloReading]; decide)
+    | _ + 4 =>
+      simp only [Nat.add_comm]
+      change Transition {} noFacts helloComplete .blank .silent helloComplete
+      apply Transition.move _ _ _ (by decide)
+      exact Move.clientBlank helloComplete (by decide) (by decide)
+
+example : helloRun.state 4 = helloComplete ∧
+    (helloRun.state 4).read = .head ∧
+    (helloRun.state 4).user =
+      [.responseHead 0 helloResponse 200, .content 0 helloContent, .endMessage 0 []] := by
+  decide
+
+private def expectRequest : Request :=
+  { getRequest with
+    method := bytes "PUT", target := .origin (bytes "/somewhere/fun") none
+    headers := [⟨bytes "Host", bytes "origin.example.com"⟩,
+      ⟨bytes "Content-Type", bytes "video/h264"⟩,
+      ⟨bytes "Content-Length", bytes "1234567890987"⟩,
+      ⟨bytes "Expect", bytes "100-continue"⟩]
+    hostInfo := some (bytes "origin.example.com") }
+
+private def expectReceived : State :=
+  receiveRequest (initial true) expectRequest (.length 1234567890987) true
+
+/-- RFC 9110 10.1.1: the example PUT enables immediate 100 without any content input. -/
+example :
+    Transition {} noFacts (initial true) (.requestHead expectRequest (.length 1234567890987))
+      .silent expectReceived ∧
+    Transition {} noFacts expectReceived .drive .silent
+      (sendContinue expectReceived (exchange (initial true) expectRequest (.length 1234567890987) true)) := by
+  constructor
+  · apply Transition.move _ _ _ (by decide)
+    exact Move.serverHead _ _ _ true (by decide) (by decide) (by decide) rfl rfl
+      (by dsimp [Persists]; decide) (by decide) (by decide) (by decide)
+  · apply Transition.move _ _ _ (by decide)
+    exact Move.continueNow _ _ [] (by decide) (by decide) (by decide) (by decide) rfl
+
+private def upgradeRequest : Request :=
+  { getRequest with
+    target := .origin (bytes "/hello") none
+    headers := [⟨bytes "Host", bytes "www.example.com"⟩,
+      ⟨bytes "Connection", bytes "upgrade"⟩,
+      ⟨bytes "Upgrade", bytes "websocket, IRC/6.9, RTA/x11"⟩]
+    hostInfo := some (bytes "www.example.com") }
+
+private def upgradeResponse : Response :=
+  { okResponse with
+    status := 101, reason := bytes "Switching Protocols"
+    headers := [⟨bytes "Connection", bytes "upgrade"⟩, ⟨bytes "Upgrade", bytes "websocket"⟩] }
+
+/-- RFC 9110 7.8: the example selects the offered websocket protocol. -/
+example : UpgradeReceived (exchange (initial false) upgradeRequest .none true) upgradeResponse := by
+  dsimp only [UpgradeReceived]
+  decide
+
+/-- RFC 9110 7.8: an unoffered protocol cannot be selected instead. -/
+example : ¬ UpgradeReceived (exchange (initial false) upgradeRequest .none true)
+    { upgradeResponse with headers :=
+      [⟨bytes "Connection", bytes "upgrade"⟩, ⟨bytes "Upgrade", bytes "unoffered"⟩] } := by
+  dsimp only [UpgradeReceived]
+  decide
+
+private theorem response_needs_pending {cfg : Config} {facts : ApplicationFacts}
+    {s t : State} {r : Response} {k : BodyKind} (h : Move cfg facts s (.responseHead r k) t) :
+    s.pending ≠ [] := by
+  cases h <;> simp_all
+
+/-- RFC 9112 9.2: the hello response without its request is a rejected run. -/
+private theorem unsolicited_hello_rejected : ¬ ∃ t, Transition {} noFacts (initial false)
+    (.responseHead helloResponse (.length 51)) .silent t := by
+  rintro ⟨t, h⟩
+  cases h with
+  | move _ _ _ hm => exact response_needs_pending hm rfl
+
+private def unsolicitedHello : Nat → Input
+  | 0 => .responseHead helloResponse (.length 51)
+  | _ => .blank
+
+example : ¬ ∃ r : Run {} noFacts, r.state 0 = initial false ∧
+    r.input = unsolicitedHello ∧ r.observation 0 = .silent := by
+  rintro ⟨r, hs, hi, ho⟩
+  apply unsolicited_hello_rejected
+  exact ⟨r.state 1, by simpa [hs, hi, ho, unsolicitedHello] using r.step 0⟩
 
 end HttpSpec
