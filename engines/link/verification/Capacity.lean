@@ -13,6 +13,13 @@ def incoming : ArpPacket :=
     sha := Link.Examples.yMac.toList, spa := Link.Examples.yIp,
     tha := Link.Examples.xMac.toList, tpa := Link.Examples.xIp }
 
+theorem incoming_valid : Link.Arp.WellFormed incoming ∧
+    Link.Arp.isEthernetIPv4 incoming = true ∧ incoming.op = 1 ∧
+    Examples.config.ipv4.contains incoming.tpa = true := by
+  simp [Link.Arp.WellFormed, Link.Arp.isEthernetIPv4, Link.Arp.hrdEthernet,
+    Link.Eth.etherTypeIPv4, incoming, Examples.config,
+    Link.Examples.xMac, Link.Examples.yMac, Link.Examples.xIp, Link.Examples.yIp]
+
 def response : Output :=
   .arp incoming.sha
     { incoming with
