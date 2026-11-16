@@ -20,7 +20,8 @@ parameters, ALPN outcome, connection IDs (NEW_CONNECTION_ID,
 RETIRE_CONNECTION_ID and the preferred_address connection ID), path validation
 (PATH_CHALLENGE and PATH_RESPONSE), responding to a peer's address change
 (NAT rebinding or peer migration) with per-address anti-amplification and the
-congestion reset of section 9.4, NEW_TOKEN, key update, AEAD confidentiality and
+congestion reset of section 9.4, NEW_TOKEN, a client's handling of a received
+Version Negotiation packet (section 6.2), key update, AEAD confidentiality and
 integrity limits, packet number encoding and decoding, ACK generation, idle
 timeout, immediate close with its closing and draining states, detection of
 stateless resets, datagram size rules, congestion admission, PTO probes and the
@@ -36,11 +37,21 @@ Left out, with reasons:
   preferred address only if it chooses to migrate). Responding to a peer's
   address change is mandatory (section 9) and is in scope.
 * Sending stateless resets, Version Negotiation and Retry, and Retry integrity
-  checking (RFC 9000 sections 6, 10.3 and 17.2.5; RFC 9001 section 5.8): these
-  are endpoint duties performed without connection state. The connection takes
-  a Retry the endpoint has already validated.
-* Path MTU discovery (RFC 9000 sections 14.2 to 14.4): optional; the connection
-  keeps a fixed maximum datagram size of at least 1200 bytes.
+  checking (RFC 9000 sections 6.1, 10.3 and 17.2.5; RFC 9001 section 5.8):
+  these are endpoint duties performed without connection state. The connection
+  takes a Retry the endpoint has already validated. Receiving a Version
+  Negotiation packet depends on connection state and is in scope.
+* Path MTU discovery (RFC 9000 sections 14.2 to 14.4): a SHOULD this engine
+  declines. Without it, "QUIC endpoints SHOULD NOT send datagrams larger than
+  the smallest allowed maximum datagram size" (section 14.2), and this
+  specification adopts that rule: the maximum datagram size is fixed at 1200
+  bytes.
+* Requesting retirement of local connection IDs with a nonzero Retire Prior To
+  (RFC 9000 sections 5.1.2 and 19.15): optional ("An endpoint might need to
+  stop accepting previously issued connection IDs ... can cause its peer to
+  retire connection IDs"). This engine keeps accepting every connection ID it
+  issued until the peer retires it, so it always sends Retire Prior To 0 and
+  never exceeds the peer's active_connection_id_limit.
 * ECN validation (RFC 9000 section 13.4): optional; ACK ECN counts are passed to
   recovery unchanged.
 * QUIC version 2 (RFC 9369) and extensions (DATAGRAM, ACK frequency): other
@@ -135,10 +146,10 @@ def Error.Transport : Error → Prop
   | .application _ => False
   | _ => True
 
-/-- RFC 9000 sections 10.1, 10.3.1 and 12.3; RFC 9001 section 6.6: ways the
-connection ends without sending CONNECTION_CLOSE. -/
+/-- RFC 9000 sections 6.2, 10.1, 10.3.1 and 12.3; RFC 9001 section 6.6: ways
+the connection ends without sending CONNECTION_CLOSE. -/
 inductive Silent where
-  | idle | numbers | keys | reset
+  | idle | numbers | keys | reset | version
   deriving DecidableEq
 
 /-- RFC 9001 section 5.3: AEAD functions QUIC version 1 can negotiate.
@@ -500,7 +511,6 @@ structure Machine where
   peerRetired : Nat → Bool
   retireQueue : Nat → Bool
   retireInFlight : Nat → Bool
-  usedIds : List (List UInt8)
   localIds : Nat → Option (List UInt8 × List UInt8)
   localIssued : Nat
   localSentBound : Nat
@@ -660,10 +670,15 @@ def IdleDue (s : Machine) (time : Nat) : Prop :=
   Live s.phase ∧ ∃ timeout, EffectiveIdle s = some timeout ∧
     s.idleStart + max (timeout * 1000000) (3 * s.pto) < time
 
-/-- RFC 9000 section 10.3.1: a datagram tail is a stateless reset when it
-equals the token of an active peer connection ID this endpoint has used. -/
-def ResetMatches (s : Machine) (tail : List UInt8) : Prop :=
-  ∃ seq cid, ActivePeer s seq = true ∧ PeerCid s seq = some cid ∧ cid ∈ s.usedIds ∧
+/-- RFC 9000 section 10.3.1: "An endpoint remembers all stateless reset tokens
+associated with the connection IDs and remote addresses for datagrams it has
+recently sent", excluding unused or retired connection IDs, and compares the
+tail "with all stateless reset tokens associated with the remote address on
+which the datagram was received". A datagram tail from `source` is a stateless
+reset when it equals the token of an active peer connection ID this endpoint
+has sent with to `source`. -/
+def ResetMatches (s : Machine) (source : Address) (tail : List UInt8) : Prop :=
+  ∃ seq cid, ActivePeer s seq = true ∧ PeerCid s seq = some cid ∧ (cid, source) ∈ s.sentPaths ∧
     PeerToken s seq = some tail
 
 /-- RFC 9000 sections 5.3 and 10.2; RFC 9001 section 4.1; RFC 9002
@@ -694,7 +709,10 @@ inductive Effect where
 /-- RFC 9000 sections 7, 10 and 13; RFC 9001 sections 4.1 and 6; RFC 9002
 Appendix A: stimuli at the boundaries of the connection. `datagram` names the
 peer address a UDP datagram came from. `reset` carries the last 16 bytes of a
-datagram whose first packet could not be decrypted. `complete` carries the
+datagram whose first packet could not be decrypted, and the address it came
+from. `versionNegotiation` is a received Version Negotiation packet addressed
+to this connection, with its Supported Version list (RFC 9000 sections 6.2 and
+17.2.1). `complete` carries the
 application protocol ALPN negotiated, if any (RFC 9001 section 8.1).
 `flush` closes the UDP datagram built from the preceding sends. `abandon`
 ends path validation for an address (RFC 9000 section 8.2.4). -/
@@ -702,7 +720,8 @@ inductive Event where
   | clock (now : Nat)
   | datagram (bytes : Nat) (source : Address)
   | packet (packet : Packet)
-  | reset (tail : List UInt8)
+  | reset (tail : List UInt8) (source : Address)
+  | versionNegotiation (versions : List Nat)
   | readSecret (space : Space)
   | writeSecret (space : Space)
   | parameters (parameters : Parameters)
@@ -1025,7 +1044,6 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     phaseFirstSent := if space = .application ∧ s.phaseFirstSent = none then some number
       else s.phaseFirstSent,
     updateUnacked := if space = .application ∧ acksTrigger = true then false else s.updateUnacked,
-    usedIds := header.destinationId :: s.usedIds,
     idleStart := if eliciting ∧ s.idleArmed = false then s.now else s.idleStart,
     idleArmed := s.idleArmed || eliciting,
     probeOwed := if s.probeOwed = some space ∧ eliciting then none else s.probeOwed,
@@ -1096,12 +1114,13 @@ from `original`. `localId` is this endpoint's connection ID with sequence 0,
 a server packet arrives), `token` the address validation token a client sends
 in Initial packets (empty, or one from a NEW_TOKEN frame of an earlier
 connection, section 8.1.3), and the window starts at the recommended initial
-window for the maximum datagram size (RFC 9002 section 7.2). `address` is the
+window for the maximum datagram size, fixed at 1200 bytes since path MTU
+discovery is not used (RFC 9000 section 14.2; RFC 9002 section 7.2). `address` is the
 peer's handshake address. A client chose it, so it needs no validation (section
 8.1 limits only servers before validation); a server has not yet validated it.
 The current PTO starts at the 1 second of RFC 9002 section 6.2.2. -/
 def initial (role : Role) (aead : Aead) (config : Local) (localId original peer token : List UInt8)
-    (address : Address) (maxDatagram : Nat) : Machine :=
+    (address : Address) : Machine :=
   { role, phase := .handshaking, version := 1, aead,
     config := { config with activeIdLimit := max 2 config.activeIdLimit },
     localId, initialId := original, originalId := original, peerId := peer, retryId := none,
@@ -1122,7 +1141,7 @@ def initial (role : Role) (aead : Aead) (config : Local) (localId original peer 
     ackPending := fun _ => false, ackDeadline := fun _ => none,
     peerIds := fun _ => none, peerSeqBound := 1, retirePriorTo := 0,
     peerRetired := fun _ => false, retireQueue := fun _ => false,
-    retireInFlight := fun _ => false, usedIds := [],
+    retireInFlight := fun _ => false,
     localIds := fun _ => none, localIssued := 1, localSentBound := 1,
     localQueue := fun _ => false, localRetired := fun _ => false,
     tokenQueue := [], pathResponses := [],
@@ -1133,8 +1152,8 @@ def initial (role : Role) (aead : Aead) (config : Local) (localId original peer 
     validated := fun a => role == .client && a == address, now := 0,
     idleStart := 0, idleArmed := false, pto := InitialPto,
     closeDeadline := none, closeError := .noError, closeReason := [],
-    closePending := false, donePending := false, maxDatagram := max 1200 maxDatagram,
-    window := InitialWindow (max 1200 maxDatagram), inFlight := 0, recoveryDeadline := none, recoveryCredit := false,
+    closePending := false, donePending := false, maxDatagram := 1200,
+    window := InitialWindow 1200, inFlight := 0, recoveryDeadline := none, recoveryCredit := false,
     probeOwed := none, probeBudget := 0, datagram := [], datagramProbe := false }
 
 /-- RFC 9000 sections 5.1 and 7.2; RFC 9001 section 5.2: a client's first
@@ -1458,12 +1477,18 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
                    | none => s.peerIds,
                  peerSeqBound := if p.preferredAddress.isSome then max s.peerSeqBound 2 else s.peerSeqBound }
   -- RFC 9000 sections 7.3, 7.4 and 18.2: invalid values are
-  -- TRANSPORT_PARAMETER_ERROR; mismatched connection IDs are that or
-  -- PROTOCOL_VIOLATION; duplicates SHOULD be an error.
+  -- TRANSPORT_PARAMETER_ERROR, including "the absence of the
+  -- initial_source_connection_id transport parameter from either endpoint or
+  -- the absence of the original_destination_connection_id transport parameter
+  -- from the server" (section 7.3). Only with both of those present may
+  -- mismatched connection IDs, or a retry_source_connection_id absent after a
+  -- Retry or present without one, be PROTOCOL_VIOLATION instead. Duplicates
+  -- SHOULD be an error.
   | badParameters (live : Live s.phase)
       (bad : (s.parameters ≠ none ∨ ¬ ParameterValues s.role p ∨ ¬ p.identifiers.Nodup) ∧
           error = .transportParameter ∨
-        ¬ IdsMatch s.role s.originalId s.peerId s.retryId p ∧
+        p.sourceId.isSome = true ∧ (s.role = .client → p.originalId.isSome = true) ∧
+          ¬ IdsMatch s.role s.originalId s.peerId s.retryId p ∧
           (error = .transportParameter ∨ error = .protocolViolation))
       (lasting : 3 * s.pto ≤ period) :
       Step s (.parameters p) [.closed error, .streamClosed] (closing s error [] period)
@@ -1606,12 +1631,29 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- period and not send any further packets"; tokens of unused or retired IDs
   -- MUST NOT match. The draining period follows the adopted section 10.2
   -- SHOULD of at least three times the current PTO.
-  | reset (receiving : Live s.phase ∨ s.phase = .closing) (found : ResetMatches s tail)
+  | reset (receiving : Live s.phase ∨ s.phase = .closing) (found : ResetMatches s source tail)
       (lasting : 3 * s.pto ≤ period) :
-      Step s (.reset tail) [.silent .reset, .streamClosed] (draining s none period)
+      Step s (.reset tail source) [.silent .reset, .streamClosed] (draining s none period)
   | noReset (retained : s.phase ≠ .closed)
-      (ignored : ¬ ResetMatches s tail ∨ s.phase = .draining) :
-      Step s (.reset tail) [] s
+      (ignored : ¬ ResetMatches s source tail ∨ s.phase = .draining) :
+      Step s (.reset tail source) [] s
+  -- RFC 9000 section 6.2: "A client that supports only this version of QUIC
+  -- MUST abandon the current connection attempt if it receives a Version
+  -- Negotiation packet", except that it "MUST discard any Version Negotiation
+  -- packet if it has received and successfully processed any other packet,
+  -- including an earlier Version Negotiation packet" (an authenticated packet
+  -- or a Retry; an earlier one would have ended the attempt) and "MUST discard
+  -- a Version Negotiation packet that lists the QUIC version selected by the
+  -- client". Version Negotiation packets are sent only by servers (section
+  -- 17.2.1), so a server discards any it receives. The attempt ends without
+  -- CONNECTION_CLOSE.
+  | versionAbandon (client : s.role = .client) (phase : s.phase = .handshaking)
+      (first : s.authenticated = false ∧ s.retryId = none) (unlisted : s.version ∉ versions) :
+      Step s (.versionNegotiation versions) [.silent .version, .streamClosed] (silence s)
+  | versionDiscard (retained : s.phase ≠ .closed)
+      (ignored : ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.authenticated = false ∧
+        s.retryId = none ∧ s.version ∉ versions)) :
+      Step s (.versionNegotiation versions) [] s
   | send (sending : Live s.phase ∨ Retiring s.phase ∧ s.closePending = true)
       (keys : s.writeKeys space = true) (reserve : Reserve (s.next space) number after)
       (applicationReady : space = .application → s.phase ≠ .handshaking ∨ s.role = .server)
@@ -2035,6 +2077,8 @@ theorem retiring_step (h : Step s event out t) (retiring : Retiring s.phase)
   case drainingPacket => exact .inr ⟨retiring, deadline⟩
   case reset => simp [draining, deadline, Retiring]
   case noReset => exact .inr ⟨retiring, deadline⟩
+  case versionAbandon => exact .inl rfl
+  case versionDiscard => exact .inr ⟨retiring, deadline⟩
   case completeClient => exact False.elim (notLive (by simp_all [Live]))
   case completeServer => exact False.elim (notLive (by simp_all [Live]))
   case missingParameters => exact False.elim (notLive (by simp_all [Live]))
@@ -2074,9 +2118,9 @@ structure Run where
   state : Nat → Machine
   event : Nat → Event
   output : Nat → List Effect
-  start : ∃ role aead config localId original peer token address maxDatagram,
+  start : ∃ role aead config localId original peer token address,
     InitialChoice role localId original peer ∧
-    state 0 = initial role aead config localId original peer token address maxDatagram
+    state 0 = initial role aead config localId original peer token address
   valid : ∀ n, Step (state n) (event n) (output n) (state (n + 1)) ∨
     ((state n).phase = .closed ∧ state (n + 1) = state n ∧ output n = [])
 
@@ -2115,7 +2159,7 @@ def Datagram (s : Machine) (bytes : Nat) (source : Address) (tail : List UInt8)
   (∀ p ∈ packets, p.datagramBytes = bytes ∧ p.leadId = lead.destinationId ∧ p.source = source) ∧
   (∀ before p after, packets = before ++ p :: after → p.space = .application → after = []) ∧
   ∃ credited, Step s (.datagram bytes source) [] credited ∧
-    ((Undecryptable credited lead ∧ ∃ checked first second, Step credited (.reset tail) first checked ∧
+    ((Undecryptable credited lead ∧ ∃ checked first second, Step credited (.reset tail source) first checked ∧
         Packets checked packets second t ∧ out = first ++ second) ∨
      (¬ Undecryptable credited lead ∧ Packets credited packets out t))
 
@@ -2310,14 +2354,17 @@ to be outstanding after explicit ACK, implicit handshake-level completion
 def Resolved (s : Machine) (space : Space) (offset : Nat) : Prop :=
   s.sendAcked space offset = true ∨ s.discarded space = true ∨ ¬ Live s.phase
 
-/-- RFC 9000 sections 8.1 and 9.3.1; RFC 9002 sections 6.2.4 and 7: the
-endpoint can put a full-sized ack-eliciting packet in a space to an address
+/-- RFC 9000 sections 8.1, 9.3, 9.3.1 and 9.5; RFC 9002 sections 6.2.4 and 7:
+the endpoint can put a full-sized ack-eliciting packet in a space to an address
 now: it is live, holds usable write keys, has room under amplification for that
-address, and the window or a PTO probe admits it. -/
+address, the window or a PTO probe admits it, and it holds an active peer
+connection ID it may use toward that address. Without one, "it will not be able
+to send anything on the new path until the peer provides one" (section 9.3). -/
 def SendableTo (s : Machine) (space : Space) (address : Address) : Prop :=
   Live s.phase ∧ s.writeKeys space = true ∧ ¬ KeysSpent s space ∧ ¬ Unusable s ∧
   (s.validated address = false → s.sentBytes address + 1200 ≤ 3 * s.receivedBytes address) ∧
-  (s.inFlight + 1200 ≤ s.window ∨ 0 < s.probeBudget)
+  (s.inFlight + 1200 ≤ s.window ∨ 0 < s.probeBudget) ∧
+  ∃ cid, UsableDestination s cid ∧ IdOnPath s cid address
 
 /-- The same, to the current peer address. -/
 def Sendable (s : Machine) (space : Space) : Prop := SendableTo s space s.peerAddress
@@ -2419,10 +2466,15 @@ structure EngineDuties (run : Run) : Prop where
   probes : ProbeDuty run
   queues : QueueDuty run
 
-/-- RFC 9002 section 6.2 and RFC 9000 section 8.1: the environment repeatedly
-gives send opportunities while a CRYPTO byte is outstanding: the recovery
-neighbor fires PTO probes (which the window cannot block) and the peer's
-datagrams lift the server's amplification limit. -/
+/-- RFC 9002 section 6.2 and RFC 9000 sections 8.1 and 9.3: send opportunities
+recur while a CRYPTO byte is outstanding. The window side comes from the
+recovery neighbor's duties: with an ack-eliciting packet in flight it keeps a
+timer set (`RecoveryContract.ptoArmed`, and `armed` for the client
+anti-deadlock case), an expired timer fires (`fires`), and each PTO grants two
+probe datagrams the window cannot block (the `probe` step). The rest is the
+environment: recovery notifications are delivered, the peer's datagrams lift
+the server's amplification limit, and the peer keeps a usable connection ID
+available. -/
 def SendFair (run : Run) : Prop :=
   ∀ start space offset, (∀ n, start ≤ n → ¬ Resolved (run.state n) space offset) →
     ∀ cutoff, ∃ n, max start cutoff ≤ n ∧ Sendable (run.state n) space
@@ -2579,10 +2631,8 @@ theorem run_config (run : Run) (n : Nat) : (run.state n).config = (run.state 0).
 /-- RFC 9000 section 10.1: a connection whose idle timer stops being restarted
 is "silently closed" once it "remains idle for longer than" its timeout raised
 to three PTOs, given fair time, this endpoint's max_idle_timeout and a bound on
-the PTO the recovery neighbor reports. The bound is an assumption on the
-recovery neighbor: RFC 9002 section 6.2.1 doubles the PTO on every expiry
-without a cap, and a PTO that keeps doubling keeps three current PTOs ahead of
-the time since the last receipt. -/
+the current PTO. `recovery_pto_bounded` derives that bound from the recovery
+contract, which reports the unbacked-off PTO, and bounded RTT estimates. -/
 theorem idle_ends (run : Run) (fair : TimeFair run)
     (limit : (run.state 0).config.maxIdleTimeout ≠ 0)
     (bounded : ∃ bound, ∀ n, (run.state n).pto ≤ bound)
@@ -2646,12 +2696,13 @@ theorem settles (restart : ¬ KeepsRestarting run start) :
 eventually leaves handshaking, by completion, a connection error or the idle
 timeout. A peer that keeps being heard is covered by TLS fairness; a peer that
 falls silent is covered by the idle timeout, derived from fair time, this
-endpoint's max_idle_timeout and a bounded PTO. With max_idle_timeout 0 and a
-silent peer the RFCs do not end the handshake, and this theorem does not claim
-they do. -/
+endpoint's max_idle_timeout and a bound on the current PTO once the peer is
+silent (`recovery_pto_bounded`, used in `handshake_ends`). With
+max_idle_timeout 0 and a silent peer the RFCs do not end the handshake, and
+this theorem does not claim they do. -/
 theorem handshake_progress (run : Run) (fair : TlsFair run) (time : TimeFair run)
-    (limit : (run.state 0).config.maxIdleTimeout ≠ 0)
-    (bounded : ∃ bound, ∀ n, (run.state n).pto ≤ bound) (start : Nat) :
+    (limit : (run.state 0).config.maxIdleTimeout ≠ 0) (start : Nat)
+    (bounded : ¬ KeepsRestarting run start → ∃ bound, ∀ n, (run.state n).pto ≤ bound) :
     ∃ n, start ≤ n ∧ (run.state n).phase ≠ .handshaking := by
   classical
   apply Classical.byContradiction
@@ -2673,7 +2724,8 @@ theorem handshake_progress (run : Run) (fair : TlsFair run) (time : TimeFair run
     · have := pending n order
       simp_all
   · obtain ⟨cutoff, stable⟩ := settles restart
-    obtain ⟨n, order, dead⟩ := idle_ends run time limit bounded (start := max start cutoff) stable
+    obtain ⟨n, order, dead⟩ :=
+      idle_ends run time limit (bounded restart) (start := max start cutoff) stable
     exact dead (by rw [pending n (by omega)]; simp [Live])
 
 /-- RFC 9001 sections 4.1.3 and 4.1.4 (Figure 5): a server that installed 1-RTT
@@ -2844,10 +2896,11 @@ def ConfirmationFair (run : Run) : Prop :=
 /-- RFC 9001 section 4.1.2; RFC 9000 section 10.1: a completed client
 eventually confirms or terminates: a server that keeps being heard delivers
 HANDSHAKE_DONE under peer and path fairness, and a silent one leads to the
-idle timeout under fair time, this endpoint's max_idle_timeout and a bounded PTO. -/
+idle timeout under fair time, this endpoint's max_idle_timeout and a bound on
+the current PTO once the server is silent (see `confirmation_ends`). -/
 theorem confirmation_progress (run : Run) (fair : ConfirmationFair run) (time : TimeFair run)
     (limit : (run.state 0).config.maxIdleTimeout ≠ 0)
-    (bounded : ∃ bound, ∀ n, (run.state n).pto ≤ bound)
+    (bounded : ¬ KeepsRestarting run start → ∃ bound, ∀ n, (run.state n).pto ≤ bound)
     (client : (run.state start).role = .client) (active : (run.state start).phase = .active) :
     ∃ n, start ≤ n ∧ ((run.state n).phase = .confirmed ∨ ¬ Live (run.state n).phase) := by
   classical
@@ -2871,7 +2924,8 @@ theorem confirmation_progress (run : Run) (fair : ConfirmationFair run) (time : 
     · have live := (pending n order).2
       simp [Live, closed] at live
   · obtain ⟨cutoff, stable⟩ := settles restart
-    obtain ⟨n, order, dead⟩ := idle_ends run time limit bounded (start := max start cutoff) stable
+    obtain ⟨n, order, dead⟩ :=
+      idle_ends run time limit (bounded restart) (start := max start cutoff) stable
     exact absent ⟨n, by omega, .inr dead⟩
 
 /-- RFC 9002 sections 5.1 to 5.3: an RTT sample updates the estimator. The
@@ -2930,7 +2984,7 @@ def RenoLossWindow (window maxDatagram : Nat) (alreadyRecovering : Bool) : Nat :
 three unbacked-off PTO durations, uses max_ack_delay regardless of space,
 contains two lost ack-eliciting packets after the first RTT sample, and contains
 no acknowledged packet between their send times. The window reduction it
-requires belongs to the recovery neighbor's controller. -/
+requires is a duty of the recovery neighbor (`RecoveryContract.persistent`). -/
 def PersistentCongestion (s : Machine) (rtt : Rtt) (firstSample maxAckDelay start finish : Nat) : Prop :=
   firstSample < start ∧ start < finish ∧
   3 * (rtt.smoothed + max (4 * rtt.variance) 1000000 + maxAckDelay) < finish - start ∧
@@ -2946,15 +3000,47 @@ def PersistentCongestion (s : Machine) (rtt : Rtt) (firstSample maxAckDelay star
 sender's congestion window MUST be reduced to the minimum congestion window". -/
 def PersistentWindow (maxDatagram window : Nat) : Prop := window = 2 * maxDatagram
 
+/-- RFC 9002 sections 7.6.1 and 7.6.2: at step `n` the sent history shows
+persistent congestion. The first RTT sample is taken at a step whose estimates
+are sampled, and its time is that step's clock; the duration uses the peer's
+max_ack_delay (25 ms by default, RFC 9000 section 18.2) "regardless of" space. -/
+def CongestionShown (run : Run) (estimates : Nat → Rtt) (n : Nat) : Prop :=
+  ∃ sample start finish, (estimates sample).sampled = true ∧
+    PersistentCongestion (run.state n) (estimates n) (run.state sample).now
+      (((run.state n).parameters.map (·.maxAckDelay)).getD 25 * 1000000) start finish
+
+/-- RFC 9002 section 6.2.1: an ack-eliciting packet in flight in a space whose
+PTO timer may be set: "When an ack-eliciting packet is transmitted, the sender
+schedules a timer", never for Application data before confirmation, and not
+for a space whose keys are discarded (section 6.4). -/
+def ElicitingInFlight (s : Machine) : Prop :=
+  ∃ space number record, s.sent space number = some record ∧ s.discarded space = false ∧
+    record.acknowledged = false ∧ record.lost = false ∧ record.frames.any Eliciting = true ∧
+    (space = .application → s.phase = .confirmed)
+
+/-- RFC 9000 sections 10.1 and 10.2; RFC 9002 section 6.2.1: the bound on the
+unbacked-off PTO period the recovery neighbor can report. It depends only on
+the RTT estimates and the peer's max_ack_delay (below 2^14 ms, RFC 9000
+section 18.2). smoothed_rtt and rttvar are averages of measured RTT samples
+(RFC 9002 section 5.3), and a sample is taken only when an acknowledgment
+arrives (section 5.1), so a peer that falls silent adds no sample and the
+estimates stop changing. This is a property of the path, not of the PTO
+backoff. -/
+def RttBounded (run : Run) (estimates : Nat → Rtt) : Prop :=
+  ∃ bound, ∀ n, PtoPeriod (estimates n) .application true
+    (((run.state n).parameters.map (·.maxAckDelay)).getD 25 * 1000000) 0 ≤ bound
+
 /-- RFC 9002 sections 5, 6 and 7; RFC 9000 section 8.1: obligations on the
 recovery neighbor's notification history. `estimates` is its path RTT history.
 Loss follows the thresholds; a probe follows an expired timer and is never for
-Application data before confirmation; the reported PTO is a PTO period of the
-current estimates; on a client without acknowledged Handshake packets before
+Application data before confirmation; the reported PTO is the unbacked-off
+PTO period of the current estimates; a timer is set while an ack-eliciting
+packet is in flight; on a client without acknowledged Handshake packets before
 confirmation the PTO timer stays armed and the anti-deadlock probe goes to
 Initial without Handshake keys, otherwise to Handshake; an expired timer fires;
-a congestion reset restarts the RTT estimator. PTO alone does not declare loss
-or close the connection. -/
+persistent congestion reduces the window to the minimum; a congestion reset
+restarts the RTT estimator. PTO alone does not declare loss or close the
+connection. -/
 structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
   loss : ∀ n space number, run.event n = .lost space number →
     ∃ record, (run.state n).sent space number = some record ∧
@@ -2965,11 +3051,38 @@ structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
     (run.state n).validated (run.state n).peerAddress = false →
       (run.state n).sentBytes (run.state n).peerAddress <
         3 * (run.state n).receivedBytes (run.state n).peerAddress
+  /- RFC 9000 sections 10.1 and 10.2 use "the current PTO" to size the idle
+  timeout and the closing and draining periods. Adopted reading: that is the
+  PTO period of RFC 9002 section 6.2.1 without the backoff. The backoff doubles
+  the period on every expiry and resets only on an acknowledgment, while RFC
+  9002 section 6.2.1 says "The total length of time over which consecutive
+  PTOs expire is limited by the idle timeout" and RFC 9000 section 10.1 sizes
+  that timeout so "multiple PTOs" expire "prior to idle timeout"; both hold
+  only if the idle period does not grow with the backoff. The backoff belongs
+  to the recovery neighbor's own timer (`deadline`). -/
   pto : ∀ n deadline window flight pto entering,
     run.event n = .recovery deadline window flight pto entering →
-    ∃ space count, pto = PtoPeriod (estimates n) space
+    ∃ space, pto = PtoPeriod (estimates n) space
       (decide ((run.state n).phase = .confirmed))
-      (((run.state n).parameters.map (·.maxAckDelay)).getD 25 * 1000000) count
+      (((run.state n).parameters.map (·.maxAckDelay)).getD 25 * 1000000) 0
+  /- RFC 9002 section 6.2.1: "When an ack-eliciting packet is transmitted, the
+  sender schedules a timer for the PTO period". With an ack-eliciting packet in
+  flight a timer is set: the PTO timer or, in its place, the time-threshold
+  loss timer (section 6.1.2), which expires earlier. -/
+  ptoArmed : ∀ n deadline window flight pto entering,
+    run.event n = .recovery deadline window flight pto entering →
+    Live (run.state n).phase → ElicitingInFlight (run.state n) → deadline.isSome = true
+  /- RFC 9002 section 7.6.2: "When persistent congestion is declared, the
+  sender's congestion window MUST be reduced to the minimum congestion window
+  (kMinimumWindow)". Persistent congestion is declared on the loss
+  notification that first makes it show, and the first window reported after
+  it is the minimum, two maximum datagrams (section 7.2). -/
+  persistent : ∀ n m deadline window flight pto entering, n < m →
+    (∃ space number, run.event n = .lost space number) →
+    ¬ CongestionShown run estimates n → CongestionShown run estimates (n + 1) →
+    (∀ k, n < k → k < m → ∀ d w f p e, run.event k ≠ .recovery d w f p e) →
+    run.event m = .recovery deadline window flight pto entering →
+    PersistentWindow (run.state m).maxDatagram window
   antiDeadlock : ∀ n space, run.event n = .probe space → (run.state n).role = .client →
     Live (run.state n).phase → (run.state n).phase ≠ .confirmed →
     (∀ number, (run.state n).peerAcked .handshake number = false) →
@@ -3050,5 +3163,126 @@ theorem initial_window_floor (maxDatagram : Nat) : 2 * maxDatagram ≤ InitialWi
 the two-datagram floor. -/
 theorem loss_window_floor : 2 * maxDatagram ≤ RenoLossWindow window maxDatagram false := by
   exact Nat.le_max_right _ _
+
+/-- RFC 9002 section 6.2.1: frame processing never changes the current PTO. -/
+theorem frame_pto (h : FrameStep s p frame out t) : t.pto = s.pto := by
+  cases h <;> rfl
+
+theorem frames_pto (h : Frames s p frames (.ok out t)) : t.pto = s.pto := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil => cases result; rfl
+  | stop => cases result; rfl
+  | cons _ frame _ ih =>
+      cases result
+      exact (ih rfl).trans (frame_pto frame)
+  | later => cases result
+  | fail => cases result
+
+theorem apply_generation_pto (s : Machine) (p : Packet) :
+    (applyGeneration s p).pto = s.pto := by
+  unfold applyGeneration
+  split
+  · rfl
+  · split <;> rfl
+
+theorem acknowledge_pto (s : Machine) (space : Space) (frames : List Frame) :
+    (acknowledge s space frames).pto = s.pto := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      have h := ih (acknowledgeFrame s space frame)
+      cases frame <;> simpa [acknowledge, List.foldl_cons, acknowledgeFrame] using h
+
+theorem lose_pto (s : Machine) (record : Sent) : (lose s record).pto = s.pto := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      have h := ih (loseFrame s frame)
+      cases frame <;> simpa [List.foldl_cons, loseFrame] using h
+
+theorem send_frames_pto (address : Address) (s : Machine) (frames : List Frame) :
+    (frames.foldl (sendFrameState address) s).pto = s.pto := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      have h := ih (sendFrameState address s frame)
+      cases frame <;> simpa [List.foldl_cons, sendFrameState] using h
+
+theorem record_send_pto :
+    (recordSend s space number bytes header frames).pto = s.pto := by
+  have base := send_frames_pto header.address s frames
+  simp only [recordSend]
+  split <;> exact base
+
+/-- RFC 9002 section 6.2.1; RFC 9000 sections 10.1 and 10.2: only a recovery
+report changes the current PTO, and then to the reported value. -/
+theorem step_pto (h : Step s event out t) :
+    t.pto = s.pto ∨ ∃ deadline window flight entering,
+      event = .recovery deadline window flight t.pto entering := by
+  cases h <;> try (left; rfl)
+  case receive frames _ _ =>
+    left
+    have same := frames_pto frames
+    rw [apply_generation_pto] at same
+    simp only [observePath]
+    split <;> simp [discard, recordReceive, same]
+  case send => left; exact record_send_pto
+  case acked => left; exact acknowledge_pto _ _ _
+  case lost => left; exact lose_pto _ _
+  case recovery => right; exact ⟨_, _, _, _, rfl⟩
+
+/-- RFC 9002 section 6.2.1: without the backoff, the PTO period of any space
+is at most the Application one after confirmation, which adds max_ack_delay. -/
+theorem pto_period_le (rtt : Rtt) (space : Space) (confirmed : Bool) (maxAckDelay : Nat) :
+    PtoPeriod rtt space confirmed maxAckDelay 0 ≤ PtoPeriod rtt .application true maxAckDelay 0 := by
+  simp only [PtoPeriod, Nat.pow_zero, Nat.mul_one]
+  split <;> simp
+
+/-- RFC 9000 sections 10.1 and 10.2; RFC 9002 sections 6.2.1 and 6.2.2: the
+current PTO stays bounded when the recovery neighbor meets its contract and
+the RTT estimates stay bounded. It starts at the 1 second initial PTO and
+afterwards is the unbacked-off PTO period of the estimates. -/
+theorem recovery_pto_bounded (run : Run) (contract : RecoveryContract run estimates)
+    (rtt : RttBounded run estimates) : ∃ bound, ∀ n, (run.state n).pto ≤ bound := by
+  obtain ⟨bound, below⟩ := rtt
+  refine ⟨max InitialPto bound, fun n => ?_⟩
+  induction n with
+  | zero =>
+      obtain ⟨role, aead, config, localId, original, peer, token, address, _, first⟩ := run.start
+      rw [first]
+      exact Nat.le_max_left _ _
+  | succ n ih =>
+      rcases run.valid n with step | ⟨_, same, _⟩
+      · rcases step_pto step with same | ⟨deadline, window, flight, entering, event⟩
+        · rw [same]; exact ih
+        · obtain ⟨space, value⟩ := contract.pto n deadline window flight _ entering event
+          rw [value]
+          exact Nat.le_trans (pto_period_le _ _ _ _) (Nat.le_trans (below n) (Nat.le_max_right _ _))
+      · rw [same]; exact ih
+
+/-- RFC 9001 sections 4.1 and 4.8; RFC 9000 section 10.1; RFC 9002 section
+6.2.1: a connection eventually leaves handshaking under TLS fairness, fair
+time, this endpoint's max_idle_timeout, a recovery neighbor that meets its
+contract, and RTT estimates that stay bounded once the peer falls silent. -/
+theorem handshake_ends (run : Run) (fair : TlsFair run) (time : TimeFair run)
+    (limit : (run.state 0).config.maxIdleTimeout ≠ 0) (contract : RecoveryContract run estimates)
+    (start : Nat) (rtt : ¬ KeepsRestarting run start → RttBounded run estimates) :
+    ∃ n, start ≤ n ∧ (run.state n).phase ≠ .handshaking :=
+  handshake_progress run fair time limit start
+    (fun silent => recovery_pto_bounded run contract (rtt silent))
+
+/-- RFC 9001 section 4.1.2; RFC 9000 section 10.1; RFC 9002 section 6.2.1: a
+completed client eventually confirms or terminates under the same conditions
+with confirmation fairness in place of TLS fairness. -/
+theorem confirmation_ends (run : Run) (fair : ConfirmationFair run) (time : TimeFair run)
+    (limit : (run.state 0).config.maxIdleTimeout ≠ 0) (contract : RecoveryContract run estimates)
+    (rtt : ¬ KeepsRestarting run start → RttBounded run estimates)
+    (client : (run.state start).role = .client) (active : (run.state start).phase = .active) :
+    ∃ n, start ≤ n ∧ ((run.state n).phase = .confirmed ∨ ¬ Live (run.state n).phase) :=
+  confirmation_progress run fair time limit
+    (fun silent => recovery_pto_bounded run contract (rtt silent)) client active
 
 end QuicSpec

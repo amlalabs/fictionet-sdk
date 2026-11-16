@@ -29,18 +29,22 @@ Structure of the parser contract (`ParserSpec`):
   a critical extension that is not recognized; a critical extension whose
   content cannot be processed (section 4.2): a policy qualifier it does
   not interpret; a general name it does not process in any extension that
-  carries general names (subjectAltName, issuerAltName, name constraint
-  bases, distribution point fullName and cRLIssuer in
-  cRLDistributionPoints and freshestCRL, authorityCertIssuer, access
-  locations); subtree bounds it does not process; a
-  nameRelativeToCRLIssuer it does not process; an access method it does
-  not process; a subject directory attribute type it does not process; an
-  inhibitPolicyMapping it does not support.
+  carries general names (subjectAltName, issuerAltName, distribution point
+  fullName and cRLIssuer in cRLDistributionPoints and freshestCRL,
+  authorityCertIssuer, access locations); a nameRelativeToCRLIssuer it
+  does not process; an access method it does not process; a subject
+  directory attribute type it does not process; an inhibitPolicyMapping it
+  does not support. Name constraints are the exception section 4.2.1.10
+  makes: a constraint or subtree bounds the application does not process
+  must cause rejection only of a subsequent certificate holding a name of
+  that form (`NameConstraintsMustReject`); on the CA certificate itself
+  they are a MAY-reject (`Choice`).
 * MAY reject: a certificate that breaks a MUST of sections 4.1 or 4.2
   that is checkable from the certificate alone and that relying parties
   are not required to process (`CertRule`, judged on the parser's own
   decoding or on the full decoding of every section 4.2 extension), or
-  that uses a form the RFC lets applications refuse (`Choice`). A MUST
+  that uses a form the RFC lets applications refuse (`Choice`, which
+  includes critical name constraints the application does not process). A MUST
   that binds only the CA while the RFC requires applications to process
   certificates that break it (`CaOnlyRule`: GeneralizedTime validity
   dates through 2049) is never a reason to reject.
@@ -55,8 +59,12 @@ judged on the full decoding of every section 4.2 extension, never on what
 some relying party recognizes.
 
 Meaning beyond the decoded fields: the validity period (`InValidityPeriod`,
-section 4.1.2.5) and the usage restrictions of sections 4.2.1.3, 4.2.1.9
-and 4.2.1.12.
+section 4.1.2.5); the usage restrictions of sections 4.2.1.3, 4.2.1.9 and
+4.2.1.12; which names a name constraints extension permits and excludes,
+and when a later certificate must be rejected under it (section 4.2.1.10,
+`Within`, `NameConstraintsMustReject`); and the distribution point name,
+reasons and CRL issuer each distribution point denotes (sections 4.2.1.13
+and 4.2.1.15, `DistributionPointMeans`).
 
 Scope. In scope: all of section 4.1 (every TBSCertificate field), all
 standard extensions of section 4.2.1 and both private extensions of
@@ -85,11 +93,28 @@ Left out, with reasons:
   names, the resources an access location points to): a single
   certificate's bytes cannot show them. Rules that need only facts the
   issuer knows are kept, as `IssuanceRule` over an `IssuanceContext`.
-* Certification path validation (section 6) and name comparison and
-  internationalized names (section 7): outside the sections this spec
-  covers. The usage restrictions that sections 4.2.1.3, 4.2.1.9 and
+* Certification path validation (section 6): outside the sections this
+  spec covers. The usage restrictions that sections 4.2.1.3, 4.2.1.9 and
   4.2.1.12 place on a single certificate are kept (`MayVerifyCertSignatures`,
-  `MayVerifyCrlSignatures`, `PurposeMustBeRefused`, `MustNotBeUsed`).
+  `MayVerifyCrlSignatures`, `PurposeMustBeRefused`, `MustNotBeUsed`), and so
+  is the name constraint verdict for one constraining CA certificate and
+  one later certificate (`NameConstraintsMustReject`, with the self-issued
+  exception of 4.2.1.10 taken from whether the later one is final).
+* Section 7 is used where section 4.2.1.10 refers to it for name
+  comparison: label-by-label case-insensitive DNS names (7.2), the DN
+  matching structure (7.1), domainComponent (7.3), lowercase URI hosts
+  (7.4) and mailbox matching (7.5). Left out: the RFC 4518 string
+  preparation (with RFC 3454 case folding) under which attribute values
+  match, which lies in those documents' Unicode tables; it is the
+  application's `NameMatching.valueMatch`, constrained by what RFC 5280
+  says of it (an equivalence, identical values match, domainComponent
+  case-insensitive). Also left out: the IDN and IRI conversions of 7.2 to
+  7.5, which act on names before they are stored in a certificate.
+* The meaning of name constraints on otherName, ediPartyName and
+  registeredID ("not defined by this specification", 4.2.1.10) and on
+  x400Address (no rule given), and of minimum and maximum ("not used with
+  any name forms" in this profile; X.509 defines them): the application's
+  `NameMatching.otherWithin` and `boundedWithin`.
 * A fixed table of which key-usage bits are consistent with each id-kp
   purpose: section 4.2.1.12 lists bits beside each purpose only as ASN.1
   comments ("may be consistent") and leaves consistency to the
@@ -101,12 +126,6 @@ Left out, with reasons:
   RFC 4523): facts about the directory, stated as issuer facts
   (`IssuanceContext.ldapCrlLocation`, `ldapCertLocation`). The URL's own
   syntax and its required <dn> and <attributes> fields are `CertRule`s.
-* The path-dependent part of section 4.2.1.10 ("an instance of that name
-  form appears in the subject field or subjectAltName extension of a
-  subsequent certificate"): which later certificates exist is path
-  validation (section 6). At the single-certificate level the section 4.2
-  rule applies: a critical name constraints extension holding a
-  constraint the application cannot process is rejected.
 * x400Address is decoded as the DER tree of its ORAddress SEQUENCE (no
   per-field record type), but its syntax is checked in full against the
   ORAddress definition of Appendix A.1 with its upper bounds, which "MUST
@@ -1647,7 +1666,7 @@ def ExtValue.der : ExtValue → Der
 def PolicyQualifier.Syntax : PolicyQualifier → Prop
   | .cps _ => True
   | .userNotice r t =>
-    (∀ n, r = some n → n.organization.kind.isDisplayText ∧ n.organization.SizeIn 1 none) ∧
+    (∀ n, r = some n → n.organization.kind.isDisplayText ∧ n.organization.SizeIn 1 (some 200)) ∧
     (∀ s, t = some s → s.kind.isDisplayText ∧ s.SizeIn 1 none)
   | .other o _ => OidValid o ∧ o ≠ oidQtCps ∧ o ≠ oidQtUnotice
 
@@ -1664,11 +1683,13 @@ def AccessDescription.Syntax (a : AccessDescription) : Prop := OidValid a.access
 def GeneralSubtreesSyntax (ts : List GeneralSubtree) : Prop := ts ≠ [] ∧ ∀ t ∈ ts, t.base.Syntax
 
 /-- Value constraints of each extension type: SIZE (1..MAX), valid OIDs,
-named-bit trailing zeros, the SET OF order of attribute values, and the
-DisplayText and DirectoryString lower bounds. The DisplayText upper bound of
-200 characters is a profile rule (`CertRule.displayTextTooLong`), since
-"certificate users SHOULD gracefully handle explicitText with more than 200
-characters" (4.2.1.4). -/
+named-bit trailing zeros, the SET OF order of attribute values, the
+DirectoryString lower bound, and DisplayText SIZE (1..200) (Appendix A.2).
+Only explicitText has its upper bound relaxed: "certificate users SHOULD
+gracefully handle explicitText with more than 200 characters" (4.2.1.4), so
+its 200-character bound is a profile rule (`CertRule.displayTextTooLong`).
+NoticeReference.organization is also DisplayText and nothing relaxes its
+bound, so an organization over 200 characters is not of the type. -/
 def ExtValue.Syntax : ExtValue → Prop
   | .authorityKeyIdentifier _ i _ => ∀ gs, i = some gs → GeneralNamesSyntax gs
   | .subjectKeyIdentifier _ => True
@@ -1901,7 +1922,9 @@ inductive CertRule where
   | anyPolicyOtherQualifier
   /-- 4.2.1.4: explicitText MUST NOT be VisibleString or BMPString. -/
   | explicitTextEncoding
-  /-- 4.2.1.4: DisplayText is at most 200 characters (SIZE (1..200)). -/
+  /-- 4.2.1.4: "The explicitText field is a string with a maximum size of
+  200 characters"; certificate users "SHOULD gracefully handle explicitText
+  with more than 200 characters", so a longer one is a MAY-reject. -/
   | displayTextTooLong
   /-- 4.2.1.5: policies MUST NOT be mapped to or from anyPolicy. -/
   | policyMappingAnyPolicy
@@ -2027,9 +2050,8 @@ def Parsed.Violates (p : Parsed) : CertRule → Prop
     ∃ pi qs r s, p.Policy pi ∧ pi.policyQualifiers = some qs ∧ PolicyQualifier.userNotice r (some s) ∈ qs ∧
       (s.kind = .visible ∨ s.kind = .bmp)
   | .displayTextTooLong =>
-    ∃ pi qs r t, p.Policy pi ∧ pi.policyQualifiers = some qs ∧ PolicyQualifier.userNotice r t ∈ qs ∧
-      ((∃ s, t = some s ∧ ¬ s.SizeIn 1 (some 200)) ∨
-       (∃ n, r = some n ∧ ¬ n.organization.SizeIn 1 (some 200)))
+    ∃ pi qs r s, p.Policy pi ∧ pi.policyQualifiers = some qs ∧ PolicyQualifier.userNotice r (some s) ∈ qs ∧
+      ¬ s.SizeIn 1 (some 200)
   | .policyMappingAnyPolicy =>
     ∃ ms, p.HasV (.policyMappings ms) ∧ ∃ m ∈ ms, m.1 = oidAnyPolicy ∨ m.2 = oidAnyPolicy
   | .altNameEmpty => ∃ g, p.AltName g ∧ g.Empty
@@ -2114,14 +2136,32 @@ inductive Choice where
   /-- 4.2: extnValue "contains the DER encoding of an ASN.1 value"; an
   unrecognized extension whose octets are not one DER value. -/
   | opaqueNotDer
+  /-- 4.2.1.10: a critical name constraints extension holding a constraint
+  on a name form the application does not process. Section 4.2.1.10 makes
+  rejection mandatory only "if ... an instance of that name form appears in
+  the subject field or subjectAltName extension of a subsequent
+  certificate" (`NameConstraintsMustReject`); the CA certificate itself may
+  be refused, as the general rule of section 4.2 would have it. -/
+  | unprocessedNameConstraint
+  /-- 4.2.1.10: a critical name constraints extension with a minimum other
+  than zero or a maximum, which the application does not process. Rejection
+  is mandatory only "for a name form that appears in a subsequent
+  certificate" (`NameConstraintsMustReject`). -/
+  | unprocessedSubtreeBounds
   deriving DecidableEq, Repr
 
-def Parsed.Uses (p : Parsed) : Choice → Prop
+def Parsed.Uses (R : Recognition) (p : Parsed) : Choice → Prop
   | .unknownVersion => p.tbs.version ≠ 0 ∧ p.tbs.version ≠ 1 ∧ p.tbs.version ≠ 2
   | .leapSecond => ∃ t ∈ [p.tbs.validity.notBefore, p.tbs.validity.notAfter], t.dateTime.second = 60
   | .wildcardDnsName => ∃ s, p.AltName (.dNSName s) ∧ DnsWildcard s.codes
   | .otherPolicyQualifier => ∃ pi qs o q, p.Policy pi ∧ pi.policyQualifiers = some qs ∧ PolicyQualifier.other o q ∈ qs
   | .opaqueNotDer => ∃ e, (e, ExtnContent.opaque) ∈ p.pairs ∧ ¬ IsDerValue e.extnValue
+  | .unprocessedNameConstraint => ∃ g, p.NameAt true .constraint g ∧ ¬ R.ProcessesName .constraint g
+  | .unprocessedSubtreeBounds =>
+    R.processesSubtreeBounds = false ∧
+    ∃ pe ex t, p.Has true (.nameConstraints pe ex) ∧
+      ((∃ ts, pe = some ts ∧ t ∈ ts) ∨ (∃ ts, ex = some ts ∧ t ∈ ts)) ∧
+      (t.minimum ≠ 0 ∨ t.maximum.isSome)
 
 /-- Section 4.2: "A certificate-using system MUST reject the certificate if
 it encounters a critical extension it does not recognize or a critical
@@ -2137,10 +2177,12 @@ inductive MandatoryReject where
   (4.2.1.4). -/
   | uninterpretableCriticalPolicyQualifier
   /-- A critical extension holding, at `site`, a general name the
-  implementation cannot process (4.2): an alternative name, a name
-  constraint base (4.2.1.10), a distribution point fullName or cRLIssuer
-  name (4.2.1.13, 4.2.1.15), an authorityCertIssuer name (4.2.1.1), or an
-  access location (4.2.2.1, 4.2.2.2). -/
+  implementation cannot process (4.2): an alternative name, a distribution
+  point fullName or cRLIssuer name (4.2.1.13, 4.2.1.15), an
+  authorityCertIssuer name (4.2.1.1), or an access location (4.2.2.1,
+  4.2.2.2). A name constraint base is not among them: section 4.2.1.10
+  ties that rejection to a subsequent certificate that holds a name of the
+  form (`Choice.unprocessedNameConstraint`, `NameConstraintsMustReject`). -/
   | unprocessableCriticalName (site : NameSite)
   /-- A critical cRLDistributionPoints or freshestCRL holding a
   nameRelativeToCRLIssuer the implementation cannot process (4.2). -/
@@ -2151,9 +2193,6 @@ inductive MandatoryReject where
   /-- A critical subjectDirectoryAttributes holding an attribute type the
   implementation cannot process (4.2). -/
   | unprocessableCriticalDirectoryAttribute
-  /-- A critical name constraints extension with a minimum other than zero
-  or a maximum, which the implementation does not process (4.2.1.10). -/
-  | unprocessableCriticalSubtreeBounds
   /-- "If the policyConstraints extension is marked as critical and the
   inhibitPolicyMapping field is present, applications that do not implement
   support for the inhibitPolicyMapping field MUST reject the certificate"
@@ -2169,7 +2208,8 @@ def Parsed.Must (R : Recognition) (p : Parsed) : MandatoryReject → Prop
       | .cps _ => R.interpretsQualifier .cps = false
       | .userNotice _ _ => R.interpretsQualifier .userNotice = false
       | .other _ _ => True
-  | .unprocessableCriticalName site => ∃ g, p.NameAt true site g ∧ ¬ R.ProcessesName site g
+  | .unprocessableCriticalName site =>
+    site ≠ .constraint ∧ ∃ g, p.NameAt true site g ∧ ¬ R.ProcessesName site g
   | .unprocessableCriticalRelativeName =>
     R.processesRelativeCrlName = false ∧
     ∃ ds d r, (p.Has true (.cRLDistributionPoints ds) ∨ p.Has true (.freshestCRL ds)) ∧ d ∈ ds ∧
@@ -2180,11 +2220,6 @@ def Parsed.Must (R : Recognition) (p : Parsed) : MandatoryReject → Prop
   | .unprocessableCriticalDirectoryAttribute =>
     ∃ as a, p.Has true (.subjectDirectoryAttributes as) ∧ a ∈ as ∧
       R.processesDirectoryAttribute a.type = false
-  | .unprocessableCriticalSubtreeBounds =>
-    R.processesSubtreeBounds = false ∧
-    ∃ pe ex t, p.Has true (.nameConstraints pe ex) ∧
-      ((∃ ts, pe = some ts ∧ t ∈ ts) ∨ (∃ ts, ex = some ts ∧ t ∈ ts)) ∧
-      (t.minimum ≠ 0 ∨ t.maximum.isSome)
   | .unsupportedInhibitPolicyMapping =>
     R.supportsInhibitPolicyMapping = false ∧ ∃ r n, p.Has true (.policyConstraints r (some n))
 
@@ -2343,12 +2378,17 @@ def MustNotBeUsed (C : PurposeConsistency) (p : Parsed) : Prop :=
   p.keyUsagePresent ∧ p.extKeyUsagePresent ∧ ∀ purpose, ¬ ConsistentWithBoth C p purpose
 
 /-- The certified key may verify certificate signatures only if: in a v3
-certificate basic constraints is present with cA TRUE (4.2.1.9); when key
-usage is present, keyCertSign is set (4.2.1.3); the certificate is not one
-that "MUST NOT be used for any purpose" (4.2.1.12). -/
+certificate basic constraints is present with cA TRUE, and in a certificate
+of any version a basic constraints extension that is present asserts cA
+("If the basic constraints extension is not present in a version 3
+certificate, or the extension is present but the cA boolean is not
+asserted, then the certified public key MUST NOT be used to verify
+certificate signatures", 4.2.1.9); when key usage is present, keyCertSign is
+set (4.2.1.3); the certificate is not one that "MUST NOT be used for any
+purpose" (4.2.1.12). -/
 def MayVerifyCertSignatures (C : PurposeConsistency) (p : Parsed) : Prop :=
-  (p.tbs.version = 2 → p.isCA) ∧ (p.keyUsagePresent → p.keyUsageBit bitKeyCertSign) ∧
-  ¬ MustNotBeUsed C p
+  (p.tbs.version = 2 → p.isCA) ∧ (¬ ∃ pl, p.HasV (.basicConstraints false pl)) ∧
+  (p.keyUsagePresent → p.keyUsageBit bitKeyCertSign) ∧ ¬ MustNotBeUsed C p
 
 /-- When key usage is present the key verifies CRL signatures only with
 cRLSign set (4.2.1.3); never when the certificate "MUST NOT be used for any
@@ -2365,10 +2405,303 @@ def PurposeMustBeRefused (C : PurposeConsistency) (p : Parsed) (purpose : Oid) :
   (∃ ps, p.HasV (.extKeyUsage ps) ∧ purpose ∉ ps ∧ oidAnyExtendedKeyUsage ∉ ps) ∨
   (p.keyUsagePresent ∧ p.extKeyUsagePresent ∧ ¬ ConsistentWithBoth C p purpose)
 
-/-- 4.2.1.12: an application that requires its purpose MAY refuse a
-certificate that has anyExtendedKeyUsage but not that purpose. -/
+/-- 4.2.1.12: "Certificate using applications MAY require that the extended
+key usage extension be present and that a particular purpose be indicated
+in order for the certificate to be acceptable to that application", and
+"Applications that require the presence of a particular purpose MAY reject
+certificates that include the anyExtendedKeyUsage OID but not the
+particular OID expected for the application". Such an application may
+refuse a certificate without the extension, or whose extension does not
+list the purpose itself. -/
 def PurposeMayBeRefused (C : PurposeConsistency) (p : Parsed) (purpose : Oid) : Prop :=
-  PurposeMustBeRefused C p purpose ∨ ∃ ps, p.HasV (.extKeyUsage ps) ∧ purpose ∉ ps
+  PurposeMustBeRefused C p purpose ∨ ¬ p.extKeyUsagePresent ∨
+  ∃ ps, p.HasV (.extKeyUsage ps) ∧ purpose ∉ ps
+
+/-! ### What a name constraint permits and excludes (4.2.1.10)
+
+Section 4.2.1.10 defines, for one constraint and one name, whether the name
+lies in the constraint's subtree, and which names of a certificate the
+constraints apply to. Name comparison follows section 7, to which 4.2.1.10
+refers ("Additional rules for encoding and processing name constraints are
+specified in Section 7"). -/
+
+/-- A non-empty run of non-empty labels joined by dots: what "adding one or
+more labels to the left-hand side" of a name adds, before the joining dot. -/
+def Labels (pre : List Nat) : Prop :=
+  ∃ ls : List (List Nat), ls ≠ [] ∧ (∀ l ∈ ls, l ≠ [] ∧ 46 ∉ l) ∧ pre = [46].intercalate ls
+
+/-- dNSName constraint `c` is satisfied by name `n`: "Any DNS name that can
+be constructed by simply adding zero or more labels to the left-hand side of
+the name satisfies the name constraint" (4.2.1.10), comparing "a
+case-insensitive exact match on a label-by-label basis" (7.2). -/
+def DnsWithin (n c : List Nat) : Prop :=
+  CiEq n c ∨ ∃ pre, Labels pre ∧ n.map foldCase = pre ++ [46] ++ c.map foldCase
+
+/-- A host constraint for URIs and the host forms of rfc822Name constraints
+(4.2.1.10): with a leading period it is a domain, satisfied by a host made
+by adding one or more labels on the left ("the constraint \".example.com\"
+is satisfied by both host.example.com and my.host.example.com. However, the
+constraint \".example.com\" is not satisfied by \"example.com\""); without
+one it is a single host. Hosts compare case-insensitively (7.4 step 2,
+7.5). -/
+def HostWithin (h c : List Nat) : Prop :=
+  (∃ r, c = 46 :: r ∧ ∃ pre, Labels pre ∧ h.map foldCase = pre ++ [46] ++ r.map foldCase) ∨
+  (c.head? ≠ some 46 ∧ CiEq h c)
+
+/-- rfc822Name constraint `c` is satisfied by mailbox `n` (4.2.1.10): a
+constraint holding "@" is "the complete mail address" of one mailbox, which
+matches when "the local-part of each name is an exact match, AND the
+host-part of each name matches using a case-insensitive ASCII comparison"
+(7.5); a constraint without "@" is a host ("all Internet mail addresses on a
+particular host") or, with a leading period, a domain ("all the Internet
+mail addresses in the domain \"example.com\", but not Internet mail
+addresses on the host \"example.com\""). -/
+def Rfc822Within (n c : List Nat) : Prop :=
+  ∃ lp d, n = lp ++ [64] ++ d ∧ LocalPart lp ∧ MailDomain d ∧
+    ((∃ clp cd, c = clp ++ [64] ++ cd ∧ LocalPart clp ∧ MailDomain cd ∧ lp = clp ∧ CiEq d cd) ∨
+     (64 ∉ c ∧ HostWithin d c))
+
+/-- URI `s` has an authority component whose host `h` is a fully qualified
+domain name (4.2.1.10: not absent, not an IP address). -/
+def UriFqdnHost (s h : List Nat) : Prop :=
+  ∃ sch a p q f, s = sch ++ [58, 47, 47] ++ a ++ p ++ q ++ f ∧ Scheme sch ∧
+    Authority (fun x => x = h) a ∧ PathAbempty p ∧
+    (q = [] ∨ ∃ q', q = 63 :: q' ∧ QueryOrFragment q') ∧
+    (f = [] ∨ ∃ f', f = 35 :: f' ∧ QueryOrFragment f') ∧
+    DnsSubdomain h ∧ ¬ IPv4address h
+
+/-- iPAddress constraint `c` (an address, then a CIDR mask of the same
+length, RFC 4632) is satisfied by address `n` of the same family: the two
+agree on every bit the mask sets (4.2.1.10). -/
+def IpWithin (n c : Bytes) : Prop :=
+  (n.length = 4 ∨ n.length = 16) ∧ c.length = 2 * n.length ∧
+  ∀ i, i < n.length →
+    n.getD i 0 &&& c.getD (n.length + i) 0 = c.getD i 0 &&& c.getD (n.length + i) 0
+
+/-- The comparisons that RFC 5280 takes from outside sections 4.1 and 4.2,
+or does not define, given by the application with the properties RFC 5280
+states for them. -/
+structure NameMatching where
+  /-- Two attribute values of type `o` match: "the values of the attributes
+  are an exact match after processing with the string preparation
+  algorithm" (7.1, the RFC 4518 LDAP StringPrep profile with case folding
+  and insignificant space handling). Equality after a preparation function
+  is an equivalence, and identical values match ("name restrictions MUST be
+  stated identically to the encoding used in the subject field or
+  subjectAltName extension", 4.2.1.10). -/
+  valueMatch : Oid → Der → Der → Prop
+  refl : ∀ o v, valueMatch o v v
+  symm : ∀ o v w, valueMatch o v w → valueMatch o w v
+  trans : ∀ o u v w, valueMatch o u v → valueMatch o v w → valueMatch o u w
+  /-- "Comparisons of domainComponent attributes MUST be performed as
+  specified in Section 7.3" (7.1): "a case-insensitive exact match" (7.3). -/
+  domainComponent : ∀ a b : Bytes,
+    valueMatch oidDomainComponent (Str.der ⟨.ia5, a⟩) (Str.der ⟨.ia5, b⟩) ↔ CiEq a.codes b.codes
+  /-- Name `g` lies in the subtree of base `c` for the forms whose
+  constraint semantics RFC 5280 does not define: "The syntax and semantics
+  for name constraints for otherName, ediPartyName, and registeredID are
+  not defined by this specification" (4.2.1.10); for x400Address the
+  section requires the restrictions be applied but gives no matching rule. -/
+  otherWithin : GeneralName → GeneralName → Prop
+  /-- Name `g` lies in subtree `t` whose minimum is not zero or whose
+  maximum is present: "the minimum and maximum fields are not used with any
+  name forms" in this profile (4.2.1.10), and their meaning is X.509's. -/
+  boundedWithin : GeneralName → GeneralSubtree → Prop
+
+/-- 7.1: "Two naming attributes match if the attribute types are the same
+and the values of the attributes are an exact match after processing with
+the string preparation algorithm." -/
+def AtvMatch (M : NameMatching) (a b : ATV) : Prop := a.type = b.type ∧ M.valueMatch a.type a.value b.value
+
+/-- 7.1: "Two relative distinguished names RDN1 and RDN2 match if they have
+the same number of naming attributes and for each naming attribute in RDN1
+there is a matching naming attribute in RDN2." -/
+def RdnMatch (M : NameMatching) (r1 r2 : RDN) : Prop :=
+  r1.length = r2.length ∧ ∀ a ∈ r1, ∃ b ∈ r2, AtvMatch M a b
+
+/-- 7.1: "Two distinguished names DN1 and DN2 match if they have the same
+number of RDNs, for each RDN in DN1 there is a matching RDN in DN2, and the
+matching RDNs appear in the same order in both DNs." -/
+def DnMatch (M : NameMatching) (n1 n2 : DName) : Prop :=
+  n1.length = n2.length ∧ ∀ i, i < n1.length → RdnMatch M (n1.getD i []) (n2.getD i [])
+
+/-- 7.1: "A distinguished name DN1 is within the subtree defined by the
+distinguished name DN2 if DN1 contains at least as many RDNs as DN2, and DN1
+and DN2 are a match when trailing RDNs in DN1 are ignored." -/
+def DnWithin (M : NameMatching) (n c : DName) : Prop :=
+  c.length ≤ n.length ∧ DnMatch M (n.take c.length) c
+
+/-- Name `g` lies in the subtree whose base is `c` (minimum zero, maximum
+absent). A name and a base of different forms never match: "Restrictions
+apply only when the specified name form is present" (4.2.1.10). A URI
+matches through its host; a URI without a fully qualified host matches no
+URI constraint (and is rejected by `NameConstraintsMustReject`). -/
+def Within (M : NameMatching) : GeneralName → GeneralName → Prop
+  | .dNSName n, .dNSName c => DnsWithin n.codes c.codes
+  | .rfc822Name n, .rfc822Name c => Rfc822Within n.codes c.codes
+  | .uniformResourceIdentifier n, .uniformResourceIdentifier c =>
+    ∃ h, UriFqdnHost n.codes h ∧ HostWithin h c.codes
+  | .iPAddress n, .iPAddress c => IpWithin n c
+  | .directoryName n, .directoryName c => DnWithin M n c
+  | g, c =>
+    g.form = c.form ∧
+    (g.form = .otherName ∨ g.form = .x400Address ∨ g.form = .ediPartyName ∨ g.form = .registeredID) ∧
+    M.otherWithin g c
+
+def GeneralSubtree.Unbounded (t : GeneralSubtree) : Prop := t.minimum = 0 ∧ t.maximum = none
+
+/-- Name `g` lies in subtree `t`. -/
+def SubtreeWithin (M : NameMatching) (g : GeneralName) (t : GeneralSubtree) : Prop :=
+  (t.Unbounded ∧ Within M g t.base) ∨ (¬ t.Unbounded ∧ M.boundedWithin g t)
+
+/-- The application processes subtree `t`: its name form (4.2.1.10, at
+`.constraint` in `Recognition`) and, when it has a minimum other than zero
+or a maximum, those fields. -/
+def Recognition.ProcessesSubtree (R : Recognition) (t : GeneralSubtree) : Prop :=
+  R.ProcessesName .constraint t.base ∧ (t.Unbounded ∨ R.processesSubtreeBounds = true)
+
+/-- The emailAddress attribute values in the subject (4.1.2.6). -/
+def Parsed.SubjectEmail (q : Parsed) (c : Bytes) : Prop :=
+  ∃ r ∈ q.tbs.subject, ∃ a ∈ r, a.type = oidEmailAddress ∧ a.value = Str.der ⟨.ia5, c⟩
+
+/-- The names of certificate `q` that name constraints apply to (4.2.1.10):
+"Restrictions apply to the subject distinguished name and apply to subject
+alternative names". The subject is a directoryName when non-empty
+("Restrictions of the form directoryName MUST be applied to the subject
+field in the certificate (when the certificate includes a non-empty
+subject field) and to any names of type directoryName in the
+subjectAltName extension"); every subjectAltName entry is one, of its own
+form (so "Restrictions of the form x400Address MUST be applied to any names
+of type x400Address in the subjectAltName extension"); and without a
+subjectAltName each emailAddress of the subject is an rfc822Name ("When
+constraints are imposed on the rfc822Name name form, but the certificate
+does not include a subject alternative name, the rfc822Name constraint MUST
+be applied to the attribute of type emailAddress in the subject
+distinguished name"). -/
+def Parsed.ConstrainedName (q : Parsed) (g : GeneralName) : Prop :=
+  (q.tbs.subject ≠ [] ∧ g = .directoryName q.tbs.subject) ∨
+  (∃ gs, q.HasV (.subjectAltName gs) ∧ g ∈ gs) ∨
+  (¬ q.HasOid oidSubjectAltName ∧ ∃ c, q.SubjectEmail c ∧ g = .rfc822Name c)
+
+/-- `q` holds a name of form `f` that name constraints apply to. -/
+def Parsed.HasConstrainedForm (q : Parsed) (f : NameForm) : Prop :=
+  ∃ g, q.ConstrainedName g ∧ g.form = f
+
+/-- 6.1: "A certificate is self-issued if the same DN appears in the subject
+and issuer fields (the two DNs are the same if they match according to the
+rules specified in Section 7.1)." -/
+def Parsed.SelfIssued (M : NameMatching) (q : Parsed) : Prop := DnMatch M q.tbs.issuer q.tbs.subject
+
+/-- The subtrees of name constraints with permitted `pe` and excluded `ex`,
+in an extension of criticality `crit`, require rejecting certificate `q`
+(4.2.1.10), for an application with recognition `R` and comparisons `M`:
+
+* a critical extension constrains a name form the application does not
+  process, and `q` holds a name of that form ("If a name constraints
+  extension that is marked as critical imposes constraints on a particular
+  name form, and an instance of that name form appears in the subject field
+  or subjectAltName extension of a subsequent certificate, then the
+  application MUST either process the constraint or reject the
+  certificate");
+* a critical extension has a subtree with a minimum other than zero or a
+  maximum, the application does not process them, and `q` holds a name of
+  that subtree's form ("the application MUST either process these fields
+  or reject the certificate");
+* a name of `q` lies in a processed excluded subtree ("Any name matching a
+  restriction in the excludedSubtrees field is invalid regardless of
+  information appearing in the permittedSubtrees");
+* a name of `q` has a form for which processed permitted subtrees exist and
+  lies in none of them (all subject names "MUST be located" in the name
+  space the constraints indicate; "Restrictions apply only when the
+  specified name form is present");
+* a processed URI constraint exists and a subjectAltName URI of `q` has no
+  authority with a fully qualified host ("then the application MUST reject
+  the certificate"). -/
+def SubtreesMustReject (R : Recognition) (M : NameMatching) (crit : Bool)
+    (pe ex : Option (List GeneralSubtree)) (q : Parsed) : Prop :=
+  let InAny := fun (t : GeneralSubtree) =>
+    (∃ ts, pe = some ts ∧ t ∈ ts) ∨ (∃ ts, ex = some ts ∧ t ∈ ts)
+  (crit = true ∧ ∃ t, InAny t ∧ ¬ R.ProcessesName .constraint t.base ∧ q.HasConstrainedForm t.base.form) ∨
+  (crit = true ∧ R.processesSubtreeBounds = false ∧
+    ∃ t, InAny t ∧ ¬ t.Unbounded ∧ q.HasConstrainedForm t.base.form) ∨
+  (∃ ts t g, ex = some ts ∧ t ∈ ts ∧ R.ProcessesSubtree t ∧ q.ConstrainedName g ∧ SubtreeWithin M g t) ∨
+  (∃ ts g, pe = some ts ∧ q.ConstrainedName g ∧
+    (∃ t ∈ ts, R.ProcessesSubtree t ∧ t.base.form = g.form) ∧
+    ¬ ∃ t ∈ ts, R.ProcessesSubtree t ∧ t.base.form = g.form ∧ SubtreeWithin M g t) ∨
+  ((∃ t, InAny t ∧ R.ProcessesSubtree t ∧ t.base.form = .uniformResourceIdentifier) ∧
+    ∃ gs s, q.HasV (.subjectAltName gs) ∧ GeneralName.uniformResourceIdentifier s ∈ gs ∧
+      ¬ ∃ h, UriFqdnHost s.codes h)
+
+/-- Certificate `q`, which follows CA certificate `ca` in a path, must be
+rejected under `ca`'s name constraints. `final` says whether `q` is the
+last certificate of the path: "Name constraints are not applied to
+self-issued certificates (unless the certificate is the final certificate
+in the path)" (4.2.1.10). -/
+def NameConstraintsMustReject (R : Recognition) (M : NameMatching) (ca q : Parsed) (final : Bool) : Prop :=
+  ¬ (q.SelfIssued M ∧ final = false) ∧
+  ∃ crit pe ex, ca.Has crit (.nameConstraints pe ex) ∧ SubtreesMustReject R M crit pe ex q
+
+/-- Otherwise `q` is acceptable under `ca`'s name constraints: "If no name of
+the type is in the certificate, the certificate is acceptable" (4.2.1.10),
+and every name it holds lies in the permitted subtrees of its form and in
+no excluded subtree. -/
+def NameConstraintsAllow (R : Recognition) (M : NameMatching) (ca q : Parsed) (final : Bool) : Prop :=
+  ¬ NameConstraintsMustReject R M ca q final
+
+/-! ### What a distribution point denotes (4.2.1.13, 4.2.1.15) -/
+
+/-- The meaning of one DistributionPoint of cRLDistributionPoints (the
+complete CRL) or freshestCRL (the delta CRL; "The same conventions apply to
+both extensions", 4.2.1.15). Each name in `names` is a way to obtain the
+same CRL ("each name describes a different mechanism to obtain the same
+CRL"): for a directoryName "the entry for that directoryName contains the
+current CRL for the associated reasons and the CRL is issued by the
+associated cRLIssuer", and for a URI "the following semantics MUST be
+assumed: the URI is a pointer to the current CRL for the associated reasons
+and will be issued by the associated cRLIssuer" (4.2.1.13). -/
+structure CrlSource where
+  /-- The distribution point name; empty when distributionPoint is absent
+  (then the cRLIssuer names the directory entry where the CRL is located,
+  an issuer fact, `IssuanceContext.crlIssuerIsDirectoryEntry`). -/
+  names : List GeneralName
+  /-- The reason codes (ReasonFlags bits 1 to 8) the CRL covers. -/
+  reasons : Nat → Prop
+  /-- The names of "the entity that signs and issues the CRL". -/
+  crlIssuer : List GeneralName
+
+/-- The distribution point name of `d` in certificate `p` (4.2.1.13): a
+fullName is its general names; "If the DistributionPointName contains the
+single value nameRelativeToCRLIssuer, the value provides a distinguished
+name fragment. The fragment is appended to the X.500 distinguished name of
+the CRL issuer to obtain the distribution point name. If the cRLIssuer
+field in the DistributionPoint is present, then the name fragment is
+appended to the distinguished name that it contains; otherwise, the name
+fragment is appended to the certificate issuer distinguished name." The
+fragment becomes the last (least significant) RDN. A cRLIssuer without
+exactly one distinguished name gives a relative name no meaning (it breaks
+`CertRule.crlIssuerNotDirectoryName` or
+`CertRule.relativeNameWithSeveralCrlIssuers`). -/
+def Parsed.DistributionPointNames (p : Parsed) (d : DistributionPoint) (names : List GeneralName) : Prop :=
+  match d.distributionPoint with
+  | none => names = []
+  | some (.fullName gs) => names = gs
+  | some (.nameRelativeToCRLIssuer r) =>
+    (d.cRLIssuer = none ∧ names = [.directoryName (p.tbs.issuer ++ [r])]) ∨
+    (∃ gs n, d.cRLIssuer = some gs ∧ GeneralName.directoryName n ∈ gs ∧
+      (∀ m, GeneralName.directoryName m ∈ gs → m = n) ∧ names = [.directoryName (n ++ [r])])
+
+/-- Distribution point `d` of certificate `p` means `m` (4.2.1.13): its
+names as above; "If the DistributionPoint omits the reasons field, the CRL
+MUST include revocation information for all reasons", otherwise the
+asserted reasons; the CRL issuer is cRLIssuer when present, and otherwise
+the certificate issuer ("If the certificate issuer is not the CRL issuer,
+then the cRLIssuer field MUST be present and contain the Name of the CRL
+issuer"). -/
+def Parsed.DistributionPointMeans (p : Parsed) (d : DistributionPoint) (m : CrlSource) : Prop :=
+  p.DistributionPointNames d m.names ∧
+  (∀ i, m.reasons i ↔
+    1 ≤ i ∧ i ≤ 8 ∧ (d.reasons = none ∨ ∃ r, d.reasons = some r ∧ r.getD i false = true)) ∧
+  m.crlIssuer = d.cRLIssuer.getD [.directoryName p.tbs.issuer]
 
 /-! ### The validity period (4.1.2.5) -/
 
@@ -2421,7 +2754,7 @@ def Justified (R : Recognition) (input : Bytes) : Rejection → Prop
   | .mandatory m => ∃ p : Parsed, p.Valid R ∧ p.encode = input ∧ p.Must R m
   | .rule r =>
     ∃ p : Parsed, (p.Valid R ∨ p.Valid Recognition.full) ∧ p.encode = input ∧ p.Violates r
-  | .choice ch => ∃ p : Parsed, p.Valid R ∧ p.encode = input ∧ p.Uses ch
+  | .choice ch => ∃ p : Parsed, p.Valid R ∧ p.encode = input ∧ p.Uses R ch
 
 /-- A certificate parser for recognition set `R`:
 
@@ -2435,7 +2768,7 @@ def Justified (R : Recognition) (input : Bytes) : Rejection → Prop
 def ParserSpec (R : Recognition) (parse : Bytes → Except Rejection Parsed) : Prop :=
   (∀ input p, parse input = .ok p → p.Valid R ∧ p.encode = input ∧ ∀ m, ¬ p.Must R m) ∧
   (∀ input r, parse input = .error r → Justified R input r) ∧
-  (∀ p, p.Valid R → (∀ m, ¬ p.Must R m) → (∀ r, ¬ p.Violates r) → (∀ ch, ¬ p.Uses ch) →
+  (∀ p, p.Valid R → (∀ m, ¬ p.Must R m) → (∀ r, ¬ p.Violates r) → (∀ ch, ¬ p.Uses R ch) →
     parse p.encode = .ok p)
 
 /-- A certificate a conforming CA may issue: every section 4.2 extension
