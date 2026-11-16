@@ -40,10 +40,15 @@ Sources (cited as [APP] and [TCP] below):
    `LogStep`), the Read Device Identification stream and individual access
    rules with segmentation, and the [TCP] busy and gateway exceptions.
    `LocalStep` is what the device's own logic may change between requests.
-5. `decodeFrame`, `encodeAdu`, `ClientSend`, `ServerAduStep` and
-   `clientReceive` are the [TCP] MBAP layer: framing on the TCP byte stream,
-   what a client's request ADU must carry, the server's response header
-   rules, and the client's transaction matching and confirmation.
+5. `decodeFrame`, `encodeAdu`, `ClientSend`, `ServerFrameStep`,
+   `ServerAduStep`, `clientReceive` and `ClientStep` are the [TCP] MBAP
+   layer: framing on the TCP byte stream (an MBAP error discards the
+   indication), what a client's request ADU must carry, the server's
+   response header rules, and the client as a state machine over its pending
+   transactions ([TCP] 4.4.1 figures 11 and 12: user requests, responses,
+   response timer expiry with retries, send errors, no transaction
+   available, and the server closing the connection). `SeparateFlows` is the
+   connection rule of [TCP] 4.2.1 rule 5.
 
 ## Scope
 
@@ -66,9 +71,18 @@ exception 01.
   Its PDU is decoded as opaque MEI data with the MEI type echoed.
 * The formats and meanings of user-defined function codes (65-72, 100-110):
   [APP] section 5 leaves them to the user. They decode as opaque data.
-* TCP connection management ([TCP] 4.2: connection pools, keep-alive,
-  access control, port 502) and the [TCP] section 5 implementation
-  guideline: these are local policy and sample code, not rules on messages.
+* From [TCP] 4.2: the connection pools, keep-alive, access control and
+  port 502 of 4.2.2-4.2.4, and implementation rules 1 and 3 of 4.2.1
+  ("it is recommended" to manage connections automatically and to open few
+  connections). These recommend how a device manages its sockets; they put
+  no rule on which bytes are sent or how a message is answered. Rules 2
+  (the client accepts a close request from the server and closes the
+  connection: `ClientStep` on `closeRequest`), 4 (`ClientPendingOk`), 5
+  (`SeparateFlows`) and 6 (`OneAduPerSegment`) are in scope. Rule 2's
+  first sentence (keep the connection open rather than open one per
+  transaction) is a recommendation and is left out with rules 1 and 3.
+* The [TCP] section 5 implementation guideline: its objective is "to propose an
+  example of a messaging service implementation", not a rule on messages.
 
 ## Points where the documents disagree or are silent
 
@@ -91,8 +105,38 @@ exception 01.
   figure 18) they answer 01.
 * Fixed one-byte requests (07, 11, 12, 17) list only exceptions 01 and 04;
   a PDU of the wrong length for them may get either.
-* Requests with function code 0 or 128-255, and empty or over-long PDUs,
-  have no response defined. The spec only forbids a normal response.
+* [TCP] 4.4.2.2: "The function code is first controlled : in case of
+  invalidity a MODBUS exception response is built (Exception code 1 :
+  Invalid function)". For function code 0 that response is 80 01. For a
+  function code of 128-255 the exception function code "request function
+  code + 0x80" ([APP] 4.5, 7) does not fit in a byte, and [APP] 4.1 reserves
+  128-255 for exception responses, so the two documents conflict. The
+  allowed choices are no response, or exception 01 sent with the function
+  code byte as received (its exception bit, 0x80, is already set), the only
+  byte that is in the exception range and keeps the request's code. The same
+  form is used for the busy and gateway exceptions such a PDU may get.
+* An empty PDU or one over 253 bytes cannot arrive over TCP: its MBAP Length
+  would be 1 or above 254, an "Error on MBAP", and the indication is
+  discarded ([TCP] figure 16, `ServerFrameStep`). Such a PDU gets no
+  response.
+* [APP] 6.8.1 sub-function 14 clears the overrun counter "and reset the
+  error flag" without saying where the flag is kept. It is
+  `CommState.overrunFlag`; a device may also show it as one bit of its
+  device-defined diagnostic register (`Capabilities.overrunFlagBit`), which
+  sub-function 14 then clears. A character overrun does not occur on TCP, so
+  no message sets the flag. Whether Restart Communications, which
+  initializes the port, also resets the flag is not said; both are allowed.
+* Figure 11 of [TCP] joins "Confirmation error" and response timer expiry at
+  one retry decision ("Retries number not reached" or "reached"), while
+  [TCP] 4.4.1.3 says a bad response is "signaled to the user application
+  using a Negative Confirmation". Below the retry limit a client may do
+  either; at the limit it confirms negatively. Whether a retry reuses the
+  Transaction Identifier is not said; both are allowed.
+* [APP] figure 30 checks "Function code supported" (01) before the Read
+  Device ID code (03), and an unsupported MEI type answers 01 like an
+  unsupported Diagnostics sub-function (figure 18). So a malformed Read
+  Device Identification request (illegal code, wrong length) gets 01 from a
+  device that does not support MEI type 14 and 03 from one that does.
 * [APP] 6.9 exempts "poll commands" from the event counter without defining
   them. The server model carries a device-defined `isPoll` predicate.
 * Return Query Data: the [APP] 6.8 table gives the data as "N x 2 Bytes",
@@ -465,6 +509,15 @@ def ReadDevIdCode.ofNat? : Nat → Option ReadDevIdCode
   | 1 => some .basic | 2 => some .regular | 3 => some .extended
   | 4 => some .specific | _ => none
 
+/-- The category of an object id ([APP] 6.21 table): 0x00-0x02 basic (1),
+0x03-0x7F regular (2), 0x80-0xFF extended (3). -/
+def objCategory (id : Nat) : Nat := if id ≤ 0x02 then 1 else if id ≤ 0x7F then 2 else 3
+
+/-- The identification level a stream access asks for: "01: request to get
+the basic device identification", 02 regular, 03 extended ([APP] 6.21). -/
+def ReadDevIdCode.level : ReadDevIdCode → Nat
+  | .basic => 1 | .regular => 2 | .extended => 3 | .specific => 0
+
 /-- A decoded request PDU. Addresses are PDU addresses 0-65535 ([APP] 4.4);
 16-bit values are 0-65535. -/
 inductive Request where
@@ -570,6 +623,9 @@ inductive RequestError where
   /-- Read Device ID code other than 01-04 ([APP] 6.21: "An exception code
   03 is sent back in the response if the Read device ID code is illegal"). -/
   | illegalReadDevIdCode
+  /-- A Read Device Identification request (MEI type 14) that is not exactly
+  the Read Device ID code and the Object Id ([APP] 6.21 request table). -/
+  | devIdLengthMismatch
   /-- Read File Record whose expected response exceeds 253 bytes ([APP] 6.14:
   "must not exceed the allowable length of the MODBUS PDU : 253 bytes"). -/
   | responseTooLong
@@ -731,7 +787,7 @@ def decodeRequest (pdu : Bytes) : Except RequestError Request :=
                   match ReadDevIdCode.ofNat? code.toNat with
                   | some c => .ok (.readDeviceIdentification c obj.toNat)
                   | none => .error .illegalReadDevIdCode
-              | _ => .error .lengthMismatch
+              | _ => .error .devIdLengthMismatch
             else .error .reservedMeiType
         | [] => .error .lengthMismatch
     | _ => .ok (.other fc d)
@@ -917,12 +973,27 @@ inductive ResponseError where
   /-- "If MoreFollows = 00, must be set to 00" ([APP] 6.21). -/
   | nextObjectIdNotZero
   /-- Individual access: More Follows must be 00 and Number Of Objects 1,
-  and the object is the requested one ([APP] 6.21). -/
+  and the object is the requested one ([APP] 6.21); the conformity level
+  must be one with individual access (0x81-0x83), since a level of
+  0x01-0x03 means "stream access only". -/
   | badIndividualAccess
+  /-- Stream access: an object of a category above the requested level or
+  above the conformity level the response states. "If the server device is
+  asked for a description level higher that its conformity level, It must
+  respond in accordance with its actual conformity level" ([APP] 6.21): a
+  server answers at most at the level asked for and at most at its own. -/
+  | objectAboveLevel
   /-- An object 0x00-0x06 whose value is not an ASCII string ([APP] 6.21). -/
   | notAscii
+  /-- An object id of 0x07-0x7F, which the [APP] 6.21 object table marks
+  "Reserved": not an object a device may define (`reservedObjectId`). -/
+  | reservedObjectId
   /-- Force Listen Only Mode: "No Response Returned" ([APP] 6.8.1). -/
   | noNormalResponseDefined
+  /-- An MBAP Protocol Identifier other than 0x0000 in a response ([TCP]
+  4.4.1.3, "the Protocol Identifier that must be 0x0000"). Set by
+  `clientReceive`, not by the PDU decoder. -/
+  | badProtocolId
   deriving DecidableEq, Repr
 
 def statusBusy (s1 s0 : Byte) : Option Bool :=
@@ -953,6 +1024,11 @@ def parseObjects : Nat → Bytes → Option (List (Nat × Bytes))
 /-- Objects 0x00-0x06 are "ASCII String" ([APP] 6.21 object table). -/
 def objectValueOk (o : Nat × Bytes) : Bool :=
   if o.1 ≤ 0x06 then o.2.all (·.toNat < 0x80) else true
+
+/-- Object ids 0x07-0x7F: "0x07 ... 0x7F Reserved" in the [APP] 6.21 object
+table. The defined ids are 0x00-0x06 (Basic and Regular) and the private
+range "[0x80 - 0xFF]" (Extended). -/
+def reservedObjectId (id : Nat) : Bool := decide (0x07 ≤ id ∧ id ≤ 0x7F)
 
 def conformityOk (n : Nat) : Bool :=
   n = 0x01 || n = 0x02 || n = 0x03 || n = 0x81 || n = 0x82 || n = 0x83
@@ -1106,8 +1182,14 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
           else match parseObjects num.toNat objs with
             | none => .error .lengthMismatch
             | some os =>
-                if code = .specific ∧ ¬ (more.toNat = 0 ∧ os.map Prod.fst = [obj]) then
+                if os.any (fun o => reservedObjectId o.1) then .error .reservedObjectId
+                else if code = .specific ∧
+                    ¬ (more.toNat = 0 ∧ os.map Prod.fst = [obj] ∧ 0x80 ≤ conf.toNat) then
                   .error .badIndividualAccess
+                else if code ≠ .specific ∧
+                    ¬ os.all (fun o => decide (objCategory o.1 ≤ code.level) &&
+                                       decide (objCategory o.1 ≤ conf.toNat % 0x80)) then
+                  .error .objectAboveLevel
                 else if os.all objectValueOk = false then .error .notAscii
                 else .ok (.readDeviceIdentification
                   { code := code, conformity := conf.toNat, moreFollows := more.toNat = 0xFF,
@@ -1199,7 +1281,9 @@ structure DataModel.WellFormed (m : DataModel) : Prop where
   /-- "Basic Device Identification. All objects of this category are
   mandatory : VendorName, Product code, and revision number" ([APP] 6.21). -/
   basicObjects : ∀ i, i ≤ 2 → (m.deviceObjects i).isSome
-  objectIds : ∀ i, (m.deviceObjects i).isSome → i ≤ 0xFF
+  /-- Only defined ids: 0x00-0x06 and the private range 0x80-0xFF; "0x07 ...
+  0x7F Reserved" ([APP] 6.21 object table). -/
+  objectIds : ∀ i, (m.deviceObjects i).isSome → i ≤ 0xFF ∧ reservedObjectId i = false
   ascii : ∀ i v, i ≤ 0x06 → m.deviceObjects i = some v → ∀ b ∈ v, b.toNat < 0x80
   /-- "An object is indivisible, therefore any object must have a size
   consistent with the size of transaction response" ([APP] 6.21): one object
@@ -1227,6 +1311,8 @@ structure CommState where
   eventLog : List CommEvent
   /-- The ASCII end of message delimiter ([APP] 6.8.1 sub-function 03). -/
   asciiDelimiter : Byte
+  /-- The overrun "error flag" that sub-function 14 resets ([APP] 6.8.1). -/
+  overrunFlag : Bool
 
 /-- An item of the primary tables ([APP] 4.3), or one of the eight Exception
 Status outputs, which are output references of the device ([APP] 6.7: "the
@@ -1253,11 +1339,36 @@ structure Capabilities where
   isGateway : Bool
   /-- The "poll commands" of [APP] 6.9 (not defined by the documents). -/
   isPoll : Request → Bool
+  /-- The bit of the device-defined diagnostic register ([APP] 6.8.1
+  sub-function 02) that shows the overrun error flag, if the device keeps
+  the flag there. -/
+  overrunFlagBit : Option (Fin 16)
+  /-- "The maximum number of simultaneous MODBUS requests the server can
+  accept ... is called "NumberMaxOfSeverTransaction" and must be described
+  as one of the MODBUS server features" ([TCP] 4.4.2.1). -/
+  maxServerTransactions : Nat
+
+/-- "It may have a value from 1 to 16 depending on the device capabilities"
+([TCP] 4.4.2.1). -/
+structure Capabilities.WellFormed (c : Capabilities) : Prop where
+  maxServerTransactions : 1 ≤ c.maxServerTransactions ∧ c.maxServerTransactions ≤ 16
 
 structure Server where
   caps : Capabilities
   data : DataModel
   comm : CommState
+  /-- The MODBUS transactions held by other requests the server is serving
+  at the same time ([TCP] 4.4.2.1: "The MODBUS server can accept to serve
+  simultaneously several MODBUS requests"). Each holds one from its
+  instantiation ([TCP] figure 16 "Instantiate a MB Transaction") to its
+  response; see `TransactionInstantiated` and `TransactionReleased`. -/
+  openTransactions : Nat
+  /-- The function codes the server is at present "in the wrong state to
+  process a request of this type, for example because it is unconfigured
+  and is being asked to return register values" ([APP] 7, exception 01).
+  Which states these are is device defined; the device's own logic changes
+  it (`LocalStep`). -/
+  wrongStateFor : Nat → Bool
 
 /-- The items `start, start+1, ..., start+qty-1` of a table, if all exist. -/
 def readRange {α : Type} (t : Nat → Option α) (start qty : Nat) : Option (List α) :=
@@ -1280,13 +1391,6 @@ Register length == OK", with exception 02. -/
 def FileSubOk (m : DataModel) (refType : Byte) (file recNo len : Nat) : Prop :=
   refType.toNat = 6 ∧ 1 ≤ file ∧ file ≤ 0xFFFF ∧ recNo ≤ 0x270F ∧ recNo + len ≤ 10000 ∧
   ∀ i, i < len → (m.fileRecords file (recNo + i)).isSome
-
-/-- The category of an object id ([APP] 6.21 table): 0x00-0x02 basic (1),
-0x03-0x7F regular (2), 0x80-0xFF extended (3). -/
-def objCategory (id : Nat) : Nat := if id ≤ 0x02 then 1 else if id ≤ 0x7F then 2 else 3
-
-def ReadDevIdCode.level : ReadDevIdCode → Nat
-  | .basic => 1 | .regular => 2 | .extended => 3 | .specific => 0
 
 /-- Exception 02 checks ([APP] figures 11-30). -/
 def AddressOk (m : DataModel) : Request → Prop
@@ -1407,7 +1511,21 @@ def RestartComm (s s' : Server) : Prop :=
   s'.comm.listenOnly = false ∧
   (s'.comm.eventCounter = 0 ∨ s'.comm.eventCounter = 1) ∧
   (s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∨ s'.comm.asciiDelimiter = 0x0A) ∧
-  s'.comm.busy = s.comm.busy
+  s'.comm.busy = s.comm.busy ∧
+  -- the port is initialized: whether that resets the overrun flag is not said
+  (s'.comm.overrunFlag = s.comm.overrunFlag ∨ s'.comm.overrunFlag = false)
+
+/-- The diagnostic register with bit `i` cleared. -/
+def clearBit16 (r : Nat) (i : Fin 16) : Nat :=
+  if r / 2 ^ i.val % 2 = 1 then r - 2 ^ i.val else r
+
+/-- The diagnostic register after Clear Overrun Counter and Flag: the bit
+that shows the flag, if the device keeps one, is cleared; the rest stays
+([APP] 6.8.1 sub-function 14). -/
+def overrunClearedRegister (c : Capabilities) (r : Nat) : Nat :=
+  match c.overrunFlagBit with
+  | none => r
+  | some i => clearBit16 r i
 
 /-- The items a request writes ([APP] 6.5, 6.6, 6.11, 6.12, 6.16, 6.17). -/
 def Request.targets : Request → Item → Prop
@@ -1554,8 +1672,11 @@ after a request that executed without exception. Only Restart
 Communications, Clear Counters and Diagnostic Register ("The goal is to
 clear all counters and the diagnostic register"; the event counter "can be
 reset" by it, [APP] 6.9), Change ASCII Input Delimiter and Force Listen
-Only Mode change them beyond the event counter rule. -/
+Only Mode change them beyond the event counter rule; Clear Overrun Counter
+and Flag ("reset the error flag") resets the overrun flag and the register
+bit that shows it. -/
 def CommEffect (s : Server) (req : Request) (s' : Server) : Prop :=
+  let keepFlag := s'.comm.overrunFlag = s.comm.overrunFlag
   let keepBusyReg :=
     s'.comm.busy = s.comm.busy ∧ s'.comm.diagnosticRegister = s.comm.diagnosticRegister
   match req with
@@ -1563,16 +1684,21 @@ def CommEffect (s : Server) (req : Request) (s' : Server) : Prop :=
   | .diagnostics .clearCountersAndDiagnosticRegister =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.busy = s.comm.busy ∧
       s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ s'.comm.diagnosticRegister = 0 ∧
-      (s'.comm.eventCounter = 0 ∨ s'.comm.eventCounter = 1)
+      (s'.comm.eventCounter = 0 ∨ s'.comm.eventCounter = 1) ∧ keepFlag
+  | .diagnostics .clearOverrunCounterAndFlag =>
+      s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.busy = s.comm.busy ∧
+      s'.comm.diagnosticRegister = overrunClearedRegister s.caps s.comm.diagnosticRegister ∧
+      s'.comm.overrunFlag = false ∧
+      s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ EventCounterRule s req s'
   | .diagnostics (.changeAsciiInputDelimiter c) =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ keepBusyReg ∧ s'.comm.asciiDelimiter = c ∧
-      EventCounterRule s req s'
+      keepFlag ∧ EventCounterRule s req s'
   | .diagnostics .forceListenOnly =>
       s'.comm.listenOnly = true ∧ keepBusyReg ∧ s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
-      EventCounterRule s req s'
+      keepFlag ∧ EventCounterRule s req s'
   | _ =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ keepBusyReg ∧
-      s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ EventCounterRule s req s'
+      s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ keepFlag ∧ EventCounterRule s req s'
 
 /-- The outcome of a request. -/
 inductive Outcome where
@@ -1596,13 +1722,14 @@ def Outcome.exceptionIn (out : Outcome) (codes : List ExceptionCode) : Bool :=
   | _ => false
 
 /-- No action was taken: the data, the mode, the busy status, the event
-counter ("not incremented for exception responses"), the diagnostic register
-and the delimiter are unchanged. -/
+counter ("not incremented for exception responses"), the diagnostic register,
+the delimiter and the overrun flag are unchanged. -/
 def NoAction (s s' : Server) : Prop :=
   s'.data = s.data ∧ s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.busy = s.comm.busy ∧
   s'.comm.eventCounter = s.comm.eventCounter ∧
   s'.comm.diagnosticRegister = s.comm.diagnosticRegister ∧
-  s'.comm.asciiDelimiter = s.comm.asciiDelimiter
+  s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
+  s'.comm.overrunFlag = s.comm.overrunFlag
 
 /-- The exception a decode error calls for. -/
 def RaisesFor (c : Capabilities) (fc : Nat) : RequestError → ExceptionCode → Prop
@@ -1611,6 +1738,12 @@ def RaisesFor (c : Capabilities) (fc : Nat) : RequestError → ExceptionCode →
   -- figure 18: sub-function support is checked before the data value
   | .illegalDiagnosticData sub, x =>
       x = (if c.supportsDiag sub then .illegalDataValue else .illegalFunction)
+  -- figure 30: "Function code supported" (here MEI type 14, as in figure 18
+  -- for a sub-function) is checked before the Read Device ID code
+  | .illegalReadDevIdCode, x =>
+      x = (if c.supportsMei 0x0E then .illegalDataValue else .illegalFunction)
+  | .devIdLengthMismatch, x =>
+      x = (if c.supportsMei 0x0E then .illegalDataValue else .illegalFunction)
   | .responseTooLong, x => x = .illegalDataAddress ∨ x = .illegalDataValue
   | .lengthMismatch, x =>
       if fc = 7 ∨ fc = 11 ∨ fc = 12 ∨ fc = 17 then x ∈ functionExceptions fc
@@ -1620,7 +1753,9 @@ def RaisesFor (c : Capabilities) (fc : Nat) : RequestError → ExceptionCode →
   | .invalidFunctionCode _, _ => False
   | _, x => x = .illegalDataValue
 
-/-- Errors for which the documents define no response. -/
+/-- Errors that get no response: an empty or over-long PDU fails the MBAP
+check and is discarded ([TCP] figure 16). An invalid function code is
+handled in `RegularStep` before decoding. -/
 def RequestError.unanswered : RequestError → Bool
   | .empty | .pduTooLong | .invalidFunctionCode _ => true
   | _ => false
@@ -1633,8 +1768,11 @@ def Request.usesFileExceptions : Request → Bool
 function", "ExceptionCode = 4, 5, 6"; 08 for function codes 20 and 21,
 [APP] 7). -/
 def ExecStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Prop :=
+  -- a partly done Clear Overrun Counter and Flag may have reset the flag
   let keep := s'.comm.listenOnly = s.comm.listenOnly ∧
-    s'.comm.eventCounter = s.comm.eventCounter ∧ s'.comm.asciiDelimiter = s.comm.asciiDelimiter
+    s'.comm.eventCounter = s.comm.eventCounter ∧ s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
+    (s'.comm.overrunFlag = s.comm.overrunFlag ∨
+     (req = .diagnostics .clearOverrunCounterAndFlag ∧ s'.comm.overrunFlag = false))
   let failure :=
     -- 04 "An unrecoverable error occurred while the server was attempting to
     -- perform the requested action": the action may be partly done, and the
@@ -1656,6 +1794,7 @@ def ExecStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Prop :
   -- are outside the sources; the event counter rule still holds
   | .other _ _ | .canopenGeneralReference _ =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
+      s'.comm.overrunFlag = s.comm.overrunFlag ∧
       (match out with
        | .normal _ => EventCounterRule s req s'
        | _ => s'.comm.eventCounter = s.comm.eventCounter)
@@ -1688,20 +1827,30 @@ def RequestStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Pro
      ExecStep s req s' out)
 
 /-- A request PDU outside Listen Only Mode ([APP] figure 9: "Validate function
-code" first). -/
+code" first; [TCP] 4.4.2.2: "The function code is first controlled : in case
+of invalidity a MODBUS exception response is built (Exception code 1 :
+Invalid function)"). Function code 0 is invalid ([APP] 4.1) and gets 01. A
+function code of 128-255 gets no response or 01 (see the header). A
+supported function code also gets 01 while the server is in the wrong state
+for it ([APP] 7: "It could also indicate that the server is in the wrong
+state to process a request of this type"). An empty or over-long PDU cannot
+pass the MBAP check ([TCP] figure 16) and gets no response. -/
 def RegularStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop :=
   match pdu with
-  | [] => (∀ r, out ≠ .normal r) ∧ NoAction s s'
+  | [] => out = .silent ∧ NoAction s s'
   | fcb :: _ =>
     let fc := fcb.toNat
-    if fc = 0 ∨ 0x80 ≤ fc then (∀ r, out ≠ .normal r) ∧ NoAction s s'
-    else if s.caps.supportsFunction fc = false then
+    if pdu.length > maxPduLength then out = .silent ∧ NoAction s s'
+    else if fc = 0 then out = .exception .illegalFunction ∧ NoAction s s'
+    else if 0x80 ≤ fc then
+      (out = .silent ∨ out = .exception .illegalFunction) ∧ NoAction s s'
+    else if s.caps.supportsFunction fc = false ∨ s.wrongStateFor fc = true then
       out = .exception .illegalFunction ∧ NoAction s s'
     else
       match decodeRequest pdu with
       | .error e =>
           NoAction s s' ∧
-          (if e.unanswered then ∀ r, out ≠ .normal r
+          (if e.unanswered then out = .silent
            else ∃ x, RaisesFor s.caps fc e x ∧ out = .exception x)
       | .ok req => RequestStep s req s' out
 
@@ -1818,30 +1967,57 @@ def LogStep (s : Server) (pdu : Bytes) (out : Outcome) (s' : Server) : Prop :=
      ((¬ ∃ cl, Restarted s pdu out s' cl) ∧ ¬ Entered s s' ∧
         s'.comm.eventLog = pushEvent snd log1))
 
-/-- The server. Besides the regular path, a server may answer any request
-with 06 SERVER DEVICE BUSY when it has no transaction free ([TCP] 4.4.2.2:
-"In case of no more transactions available, the server builds a MODBUS
-exception response (Exception code 6 : Server Busy)"), and a gateway with 0A
-or 0B ([APP] 7). Every message updates the counters and the event log. The
-capabilities never change. -/
+/-- No transaction is available: the other requests the server is serving
+hold all `NumberMaxOfSeverTransaction` of them ([TCP] 4.4.2.1, figure 16
+"[No Transaction available]"). -/
+abbrev NoTransactionFree (s : Server) : Prop :=
+  s.caps.maxServerTransactions ≤ s.openTransactions
+
+/-- The server, for one request from its indication to its response. After
+the MBAP check (so only for a PDU of 1-253 bytes) the server instantiates a
+transaction ([TCP] figure 16). When none is free it answers 06 SERVER DEVICE
+BUSY and does nothing else ([TCP] 4.4.2.2: "In case of no more transactions
+available, the server builds a MODBUS exception response (Exception code 6 :
+Server Busy)"). Otherwise the request holds a transaction for the length of
+the step and releases it, and a gateway may answer 0A or 0B ([APP] 7) in
+place of the regular path. The other 06 case, a long-duration program
+command in progress, is in `ExecStep`. Every message updates the counters
+and the event log. The capabilities, the transactions held by other
+requests and the wrong-state function codes do not change. -/
 def ServerStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop :=
-  s'.caps = s.caps ∧ CounterStep s pdu out s' ∧ LogStep s pdu out s' ∧
+  s'.caps = s.caps ∧ s'.openTransactions = s.openTransactions ∧
+  s'.wrongStateFor = s.wrongStateFor ∧
+  CounterStep s pdu out s' ∧ LogStep s pdu out s' ∧
   if s.comm.listenOnly = true then ListenOnlyStep s pdu s' out
+  else if pdu ≠ [] ∧ pdu.length ≤ maxPduLength ∧ NoTransactionFree s then
+    out = .exception .serverDeviceBusy ∧ NoAction s s'
   else
-    (out = .exception .serverDeviceBusy ∧ NoAction s s') ∨
-    (s.caps.isGateway = true ∧
+    (pdu ≠ [] ∧ pdu.length ≤ maxPduLength ∧ s.caps.isGateway = true ∧
        (out = .exception .gatewayPathUnavailable ∨
         out = .exception .gatewayTargetDeviceFailedToRespond) ∧ NoAction s s') ∨
     RegularStep s pdu s' out
 
+/-- Another request's indication passed the MBAP check and instantiated a
+transaction while a free one was left ([TCP] figure 16 "[Transaction
+available]"); it holds it until its response. Nothing else changes. -/
+def TransactionInstantiated (s s' : Server) : Prop :=
+  s.openTransactions < s.caps.maxServerTransactions ∧
+  s' = { s with openTransactions := s.openTransactions + 1 }
+
+/-- A request served at the same time sent its response and released its
+transaction. Nothing else changes. -/
+def TransactionReleased (s s' : Server) : Prop :=
+  0 < s.openTransactions ∧ s' = { s with openTransactions := s.openTransactions - 1 }
+
 /-- What the device's own logic may change between requests: the values of
 its data (inputs follow the process, and its program may write any item and
 the Run Indicator Status of [APP] 6.13), the busy status as program commands
-complete ([APP] 6.9), and the device-defined diagnostic register ([APP]
-6.8.1 sub-function 02). The items that exist, the identification objects,
+complete ([APP] 6.9), the device-defined diagnostic register ([APP]
+6.8.1 sub-function 02), and the function codes it is in the wrong state for
+([APP] 7 exception 01, for example as it becomes configured). The items that exist, the identification objects,
 the conformity level, the capabilities, the mode, the event counter, the
-Diagnostics counters, the event log and the delimiter change only with
-messages. -/
+Diagnostics counters, the event log, the delimiter and the overrun flag (a
+character overrun does not occur on TCP) change only with messages. -/
 def LocalStep (s s' : Server) : Prop :=
   s'.caps = s.caps ∧
   (∀ a, (s'.data.coils a).isSome = (s.data.coils a).isSome) ∧
@@ -1852,7 +2028,8 @@ def LocalStep (s s' : Server) : Prop :=
   s'.data.deviceObjects = s.data.deviceObjects ∧ s'.data.conformity = s.data.conformity ∧
   s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.eventCounter = s.comm.eventCounter ∧
   s'.comm.counters = s.comm.counters ∧ s'.comm.eventLog = s.comm.eventLog ∧
-  s'.comm.asciiDelimiter = s.comm.asciiDelimiter
+  s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ s'.comm.overrunFlag = s.comm.overrunFlag ∧
+  s'.openTransactions = s.openTransactions
 
 /-- Invariants of the communication state: 16-bit counters and register,
 "The event bytes field contains 0-64 bytes" ([APP] 6.10). -/
@@ -1915,14 +2092,19 @@ def decodeFrame (bs : Bytes) : Frame :=
 Identifier "copied as it was given within the received MODBUS request",
 Length "the size of the MODBUS PDU plus the Unit Identifier byte" (by
 `encodeAdu`), Protocol Identifier 0x0000, and the request's Transaction
-Identifier. -/
+Identifier. The exception function code is the request's + 0x80 ([APP] 4.5,
+7); for a request code of 128-255, where that does not fit in a byte, it is
+the code as received (see the header). -/
+def exceptionFcByte (fcb : Byte) : Byte :=
+  if fcb.toNat < 0x80 then fcb + 0x80 else fcb
+
 def ResponseAdu (req : Adu) (out : Outcome) (rsp : Option Adu) : Prop :=
   match out with
   | .silent => rsp = none
   | .exception c =>
-      ∃ fcb rest, req.pdu = fcb :: rest ∧ fcb.toNat < 0x80 ∧
+      ∃ fcb rest, req.pdu = fcb :: rest ∧
         rsp = some { transactionId := req.transactionId, protocolId := 0, unitId := req.unitId,
-                     pdu := [fcb + 0x80, c.toByte] }
+                     pdu := [exceptionFcByte fcb, c.toByte] }
   | .normal r =>
       ∃ q b, decodeRequest req.pdu = .ok q ∧ EncodesResponse q (.normal r) b ∧
         rsp = some { transactionId := req.transactionId, protocolId := 0, unitId := req.unitId,
@@ -1935,6 +2117,17 @@ def ServerAduStep (s : Server) (req : Adu) (s' : Server) (rsp : Option Adu) : Pr
   if req.protocolId ≠ 0 then rsp = none ∧ s' = s
   else ∃ out, ServerStep s req.pdu s' out ∧ ResponseAdu req out rsp
 
+/-- The server on what `decodeFrame` finds at the head of its receive
+stream. [TCP] figure 16: "Parse the MBAP header -> [Error on MBAP] -> MB
+Indication discarded": an MBAP Length outside 2-254 gets no response, no
+transaction is instantiated, and the server is unchanged. A whole ADU goes
+to `ServerAduStep`; an incomplete one waits for more bytes. -/
+def ServerFrameStep (s : Server) (f : Frame) (s' : Server) (rsp : Option Adu) : Prop :=
+  match f with
+  | .error _ => rsp = none ∧ s' = s
+  | .needMore => rsp = none ∧ s' = s
+  | .adu a _ => ServerAduStep s a s' rsp
+
 /-- "The MODBUS slave device addresses on serial line are assigned from 1 to
 247 (decimal). Address 0 is used as broadcast address" ([TCP] 4.4.1.2). -/
 def SerialSlaveAddress (u : Nat) : Prop := 1 ≤ u ∧ u ≤ 247
@@ -1943,14 +2136,6 @@ def SerialSlaveAddress (u : Nat) : Prop := 1 ≤ u ∧ u ≤ 247
 The value 0 is also accepted to communicate directly to a MODBUS/TCP device"
 ([TCP] 4.4.1.2). -/
 def DirectUnitId (u : Byte) : Prop := u = 0xFF ∨ u = 0x00
-
-/-- The client's outstanding requests on one connection: "at a time, on a TCP
-connection, this identifier must be unique"; the number outstanding is at
-most "NumberMaxOfClientTransaction", which "can take a value from 1 to 16"
-([TCP] 4.4.1.2, 4.2.1 rule 4). -/
-def ClientPendingOk (pending : List (Nat × Request)) (maxTransactions : Nat) : Prop :=
-  (pending.map Prod.fst).Nodup ∧ 1 ≤ maxTransactions ∧ maxTransactions ≤ 16 ∧
-  pending.length ≤ maxTransactions
 
 /-- The server a client addresses: one directly on TCP/IP, or the serial
 line slave with address `slave` behind a bridge or gateway ([TCP] 4.4.1.2). -/
@@ -1966,6 +2151,27 @@ def UnitIdOk : UnitTarget → Byte → Prop
   | .direct, u => DirectUnitId u
   | .gateway sl, u => (SerialSlaveAddress sl ∨ sl = 0) ∧ u.toNat = sl
 
+/-- A transaction the client has sent and not yet confirmed: "The
+instantiation of a MODBUS transaction that enables the Client to memorize
+all required information in order to bind later the response to the request
+and to send the confirmation to the user application" ([TCP] 4.4.1.2). It
+holds the Transaction Identifier, the request, its target and the number of
+retries sent so far (figure 11). -/
+structure Txn where
+  tid : Nat
+  req : Request
+  target : UnitTarget
+  retries : Nat
+  deriving DecidableEq, Repr
+
+/-- The client's outstanding requests on one connection: "at a time, on a TCP
+connection, this identifier must be unique"; the number outstanding is at
+most "NumberMaxOfClientTransaction", which "can take a value from 1 to 16"
+([TCP] 4.4.1.2, 4.2.1 rule 4). -/
+def ClientPendingOk (pending : List Txn) (maxTransactions : Nat) : Prop :=
+  (pending.map Txn.tid).Nodup ∧ 1 ≤ maxTransactions ∧ maxTransactions ≤ 16 ∧
+  pending.length ≤ maxTransactions
+
 /-- What a client sends for `req` to `target`, with `pending` the
 transactions outstanding on the connection: the bytes `encodeAdu a`, whose
 Length is "a byte count of the following fields, including the Unit
@@ -1975,32 +2181,189 @@ Identifier and data fields", with Protocol Identifier "0 = MODBUS protocol"
 time, on a TCP connection, this identifier must be unique"), and the Unit
 Identifier for the target ([TCP] 4.4.1.2). The new transaction is then
 pending, within NumberMaxOfClientTransaction ([TCP] 4.2.1). -/
-def ClientSend (pending : List (Nat × Request)) (maxTransactions : Nat) (target : UnitTarget)
+def ClientSend (pending : List Txn) (maxTransactions : Nat) (target : UnitTarget)
     (req : Request) (a : Adu) : Prop :=
   a.protocolId = 0 ∧ a.transactionId < 65536 ∧
-  a.transactionId ∉ pending.map Prod.fst ∧
+  a.transactionId ∉ pending.map Txn.tid ∧
   EncodesRequest req a.pdu ∧ UnitIdOk target a.unitId ∧
-  ClientPendingOk ((a.transactionId, req) :: pending) maxTransactions
+  ClientPendingOk (⟨a.transactionId, req, target, 0⟩ :: pending) maxTransactions
 
 inductive ClientReceive where
   /-- "If the Transaction Identifier doesn't refer to any MODBUS pending
   transaction, the response must be discarded." -/
   | discard
-  /-- A response to the pending transaction `tid`. -/
-  | confirmation (tid : Nat) (c : Confirmation)
-  /-- The Protocol Identifier "must be 0x0000". -/
-  | badProtocolId (tid : Nat)
+  /-- A response to the pending transaction `t`: "the response must be
+  parsed in order to send a MODBUS Confirmation to the User Application
+  (positive or negative confirmation)". -/
+  | confirmation (t : Txn) (c : Confirmation)
   deriving DecidableEq, Repr
 
-/-- The client on receiving a response ADU ([TCP] 4.4.1.3). The Unit
+/-- The client on receiving a response ADU ([TCP] 4.4.1.3). "After the
+verification of the Protocol Identifier that must be 0x0000": any other
+value is a response of incorrect format, a negative confirmation. The Unit
 Identifier from a directly connected server "is not significant ... and must
 be discarded", so it plays no part. -/
-def clientReceive (pending : List (Nat × Request)) (a : Adu) : ClientReceive :=
-  match pending.lookup a.transactionId with
+def clientReceive (pending : List Txn) (a : Adu) : ClientReceive :=
+  match pending.find? (fun t => t.tid = a.transactionId) with
   | none => .discard
-  | some req =>
-      if a.protocolId ≠ 0 then .badProtocolId a.transactionId
-      else .confirmation a.transactionId (confirm req a.pdu)
+  | some t =>
+      if a.protocolId ≠ 0 then .confirmation t (.negative .badProtocolId)
+      else .confirmation t (confirm t.req a.pdu)
+
+/-- The client on one connection ([TCP] 4.4.1, figure 11). The parameters
+NumberMaxOfClientTransaction ([TCP] 4.2.1) and the "Retries number" of
+figure 11 are the client's own; `connected` is whether its TCP connection
+to the server is open. -/
+structure Client where
+  maxTransactions : Nat
+  maxRetries : Nat
+  pending : List Txn
+  connected : Bool
+  deriving DecidableEq, Repr
+
+/-- "A MODBUS client can receive three events" ([TCP] 4.4.1.1), the error
+the TCP management gives back on a send, and the server's close request
+([TCP] 4.2.1 rule 2). -/
+inductive ClientEvent where
+  /-- "A new demand from the user application to send a request". -/
+  | demand (target : UnitTarget) (req : Request)
+  /-- "A response from the TCP management": a response ADU. -/
+  | response (a : Adu)
+  /-- "The expiration of a Time out due to a non-response" for the
+  transaction `tid` (figure 11 "Waiting_response_timer_expires"). -/
+  | timerExpired (tid : Nat)
+  /-- "The lower layer ( TCP management module) can give back an error due
+  to a TCP connection error, or some other errors" (figure 11 "[Send Not
+  OK]") for the transaction `tid`. -/
+  | sendFailed (tid : Nat)
+  /-- The server closes the connection ([TCP] 4.2.1 rule 2). -/
+  | closeRequest
+  deriving DecidableEq, Repr
+
+/-- Why a transaction is confirmed negatively. -/
+inductive NegativeReason where
+  /-- Figure 12: "[No Transaction available]" leads to "Send a negative
+  confirmation to the user application". -/
+  | noTransactionAvailable
+  /-- Figure 11: "[Send Not OK]". -/
+  | sendError
+  /-- Figure 11: the response timer expired and "[Retries number reached]". -/
+  | timeout
+  /-- [TCP] 4.4.1.3: "non expected function code" or "the format of the
+  response is incorrect". -/
+  | badResponse (e : ResponseError)
+  deriving DecidableEq, Repr
+
+inductive ClientAction where
+  /-- Send the request ADU `encodeAdu a` to the TCP management. -/
+  | send (a : Adu)
+  /-- A positive confirmation of transaction `tid` to the user application:
+  a normal or an exception response ([TCP] 4.4.1.3). -/
+  | positive (tid : Nat) (r : Response)
+  /-- A negative confirmation of `req` to the user application, with the
+  transaction it had, if one was instantiated. -/
+  | negative (req : Request) (tid : Option Nat) (why : NegativeReason)
+  /-- Close the TCP connection. -/
+  | closeConnection
+  deriving DecidableEq, Repr
+
+/-- The transactions other than `t`. -/
+def Client.without (c : Client) (t : Txn) : List Txn := c.pending.filter (fun u => u.tid ≠ t.tid)
+
+/-- The transaction ends with a negative confirmation and is no longer
+pending, so a later response with its Transaction Identifier is discarded
+([TCP] 4.4.1.3). -/
+def GiveUp (c : Client) (t : Txn) (why : NegativeReason) (c' : Client)
+    (acts : List ClientAction) : Prop :=
+  c'.pending = c.without t ∧ c'.connected = c.connected ∧
+  acts = [.negative t.req (some t.tid) why]
+
+/-- Figure 11: "[Retries number not reached]" leads to "Send MODBUS request"
+again. The retry is an ADU a client may send for the same request and
+target; whether it keeps the Transaction Identifier is not said, so any one
+unique among the other pending transactions is allowed. The connection is
+reopened if it was closed ("The connection can be reopened when required",
+[TCP] 4.2.1 rule 2). -/
+def Retry (c : Client) (t : Txn) (c' : Client) (acts : List ClientAction) : Prop :=
+  t.retries < c.maxRetries ∧
+  ∃ a, ClientSend (c.without t) c.maxTransactions t.target t.req a ∧
+    c'.pending = ⟨a.transactionId, t.req, t.target, t.retries + 1⟩ :: c.without t ∧
+    c'.connected = true ∧ acts = [.send a]
+
+/-- The client's steps ([TCP] 4.4.1, figures 11 and 12, 4.2.1 rule 2). Its
+parameters never change.
+* A demand: if a transaction is available (fewer than
+  NumberMaxOfClientTransaction pending), the request is sent and becomes
+  pending, reopening the connection if needed; otherwise the user
+  application gets a negative confirmation and nothing is sent.
+* A response: discarded when its Transaction Identifier is not pending;
+  otherwise a positive confirmation ends the transaction, and a negative one
+  ends it or, below the retry limit, leads to a retry (see the header).
+* Timer expiry: a retry below the retry limit, a negative confirmation at
+  it.
+* A send error: a negative confirmation.
+* A close request from the server: "the MODBUS client must be capable of
+  accepting a close request from the server and closing the connection"
+  ([TCP] 4.2.1 rule 2). The pending transactions stay; their timers decide
+  them. -/
+def ClientStep (c : Client) (ev : ClientEvent) (c' : Client) (acts : List ClientAction) : Prop :=
+  c'.maxTransactions = c.maxTransactions ∧ c'.maxRetries = c.maxRetries ∧
+  let same := c'.pending = c.pending ∧ c'.connected = c.connected
+  match ev with
+  | .demand target req =>
+      (c.pending.length < c.maxTransactions ∧
+         ∃ a, ClientSend c.pending c.maxTransactions target req a ∧
+           c'.pending = ⟨a.transactionId, req, target, 0⟩ :: c.pending ∧
+           c'.connected = true ∧ acts = [.send a]) ∨
+      (c.maxTransactions ≤ c.pending.length ∧ same ∧
+         acts = [.negative req none .noTransactionAvailable])
+  | .response a =>
+      match clientReceive c.pending a with
+      | .discard => same ∧ acts = []
+      | .confirmation t (.positive r) =>
+          c'.pending = c.without t ∧ c'.connected = c.connected ∧ acts = [.positive t.tid r]
+      | .confirmation t (.negative e) => GiveUp c t (.badResponse e) c' acts ∨ Retry c t c' acts
+  | .timerExpired tid =>
+      match c.pending.find? (fun t => t.tid = tid) with
+      | none => same ∧ acts = []
+      | some t => Retry c t c' acts ∨ (c.maxRetries ≤ t.retries ∧ GiveUp c t .timeout c' acts)
+  | .sendFailed tid =>
+      match c.pending.find? (fun t => t.tid = tid) with
+      | none => same ∧ acts = []
+      | some t => GiveUp c t .sendError c' acts
+  | .closeRequest => c'.pending = c.pending ∧ c'.connected = false ∧ acts = [.closeConnection]
+
+/-- The role an entity has on one TCP connection. -/
+inductive FlowRole where
+  | client
+  | server
+  deriving DecidableEq, Repr
+
+inductive AduKind where
+  | request
+  | response
+  deriving DecidableEq, Repr
+
+/-- [TCP] 4.2.1 rule 5: "In case of a bi-directional communication between
+two remote MODBUS entities ( each of them is client and server), it is
+necessary to open separate connections for the client data flow and for the
+server data flow." Each connection of an entity has one role. On a
+connection where it is the client it sends only requests and handles what it
+receives as responses (`ClientStep`); where it is the server it sends only
+responses and handles what it receives as indications (`ServerFrameStep`). -/
+def FlowAllows : FlowRole → (sent : Bool) → AduKind → Prop
+  | .client, true, k => k = .request
+  | .client, false, k => k = .response
+  | .server, true, k => k = .response
+  | .server, false, k => k = .request
+
+/-- An entity's connections, each with its one role, and the ADUs it sends
+(`true`) and receives (`false`) on them. -/
+def SeparateFlows {Conn : Type} (roles : List (Conn × FlowRole))
+    (traffic : List (Conn × Bool × AduKind)) : Prop :=
+  (roles.map Prod.fst).Nodup ∧
+  ∀ conn sent k, (conn, sent, k) ∈ traffic →
+    ∃ r, (conn, r) ∈ roles ∧ FlowAllows r sent k
 
 /-- Offsets at which the pieces of a list of byte strings start and end. -/
 def boundaries (xs : List Bytes) : List Nat := xs.scanl (fun acc x => acc + x.length) 0
@@ -2081,6 +2444,26 @@ example : decodeResponse (.readDeviceIdentification .basic 2)
     .ok (.normal (.readDeviceIdentification
       { code := .basic, conformity := 1, moreFollows := false, nextObjectId := 0,
         objects := [(2, [0x56, 0x32, 0x2E, 0x31, 0x31])] })) := by rfl
+-- [APP] 6.21: a basic (01) stream response may not carry an extended object
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    [0x2B, 0x0E, 0x01, 0x83, 0x00, 0x00, 0x01, 0x80, 0x01, 0x41] =
+    .error .objectAboveLevel := by rfl
+-- [APP] 6.21: individual access from a "stream access only" device
+example : decodeResponse (.readDeviceIdentification .specific 0)
+    [0x2B, 0x0E, 0x04, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x41] =
+    .error .badIndividualAccess := by rfl
+-- [APP] 6.21: object id 0x07 is reserved
+example : decodeResponse (.readDeviceIdentification .regular 7)
+    [0x2B, 0x0E, 0x02, 0x02, 0x00, 0x00, 0x01, 0x07, 0x01, 0x41] =
+    .error .reservedObjectId := by rfl
+example : decodeRequest [0x2B, 0x0E, 0x05, 0x00] = .error .illegalReadDevIdCode := by rfl
+example : decodeRequest [0x2B, 0x0E, 0x01] = .error .devIdLengthMismatch := by rfl
+-- [TCP] 4.4.2.2: function code 0 is answered 80 01
+example : exceptionFcByte 0x00 = 0x80 := by rfl
+example : exceptionFcByte 0x03 = 0x83 := by rfl
+-- [TCP] figure 16: an MBAP Length of 1 is an MBAP error
+example : decodeFrame [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF] = .error (.lengthTooSmall 1) := by
+  rfl
 -- [APP] 7: exception response to a read coils request
 example : decodeResponse (.readCoils 0x04A1 1) [0x81, 0x02] = .ok (.exception 0x81 0x02) := by rfl
 -- [TCP] 4.4.1.2 example header: transaction 0x1501, length 6, unit 0xFF
