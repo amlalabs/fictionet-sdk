@@ -4,11 +4,82 @@ namespace QuicEndpointSpec
 
 /- RFC 9000 sections 5.2 and 5.3: this is the endpoint at one UDP socket,
 including both client and server roles. Active means handed to a connection,
-not handshake complete. Packet authentication, recovery, frame processing,
-path validation and transport parameters belong to the connection neighbor.
-Vacant is absence from the table. Negotiation and reset reserve control rows.
-The endpoint has no stream, packet number, or connection ID rotation window.
-All definitions below are specifications, independent of a Rust translation. -/
+not handshake complete. Vacant is absence from the table. Negotiation and
+reset reserve control rows. All definitions below are specifications,
+independent of any translation of an implementation.
+
+Scope. The endpoint owns what RFC 9000 assigns to datagram routing:
+- the wire image of the routing fields (17.2, 17.2.1, 17.2.2, 17.2.5, 17.3);
+- routing by local ID and the server's alias for the client's original
+  destination ID (5.2, 5.2.1, 5.2.2, 7.2);
+- server admission, address validation tokens and the optional Retry
+  (8.1, 8.1.2, 8.1.3, 8.1.4, 14.1, 17.2.5);
+- the client's Retry and Version Negotiation handling, including abandoning
+  the attempt when no offered version is supported, and the single change
+  of destination ID on the first server Initial (6.2, 7.2, 17.2.5.2;
+  RFC 9368 section 2.1);
+- the destination ID the endpoint sends to, which the neighbor changes when
+  it processes the peer's NEW_CONNECTION_ID frames (5.1.1, 5.1.2, 19.15);
+- Version Negotiation responses, only in server mode (5.2.2, 6.1, 17.2.1;
+  RFC 9368 section 2.1);
+- address validation tokens: version, expiry and replay limits (8.1.3,
+  8.1.4; RFC 9369 section 5);
+- stateless reset detection, draining, and reset generation, including
+  after the endpoint lost state, since the reset key is static (10.2, 10.3);
+- counting the bytes received from each remote address on each connection,
+  processed or discarded (8.1, 9.3);
+- version 2 constants (RFC 9369 section 3).
+
+Obligations on the connection neighbor, stated where they are used:
+- packet protection, frames, recovery and the PTO it reports (RFC 9002);
+- reporting the outcome of every packet it is handed before an
+  unauthenticated row takes another datagram (`authenticated` or `failed`),
+  so the client rules of 6.2, 7.2 and 17.2.5.2 apply from the moment a
+  server packet is processed;
+- path validation, migration and the per-address anti-amplification limit,
+  using the validated flag and the per-address byte counts the endpoint
+  reports (8.1, 9.3);
+- the peer IDs it switches to: an ID the peer issued in NEW_CONNECTION_ID
+  and has not asked to retire, stopping use of every ID below an increased
+  Retire Prior To (5.1.2), never reusing an ID on a new path (9.5);
+- the set of peer reset tokens it installs: only tokens for peer IDs it has
+  used and not retired, on addresses it has recently sent to (10.3.1);
+- a server expands every UDP datagram carrying an ack-eliciting Initial to
+  at least 1200 bytes (14.1); the endpoint cannot see which packets are
+  ack-eliciting, so it does not check this;
+- a client discards, or closes with PROTOCOL_VIOLATION on, a server Initial
+  with a non-empty token (17.2.2); either choice is allowed there;
+- the version_information transport parameter (RFC 9369 section 4: an
+  endpoint that supports version 2 "MUST send, process, and validate" it):
+  a server's Available Versions list both versions this endpoint deploys,
+  1 and 0x6b3343cf (RFC 9368 section 3); a client that restarted after a
+  Version Negotiation packet (the `negotiated` flag of the restart report)
+  closes with VERSION_NEGOTIATION_ERROR if the server's Version Information
+  is missing, its Chosen Version differs from the client's, or the client
+  would have picked another version from the server's Available Versions
+  (RFC 9368 section 4).
+
+Left out, with reasons:
+- local connection ID rotation (NEW_CONNECTION_ID that this endpoint issues,
+  5.1.1): each connection keeps one local ID for its life. Supplying more is
+  a SHOULD ("An endpoint SHOULD ensure that its peer has a sufficient number
+  of available and unused connection IDs"); without it the peer keeps using
+  the handshake ID, which only costs linkability on migration (9.5). The
+  peer's IDs are handled (see Scope);
+- zero-length local connection IDs (5.1, 5.2.1): every local ID is eight
+  bytes, which RFC 10.3.2 requires of a static-key reset design;
+- compatible version switching (RFC 9368 section 2.2, a server MAY): this
+  server answers in the client's version; the version_information
+  parameter itself is a neighbor obligation above;
+- buffering 0-RTT before its Initial (5.2.2, a MAY);
+- splitting coalesced packets by the Length field (12.2): the endpoint
+  routes on the first packet of a datagram; the neighbor splits the rest;
+- sending CONNECTION_REFUSED on refusal (5.2.2) and INVALID_TOKEN after a
+  bad Retry token (8.1.2): both are SHOULDs that need a protected Initial,
+  which only the neighbor can build; this endpoint takes the RFC's other
+  permitted choice, discarding (8.1.2: "The server can discard such a
+  packet and allow the client to time out");
+- preferred_address and ECN (9.6, 13.4): connection-level features. -/
 
 /- RFC 9000 section 17: wire octets and network peers. -/
 abbrev Bytes := List Nat
@@ -43,6 +114,13 @@ def retryType : Version → Nat
 def octets (width value : Nat) : Bytes :=
   (List.range width).map (fun i => value / 256 ^ (width - i - 1) % 256)
 
+/- RFC 9000 section 16: a variable-length integer. The two high bits give
+the length 2^k; non-minimal encodings are allowed ("Values do not need to be
+encoded on the minimum number of bytes necessary"). -/
+def VarInt (value : Nat) (encoding : Bytes) : Prop :=
+  ∃ k, k < 4 ∧ value < 2 ^ (8 * 2 ^ k - 2) ∧
+    encoding = octets (2 ^ k) (k * 2 ^ (8 * 2 ^ k - 2) + value)
+
 /- RFC 9000 section 17.2.5 refers to RFC 9001 section 5.8 for this key;
 RFC 9369 section 3.3.3 replaces it for version two. -/
 def retryKey : Version → Bytes
@@ -55,41 +133,25 @@ def retryNonce : Version → Bytes
   | .one => octets 12 0x461599d35d632bf2239825bb
   | .two => octets 12 0xd86969bc2d7c6d9990efb04a
 
-/- RFC 9000 sections 5, 6, 8.1.2 and 10.3: endpoint lifecycle names match
-the table in the engine. Pending is an application admission decision. -/
+/- RFC 9000 sections 5, 6, 8.1.2 and 10.3: per-row endpoint phase.
+Retry and retrying are the optional server Retry (8.1.2); pending is the
+application's admission decision (5.2.2); draining follows a stateless
+reset (10.3.1); abandoned is a client attempt given up after a Version
+Negotiation packet with no supported version (6.2; RFC 9368 section 2.1). -/
 inductive Phase where
-  | vacant | retry | retrying | pending | active | draining | negotiation | reset
+  | vacant | retry | retrying | pending | active | draining | abandoned
+  | negotiation | reset
   deriving DecidableEq
 
-/- RFC 9000 sections 5.3, 6.1, 8.1.2 and 10.3: lifecycle signals.
-Incoming followed by challenge implements the optional server Retry. -/
-inductive Signal where
-  | incoming | negotiate | statelessReset | open | challenge | sent | validated
-  | accept | reject | peerReset | expire | close
-  deriving DecidableEq
+/- RFC 9000 sections 6.3 and 15: reserved versions follow 0x?a?a?a?a
+("Versions that follow the pattern 0x?a?a?a?a are reserved"). -/
+def Reserved (v : Nat) : Prop :=
+  v < 2 ^ 32 ∧ v % 16 = 10 ∧ v / 256 % 16 = 10 ∧ v / 65536 % 16 = 10 ∧
+    v / 16777216 % 16 = 10
 
-/- RFC 9000 sections 5.2, 6.1, 8.1.2, 10.2.2 and 10.3: all lifecycle
-transitions. Stale signals have no effect; wire permissions are in Operation. -/
-def transition : Phase → Signal → Phase
-  | .vacant, .incoming => .pending
-  | .vacant, .negotiate => .negotiation
-  | .vacant, .statelessReset => .reset
-  | .vacant, .open => .active
-  | .pending, .challenge => .retry
-  | .retry, .sent => .retrying
-  | .retrying, .validated => .pending
-  | .pending, .accept => .active
-  | .active, .peerReset => .draining
-  | .pending, .reject | .retry, .expire | .retrying, .expire
-  | .pending, .expire | .draining, .expire | .active, .close
-  | .draining, .close | .negotiation, .expire | .reset, .expire
-  | .negotiation, .sent | .reset, .sent => .vacant
-  | state, _ => state
-
-/- RFC 9000 sections 17.2, 17.2.1, 17.2.2, 17.2.5 and 17.3:
-parsed routing fields, plus the original datagram. Protected payload stays
-opaque. The decoder must establish correspondence of these fields to bytes;
-the Retry and negotiation predicates additionally specify their wire image. -/
+/- RFC 9000 sections 17.2, 17.2.1, 17.2.2, 17.2.5 and 17.3: routing fields
+and the original datagram. Protected payload stays opaque. `Parsed` below
+ties every field to the bytes. -/
 structure Packet where
   peer : Peer
   bytes : Bytes
@@ -111,10 +173,55 @@ def Long (p : Packet) : Prop := 128 ≤ p.first
 /- RFC 9000 section 17.2; RFC 9369 section 3.2: the two type bits. -/
 def Kind (p : Packet) : Nat := p.first / 16 % 4
 
+/- RFC 9000 section 17.2; RFC 9369 section 3.2: an Initial of a supported
+version. -/
+def InitialKind (p : Packet) : Prop :=
+  ∃ v, p.version = versionNumber v ∧ Kind p = initialType v
+
+/- RFC 9000 section 17.2.5; RFC 9369 section 3.2: a Retry of a supported
+version. -/
+def RetryKind (p : Packet) : Prop :=
+  ∃ v, p.version = versionNumber v ∧ Kind p = retryType v
+
+/- RFC 9000 section 17.2 and RFC 8999 section 5.1: the version-independent
+long header prefix: first byte, 32-bit version, then each connection ID
+preceded by its 8-bit length. -/
+def longImage (p : Packet) : Bytes :=
+  [p.first] ++ octets 4 p.version ++ [p.destination.length] ++ p.destination ++
+    [p.source.length] ++ p.source
+
+/- RFC 9000 sections 17.2, 17.2.1, 17.2.2, 17.2.5 and 17.3; RFC 8999:
+the parse relation from datagram bytes to routing fields. `shortLength` is
+the destination ID length of short headers, which the header does not carry
+(17.3): the local ID length for received packets, the peer's ID length for
+sent ones.
+- Long headers: the invariant prefix, then by type:
+  Version Negotiation (version 0): a list of 32-bit versions (17.2.1);
+  Initial: a variable-length Token Length, the token, then the rest (17.2.2);
+  Retry: the token, then a 16-byte integrity tag (17.2.5);
+  other types and unknown versions: no token, tag or version list.
+- Short headers: the first byte, then the destination ID (17.3). -/
+def Parsed (shortLength : Nat) (p : Packet) : Prop :=
+  Wire p.bytes ∧ p.bytes.head? = some p.first ∧
+  (Long p →
+    p.version < 2 ^ 32 ∧ p.destination.length ≤ 255 ∧ p.source.length ≤ 255 ∧
+    ∃ rest, p.bytes = longImage p ++ rest ∧
+      (p.version = 0 → p.token = [] ∧ p.tag = [] ∧
+        (∀ v ∈ p.versions, v < 2 ^ 32) ∧ rest = p.versions.flatMap (octets 4)) ∧
+      (InitialKind p → p.tag = [] ∧ p.versions = [] ∧
+        ∃ length body, VarInt p.token.length length ∧ rest = length ++ p.token ++ body) ∧
+      (RetryKind p → p.versions = [] ∧ p.tag.length = 16 ∧ rest = p.token ++ p.tag) ∧
+      (p.version ≠ 0 → ¬ InitialKind p → ¬ RetryKind p →
+        p.token = [] ∧ p.tag = [] ∧ p.versions = [])) ∧
+  (¬ Long p →
+    p.version = 0 ∧ p.source = [] ∧ p.token = [] ∧ p.tag = [] ∧ p.versions = [] ∧
+    p.destination.length = shortLength ∧ ∃ rest, p.bytes = [p.first] ++ p.destination ++ rest)
+
 /- RFC 9000 sections 17.2 and 17.3: header invariants for supported versions.
-Version negotiation is deliberately outside the twenty byte ID restriction.
-Eight bytes is the local routing ID length, not a restriction on a peer's ID
-in outbound short headers. The UDP bound is the admitted datagram domain. -/
+Version negotiation is deliberately outside the twenty byte ID restriction
+(17.2: "Endpoints that receive a version 1 long header with a value larger
+than 20 MUST drop the packet"). The UDP bound is the admitted datagram
+domain; short headers under 21 bytes are never valid (10.3). -/
 def Header (p : Packet) : Prop :=
   Wire p.bytes ∧ Wire p.destination ∧ Wire p.source ∧ p.first < 256 ∧
   p.first / 64 % 2 = 1 ∧ p.bytes ≠ [] ∧ p.bytes.length ≤ 65527 ∧
@@ -130,20 +237,57 @@ def Initial (p : Packet) (v : Version) : Prop :=
 
 /- RFC 9000 section 17.2.5: Retry has no length or packet number field. -/
 def retryBody (p : Packet) : Bytes :=
-  [p.first] ++ octets 4 p.version ++ [p.destination.length] ++ p.destination ++
-    [p.source.length] ++ p.source ++ p.token
+  longImage p ++ p.token
 
 /- RFC 9000 section 17.2.5 refers to RFC 9001 section 5.8: the original
 destination ID is authenticated as a prefix, not transmitted in the Retry. -/
 def retryPseudo (original : Bytes) (p : Packet) : Bytes :=
   [original.length] ++ original ++ retryBody p
 
-/- RFC 9000 sections 8.1.4 and 10.3.2; RFC 9369 section 3.3.3:
-relations supplied by cryptographic neighbors. No unforgeability, entropy,
-constant time behavior or collision freedom is assumed as a theorem. -/
+/- RFC 9000 sections 8.1.3, 8.1.4, 10.3.1 and 10.3.2; RFC 9369 section
+3.3.3: what the cryptographic neighbor supplies.
+- `retryIntegrity key nonce pseudo tag`: the AEAD tag of RFC 9001 5.8.
+- `resetToken id`: the stateless reset token for a local ID, one function of
+  the static key and the ID (10.3.2: "generating the proof using a
+  pseudorandom function that takes a static key and the connection ID"),
+  so the token advertised for an ID and the token ending a later reset for
+  it are the same value.
+  Distinct eight byte local IDs get distinct tokens (10.3.2: "The same
+  stateless reset token MUST NOT be used for multiple connection IDs").
+- `addressToken peer version now token`: validation, at time `now`, of an
+  address validation token the server issued in NEW_TOKEN for a connection
+  of `version` (8.1.3, 8.1.4). `tokenOrigin` is the version a token was
+  issued from; a token is never valid for another version (RFC 9369
+  section 5: "Servers MUST validate the originating version of any session
+  ticket or token and not accept one issued from a different version").
+- `tokenReuse`: how many times the server accepts one NEW_TOKEN token (8.1.4:
+  "servers MUST ensure that replay of tokens is prevented or limited"); one
+  prevents replay, a larger bound limits it, and zero means the server
+  accepts no NEW_TOKEN token.
+- `equalToken`: the reset-token comparison (10.3.1).
+The three secrecy MUSTs are named obligations over predicates the
+cryptographic model interprets; this functional model has no adversary or
+timing, so it can only name them:
+- 8.1.4 and 10.3.2: "MUST be difficult to guess" (`Guessable`);
+- 10.3.1: "MUST perform the comparison without leaking information about
+  the value of the token" (`LeakFree`). -/
 structure Crypto where
   retryIntegrity : Bytes → Bytes → Bytes → Bytes → Prop
-  resetPrf : Bytes → Bytes → Prop
+  resetToken : Bytes → Bytes
+  resetTokenSize : ∀ id, (resetToken id).length = 16 ∧ Wire (resetToken id)
+  resetTokenDistinct : ∀ a b, a.length = 8 → b.length = 8 → Wire a → Wire b →
+    resetToken a = resetToken b → a = b
+  addressToken : Peer → Version → Nat → Bytes → Bool
+  tokenOrigin : Bytes → Option Version
+  addressTokenVersion : ∀ peer v now token,
+    addressToken peer v now token = true → tokenOrigin token = some v
+  tokenReuse : Nat
+  equalToken : Bytes → Bytes → Bool
+  equalTokenCorrect : ∀ a b, equalToken a b = true ↔ a = b
+  Guessable : Bytes → Prop
+  resetTokenSecret : ∀ id, ¬ Guessable (resetToken id)
+  LeakFree : (Bytes → Bytes → Bool) → Prop
+  equalTokenLeakFree : LeakFree equalToken
 
 /- RFC 9000 sections 17.2.5.1 and 17.2.5.2: full Retry wire and integrity
 conditions. Unused low bits may have any value. -/
@@ -153,26 +297,51 @@ def RetryPacket (crypto : Crypto) (v : Version) (original : Bytes) (p : Packet) 
   p.bytes = retryBody p ++ p.tag ∧
   crypto.retryIntegrity (retryKey v) (retryNonce v) (retryPseudo original p) p.tag
 
-/- RFC 9000 section 17.2.1: zero version, both IDs echoed, every advertised
-version supported, no packet number, whole datagram, and invariant ID lengths. -/
+/- RFC 9000 sections 6.3 and 17.2.1; RFC 9368 section 2.1: zero version,
+both IDs echoed, both versions this endpoint supports listed, in any order,
+with any number of reserved versions added ("The server MAY add reserved
+versions ... in Supported Version fields"), no packet number, whole
+datagram, and invariant ID lengths. -/
 def NegotiationPacket (trigger response : Packet) : Prop :=
   response.peer = trigger.peer ∧ 128 ≤ response.first ∧ response.first < 256 ∧
   response.version = 0 ∧ response.destination = trigger.source ∧
-  response.source = trigger.destination ∧ response.versions = [1, 0x6b3343cf] ∧
+  response.source = trigger.destination ∧
+  1 ∈ response.versions ∧ 0x6b3343cf ∈ response.versions ∧
+  (∀ v ∈ response.versions, v = 1 ∨ v = 0x6b3343cf ∨ Reserved v) ∧
   response.bytes = [response.first] ++ octets 4 0 ++
     [response.destination.length] ++ response.destination ++
     [response.source.length] ++ response.source ++
     response.versions.flatMap (octets 4)
 
-/- RFC 9000 sections 5.1, 5.2, 6.2, 8.1.2, 9 and 10.3:
-one connection's endpoint state. Restart retains an accepted client control
-packet until the connection neighbor pulls its new Initial parameters. -/
+/- RFC 9000 sections 5.1, 5.2, 6.2, 7.2, 8.1, 9 and 10.3: one connection's
+endpoint state.
+- `restart` retains an accepted client control packet until the connection
+  neighbor pulls its new Initial parameters.
+- `delivered` is ghost history: the packets handed to the neighbor since the
+  last restart, so a reported successful processing names a real packet.
+- `validated`: the server has validated the client's address with a token
+  (8.1.2, 8.1.3).
+- `remoteId`: the peer's Source Connection ID from the handshake, which long
+  headers must keep carrying (7.2); `sendId`: the destination ID currently
+  used for sending, the same until the neighbor switches to an ID from the
+  peer's NEW_CONNECTION_ID (5.1.2).
+- `processing`: a packet was handed to the neighbor while the row was
+  unauthenticated and its outcome is not yet reported.
+- `attributed`, `reported`: per remote address, bytes of every datagram
+  routed to this row from it, processed or discarded, and the total last
+  reported to the neighbor (8.1: the limit is on "data received from that
+  address"; 9.3 applies it to a new peer address).
+- `pto`: the current PTO the neighbor reports (10.2; RFC 9002 6.2).
+- `resetTokens`: the peer's reset tokens with their remote addresses
+  (10.3.1). -/
 structure Binding where
   conn : Nat
   id : Bytes
   original : Bytes
   initial : Bytes
   remoteId : Bytes
+  sendId : Bytes
+  processing : Bool
   peer : Peer
   version : Version
   phase : Phase
@@ -181,23 +350,40 @@ structure Binding where
   negotiated : Bool
   retried : Bool
   offered : Bool
+  validated : Bool
   deadline : Nat
+  pto : Nat
   token : Bytes
   received : Option Packet
   sending : Option Packet
   restart : Option Packet
-  resetToken : Option (Peer × Bytes)
+  delivered : List Packet
+  attributed : Peer → Nat
+  reported : Peer → Nat
+  resetTokens : List (Peer × Bytes)
   resetOffered : Bool
 
-/- RFC 9000 sections 5.1 and 10.3.2: issued is ghost history under one reset
-secret; it survives closing and expiry. Restarting an endpoint requires a new
-secret. Capacity and admission deadlines are local resource policy (5.2.2). -/
+/- RFC 9000 section 8.1: add a datagram's bytes to its remote address. -/
+def addBytes (counts : Peer → Nat) (peer : Peer) (n : Nat) : Peer → Nat :=
+  fun q => if q = peer then counts q + n else counts q
+
+/- RFC 9000 sections 5.1, 8.1.4 and 10.3.2: `issued` is ghost history of
+every local ID under the static reset key, across endpoint restarts that
+keep the key (10.3.2: "An endpoint that loses state can use the same method
+to generate a valid stateless reset token"); it survives closing and expiry,
+and only constrains ID choice, never a datagram's handling. `listening` is
+server mode: only a server admits connections or sends Version Negotiation
+(5.2.1, RFC 9368 section 2.1). `tokenUses` lists each accepted NEW_TOKEN
+token once per use (8.1.4). Capacity and admission deadlines are local
+resource policy (5.2.2). -/
 structure State where
   connections : List Binding
   controls : List (Packet × Phase)
   issued : List (Bytes × Nat)
   now : Nat
   capacity : Nat
+  listening : Bool
+  tokenUses : List Bytes
 
 /- RFC 9000 sections 5.2.2 and 21.2: bounded admission and control storage. -/
 def Bound (s : State) : Prop := s.connections.length + s.controls.length ≤ s.capacity
@@ -207,7 +393,8 @@ the same reset secret, including connections whose table row was released. -/
 def UniqueOwner (history : List (Bytes × Nat)) : Prop :=
   ∀ id a b, (id, a) ∈ history → (id, b) ∈ history → a = b
 
-/- RFC 9000 sections 5.1 and 10.3.2: the engine uses eight byte local IDs.
+/- RFC 9000 sections 5.1 and 10.3.2: the endpoint uses eight byte local IDs
+("MUST either use the same connection ID length for all connections").
 Freshness is over the entire endpoint lifetime, not just live rows. -/
 def Fresh (s : State) (b : Binding) : Prop :=
   (∀ old ∈ s.issued, old.1 ≠ b.id ∧ old.2 ≠ b.conn) ∧ b.id.length = 8 ∧ Wire b.id
@@ -220,70 +407,110 @@ def Routes (s : State) (p : Packet) (b : Binding) : Prop :=
     (Long p ∧ b.client = false ∧ p.peer = b.peer ∧ p.destination = b.original ∧
       ∀ other ∈ s.connections, other.id ≠ p.destination))
 
-/- RFC 9000 section 10.3.1: only installed tokens for recently used, unretired
-peer IDs may be checked. ResetToken installation is this neighbor contract;
-retirement sends none. Address and suffix both participate, regardless of
-header form or destination ID. -/
-def ResetMatches (b : Binding) (p : Packet) : Prop :=
-  b.phase = .active ∧ ∃ token,
-    b.resetToken = some (p.peer, token) ∧ token.length = 16 ∧
-    token <:+ p.bytes ∧ 21 ≤ p.bytes.length ∧ Wire p.bytes
+/- RFC 9000 section 10.3.1: "comparing the last 16 bytes of the datagram
+with all stateless reset tokens associated with the remote address on which
+the datagram was received", regardless of header form ("endpoints MUST treat
+any packet ending in a valid stateless reset token as a Stateless Reset",
+10.3). Only active rows hold tokens worth checking; a datagram shorter than
+21 bytes is never a reset (10.3). -/
+def resetHit (crypto : Crypto) (b : Binding) (p : Packet) : Bool :=
+  b.phase == .active && decide (21 ≤ p.bytes.length) &&
+    b.resetTokens.any (fun entry =>
+      entry.1 == p.peer && crypto.equalToken entry.2 (p.bytes.drop (p.bytes.length - 16)))
 
 /- RFC 9000 section 10.3.1: a matching reset cannot be routed as ordinary data. -/
-def NoReset (s : State) (p : Packet) : Prop :=
-  ∀ b ∈ s.connections, ¬ ResetMatches b p
+def NoReset (crypto : Crypto) (s : State) (p : Packet) : Prop :=
+  ∀ b ∈ s.connections, resetHit crypto b p = false
 
-/- RFC 9000 sections 5.2 and 8.1.2: initial server row before the optional
-Retry. These flags and queues are reset on every allocation. -/
-def ServerBinding (b : Binding) (p : Packet) : Prop :=
-  Initial p b.version ∧ 8 ≤ p.destination.length ∧ p.token = [] ∧
-  b.original = p.destination ∧ b.remoteId = p.source ∧ b.peer = p.peer ∧
+/- RFC 9000 sections 5.2, 8.1, 8.1.2 and 8.1.3: initial server row before
+the optional Retry. These flags and queues are reset on every allocation.
+A token in the Initial is validated (8.1.3: "it MUST attempt to validate the
+token"); an invalid or absent token leaves the address unvalidated (RFC 9369
+section 5: "results in the client address remaining unverified"), it never
+causes a discard. A token is valid only for this version, at this time and
+within its reuse limit (8.1.4; RFC 9369 section 5). The token reaches the
+deciding application in `received`. -/
+def ServerBinding (crypto : Crypto) (s : State) (b : Binding) (p : Packet) : Prop :=
+  Initial p b.version ∧ Parsed 8 p ∧ 8 ≤ p.destination.length ∧
+  b.original = p.destination ∧ b.remoteId = p.source ∧ b.sendId = p.source ∧
+  b.peer = p.peer ∧ b.processing = false ∧
   b.client = false ∧ b.authenticated = false ∧ b.negotiated = false ∧
-  b.offered = false ∧ b.resetToken = none ∧ b.resetOffered = false ∧
-  b.sending = none ∧ b.restart = none
+  b.offered = false ∧ b.resetTokens = [] ∧ b.resetOffered = false ∧
+  b.sending = none ∧ b.restart = none ∧ b.delivered = [] ∧
+  b.validated = (!p.token.isEmpty && crypto.addressToken p.peer b.version s.now p.token &&
+    decide (s.tokenUses.count p.token < crypto.tokenReuse)) ∧
+  b.attributed = addBytes (fun _ => 0) p.peer p.bytes.length ∧
+  b.reported = (fun _ => 0) ∧ 0 < b.pto
+
+/- RFC 9000 section 8.1.4: an accepted NEW_TOKEN token uses up one reuse. -/
+def spend (b : Binding) (p : Packet) (uses : List Bytes) : List Bytes :=
+  if b.validated then uses ++ [p.token] else uses
 
 /- RFC 9000 sections 8.1.2 and 8.1.4: stateful Retry token validation binds
 the token to the version, both IDs and the complete original remote address. -/
 def ValidToken (b : Binding) (p : Packet) : Prop :=
-  Initial p b.version ∧ p.destination = b.id ∧ p.source = b.remoteId ∧
+  Initial p b.version ∧ Parsed 8 p ∧ p.destination = b.id ∧ p.source = b.remoteId ∧
   p.peer = b.peer ∧ p.token = b.token ∧ b.token.length = 32
 
-/- RFC 9000 sections 5.2 and 9: routing is not packet authentication or path
-validation. Servers pass changed peer addresses to the connection neighbor;
-clients discard an unknown server address. Receiving cannot migrate the
-stored peer or authorize sending on an unvalidated path. -/
+/- RFC 9000 sections 5.2, 5.2.1, 7.2 and 9: routing is not packet
+authentication or path validation. Servers pass changed peer addresses to the
+connection neighbor; clients discard an unknown server address. A client
+discards packets of a version other than the one it selected (5.2.1). Once
+the first server Initial is processed, packets with another Source
+Connection ID are discarded (7.2); the server's remote ID is fixed from the
+first Initial at admission. Receiving changes no routing state. -/
 def KnownPacket (b : Binding) (p : Packet) : Prop :=
-  Header p ∧ (b.client = true → p.peer = b.peer) ∧ b.restart = none ∧
+  Header p ∧ Parsed 8 p ∧ (b.client = true → p.peer = b.peer) ∧ b.restart = none ∧
   (Long p → p.version = versionNumber b.version ∧ Kind p ≠ retryType b.version ∧
     (b.client = false ∨ b.authenticated = true → p.source = b.remoteId)) ∧
   (b.client = false → Long p → Kind p = initialType b.version → 1200 ≤ p.bytes.length)
 
 /- RFC 9000 sections 6.2 and 17.2.5.2: authenticated traffic permanently
-disables client control restarts; an accepted Retry also excludes negotiation. -/
+disables client control restarts; an accepted Retry also excludes
+negotiation. While a delivered server packet awaits its outcome, the client
+takes no control packet: if that packet is processed successfully, "a client
+MUST discard any Version Negotiation packet if it has received and
+successfully processed any other packet" and "MUST discard any subsequent
+Retry packets" (17.2.5.2). -/
 def CanRestart (b : Binding) : Prop :=
   b.phase = .active ∧ b.client = true ∧ b.authenticated = false ∧
-  b.retried = false ∧ b.restart = none
+  b.processing = false ∧ b.retried = false ∧ b.restart = none
 
 /- RFC 9000 sections 6.2, 17.2.1 and 21.12: negotiation must echo both IDs,
-omit the current version and choose a mutually supported version. Multi-version
-restart policy is allowed here; authenticated downgrade prevention belongs to
-version_information validation in RFC 9369 section 4, outside this endpoint. -/
+omit the current version and choose a mutually supported version. -/
 def ValidNegotiation (b : Binding) (p : Packet) (v : Version) : Prop :=
-  CanRestart b ∧ b.negotiated = false ∧ Long p ∧ p.first < 256 ∧
+  CanRestart b ∧ b.negotiated = false ∧ Parsed 8 p ∧ Long p ∧ p.first < 256 ∧
   p.version = 0 ∧ p.destination = b.id ∧ p.source = b.initial ∧ p.peer = b.peer ∧
   p.versions ≠ [] ∧ (∀ version ∈ p.versions, version < 2^32) ∧
   versionNumber b.version ∉ p.versions ∧ versionNumber v ∈ p.versions
 
-/- RFC 9000 sections 5.1 and 17.2.5.3: outbound routing and client Retry
-continuation. The connection neighbor additionally owns packet number and
-handshake message preservation, anti-amplification and path validation for
-opaque application datagrams; these are not endpoint state variables. -/
+/- RFC 9000 section 6.2; RFC 9368 section 2.1: a Version Negotiation packet
+that passes the same checks but lists no version this client supports ends
+the attempt ("If it doesn't find one, it SHALL abort the connection
+attempt"; 6.2: "the client MUST abandon the current connection attempt"). -/
+def UnsupportedNegotiation (b : Binding) (p : Packet) : Prop :=
+  CanRestart b ∧ b.negotiated = false ∧ Parsed 8 p ∧ Long p ∧ p.first < 256 ∧
+  p.version = 0 ∧ p.destination = b.id ∧ p.source = b.initial ∧ p.peer = b.peer ∧
+  (∀ version ∈ p.versions, version < 2^32) ∧
+  ∀ v, versionNumber v ∉ p.versions
+
+/- RFC 9000 sections 5.1, 5.1.2, 7.2, 8.1.3, 17.2.2 and 17.2.5.3: outbound
+routing to the current destination ID. Server Initials carry an empty token
+(17.2.2: "Initial packets sent by the server MUST set the Token Length field
+to 0"). Every client Initial carries the row's token: the NEW_TOKEN token
+given at open, or the Retry token that replaced it (8.1.3: "The client MUST
+include the token in all Initial packets it sends, unless a Retry replaces
+the token with a newer one"; 17.2.5.3). The connection neighbor owns packet
+numbers, handshake message preservation, the 1200 byte expansion of server
+datagrams with ack-eliciting Initials (14.1), anti-amplification and path
+validation. -/
 def SendAllowed (b : Binding) (p : Packet) : Prop :=
-  Header p ∧ p.destination = b.remoteId ∧
+  Header p ∧ Parsed b.sendId.length p ∧ p.destination = b.sendId ∧
   (Long p → p.version = versionNumber b.version ∧ p.source = b.id ∧
     Kind p ≠ retryType b.version) ∧
+  (b.client = false → Long p → Kind p = initialType b.version → p.token = []) ∧
   (b.client = true → Long p → Kind p = initialType b.version →
-    1200 ≤ p.bytes.length ∧ (b.retried = true → p.token = b.token))
+    1200 ≤ p.bytes.length ∧ p.token = b.token)
 
 /- RFC 9000 sections 5.2 and 5.3: update exactly the addressed row. -/
 def replace (before after : Binding) (s : State) : State :=
@@ -293,104 +520,160 @@ def replace (before after : Binding) (s : State) : State :=
 def remove (b : Binding) (s : State) : State :=
   { s with connections := s.connections.filter (fun c => c.conn != b.conn) }
 
+/- RFC 9000 sections 10.2.2 and 10.3.1: every row whose token the datagram
+ends in enters draining ("the endpoint MUST enter the draining period and not
+send any further packets on this connection"), with its own deadline. -/
+def drainReset (crypto : Crypto) (p : Packet) (deadline : Nat → Nat) (s : State) : State :=
+  { s with connections := s.connections.map (fun b =>
+      if resetHit crypto b p then
+        { b with phase := .draining, received := none, sending := none
+                 restart := none, deadline := deadline b.conn }
+      else b) }
+
 /- RFC 9000 sections 5.2.2 and 10.2.2: only admission and draining are timed
-here. The world supplies a draining deadline at least three current PTOs away. -/
+here. -/
 def expire (s : State) (now : Nat) : State :=
   { s with now := max s.now now, connections := s.connections.filter (fun b =>
       !(b.phase ∈ [Phase.retry, .retrying, .pending, .draining] && b.deadline ≤ max s.now now)) }
 
-/- RFC 9000 sections 5.3, 6, 8.1.2 and 10.3: endpoint inputs and pull events,
-using the names and payloads of the Rust endpoint's ports. -/
+/- RFC 9000 sections 5.3, 6, 8.1, 8.1.2 and 10.3: endpoint inputs and pull
+events. -/
 inductive Action where
   | datagram (packet : Packet)
-  | open (peer : Peer) (version : Version) (initialId : Bytes)
+  | open (peer : Peer) (version : Version) (initialId : Bytes) (token : Bytes)
+      (tokenVersion : Version)
   | offer (conn : Nat)
   | accept (conn : Nat)
   | reject (conn : Nat)
-  | authenticated (conn : Nat)
+  | authenticated (conn : Nat) (packet : Packet)
+  | failed (conn : Nat) (packet : Packet)
+  | peerId (conn : Nat) (id : Bytes)
+  | pto (conn : Nat) (value : Nat)
   | tick (now : Nat)
   | close (conn : Nat)
   | send (conn : Nat) (packet : Packet)
   | deliver (conn : Nat)
   | networkPull (conn : Nat)
   | undecryptable (conn : Nat) (packet : Packet)
-  | resetToken (conn : Nat) (peer : Peer) (token : Option Bytes)
+  | resetTokens (conn : Nat) (tokens : List (Peer × Bytes))
   | controlPull
   deriving DecidableEq
 
-/- RFC 9000 sections 5.3, 6, 8.1.2 and 10.3: sends are distinguished from
-delivery to the connection neighbor. Ignored consumes an invalid/stale input
-or an empty pull without changing state or producing wire output. -/
+/- RFC 9000 sections 5.3, 6, 8.1, 8.1.2 and 10.3: sends are distinguished
+from delivery to the connection neighbor. A server's request carries the
+stateless_reset_token transport parameter value for the connection's ID
+(18.2). Ignored consumes an invalid input or an empty pull without changing
+routing state or producing wire output. -/
 inductive Observation where
   | consumed | ignored
   | opened (binding : Binding)
-  | request (binding : Binding)
+  | request (binding : Binding) (resetToken : Bytes)
   | data (conn : Nat) (packet : Packet)
+  | bytes (conn : Nat) (peer : Peer) (total : Nat)
   | network (conn : Nat) (packet : Packet)
   | retry (conn : Nat) (packet : Packet)
   | versions (packet : Packet)
   | statelessReset (peer : Peer) (bytes : Bytes)
-  | restart (conn : Nat) (version : Version) (peerId token : Bytes)
+  | restart (conn : Nat) (version : Version) (peerId token : Bytes) (negotiated : Bool)
   | peerReset (conn : Nat)
+  | abandoned (conn : Nat)
 
-/- RFC 9000 sections 5.2, 6, 8.1.2, 9, 10.3 and 17: enabled operations.
+/- RFC 9000 sections 5.2, 6, 7.2, 8.1, 9, 10.3 and 17: enabled operations.
 Each constructor specifies the input, all admission guards, the sole output
-and the complete state update. Resource/cryptographic failure is handled by
-MachineStep, rather than by an unrestricted successful stutter constructor.
-The secret is scoped to this endpoint; a deployment sharing it must preserve
-the same routing ownership domain (section 21.11). -/
+and the complete state update. The secret is scoped to this endpoint; a
+deployment sharing it must preserve the same routing ownership domain
+(section 21.11). -/
 inductive Operation (crypto : Crypto) : State → Action → Observation → State → Prop where
-  /- RFC 9000 sections 5.2.2 and 8.1: server admission without Retry. -/
-  | admit (s b p) (fresh : Fresh s b)
+  /- RFC 9000 sections 5.2.2, 8.1 and 8.1.3: server admission without Retry,
+  with or without an address validation token. -/
+  | admit (s b p) (listening : s.listening = true) (fresh : Fresh s b)
       (room : s.connections.length + s.controls.length < s.capacity)
-      (noReset : NoReset s p) (unrouted : ∀ old, ¬ Routes s p old)
+      (noReset : NoReset crypto s p) (unrouted : ∀ old, ¬ Routes s p old)
       (unused : ∀ old ∈ s.issued, old.1 ≠ p.destination)
-      (initial : ServerBinding b p) (phase : b.phase = .pending)
+      (initial : ServerBinding crypto s b p) (phase : b.phase = .pending)
       (keys : b.initial = b.original) (retried : b.retried = false)
       (held : b.received = some p) (future : s.now < b.deadline) :
       Operation crypto s (.datagram p) .consumed
-        { s with connections := s.connections ++ [b], issued := s.issued ++ [(b.id, b.conn)] }
-  /- RFC 9000 sections 8.1.2 and 17.2.5.1: one Retry for this attempt. -/
-  | admitRetry (s b p) (fresh : Fresh s b)
+        { s with connections := s.connections ++ [b], issued := s.issued ++ [(b.id, b.conn)]
+                 tokenUses := spend b p s.tokenUses }
+  /- RFC 9000 sections 8.1.2, 8.1.3 and 17.2.5.1: a Retry in response to
+  this datagram, only for an address not already validated by a token
+  (8.1.3: "If the token is invalid, then the server SHOULD proceed as if the
+  client did not have a validated address, including potentially sending a
+  Retry packet"). The Retry token is unguessable (8.1.4). -/
+  | admitRetry (s b p) (listening : s.listening = true) (fresh : Fresh s b)
       (room : s.connections.length + s.controls.length < s.capacity)
-      (noReset : NoReset s p) (unrouted : ∀ old, ¬ Routes s p old)
+      (noReset : NoReset crypto s p) (unrouted : ∀ old, ¬ Routes s p old)
       (unused : ∀ old ∈ s.issued, old.1 ≠ p.destination)
-      (initial : ServerBinding b p) (phase : b.phase = .retry)
+      (initial : ServerBinding crypto s b p) (phase : b.phase = .retry)
+      (unvalidated : b.validated = false)
       (different : b.id ≠ b.original) (keys : b.initial = b.id)
-      (retried : b.retried = true) (token : b.token.length = 32 ∧ Wire b.token)
+      (retried : b.retried = true)
+      (token : b.token.length = 32 ∧ Wire b.token ∧ ¬ crypto.Guessable b.token)
       (held : b.received = none) (future : s.now < b.deadline) :
       Operation crypto s (.datagram p) .consumed
         { s with connections := s.connections ++ [b], issued := s.issued ++ [(b.id, b.conn)] }
-  /- RFC 9000 sections 5.3 and 7.2: client opens with a fresh initial ID. -/
-  | open (s b) (fresh : Fresh s b)
+  /- RFC 9000 sections 5.3, 7.2 and 8.1.3; RFC 9369 section 5: client opens
+  with a fresh initial ID and, optionally, a NEW_TOKEN token from an earlier
+  connection of the same version ("Clients MUST NOT use a session ticket or
+  token from a QUIC version 1 connection to initiate a QUIC version 2
+  connection, or vice versa"). -/
+  | open (s b tokenVersion) (fresh : Fresh s b)
       (room : s.connections.length + s.controls.length < s.capacity)
       (phase : b.phase = .active) (client : b.client = true)
       (initial : 8 ≤ b.initial.length ∧ b.initial.length ≤ 20 ∧ Wire b.initial)
-      (ids : b.original = b.initial ∧ b.remoteId = b.initial)
+      (ids : b.original = b.initial ∧ b.remoteId = b.initial ∧ b.sendId = b.initial)
+      (tokenFrom : b.token = [] ∨ tokenVersion = b.version) (tokenWire : Wire b.token)
       (flags : b.authenticated = false ∧ b.retried = false ∧ b.negotiated = false ∧
-        b.offered = false ∧ b.resetOffered = false)
-      (queues : b.received = none ∧ b.sending = none ∧ b.restart = none ∧ b.resetToken = none) :
-      Operation crypto s (.open b.peer b.version b.initial) .consumed
+        b.offered = false ∧ b.resetOffered = false ∧ b.validated = false ∧
+        b.processing = false)
+      (queues : b.received = none ∧ b.sending = none ∧ b.restart = none ∧
+        b.resetTokens = [] ∧ b.delivered = [])
+      (counts : b.attributed = (fun _ => 0) ∧ b.reported = (fun _ => 0) ∧ 0 < b.pto) :
+      Operation crypto s (.open b.peer b.version b.initial b.token tokenVersion) .consumed
         { s with connections := s.connections ++ [b], issued := s.issued ++ [(b.id, b.conn)] }
-  /- RFC 9000 sections 8.1.2 and 17.2.5: token and changed ID are sent once.
-  The response is within the unvalidated address amplification budget. -/
+  /- RFC 9000 sections 8.1, 8.1.2 and 17.2.5: token and changed ID are sent
+  once per triggering datagram, within three times the bytes received from
+  the unvalidated address. -/
   | challenge (s b p) (present : b ∈ s.connections) (waiting : b.phase = .retry)
       (retry : RetryPacket crypto b.version b.original p)
       (ids : p.destination = b.remoteId ∧ p.source = b.id)
       (token : p.token = b.token) (peer : p.peer = b.peer)
-      (budget : p.bytes.length ≤ 3 * 1200) :
+      (budget : p.bytes.length ≤ 3 * b.attributed b.peer) :
       Operation crypto s (.networkPull b.conn) (.retry b.conn p)
         (replace b { b with phase := .retrying } s)
-  /- RFC 9000 sections 8.1.2 and 8.1.4: validation never returns to Retry. -/
-  | validate (s b p deadline) (route : Routes s p b) (noReset : NoReset s p)
+  /- RFC 9000 section 17.2.5.1: "A server can send multiple Retry packets as
+  it receives Initial or 0-RTT packets. A server MUST NOT send more than one
+  Retry packet in response to a single UDP datagram." A client Initial that
+  still carries the original destination ID (its Retry was lost) may arm one
+  more Retry; `challenge` then sends it and disarms. -/
+  | retryAgain (s b p) (route : Routes s p b) (noReset : NoReset crypto s p)
+      (waiting : b.phase = .retrying) (initial : Initial p b.version) (parsed : Parsed 8 p)
+      (original : p.destination = b.original) (source : p.source = b.remoteId)
+      (peer : p.peer = b.peer) :
+      Operation crypto s (.datagram p) .consumed
+        (replace b { b with phase := .retry
+                            attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  /- RFC 9000 section 17.2.5.1: sending another Retry is optional ("can");
+  the server may instead discard such an Initial and count its bytes. -/
+  | retryDiscard (s b p) (route : Routes s p b) (noReset : NoReset crypto s p)
+      (waiting : b.phase = .retrying) (initial : Initial p b.version) (parsed : Parsed 8 p)
+      (original : p.destination = b.original) :
+      Operation crypto s (.datagram p) .consumed
+        (replace b { b with attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  /- RFC 9000 sections 8.1.2 and 8.1.4: a valid Retry token validates the
+  address; validation never returns to Retry. -/
+  | validate (s b p deadline) (route : Routes s p b) (noReset : NoReset crypto s p)
       (waiting : b.phase = .retrying) (valid : ValidToken b p)
       (future : s.now < deadline) :
       Operation crypto s (.datagram p) .consumed
-        (replace b { b with phase := .pending, received := some p, deadline := deadline } s)
-  /- RFC 9000 section 5.3: application sees each admission request once. -/
+        (replace b { b with phase := .pending, received := some p, deadline := deadline
+                            validated := true, attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  /- RFC 9000 sections 5.3 and 18.2: the application sees each admission
+  request once, with the reset token the server advertises for this ID. -/
   | offer (s b) (present : b ∈ s.connections) (waiting : b.phase = .pending)
       (fresh : b.offered = false) :
-      Operation crypto s (.offer b.conn) (.request b)
+      Operation crypto s (.offer b.conn) (.request b (crypto.resetToken b.id))
         (replace b { b with offered := true } s)
   /- RFC 9000 section 5.3: the client open notification is separate from data. -/
   | opened (s b) (present : b ∈ s.connections) (active : b.phase = .active)
@@ -401,56 +684,135 @@ inductive Operation (crypto : Crypto) : State → Action → Observation → Sta
   | accept (s b) (present : b ∈ s.connections) (waiting : b.phase = .pending)
       (offered : b.offered = true) :
       Operation crypto s (.accept b.conn) .consumed (replace b { b with phase := .active } s)
-  /- RFC 9000 section 5.2.2: refusal is local; the endpoint sends no reset. -/
+  /- RFC 9000 section 5.2.2: refusal removes the row and sends nothing. The
+  RFC's CONNECTION_REFUSED close is a SHOULD that needs a protected Initial;
+  this endpoint does not send it (see the header). -/
   | reject (s b) (present : b ∈ s.connections) (waiting : b.phase = .pending)
       (offered : b.offered = true) :
       Operation crypto s (.reject b.conn) .consumed (remove b s)
   /- RFC 9000 sections 5.2.2 and 10.2.2: clock never regresses. -/
   | tick (s now) : Operation crypto s (.tick now) .consumed (expire s now)
-  /- RFC 9000 sections 5.2, 7.2 and 9: retain one routed datagram, without
-  accepting its protected contents or changing the stored network path. -/
-  | receive (s b p) (route : Routes s p b) (noReset : NoReset s p)
+  /- RFC 9000 sections 5.2, 7.2, 8.1 and 9: retain one routed datagram and
+  count its bytes, without accepting its protected contents or changing the
+  stored path or remote ID. An unauthenticated row takes nothing while the
+  outcome of a delivered packet is outstanding (see `CanRestart`). -/
+  | receive (s b p) (route : Routes s p b) (noReset : NoReset crypto s p)
       (phase : b.phase = .pending ∨ b.phase = .active)
-      (valid : KnownPacket b p) (room : b.received = none) :
+      (valid : KnownPacket b p) (room : b.received = none)
+      (settled : b.processing = false) :
       Operation crypto s (.datagram p) .consumed
-        (replace b { b with
-          received := some p
-          remoteId := if b.client && !b.authenticated && decide (128 ≤ p.first) then p.source else b.remoteId } s)
-  /- RFC 9000 sections 5.3 and 5.2: only active bindings deliver data. -/
+        (replace b { b with received := some p
+                            attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  /- RFC 9000 sections 5.3 and 5.2: only active bindings deliver data. A
+  packet handed over before authentication awaits its reported outcome. -/
   | deliver (s b p) (present : b ∈ s.connections) (active : b.phase = .active)
       (held : b.received = some p) (ordinary : b.restart = none) :
       Operation crypto s (.deliver b.conn) (.data b.conn p)
-        (replace b { b with received := none } s)
-  /- RFC 9000 sections 6.2 and 17.2.5.2: only an unauthenticated client
-  accepts Retry, on its original path, at most once, with a nonempty token. -/
-  | clientRetry (s b p) (route : Routes s p b) (noReset : NoReset s p)
+        (replace b { b with received := none, delivered := b.delivered ++ [p]
+                            processing := !b.authenticated } s)
+  /- RFC 9000 sections 8.1 and 9.3: the neighbor learns every byte received
+  from each remote address, including bytes of datagrams the endpoint
+  discarded. -/
+  | reportBytes (s b peer) (present : b ∈ s.connections) (active : b.phase = .active)
+      (unreported : b.reported peer < b.attributed peer) :
+      Operation crypto s (.deliver b.conn) (.bytes b.conn peer (b.attributed peer))
+        (replace b { b with reported := fun q => if q = peer then b.attributed peer
+                                                 else b.reported q } s)
+  /- RFC 9000 sections 6.2, 7.2 and 17.2.5.2: only an unauthenticated client
+  accepts Retry, on its original path, at most once, with a nonempty token.
+  This is the first of the two destination ID changes 7.2 allows. -/
+  | clientRetry (s b p) (route : Routes s p b) (noReset : NoReset crypto s p)
+      (parsed : Parsed 8 p)
       (allowed : CanRestart b) (retry : RetryPacket crypto b.version b.initial p)
       (destination : p.destination = b.id) (peer : p.peer = b.peer) :
       Operation crypto s (.datagram p) .consumed
         (replace b { b with
-          initial := p.source, remoteId := p.source, token := p.token
-          retried := true, restart := some p, received := some p, sending := none } s)
-  /- RFC 9000 sections 6.2, 17.2.1 and 21.12; RFC 9369 section 4:
-  wire negotiation requests a restart, not authenticated version agreement. -/
-  | clientNegotiation (s b p v freshId) (route : Routes s p b) (noReset : NoReset s p)
+          initial := p.source, remoteId := p.source, sendId := p.source, token := p.token
+          retried := true, restart := some p, received := some p, sending := none
+          delivered := [], attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  /- RFC 9000 sections 6.2, 17.2.1 and 21.12: wire negotiation starts a new
+  connection attempt with the chosen version and fresh IDs. A token from the
+  first version is not carried over (RFC 9369 section 5). -/
+  | clientNegotiation (s b p v freshId) (route : Routes s p b) (noReset : NoReset crypto s p)
       (valid : ValidNegotiation b p v) (fresh : freshId.length = 8 ∧ Wire freshId) :
       Operation crypto s (.datagram p) .consumed
         (replace b { b with
           version := v, original := freshId, initial := freshId
-          remoteId := freshId, token := [], negotiated := true, restart := some p
-          received := some p, sending := none } s)
-  /- RFC 9000 sections 6.2 and 17.2.5.3: notify the neighbor to restart with
-  the new version, keys and token. It owns preservation of packet numbers
+          remoteId := freshId, sendId := freshId, token := [], negotiated := true
+          restart := some p, received := some p, sending := none, delivered := []
+          attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  /- RFC 9000 section 6.2; RFC 9368 section 2.1: a Version Negotiation packet
+  offering no supported version abandons the attempt. The row sends nothing
+  more and reports the abandonment. -/
+  | clientAbandon (s b p) (route : Routes s p b) (noReset : NoReset crypto s p)
+      (valid : UnsupportedNegotiation b p) :
+      Operation crypto s (.datagram p) .consumed
+        (replace b { b with phase := .abandoned, received := none, sending := none
+                            restart := none
+                            attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  /- RFC 9000 section 6.2: the neighbor learns that the attempt is over, and
+  the row is released. -/
+  | reportAbandon (s b) (present : b ∈ s.connections) (abandoned : b.phase = .abandoned) :
+      Operation crypto s (.deliver b.conn) (.abandoned b.conn) (remove b s)
+  /- RFC 9000 sections 6.2 and 17.2.5.3; RFC 9368 section 4: notify the
+  neighbor to restart with the new version, keys and token, and whether this
+  attempt followed a Version Negotiation packet, which the client's
+  downgrade checks need. The neighbor owns preservation of packet numbers
   and the original cryptographic handshake message across Retry. -/
   | restart (s b p) (present : b ∈ s.connections) (active : b.phase = .active)
       (held : b.restart = some p) :
-      Operation crypto s (.deliver b.conn) (.restart b.conn b.version b.remoteId b.token)
+      Operation crypto s (.deliver b.conn)
+        (.restart b.conn b.version b.remoteId b.token b.negotiated)
         (replace b { b with received := none, restart := none } s)
-  /- RFC 9000 sections 6.2 and 17.2.5.2: a successfully processed packet
-  prevents subsequent unauthenticated control changes. -/
-  | authenticated (s b) (present : b ∈ s.connections) :
-      Operation crypto s (.authenticated b.conn) .consumed
-        (replace b { b with authenticated := true } s)
+  /- RFC 9000 sections 5.2, 6.2, 7.2 and 17.2.5.2: the neighbor reports a
+  delivered packet it processed successfully. This disables later
+  unauthenticated restarts. For a client, the first such packet is the
+  server's first valid Initial, and its Source Connection ID becomes the
+  destination ID ("A client MUST change the Destination Connection ID it uses
+  for sending packets in response to only the first received Initial or Retry
+  packet"). Taking the ID only after successful processing means an invalid
+  Initial changes nothing, so there is nothing to revert (5.2). -/
+  | authenticated (s b p) (present : b ∈ s.connections) (seen : p ∈ b.delivered)
+      (first : b.client = true → b.authenticated = false → Long p ∧ InitialKind p) :
+      Operation crypto s (.authenticated b.conn p) .consumed
+        (replace b { b with
+          authenticated := true, processing := false
+          remoteId := if b.client && !b.authenticated then p.source else b.remoteId
+          sendId := if b.client && !b.authenticated then p.source else b.sendId } s)
+  /- RFC 9000 section 5.2: a client's delivered packet failed processing;
+  nothing was taken from it, so the client goes on waiting for the server. -/
+  | failedClient (s b p) (present : b ∈ s.connections) (client : b.client = true)
+      (seen : p ∈ b.delivered) (outstanding : b.processing = true) :
+      Operation crypto s (.failed b.conn p) .consumed
+        (replace b { b with processing := false } s)
+  /- RFC 9000 section 5.2: the server created this row and took the remote
+  ID from an Initial before decrypting it. If a packet fails processing
+  before any succeeded, the row is released, fully reverting what the
+  Initial changed ("or fully revert any changes made during that
+  processing"); a later Initial from the real client is admitted afresh. -/
+  | failedServer (s b p) (present : b ∈ s.connections) (server : b.client = false)
+      (seen : p ∈ b.delivered) (unauthenticated : b.authenticated = false)
+      (outstanding : b.processing = true) :
+      Operation crypto s (.failed b.conn p) .consumed (remove b s)
+  /- RFC 9000 sections 5.1.2 and 19.15: after the handshake, the neighbor
+  switches the destination ID to one the peer issued in NEW_CONNECTION_ID,
+  as Retire Prior To requires ("the peer MUST stop using the corresponding
+  connection IDs"). IDs are 1 to 20 bytes (19.15: "Values less than 1 and
+  greater than 20 are invalid"), and a peer that uses a zero-length ID
+  issues no others (19.15: "An endpoint that is sending packets with a
+  zero-length Destination Connection ID MUST treat receipt of a
+  NEW_CONNECTION_ID frame as a connection error"). The handshake ID kept in
+  `remoteId` still checks long headers (7.2). -/
+  | peerId (s b id) (present : b ∈ s.connections) (active : b.phase = .active)
+      (authenticated : b.authenticated = true) (nonzero : b.sendId ≠ [])
+      (length : 1 ≤ id.length ∧ id.length ≤ 20) (wire : Wire id) :
+      Operation crypto s (.peerId b.conn id) .consumed
+        (replace b { b with sendId := id } s)
+  /- RFC 9000 section 10.2; RFC 9002 section 6.2: the neighbor reports the
+  current PTO, which is always positive. -/
+  | setPto (s b value) (present : b ∈ s.connections) (positive : 0 < value) :
+      Operation crypto s (.pto b.conn value) .consumed
+        (replace b { b with pto := value } s)
   /- RFC 9000 sections 5.3 and 17: bounded outbound queue from the neighbor. -/
   | send (s b p) (present : b ∈ s.connections) (active : b.phase = .active)
       (room : b.sending = none) (valid : SendAllowed b p) :
@@ -461,97 +823,116 @@ inductive Operation (crypto : Crypto) : State → Action → Observation → Sta
       (held : b.sending = some p) :
       Operation crypto s (.networkPull b.conn) (.network b.conn p)
         (replace b { b with sending := none } s)
-  /- RFC 9000 section 10.3.1: detection precedes ordinary routing, clears
-  both queues, and begins draining for at least three current PTOs. -/
-  | reset (s b p deadline pto) (present : b ∈ s.connections)
-      (valid : ResetMatches b p) (period : 0 < pto ∧ s.now + 3 * pto ≤ deadline) :
-      Operation crypto s (.datagram p) .consumed
-        (replace b { b with
-          phase := .draining, received := none, sending := none
-          restart := none, deadline := deadline } s)
-  /- RFC 9000 section 10.3.1: failed decryption must also check the entire
-  datagram suffix, even when its destination routes to another connection. -/
-  | undecryptable (s b p conn deadline pto) (present : b ∈ s.connections)
-      (valid : ResetMatches b p) (period : 0 < pto ∧ s.now + 3 * pto ≤ deadline) :
-      Operation crypto s (.undecryptable conn p) .consumed
-        (replace b { b with
-          phase := .draining, received := none, sending := none
-          restart := none, deadline := deadline } s)
-  /- RFC 9000 sections 10.3.1 and 10.3.2: install only a used, unretired
-  peer ID's token; none removes it on retirement. Different IDs cannot share
-  a reset token. Multiple simultaneous peer tokens are not implemented. -/
-  | token (s b peer token) (present : b ∈ s.connections) (active : b.phase = .active)
-      (size : ∀ bytes, token = some bytes → bytes.length = 16 ∧ Wire bytes)
-      (unique : ∀ other ∈ s.connections, other.conn ≠ b.conn →
-        ∀ bytes, token = some bytes → ∀ remote, other.resetToken ≠ some (remote, bytes)) :
-      Operation crypto s (.resetToken b.conn peer token) .consumed
-        (replace b { b with resetToken := token.map (fun bytes => (peer, bytes)) } s)
+  /- RFC 9000 sections 10.2 and 10.3.1: detection precedes ordinary routing
+  (the comparison "can be performed for every inbound datagram"), and every
+  matching row drains for at least three times its current PTO. -/
+  | reset (s p deadline) (hit : ∃ b ∈ s.connections, resetHit crypto b p = true)
+      (period : ∀ b ∈ s.connections, resetHit crypto b p = true →
+        s.now + 3 * b.pto ≤ deadline b.conn) :
+      Operation crypto s (.datagram p) .consumed (drainReset crypto p deadline s)
+  /- RFC 9000 section 10.3.1: "the comparison MUST be performed when the
+  first packet in an incoming datagram ... cannot be decrypted", whichever
+  connection it was routed to. -/
+  | undecryptable (s p conn deadline) (hit : ∃ b ∈ s.connections, resetHit crypto b p = true)
+      (period : ∀ b ∈ s.connections, resetHit crypto b p = true →
+        s.now + 3 * b.pto ≤ deadline b.conn) :
+      Operation crypto s (.undecryptable conn p) .consumed (drainReset crypto p deadline s)
+  /- RFC 9000 sections 10.3.1 and 10.3.2: the neighbor installs the current
+  set of peer reset tokens: those for peer IDs it has used and not retired,
+  with the remote addresses it recently sent to. Installing a new set drops
+  retired tokens ("MUST NOT check for any stateless reset tokens associated
+  with connection IDs ... that have been retired"). Duplicates are not
+  refused: comparing is not required and the RFC's response is a MAY. -/
+  | token (s b tokens) (present : b ∈ s.connections) (active : b.phase = .active)
+      (size : ∀ entry ∈ tokens, entry.2.length = 16 ∧ Wire entry.2) :
+      Operation crypto s (.resetTokens b.conn tokens) .consumed
+        (replace b { b with resetTokens := tokens } s)
   /- RFC 9000 sections 5.3 and 10.3.1: report reset once without sending. -/
   | reportReset (s b) (present : b ∈ s.connections) (draining : b.phase = .draining)
       (fresh : b.resetOffered = false) :
       Operation crypto s (.deliver b.conn) (.peerReset b.conn)
         (replace b { b with resetOffered := true } s)
-  /- RFC 9000 sections 5.3 and 10.2.2: Closed from the connection means its
+  /- RFC 9000 sections 5.3 and 10.2: Closed from the connection means its
   close handling has finished; a reset's draining deadline must elapse first. -/
   | close (s b) (present : b ∈ s.connections)
       (phase : b.phase = .active ∨ (b.phase = .draining ∧ b.deadline ≤ s.now)) :
       Operation crypto s (.close b.conn) .consumed (remove b s)
   /- RFC 9000 sections 5.2.2, 6.1 and 17.2.1: no response to version zero,
   supported versions, or too small datagrams. Invariant IDs may reach 255. -/
-  | retainNegotiation (s p) (long : Long p) (first : p.first < 256)
-      (unknown : p.version ∉ [0, 1, 0x6b3343cf]) (version : p.version < 2^32)
-      (large : 1200 ≤ p.bytes.length) (wire : Wire p.bytes ∧ Wire p.destination ∧ Wire p.source)
-      (ids : p.destination.length ≤ 255 ∧ p.source.length ≤ 255)
-      (noReset : NoReset s p) (unrouted : ∀ b, ¬ Routes s p b)
+  | retainNegotiation (s p) (listening : s.listening = true)
+      (parsed : Parsed 8 p) (long : Long p) (first : p.first < 256)
+      (unknown : p.version ∉ [0, 1, 0x6b3343cf])
+      (large : 1200 ≤ p.bytes.length)
+      (noReset : NoReset crypto s p) (unrouted : ∀ b, ¬ Routes s p b)
       (room : s.connections.length + s.controls.length < s.capacity) :
       Operation crypto s (.datagram p) .consumed
         { s with controls := s.controls ++ [(p, .negotiation)] }
   /- RFC 9000 sections 6.1, 17.2.1 and 21.3: one response consumes one
   retained datagram and is within its amplification budget. -/
-  | negotiate (s p response) (held : (p, .negotiation) ∈ s.controls)
+  | negotiate (s p response) (held : (p, Phase.negotiation) ∈ s.controls)
       (valid : NegotiationPacket p response) (budget : response.bytes.length ≤ 3 * p.bytes.length) :
       Operation crypto s .controlPull (.versions response)
         { s with controls := s.controls.erase (p, .negotiation) }
-  /- RFC 9000 sections 10.3, 10.3.3 and 21.11: reset only an issued ID
-  with no current routing owner. Never reset a live connection or an unknown
-  attacker chosen ID. A short trigger must leave room for a smaller reset. -/
-  | retainReset (s p) (short : ¬ Long p) (header : Header p)
-      (unrouted : ∀ b, ¬ Routes s p b) (noReset : NoReset s p)
-      (issued : ∃ conn, (p.destination, conn) ∈ s.issued) (large : 21 < p.bytes.length)
+  /- RFC 9000 sections 10.3 and 10.3.3: a short header packet with no
+  current routing owner may get a reset ("An endpoint MAY send a Stateless
+  Reset in response to receiving a packet that it cannot associate with an
+  active connection"). The endpoint needs no memory of the ID, so this works
+  after it lost state, the case resets exist for (10.3). Never reset a live
+  connection. A short trigger must leave room for a smaller reset. -/
+  | retainReset (s p) (short : ¬ Long p) (header : Header p) (parsed : Parsed 8 p)
+      (unrouted : ∀ b, ¬ Routes s p b) (noReset : NoReset crypto s p)
+      (large : 21 < p.bytes.length)
       (room : s.connections.length + s.controls.length < s.capacity) :
       Operation crypto s (.datagram p) .consumed
         { s with controls := s.controls ++ [(p, .reset)] }
   /- RFC 9000 sections 10.3, 10.3.2 and 10.3.3: short header fixed bits,
-  minimum unpredictable prefix, PRF suffix and strict decrease prevent loops. -/
-  | statelessReset (s p response token) (held : (p, .reset) ∈ s.controls)
-      (prf : crypto.resetPrf p.destination token) (wire : Wire response)
+  minimum unpredictable prefix, strict decrease to prevent loops, and the
+  token for the trigger's destination ID, recomputed from the static key
+  ("An endpoint that loses state can use the same method to generate a valid
+  stateless reset token"). -/
+  | statelessReset (s p response) (held : (p, Phase.reset) ∈ s.controls)
+      (wire : Wire response)
       (size : 21 ≤ response.length) (shrinks : response.length < p.bytes.length)
-      (suffix : token <:+ response) (tokenLength : token.length = 16)
+      (suffix : crypto.resetToken p.destination <:+ response)
       (shortHeader : ∃ first rest, response = first :: rest ∧ 64 ≤ first ∧ first < 128) :
       Operation crypto s .controlPull (.statelessReset p.peer response)
         { s with controls := s.controls.erase (p, .reset) }
-
-/- RFC 9000 sections 5.2 and 5.3: an invalid input, an empty pull, resource
-exhaustion or a failed cryptographic operation has no externally visible effect.
-There is no arbitrary drop alternative when an operation is enabled. -/
-inductive MachineStep (crypto : Crypto) : State → Action → Observation → State → Prop where
-  | perform : Operation crypto s action observation after →
-      MachineStep crypto s action observation after
-  | ignored (disabled : ¬ ∃ observation after, Operation crypto s action observation after) :
-      MachineStep crypto s action .ignored s
+  /- RFC 9000 sections 5.2.2 and 10.3: a retained control may be released
+  without a response ("A server MAY limit the number of packets to which it
+  responds with a Version Negotiation packet"; "An endpoint MAY send a
+  Stateless Reset"). -/
+  | dropControl (s p phase) (held : (p, phase) ∈ s.controls) :
+      Operation crypto s .controlPull .consumed
+        { s with controls := s.controls.erase (p, phase) }
 
 /- RFC 9000 sections 5.2 and 5.3: enabled means a real operation exists,
 not merely that an ignored input can be consumed. -/
 def Enabled (crypto : Crypto) (s : State) (action : Action) : Prop :=
   ∃ observation after, Operation crypto s action observation after
 
-/- RFC 9000 sections 5.2 and 10.3.2: initially no connection or ID exists. -/
-def initialState (capacity : Nat) : State :=
-  { connections := [], controls := [], issued := [], now := 0, capacity := capacity }
+/- RFC 9000 sections 5.2, 5.3 and 8.1: an invalid input, an empty pull,
+resource exhaustion or a failed cryptographic operation has no externally
+visible effect. A discarded datagram that routes to a connection still
+counts toward its attributed bytes (8.1: "This includes datagrams that
+contain packets that are successfully processed and datagrams that contain
+packets that are all discarded"). There is no arbitrary drop alternative when
+an operation is enabled. -/
+inductive MachineStep (crypto : Crypto) : State → Action → Observation → State → Prop where
+  | perform : Operation crypto s action observation after →
+      MachineStep crypto s action observation after
+  | dropped (disabled : ¬ Enabled crypto s (.datagram p)) (route : Routes s p b) :
+      MachineStep crypto s (.datagram p) .ignored
+        (replace b { b with attributed := addBytes b.attributed p.peer p.bytes.length } s)
+  | ignored (disabled : ¬ Enabled crypto s action)
+      (unattributed : ∀ p b, action = .datagram p → ¬ Routes s p b) :
+      MachineStep crypto s action .ignored s
 
-/- RFC 9000 section 5.2: all state/signal pairs have a lifecycle result. -/
-theorem lifecycle_total (phase : Phase) (signal : Signal) :
-    ∃ after, transition phase signal = after := ⟨_, rfl⟩
+/- RFC 9000 sections 5.2 and 10.3.2: an endpoint starts with no connection.
+`prior` is the ghost history of IDs issued under the same static reset key
+by earlier runs that lost their state (10.3.2); it is empty for a new key. -/
+def initialState (capacity : Nat) (listening : Bool) (prior : List (Bytes × Nat)) : State :=
+  { connections := [], controls := [], issued := prior, now := 0, capacity := capacity
+    listening := listening, tokenUses := [] }
 
 /- RFC 9000 section 5.2: every input has an effect or is consumed as disabled.
 The negative premise prevents ignoring an enabled mandatory operation. -/
@@ -561,22 +942,30 @@ theorem machine_total (crypto : Crypto) (s : State) (action : Action) :
   by_cases enabled : Enabled crypto s action
   · obtain ⟨observation, after, edge⟩ := enabled
     exact ⟨observation, after, .perform edge⟩
-  · exact ⟨.ignored, s, .ignored enabled⟩
+  · by_cases routed : ∃ p b, action = .datagram p ∧ Routes s p b
+    · obtain ⟨p, b, rfl, route⟩ := routed
+      exact ⟨_, _, .dropped enabled route⟩
+    · refine ⟨.ignored, s, .ignored enabled ?_⟩
+      intro p b same route
+      exact routed ⟨p, b, same, route⟩
 
 /- RFC 9000 sections 5.2.2 and 21.2: empty storage is within its bound. -/
-theorem initially_bounded (capacity : Nat) : Bound (initialState capacity) := by
+theorem initially_bounded (capacity : Nat) (listening : Bool) (prior : List (Bytes × Nat)) :
+    Bound (initialState capacity listening prior) := by
   simp [Bound, initialState]
 
-/- RFC 9000 sections 5.1 and 10.3.2: empty issuance history has unique owners. -/
-theorem initially_unique (capacity : Nat) : UniqueOwner (initialState capacity).issued := by
-  simp [UniqueOwner, initialState]
+/- RFC 9000 sections 5.1 and 10.3.2: a start inherits unique owners from
+the history of its reset key. -/
+theorem initially_unique (capacity : Nat) (listening : Bool) (prior : List (Bytes × Nat))
+    (owners : UniqueOwner prior) :
+    UniqueOwner (initialState capacity listening prior).issued := owners
 
 /- RFC 9000 sections 5.2.2 and 21.2: every operation preserves capacity,
 including control packets sharing storage with admissions. -/
 theorem operation_bounded (edge : Operation crypto s action observation after)
     (bound : Bound s) : Bound after := by
   cases edge <;>
-    simp only [Bound, replace, remove, expire, List.length_map, List.length_append,
+    simp only [Bound, replace, remove, expire, drainReset, List.length_map, List.length_append,
       List.length_singleton] at * <;>
     first
     | assumption
@@ -589,7 +978,8 @@ theorem machine_bounded (edge : MachineStep crypto s action observation after)
     (bound : Bound s) : Bound after := by
   cases edge with
   | perform edge => exact operation_bounded edge bound
-  | ignored _ => exact bound
+  | dropped _ _ => simpa only [Bound, replace, List.length_map] using bound
+  | ignored _ _ => exact bound
 
 /- RFC 9000 sections 5.1 and 10.3.2: a fresh issue cannot change an ID's owner. -/
 theorem fresh_preserves_owner (owners : UniqueOwner s.issued) (fresh : Fresh s b) :
@@ -614,13 +1004,15 @@ theorem machine_owners (edge : MachineStep crypto s action observation after)
     (owners : UniqueOwner s.issued) : UniqueOwner after.issued := by
   cases edge with
   | perform edge => exact operation_owners edge owners
-  | ignored _ => exact owners
+  | dropped _ _ => exact owners
+  | ignored _ _ => exact owners
 
 /- RFC 9000 section 10.3.2: expiry and close never forget issued IDs. -/
 theorem history_retained (edge : MachineStep crypto s action observation after) :
     ∀ item ∈ s.issued, item ∈ after.issued := by
   cases edge with
-  | ignored _ => exact fun _ member => member
+  | ignored _ _ => exact fun _ member => member
+  | dropped _ _ => exact fun _ member => member
   | perform edge =>
     cases edge <;> intro item member <;>
       first | exact List.mem_append_left _ member | exact member
@@ -636,40 +1028,37 @@ theorem replacement_lookup (member : b ∈ (replace before after s).connections)
     subst b
     exact False.elim (same key)
 
-/- RFC 9000 sections 10.2.2 and 10.3.1: draining never returns to active. -/
-theorem draining_lifecycle (signal : Signal) :
-    transition .draining signal = .draining ∨ transition .draining signal = .vacant := by
-  cases signal <;> simp [transition]
-
-/- RFC 9000 section 8.1.2: processing the returned Retry token cannot
-challenge again. Only refusing, accepting or expiring can leave pending. -/
-theorem validated_not_retry :
-    transition (transition .retrying .validated) .sent = .pending := rfl
-
-/- RFC 9000 section 10.3.1: no row for a draining connection can emit data
-or Retry. The premise says all rows for the key are draining. -/
+/- RFC 9000 sections 6.2 and 10.3.1: no row for a draining connection or an
+abandoned attempt can emit data or Retry. The premise says all rows for the
+key are draining or abandoned. -/
 theorem draining_silent
-    (draining : ∀ b ∈ s.connections, b.conn = conn → b.phase = .draining)
+    (draining : ∀ b ∈ s.connections, b.conn = conn →
+      b.phase = .draining ∨ b.phase = .abandoned)
     (edge : MachineStep crypto s (.networkPull conn) observation after) :
     observation = .ignored := by
   cases edge with
-  | ignored _ => rfl
+  | ignored _ _ => rfl
   | perform edge =>
     cases edge with
     | challenge b _ present waiting _ _ _ _ _ =>
-      have phase := draining b present rfl
-      simp [phase] at waiting
+      rcases draining b present rfl with phase | phase <;> simp [phase] at waiting
     | sent b _ present active _ =>
-      have phase := draining b present rfl
-      simp [phase] at active
-
-/- RFC 9000 section 17.2.1: pulling one retained negotiation trigger removes
-one reservation, so it cannot generate multiple replies without another input. -/
+      rcases draining b present rfl with phase | phase <;> simp [phase] at active
+/- RFC 9000 sections 5.2.2, 10.3 and 17.2.1: pulling one retained control
+removes one reservation, so it cannot generate multiple replies without
+another input. -/
 theorem control_consumed (edge : Operation crypto s .controlPull observation after) :
     after.controls.length + 1 = s.controls.length := by
   cases edge <;>
     simp only [List.length_erase_of_mem ‹_ ∈ s.controls›] <;>
     have positive := List.length_pos_of_mem ‹_ ∈ s.controls› <;> omega
+
+/- RFC 9000 sections 5.2.2 and 10.3: a retained control can always be
+serviced: the endpoint either answers it or releases it. -/
+theorem control_enabled (nonempty : s.controls ≠ []) : Enabled crypto s .controlPull := by
+  obtain ⟨entry, rest, split⟩ := List.exists_cons_of_ne_nil nonempty
+  have held : (entry.1, entry.2) ∈ s.controls := by simp [split]
+  exact ⟨_, _, .dropControl s entry.1 entry.2 held⟩
 
 /- RFC 9000 sections 5.1 and 10.3.2: every live local ID is in the durable
 issuance history, so history uniqueness implies local routing uniqueness. -/
@@ -677,7 +1066,8 @@ def Registered (s : State) : Prop :=
   ∀ b ∈ s.connections, (b.id, b.conn) ∈ s.issued
 
 /- RFC 9000 section 5.1: empty endpoints have no unregistered local IDs. -/
-theorem initially_registered (capacity : Nat) : Registered (initialState capacity) := by
+theorem initially_registered (capacity : Nat) (listening : Bool) (prior : List (Bytes × Nat)) :
+    Registered (initialState capacity listening prior) := by
   simp [Registered, initialState]
 
 /- RFC 9000 sections 5.1 and 10.3.2: allocation registers its new ID. -/
@@ -704,6 +1094,14 @@ theorem registration_replace (registered : Registered s) (present : b ∈ s.conn
     exact registered b present
   · simpa only [replace, ite_eq_right key] using registered old oldMember
 
+/- RFC 9000 sections 5.1 and 10.3.1: draining keeps every local ID. -/
+theorem registration_drain (registered : Registered s) :
+    Registered (drainReset crypto p deadline s) := by
+  intro row member
+  obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
+  show (_, _) ∈ s.issued
+  cases hit : resetHit crypto old p <;> simpa [hit] using registered old oldMember
+
 /- RFC 9000 sections 5.1 and 10.3.2: every enabled operation retains
 registration, including control restarts that change peer IDs only. -/
 theorem operation_registered (edge : Operation crypto s action observation after)
@@ -712,6 +1110,7 @@ theorem operation_registered (edge : Operation crypto s action observation after
     | exact registration_append registered
     | exact registration_replace registered ‹_ ∈ s.connections› ⟨rfl, rfl⟩
     | exact registration_replace registered (‹Routes _ _ _›.1) ⟨rfl, rfl⟩
+    | exact registration_drain registered
     | exact registered
     | intro row member
       exact registered row (List.mem_filter.mp member).1
@@ -721,7 +1120,8 @@ theorem machine_registered (edge : MachineStep crypto s action observation after
     (registered : Registered s) : Registered after := by
   cases edge with
   | perform edge => exact operation_registered edge registered
-  | ignored _ => exact registered
+  | dropped _ route => exact registration_replace registered route.1 ⟨rfl, rfl⟩
+  | ignored _ _ => exact registered
 
 /- RFC 9000 section 5.2: a local destination ID never selects two owners. -/
 theorem local_route_unique (registered : Registered s) (owners : UniqueOwner s.issued)
@@ -735,7 +1135,8 @@ theorem local_route_unique (registered : Registered s) (owners : UniqueOwner s.i
 theorem clock_monotone (edge : MachineStep crypto s action observation after) :
     s.now ≤ after.now := by
   cases edge with
-  | ignored _ => exact Nat.le_refl _
+  | ignored _ _ => exact Nat.le_refl _
+  | dropped _ _ => exact Nat.le_refl _
   | perform edge =>
     cases edge <;> first | exact Nat.le_refl _ | exact Nat.le_max_left _ _
 
@@ -749,6 +1150,15 @@ theorem retry_identifiers
   | challenge b _ present _ retry ids _ _ _ =>
     exact ⟨b, present, ids.2, ids.1, retry.2.2.2.2.1⟩
 
+/- RFC 9000 sections 8.1 and 8.1.2: a Retry stays within three times the
+bytes received from the client's unvalidated address. -/
+theorem retry_within_budget
+    (edge : Operation crypto s (.networkPull conn) (.retry conn p) after) :
+    ∃ b ∈ s.connections, b.conn = conn ∧ p.peer = b.peer ∧
+      p.bytes.length ≤ 3 * b.attributed p.peer := by
+  cases edge with
+  | challenge b _ present _ _ _ _ peer budget => exact ⟨b, present, rfl, peer, peer ▸ budget⟩
+
 /- RFC 9000 section 17.2.5.2: clearing the pending restart notification
 cannot enable a second Retry once one has already been accepted. -/
 theorem second_retry_forbidden (b : Binding) :
@@ -761,15 +1171,56 @@ theorem authenticated_restart_forbidden (b : Binding) :
     ¬ CanRestart { b with authenticated := true } := by
   simp [CanRestart]
 
+/- RFC 9000 sections 5.2 and 7.2: a successful-processing report changes
+the destination ID only for a client's first one, and then to the Source
+Connection ID of a server Initial it was delivered; for a server, or after
+the first report, the destination ID stays as it was. -/
+theorem destination_changes_once
+    (edge : Operation crypto s (.authenticated conn p) observation after) :
+    ∃ b ∈ s.connections, b.conn = conn ∧ ∀ c ∈ after.connections, c.conn = conn →
+      c.authenticated = true ∧
+      ((b.client = false ∨ b.authenticated = true) → c.remoteId = b.remoteId) ∧
+      ((b.client = true ∧ b.authenticated = false) →
+        c.remoteId = p.source ∧ p ∈ b.delivered ∧ Long p ∧ InitialKind p) := by
+  cases edge with
+  | authenticated b _ present seen first =>
+    refine ⟨b, present, rfl, ?_⟩
+    intro c member key
+    have same := replacement_lookup member key
+    subst same
+    refine ⟨rfl, ?_, ?_⟩
+    · intro old
+      rcases old with server | done
+      · simp [server]
+      · simp [done]
+    · intro ⟨client, fresh⟩
+      exact ⟨by simp [client, fresh], seen, first client fresh⟩
+
 /- RFC 9000 section 10.3.3: every stateless reset shortens its trigger;
 this is stronger than the threefold amplification bound in section 10.3. -/
 theorem reset_decreases
     (edge : Operation crypto s .controlPull (.statelessReset peer bytes) after) :
-    ∃ p, (p, .reset) ∈ s.controls ∧ 21 ≤ bytes.length ∧
+    ∃ p, (p, Phase.reset) ∈ s.controls ∧ 21 ≤ bytes.length ∧
       bytes.length < p.bytes.length ∧ bytes.length < 3 * p.bytes.length := by
   cases edge with
-  | statelessReset p _ _ held _ _ size shrinks _ _ _ =>
+  | statelessReset p _ held _ size shrinks _ _ =>
     exact ⟨p, held, size, shrinks, by omega⟩
+
+/- RFC 9000 sections 10.3, 10.3.2 and 18.2: the token a server advertises
+for its ID is the token that ends every stateless reset it later sends for
+a packet addressed to that ID. -/
+theorem reset_token_advertised
+    (edge : Operation crypto s (.offer conn) (.request b token) after) :
+    token = crypto.resetToken b.id := by
+  cases edge with
+  | offer _ _ _ _ => rfl
+
+/- RFC 9000 sections 10.3 and 10.3.2: see `reset_token_advertised`. -/
+theorem reset_ends_in_token
+    (edge : Operation crypto s .controlPull (.statelessReset peer bytes) after) :
+    ∃ p, (p, Phase.reset) ∈ s.controls ∧ crypto.resetToken p.destination <:+ bytes := by
+  cases edge with
+  | statelessReset p _ held _ _ _ suffix _ => exact ⟨p, held, suffix⟩
 
 /- RFC 9000 section 10.3.3: no infinite chain of reset responses can keep
 strictly decreasing the datagram length. No network fairness is needed. -/
@@ -836,16 +1287,20 @@ theorem enabled_performed (enabled : Enabled crypto s action)
     Operation crypto s action observation after := by
   cases edge with
   | perform operation => exact operation
-  | ignored disabled => exact False.elim (disabled enabled)
+  | dropped disabled _ => exact False.elim (disabled enabled)
+  | ignored disabled _ => exact False.elim (disabled enabled)
 
-/- RFC 9000 sections 5.3, 6.1, 8.1.2 and 10.3: observable results of a
-successful pull. These are endpoint responses, not remote acknowledgments. -/
+/- RFC 9000 sections 5.3, 6.1, 8.1, 8.1.2 and 10.3: observable results of a
+successful pull. These are endpoint responses, not remote acknowledgments.
+A control pull may release its row without a response (5.2.2, 10.3). -/
 def ServiceOutput : Action → Observation → Prop
-  | .offer conn, .request b | .offer conn, .opened b => b.conn = conn
+  | .offer conn, .request b _ | .offer conn, .opened b => b.conn = conn
   | .networkPull conn, .network key _ | .networkPull conn, .retry key _ => key = conn
-  | .deliver conn, .data key _ | .deliver conn, .restart key _ _ _
-  | .deliver conn, .peerReset key => key = conn
-  | .controlPull, .versions _ | .controlPull, .statelessReset _ _ => True
+  | .deliver conn, .data key _ | .deliver conn, .restart key _ _ _ _
+  | .deliver conn, .peerReset key | .deliver conn, .bytes key _ _
+  | .deliver conn, .abandoned key => key = conn
+  | .controlPull, .versions _ | .controlPull, .statelessReset _ _
+  | .controlPull, .consumed => True
   | .offer _, _ | .networkPull _, _ | .deliver _, _ | .controlPull, _ => False
   | _, _ => True
 
@@ -863,28 +1318,28 @@ def FairService (run : Run crypto) (action : Action) : Prop :=
   ∀ n, (∀ m, n ≤ m → Enabled crypto (run.state m) action) →
     ∃ m, n ≤ m ∧ run.action m = action
 
-/- RFC 9000 sections 5.3, 6.1 and 10.3: fair polling eventually services a
-continuously available item, or it ceases to be available (decision, timeout,
-reset, close, or an intervening service). Cancellation is observable in state.
-For Retry/reset this also requires the cryptographic neighbor to make the
-operation enabled; fairness does not assert cryptographic success. -/
+/- RFC 9000 sections 5.3, 6.1 and 10.3: fair polling eventually performs a
+continuously available pull, or it ceases to be available (decision, timeout,
+reset, close, or an intervening service). -/
 theorem fair_service_progress (run : Run crypto) (fair : FairService run action) (n : Nat) :
-    ∃ m, n ≤ m ∧ (ServiceOutput action (run.observation m) ∨
+    ∃ m, n ≤ m ∧ ((run.action m = action ∧
+        Operation crypto (run.state m) action (run.observation m) (run.state (m + 1)) ∧
+        ServiceOutput action (run.observation m)) ∨
       ¬ Enabled crypto (run.state m) action) := by
   classical
-  by_cases done : ∃ m, n ≤ m ∧ (ServiceOutput action (run.observation m) ∨
-      ¬ Enabled crypto (run.state m) action)
-  · exact done
-  · exfalso
-    have enabled : ∀ m, n ≤ m → Enabled crypto (run.state m) action := by
+  by_cases done : ∃ m, n ≤ m ∧ ¬ Enabled crypto (run.state m) action
+  · obtain ⟨m, order, disabled⟩ := done
+    exact ⟨m, order, Or.inr disabled⟩
+  · have enabled : ∀ m, n ≤ m → Enabled crypto (run.state m) action := by
       intro m order
       by_cases available : Enabled crypto (run.state m) action
       · exact available
-      · exact False.elim (done ⟨m, order, Or.inr available⟩)
+      · exact False.elim (done ⟨m, order, available⟩)
     obtain ⟨m, order, actionAt⟩ := fair n enabled
     have edge := run.step m
     rw [actionAt] at edge
-    exact done ⟨m, order, Or.inl (operation_service (enabled_performed (enabled m order) edge))⟩
+    have operation := enabled_performed (enabled m order) edge
+    exact ⟨m, order, Or.inl ⟨actionAt, operation, operation_service operation⟩⟩
 
 /- RFC 9000 section 5.3: a pending, unreported request really is serviceable;
 the fairness assumption in request_progress therefore has a concrete premise. -/
@@ -896,14 +1351,14 @@ theorem request_enabled (present : b ∈ s.connections) (pending : b.phase = .pe
 notification or cancellation of that outstanding notification. -/
 theorem request_progress (run : Run crypto) (fair : FairService run (.offer conn)) (n : Nat) :
     ∃ m, n ≤ m ∧ ((∃ b, b.conn = conn ∧
-      (run.observation m = .request b ∨ run.observation m = .opened b)) ∨
+      ((∃ token, run.observation m = .request b token) ∨ run.observation m = .opened b)) ∨
       ¬ Enabled crypto (run.state m) (.offer conn)) := by
-  obtain ⟨m, order, output | cancelled⟩ := fair_service_progress run fair n
+  obtain ⟨m, order, ⟨_, _, output⟩ | cancelled⟩ := fair_service_progress run fair n
   · refine ⟨m, order, Or.inl ?_⟩
     cases observationAt : run.observation m <;>
       simp [observationAt, ServiceOutput] at output
     · exact ⟨_, output, Or.inr rfl⟩
-    · exact ⟨_, output, Or.inl rfl⟩
+    · exact ⟨_, output, Or.inl ⟨_, rfl⟩⟩
   · exact ⟨m, order, Or.inr cancelled⟩
 
 /- RFC 9000 section 5.3: a queued active datagram is serviceable immediately;
@@ -919,7 +1374,7 @@ theorem transmission_progress (run : Run crypto)
     ∃ m, n ≤ m ∧ ((∃ p, run.observation m = .network conn p ∨
       run.observation m = .retry conn p) ∨
       ¬ Enabled crypto (run.state m) (.networkPull conn)) := by
-  obtain ⟨m, order, output | cancelled⟩ := fair_service_progress run fair n
+  obtain ⟨m, order, ⟨_, _, output⟩ | cancelled⟩ := fair_service_progress run fair n
   · refine ⟨m, order, Or.inl ?_⟩
     cases observationAt : run.observation m <;>
       simp [observationAt, ServiceOutput] at output
@@ -928,6 +1383,22 @@ theorem transmission_progress (run : Run crypto)
     · subst conn
       exact ⟨_, Or.inr rfl⟩
   · exact ⟨m, order, Or.inr cancelled⟩
+
+/- RFC 9000 sections 5.2.2, 6.1 and 10.3: under fair control polling, the
+retained controls eventually shrink by one or are all gone. The endpoint
+retains nothing it never answers or releases (6.1: Version Negotiation lets
+a server "process packets with unsupported versions without retaining
+state"). -/
+theorem control_progress (run : Run crypto) (fair : FairService run .controlPull) (n : Nat) :
+    ∃ m, n ≤ m ∧ ((run.state (m + 1)).controls.length + 1 = (run.state m).controls.length ∨
+      (run.state m).controls = []) := by
+  classical
+  obtain ⟨m, order, ⟨_, operation, _⟩ | cancelled⟩ := fair_service_progress run fair n
+  · exact ⟨m, order, Or.inl (control_consumed operation)⟩
+  · refine ⟨m, order, Or.inr ?_⟩
+    by_cases empty : (run.state m).controls = []
+    · exact empty
+    · exact False.elim (cancelled (control_enabled empty))
 
 /- RFC 9000 sections 5.2.2 and 5.3: accepting and rejecting have the same
 admission precondition; the application is free to choose either. -/
@@ -1033,27 +1504,30 @@ theorem deadline_progress (run : Run crypto) (fair : FairClock run) (deadline n 
 
 /- RFC 9000 section 5.3: the non-ignored part of the relation is inhabited.
 Every supported version and valid pair of IDs can open at a nonempty endpoint,
-independently of cryptographic assumptions. This witnesses useful consistency
-in addition to the totality of input consumption. -/
-theorem open_from_empty (crypto : Crypto) (peer : Peer) (version : Version)
+independently of cryptographic assumptions. -/
+theorem open_from_empty (crypto : Crypto) (listening : Bool) (peer : Peer) (version : Version)
     (initialId localId : Bytes) (initial : 8 ≤ initialId.length ∧
       initialId.length ≤ 20 ∧ Wire initialId)
     (localValid : localId.length = 8 ∧ Wire localId) (room : 0 < capacity) :
-    Enabled crypto (initialState capacity) (.open peer version initialId) := by
+    Enabled crypto (initialState capacity listening [])
+      (.open peer version initialId [] version) := by
   let b : Binding := {
     conn := 1, id := localId, original := initialId, initial := initialId
-    remoteId := initialId, peer := peer, version := version, phase := .active
+    remoteId := initialId, sendId := initialId, processing := false, peer := peer
+    version := version, phase := .active
     client := true, authenticated := false, negotiated := false, retried := false
-    offered := false, deadline := 0, token := [], received := none, sending := none
-    restart := none, resetToken := none, resetOffered := false }
-  refine ⟨_, _, .open (initialState capacity) b ?_ ?_ rfl rfl initial
-    ⟨rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl⟩⟩
+    offered := false, validated := false, deadline := 0, pto := 1, token := []
+    received := none, sending := none, restart := none, delivered := []
+    attributed := fun _ => 0, reported := fun _ => 0, resetTokens := []
+    resetOffered := false }
+  refine ⟨_, _, .open (initialState capacity listening []) b version ?_ ?_ rfl rfl initial
+    ⟨rfl, rfl, rfl⟩ (Or.inl rfl) (by simp [Wire, b]) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, Nat.zero_lt_one⟩⟩
   · exact ⟨by simp [initialState], localValid.1, localValid.2⟩
   · simpa [initialState] using room
 
-/- RFC 9000 sections 5, 6, 8, 9, 10.3, 17 and 21: audit every theorem
+/- RFC 9000 sections 5, 6, 7, 8, 9, 10.3, 17 and 21: audit every theorem
 about this specification when the standalone library is built. -/
-#print axioms lifecycle_total
 #print axioms machine_total
 #print axioms initially_bounded
 #print axioms initially_unique
@@ -1064,21 +1538,25 @@ about this specification when the standalone library is built. -/
 #print axioms machine_owners
 #print axioms history_retained
 #print axioms replacement_lookup
-#print axioms draining_lifecycle
-#print axioms validated_not_retry
 #print axioms draining_silent
 #print axioms control_consumed
+#print axioms control_enabled
 #print axioms initially_registered
 #print axioms registration_append
 #print axioms registration_replace
+#print axioms registration_drain
 #print axioms operation_registered
 #print axioms machine_registered
 #print axioms local_route_unique
 #print axioms clock_monotone
 #print axioms retry_identifiers
+#print axioms retry_within_budget
 #print axioms second_retry_forbidden
 #print axioms authenticated_restart_forbidden
+#print axioms destination_changes_once
 #print axioms reset_decreases
+#print axioms reset_token_advertised
+#print axioms reset_ends_in_token
 #print axioms no_infinite_reset_loop
 #print axioms run_bounded
 #print axioms run_owners
@@ -1091,6 +1569,7 @@ about this specification when the standalone library is built. -/
 #print axioms request_progress
 #print axioms transmission_enabled
 #print axioms transmission_progress
+#print axioms control_progress
 #print axioms rejection_enabled
 #print axioms decision_clears_pending
 #print axioms decision_disables

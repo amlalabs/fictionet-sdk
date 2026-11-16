@@ -12,8 +12,10 @@ any failure makes the command exit nonzero and identifies the crate, tool,
 and first diagnostic with its source span when the tool supplies one.
 Only bounded log tails remain under `CARGO_TARGET_DIR`.
 
-This library uses `verification/aeneas/codec/FictionetCodec.lean`.
+This library uses `verification/aeneas/codec/FictionetCodec.lean`. That file holds
+only codec items; it imports `FictionetCore` from `../core` for the core
+items it names, so core is defined once.
 Run `lake build` in this directory after regeneration.
 
-The Ethernet layout proofs live in `../protocols/LayoutProofs.lean` and
-build with the protocols library, whose translation defines that parser.
+The Ethernet layout proofs live in `../proto-link/LayoutProofs.lean` and
+build with that library, whose translation defines that parser.
