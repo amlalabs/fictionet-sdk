@@ -18,41 +18,169 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace http_protocols
 
-/-- [core::num::{u32}::unchecked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2115:8-2115:65; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
-    Name pattern: [core::num::{u32}::unchecked_shl]
-    Visibility: public -/
-@[rust_fun "core::num::{u32}::unchecked_shl"]
-axiom core.num.U32.unchecked_shl : Std.U32 → Std.U32 → Result Std.U32
-
-/-- [core::num::{u32}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
-    Name pattern: [core::num::{u32}::checked_shl]
-    Visibility: public -/
-@[rust_fun "core::num::{u32}::checked_shl"]
-def core.num.U32.checked_shl
-  (self : Std.U32) (rhs : Std.U32) : Result (Option Std.U32) := do
-  if rhs < core.num.U32.BITS
-  then let i ← core.num.U32.unchecked_shl self rhs
-       ok (some i)
-  else ok none
-
-/-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
-    Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
+/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
-  "core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains"]
-axiom core.ops.range.RangeInclusive.contains
-  {Idx : Type _} {U : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd Idx Idx)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd Idx U) (cmpPartialOrdInst2 :
-  core.cmp.PartialOrd U Idx) :
-  core.ops.range.RangeInclusive Idx → U → Result Bool
+  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from"]
+def Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  (value : Std.U64) :
+  Result (core.result.Result Std.Usize core.num.error.TryFromIntError)
+  := do
+  let i ← lift (UScalar.cast .Usize value)
+  ok (core.result.Result.Ok i)
+
+/-- [core::num::ASCII_CASE_MASK]
+    Source: '/rustc/library/core/src/num/mod.rs', lines 584:0-584:25
+    Name pattern: [core::num::ASCII_CASE_MASK] -/
+@[global_simps, irreducible, rust_const "core::num::ASCII_CASE_MASK"]
+def core.num.ASCII_CASE_MASK : Std.U8 := 32#u8
+
+/-- [core::num::{u8}::is_ascii_uppercase]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 859:4-859:50
+    Name pattern: [core::num::{u8}::is_ascii_uppercase]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::is_ascii_uppercase"]
+def core.num.U8.is_ascii_uppercase (self : Std.U8) : Result Bool := do
+  if 65#u8 <= self
+  then if self <= 90#u8
+       then ok true
+       else ok false
+  else ok false
+
+/-- [core::num::{u8}::to_ascii_lowercase]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 710:4-710:48
+    Name pattern: [core::num::{u8}::to_ascii_lowercase]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::to_ascii_lowercase"]
+def core.num.U8.to_ascii_lowercase (self : Std.U8) : Result Std.U8 := do
+  let b ← core.num.U8.is_ascii_uppercase self
+  let i ← lift (UScalar.cast_fromBool .U8 b)
+  let i1 ← i * core.num.ASCII_CASE_MASK
+  ok (self ||| i1)
+
+/-- [core::num::{u8}::eq_ignore_ascii_case]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 737:4-737:64
+    Name pattern: [core::num::{u8}::eq_ignore_ascii_case]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::eq_ignore_ascii_case"]
+def core.num.U8.eq_ignore_ascii_case
+  (self : Std.U8) (other : Std.U8) : Result Bool := do
+  let i ← core.num.U8.to_ascii_lowercase self
+  let i1 ← core.num.U8.to_ascii_lowercase other
+  ok (i = i1)
+
+/-- [core::num::{u8}::is_ascii_alphanumeric]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 930:4-930:53
+    Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
+def core.num.U8.is_ascii_alphanumeric (self : Std.U8) : Result Bool := do
+  let b ←
+    if 48#u8 <= self
+    then if self <= 57#u8
+         then ok true
+         else ok false
+    else ok false
+  let b1 ←
+    if 65#u8 <= self
+    then if self <= 90#u8
+         then ok true
+         else ok false
+    else ok false
+  let b2 ←
+    if 97#u8 <= self
+    then if self <= 122#u8
+         then ok true
+         else ok false
+    else ok false
+  ok ((b || b1) || b2)
+
+/-- [core::num::{u8}::is_ascii_digit]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 964:4-964:46
+    Name pattern: [core::num::{u8}::is_ascii_digit]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::is_ascii_digit"]
+def core.num.U8.is_ascii_digit (self : Std.U8) : Result Bool := do
+  if 48#u8 <= self
+  then if self <= 57#u8
+       then ok true
+       else ok false
+  else ok false
+
+/-- [core::num::{u8}::is_ascii_hexdigit]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 1032:4-1032:49
+    Name pattern: [core::num::{u8}::is_ascii_hexdigit]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::is_ascii_hexdigit"]
+def core.num.U8.is_ascii_hexdigit (self : Std.U8) : Result Bool := do
+  let b ←
+    if 48#u8 <= self
+    then if self <= 57#u8
+         then ok true
+         else ok false
+    else ok false
+  let b1 ←
+    if 65#u8 <= self
+    then if self <= 70#u8
+         then ok true
+         else ok false
+    else ok false
+  let b2 ←
+    if 97#u8 <= self
+    then if self <= 102#u8
+         then ok true
+         else ok false
+    else ok false
+  ok ((b || b1) || b2)
+
+/-- [core::num::{u8}::is_ascii_graphic]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 1109:4-1109:48
+    Name pattern: [core::num::{u8}::is_ascii_graphic]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::is_ascii_graphic"]
+def core.num.U8.is_ascii_graphic (self : Std.U8) : Result Bool := do
+  if 33#u8 <= self
+  then if self <= 126#u8
+       then ok true
+       else ok false
+  else ok false
+
+/-- [core::num::{u16}::saturating_mul]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1236:4-1260:5
+    Name pattern: [core::num::{u16}::saturating_mul]
+    Visibility: public -/
+@[rust_fun "core::num::{u16}::saturating_mul"]
+def core.num.U16.saturating_mul
+  (self : Std.U16) (rhs : Std.U16) : Result Std.U16 := do
+  let o ← lift (U16.checked_mul self rhs)
+  match o with
+  | none => ok core.num.U16.MAX
+  | some x => ok x
+
+/-- [core::option::{core::option::Option<T>}::map_or]:
+    Source: '/rustc/library/core/src/option.rs', lines 1224:4-1227:28
+    Name pattern: [core::option::{core::option::Option<@T>}::map_or]
+    Visibility: public -/
+@[rust_fun "core::option::{core::option::Option<@T>}::map_or"]
+def core.option.Option.map_or
+  {T : Type _} {U : Type _} {F : Type _} (opsfunctionFnOnceFTupleTUInst :
+  core.ops.function.FnOnce F T U) (self : Option T) (default : U) (f : F) :
+  Result U
+  := do
+  let (t, b) ←
+    match self with
+    | none => ok (default, false)
+    | some t1 =>
+      do
+      let default1 ← opsfunctionFnOnceFTupleTUInst.call_once f t1
+      ok (default1, true)
+  if b
+  then ok t
+  else ok t
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
     Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
@@ -66,6 +194,32 @@ def core.option.OptionShared0T.copied
   match self with
   | none => ok none
   | some _ => ok self
+
+/-- [core::option::Item]
+    Source: '/rustc/library/core/src/option.rs', lines 2491:0-2491:14
+    Name pattern: [core::option::Item] -/
+@[rust_type "core::option::Item"]
+structure core.option.Item (A : Type _) where
+  opt : Option A
+
+/-- [core::option::IntoIter]
+    Source: '/rustc/library/core/src/option.rs', lines 2625:0-2625:22
+    Name pattern: [core::option::IntoIter]
+    Visibility: public -/
+@[rust_type "core::option::IntoIter"]
+structure core.option.IntoIter (A : Type _) where
+  inner : core.option.Item A
+
+/-- [core::option::{impl core::iter::traits::collect::IntoIterator<T, core::option::IntoIter<T>> for core::option::Option<T>}::into_iter]:
+    Source: '/rustc/library/core/src/option.rs', lines 2339:4-2339:37
+    Name pattern: [core::option::{core::iter::traits::collect::IntoIterator<core::option::Option<@T>, @T, core::option::IntoIter<@T>>}::into_iter]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::iter::traits::collect::IntoIterator<core::option::Option<@T>, @T, core::option::IntoIter<@T>>}::into_iter"]
+def
+  core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+  {T : Type _} (self : Option T) : Result (core.option.IntoIter T) := do
+  ok { inner := { opt := self } }
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
     Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
@@ -100,6 +254,43 @@ impl_def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
     (core.option.Option.Insts.CoreCmpPartialEqOption cmpPartialEqInst)
 }
 
+/-- [core::option::{impl core::iter::traits::iterator::Iterator<A> for core::option::Item<A>}::next]:
+    Source: '/rustc/library/core/src/option.rs', lines 2500:4-2500:35
+    Name pattern: [core::option::{core::iter::traits::iterator::Iterator<core::option::Item<@A>, @A>}::next]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::iter::traits::iterator::Iterator<core::option::Item<@A>, @A>}::next"]
+def core.option.Item.Insts.CoreIterTraitsIteratorIterator.next
+  {A : Type _} (self : core.option.Item A) :
+  Result ((Option A) × (core.option.Item A))
+  := do
+  let (o, o1) := core.option.Option.take self.opt
+  ok (o, { opt := o1 })
+
+/-- [core::option::{impl core::iter::traits::iterator::Iterator<A> for core::option::IntoIter<A>}::next]:
+    Source: '/rustc/library/core/src/option.rs', lines 2635:4-2635:35
+    Name pattern: [core::option::{core::iter::traits::iterator::Iterator<core::option::IntoIter<@A>, @A>}::next]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::iter::traits::iterator::Iterator<core::option::IntoIter<@A>, @A>}::next"]
+def core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
+  {A : Type _} (self : core.option.IntoIter A) :
+  Result ((Option A) × (core.option.IntoIter A))
+  := do
+  let (o, i) ←
+    core.option.Item.Insts.CoreIterTraitsIteratorIterator.next self.inner
+  ok (o, { inner := i })
+
+/-- Trait implementation: [core::option::{impl core::iter::traits::iterator::Iterator<A> for core::option::IntoIter<A>}]
+    Source: '/rustc/library/core/src/option.rs', lines 2631:0-2631:38
+    Name pattern: [core::iter::traits::iterator::Iterator<core::option::IntoIter<@A>, @A>] -/
+@[reducible, rust_trait_impl
+  "core::iter::traits::iterator::Iterator<core::option::IntoIter<@A>, @A>"]
+def core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator (A : Type _) :
+  core.iter.traits.iterator.Iterator (core.option.IntoIter A) A := {
+  next := core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
+}
+
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
     Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
@@ -126,6 +317,133 @@ def
   match residual with
   | none => ok none
   | some _ => fail panic
+
+/-- [fictionet_codec::ascii::hex_value]:
+    Source: 'codec/src/ascii.rs', lines 13:0-13:37
+    Name pattern: [fictionet_codec::ascii::hex_value]
+    Visibility: public -/
+@[rust_fun "fictionet_codec::ascii::hex_value"]
+def fictionet_codec.ascii.hex_value (c : Std.U8) : Result (Option Std.U8) := do
+  if 48#u8 <= c
+  then
+    if c <= 57#u8
+    then let i ← c - 48#u8
+         ok (some i)
+    else
+      if 97#u8 <= c
+      then
+        if c <= 102#u8
+        then let i ← c - 97#u8
+             let i1 ← i + 10#u8
+             ok (some i1)
+        else
+          if 65#u8 <= c
+          then
+            if c <= 70#u8
+            then let i ← c - 65#u8
+                 let i1 ← i + 10#u8
+                 ok (some i1)
+            else ok none
+          else ok none
+      else
+        if 65#u8 <= c
+        then
+          if c <= 70#u8
+          then let i ← c - 65#u8
+               let i1 ← i + 10#u8
+               ok (some i1)
+          else ok none
+        else ok none
+  else
+    if 97#u8 <= c
+    then
+      if c <= 102#u8
+      then let i ← c - 97#u8
+           let i1 ← i + 10#u8
+           ok (some i1)
+      else
+        if 65#u8 <= c
+        then
+          if c <= 70#u8
+          then let i ← c - 65#u8
+               let i1 ← i + 10#u8
+               ok (some i1)
+          else ok none
+        else ok none
+    else
+      if 65#u8 <= c
+      then
+        if c <= 70#u8
+        then let i ← c - 65#u8
+             let i1 ← i + 10#u8
+             ok (some i1)
+        else ok none
+      else ok none
+
+/-- [fictionet_codec::ascii::is_tchar]:
+    Source: 'codec/src/ascii.rs', lines 42:0-42:30
+    Name pattern: [fictionet_codec::ascii::is_tchar]
+    Visibility: public -/
+@[rust_fun "fictionet_codec::ascii::is_tchar"]
+def fictionet_codec.ascii.is_tchar (c : Std.U8) : Result Bool := do
+  let b ← core.num.U8.is_ascii_alphanumeric c
+  if b
+  then ok true
+  else
+    match c with
+    | 33#uscalar => ok true
+    | 35#uscalar => ok true
+    | 36#uscalar => ok true
+    | 37#uscalar => ok true
+    | 38#uscalar => ok true
+    | 39#uscalar => ok true
+    | 42#uscalar => ok true
+    | 43#uscalar => ok true
+    | 45#uscalar => ok true
+    | 46#uscalar => ok true
+    | 94#uscalar => ok true
+    | 95#uscalar => ok true
+    | 96#uscalar => ok true
+    | 124#uscalar => ok true
+    | 126#uscalar => ok true
+    | _ => ok false
+
+/-- [fictionet_codec::ascii::is_uri_reg_name_char]:
+    Source: 'codec/src/ascii.rs', lines 138:0-138:42
+    Name pattern: [fictionet_codec::ascii::is_uri_reg_name_char]
+    Visibility: public -/
+@[rust_fun "fictionet_codec::ascii::is_uri_reg_name_char"]
+def fictionet_codec.ascii.is_uri_reg_name_char (c : Std.U8) : Result Bool := do
+  let b ← core.num.U8.is_ascii_alphanumeric c
+  if b
+  then ok true
+  else
+    match c with
+    | 45#uscalar => ok true
+    | 46#uscalar => ok true
+    | 95#uscalar => ok true
+    | 126#uscalar => ok true
+    | 33#uscalar => ok true
+    | 36#uscalar => ok true
+    | 38#uscalar => ok true
+    | 39#uscalar => ok true
+    | 40#uscalar => ok true
+    | 41#uscalar => ok true
+    | 42#uscalar => ok true
+    | 43#uscalar => ok true
+    | 44#uscalar => ok true
+    | 59#uscalar => ok true
+    | 61#uscalar => ok true
+    | _ => ok false
+
+/-- Trait declaration: [fictionet_codec::emit::Emit]
+    Source: 'codec/src/emit.rs', lines 15:0-15:14
+    Name pattern: [fictionet_codec::emit::Emit]
+    Visibility: public -/
+@[rust_trait "fictionet_codec::emit::Emit"]
+structure fictionet_codec.emit.Emit (Self : Type _) where
+  emit : Self → Slice Std.U8 → Result ((Std.Usize × Bool) × Self ×
+    (Slice Std.U8))
 
 /-- [fictionet_codec::emit::PutArray]
     Source: 'codec/src/emit.rs', lines 100:0-100:35
@@ -171,6 +489,17 @@ inductive fictionet_codec.parse.Fed (T : Type _) where
 | More : T → fictionet_codec.parse.Fed T
 | Last : T → fictionet_codec.parse.Fed T
 
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found]:
+    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::found]
+    Visibility: public -/
+@[rust_fun "fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::found"]
+def fictionet_codec.parse.Fed.found
+  {T : Type _} (self : fictionet_codec.parse.Fed T) : Result T := do
+  match self with
+  | fictionet_codec.parse.Fed.More value => ok value
+  | fictionet_codec.parse.Fed.Last value => ok value
+
 /-- [fictionet_codec::parse::Span]
     Source: 'codec/src/parse.rs', lines 44:0-44:15
     Name pattern: [fictionet_codec::parse::Span]
@@ -188,6 +517,31 @@ structure fictionet_codec.parse.Span where
   "fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY"]
 def fictionet_codec.parse.Span.EMPTY : fictionet_codec.parse.Span :=
   { start := 0#usize, «end» := 0#usize }
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::shifted]:
+    Source: 'codec/src/parse.rs', lines 60:4-60:51
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Span}::shifted]
+    Visibility: public -/
+@[rust_fun "fictionet_codec::parse::{fictionet_codec::parse::Span}::shifted"]
+def fictionet_codec.parse.Span.shifted
+  (self : fictionet_codec.parse.Span) («by» : Std.Usize) :
+  Result (Option fictionet_codec.parse.Span)
+  := do
+  let o ← lift (Usize.checked_add self.start «by»)
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ← lift (Usize.checked_add self.end «by»)
+    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      ok (some { start := val, «end» := val1 })
+    | core.ops.control_flow.ControlFlow.Break _ =>
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        fictionet_codec.parse.Span none
+  | core.ops.control_flow.ControlFlow.Break _ =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      fictionet_codec.parse.Span none
 
 /-- [fictionet_core::Time]
     Source: 'core/src/lib.rs', lines 16:0-16:15
@@ -214,6 +568,41 @@ structure fictionet_core.SM (Self : Type _) (T : Type _) where
     fictionet_core.Time → I → Result ((Option fictionet_core.Time) × Self
     × I)
 
+/-- [fictionet_core::FromIter]
+    Source: 'core/src/lib.rs', lines 32:0-32:22
+    Name pattern: [fictionet_core::FromIter]
+    Visibility: public -/
+@[reducible, rust_type "fictionet_core::FromIter"]
+def fictionet_core.FromIter (I : Type _) := I
+
+/-- [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}::next]:
+    Source: 'core/src/lib.rs', lines 35:4-35:41
+    Name pattern: [fictionet_core::{fictionet_core::Source<fictionet_core::FromIter<@I>, @Clause0_Item>}::next]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::{fictionet_core::Source<fictionet_core::FromIter<@I>, @Clause0_Item>}::next"]
+def fictionet_core.FromIter.Insts.Fictionet_coreSource.next
+  {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause0_Item)
+  (self : fictionet_core.FromIter I) :
+  Result ((Option Clause0_Item) × (fictionet_core.FromIter I))
+  := do
+  let (o, t) ← coreitertraitsiteratorIteratorInst.next self
+  ok (o, t)
+
+/-- Trait implementation: [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}]
+    Source: 'core/src/lib.rs', lines 34:0-34:49
+    Name pattern: [fictionet_core::Source<fictionet_core::FromIter<@I>, @Clause0_Item>] -/
+@[reducible, rust_trait_impl
+  "fictionet_core::Source<fictionet_core::FromIter<@I>, @Clause0_Item>"]
+def fictionet_core.FromIter.Insts.Fictionet_coreSource {I : Type _}
+  {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause0_Item) : fictionet_core.Source
+  (fictionet_core.FromIter I) Clause0_Item := {
+  next := fictionet_core.FromIter.Insts.Fictionet_coreSource.next
+    coreitertraitsiteratorIteratorInst
+}
+
 /-- [http_protocols::hpack::Error]
     Source: 'protocols/src/hpack.rs', lines 79:0-87:1
     Visibility: public -/
@@ -226,6 +615,33 @@ inductive hpack.Error where
 | Index : hpack.Error
 | SizeUpdateOrder : hpack.Error
 | Text : hpack.Error
+
+/-- [http_protocols::prefix_int::Error]
+    Source: 'protocols/src/prefix_int.rs', lines 12:0-16:1
+    Visibility: public -/
+@[discriminant isize]
+inductive prefix_int.Error where
+| Overflow : prefix_int.Error
+| Cut : prefix_int.Error
+| Flags : prefix_int.Error
+
+/-- [http_protocols::hpack::{impl core::convert::From<http_protocols::prefix_int::Error> for http_protocols::hpack::Error}::from]:
+    Source: 'protocols/src/hpack.rs', lines 89:4-94:5
+    Visibility: public -/
+def hpack.Error.Insts.CoreConvertFromError.from
+  (error : prefix_int.Error) : Result hpack.Error := do
+  match error with
+  | prefix_int.Error.Overflow => ok hpack.Error.Integer
+  | prefix_int.Error.Cut => ok hpack.Error.Cut
+  | prefix_int.Error.Flags => ok hpack.Error.Integer
+
+/-- Trait implementation: [http_protocols::hpack::{impl core::convert::From<http_protocols::prefix_int::Error> for http_protocols::hpack::Error}]
+    Source: 'protocols/src/hpack.rs', lines 88:0-95:1 -/
+@[reducible]
+def hpack.Error.Insts.CoreConvertFromError : core.convert.From hpack.Error
+  prefix_int.Error := {
+  «from» := hpack.Error.Insts.CoreConvertFromError.from
+}
 
 /-- [http_protocols::hpack::Literal]
     Source: 'protocols/src/hpack.rs', lines 117:0-120:1
@@ -243,14 +659,14 @@ inductive hpack.TextState where
 | Body : hpack.TextState
 | Given : hpack.TextState
 
-/-- [http_protocols::prefix_int::Error]
-    Source: 'protocols/src/prefix_int.rs', lines 12:0-16:1
+/-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::TextState> for http_protocols::hpack::TextState}::eq]:
+    Source: 'protocols/src/hpack.rs', lines 134:29-134:38
     Visibility: public -/
-@[discriminant isize]
-inductive prefix_int.Error where
-| Overflow : prefix_int.Error
-| Cut : prefix_int.Error
-| Flags : prefix_int.Error
+def hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
+  (self : hpack.TextState) (other : hpack.TextState) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
 
 /-- [http_protocols::prefix_int::Integer]
     Source: 'protocols/src/prefix_int.rs', lines 28:0-34:1
@@ -337,878 +753,163 @@ def hpack.LiteralParser.new : Result hpack.LiteralParser := do
       out := none
     }
 
-/-- [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Literal>, http_protocols::hpack::Error>> for http_protocols::hpack::LiteralParser}::next]:
-    Source: 'protocols/src/hpack.rs', lines 238:4-240:5
+/-- [http_protocols::prefix_int::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, http_protocols::prefix_int::Error>> for http_protocols::prefix_int::Integer}::next]:
+    Source: 'protocols/src/prefix_int.rs', lines 106:4-108:5
     Visibility: public -/
-def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
-  (self : hpack.LiteralParser) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed hpack.Literal)
-    hpack.Error)) × hpack.LiteralParser)
+def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+  (self : prefix_int.Integer) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed Std.U64)
+    prefix_int.Error)) × prefix_int.Integer)
   := do
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
 
-/-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Literal>, http_protocols::hpack::Error>> for http_protocols::hpack::LiteralParser}]
-    Source: 'protocols/src/hpack.rs', lines 237:0-241:1 -/
-@[reducible]
-def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError :
-  fictionet_core.Source hpack.LiteralParser (core.result.Result
-  (fictionet_codec.parse.Fed hpack.Literal) hpack.Error) := {
-  next :=
-    hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
-}
-
-/-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Literal, http_protocols::hpack::Error> for http_protocols::hpack::LiteralParser}::end]:
-    Source: 'protocols/src/hpack.rs', lines 245:4-250:5
-    Visibility: public -/
-def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
-  (self : hpack.LiteralParser) :
-  Result ((core.result.Result Unit hpack.Error) × hpack.LiteralParser)
-  := do
-  match self.state with
-  | hpack.TextState.Start => ok (core.result.Result.Ok (), self)
-  | hpack.TextState.Length => ok (core.result.Result.Err hpack.Error.Cut, self)
-  | hpack.TextState.Body => ok (core.result.Result.Err hpack.Error.Cut, self)
-  | hpack.TextState.Given => ok (core.result.Result.Ok (), self)
-
-/-- [http_protocols::hpack::Indexing]
-    Source: 'protocols/src/hpack.rs', lines 260:0-264:1
-    Visibility: public -/
-@[discriminant isize]
-inductive hpack.Indexing where
-| Incremental : hpack.Indexing
-| Without : hpack.Indexing
-| Never : hpack.Indexing
-
-/-- [http_protocols::hpack::Name]
-    Source: 'protocols/src/hpack.rs', lines 275:0-278:1
-    Visibility: public -/
-@[discriminant isize]
-inductive hpack.Name where
-| Index : Std.U64 → hpack.Name
-| Literal : hpack.Literal → hpack.Name
-
-/-- [http_protocols::hpack::Representation]
-    Source: 'protocols/src/hpack.rs', lines 280:0-289:1
-    Visibility: public -/
-@[discriminant isize]
-inductive hpack.Representation where
-| Indexed : Std.U64 → hpack.Representation
-| SizeUpdate : Std.U64 → hpack.Representation
-| Literal :
-  hpack.Name →
-  hpack.Literal →
-  hpack.Indexing →
-  hpack.Representation
-| End : hpack.Representation
-
-/-- [http_protocols::hpack::State]
-    Source: 'protocols/src/hpack.rs', lines 353:0-359:1 -/
-@[discriminant isize]
-inductive hpack.State where
-| Start : hpack.State
-| Index : hpack.State
-| Name : hpack.State
-| Value : hpack.State
-| Given : hpack.State
-
-/-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::State> for http_protocols::hpack::State}::eq]:
-    Source: 'protocols/src/hpack.rs', lines 352:29-352:38
-    Visibility: public -/
-def hpack.State.Insts.CoreCmpPartialEqState.eq
-  (self : hpack.State) (other : hpack.State) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::State> for http_protocols::hpack::State}]
-    Source: 'protocols/src/hpack.rs', lines 352:29-352:38 -/
-@[reducible]
-impl_def hpack.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
-  hpack.State hpack.State := {
-  eq := hpack.State.Insts.CoreCmpPartialEqState.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    hpack.State.Insts.CoreCmpPartialEqState
-}
-
-/-- [http_protocols::hpack::Kind]
-    Source: 'protocols/src/hpack.rs', lines 361:0-365:1 -/
-@[discriminant isize]
-inductive hpack.Kind where
-| Indexed : hpack.Kind
-| Update : hpack.Kind
-| Literal : hpack.Indexing → hpack.Kind
-
-/-- [http_protocols::hpack::Representations]
-    Source: 'protocols/src/hpack.rs', lines 368:0-378:1
-    Visibility: public -/
-structure hpack.Representations where
-  strings : hpack.LiteralParser
-  number : prefix_int.Integer
-  state : hpack.State
-  kind : hpack.Kind
-  fields_started : Bool
-  «name» : hpack.Name
-  position : Std.Usize
-  string_start : Std.Usize
-  out : Option (core.result.Result (fictionet_codec.parse.Fed
-    hpack.Representation) hpack.Error)
-
-/-- [http_protocols::hpack::{http_protocols::hpack::Representations}::new]:
-    Source: 'protocols/src/hpack.rs', lines 380:4-392:5
-    Visibility: public -/
-def hpack.Representations.new : Result hpack.Representations := do
-  let lp ← hpack.LiteralParser.new
-  let i ← prefix_int.Integer.new 7#u8
-  ok
-    {
-      strings := lp,
-      number := i,
-      state := hpack.State.Start,
-      kind := hpack.Kind.Indexed,
-      fields_started := false,
-      «name» := (hpack.Name.Index 0#u64),
-      position := 0#usize,
-      string_start := 0#usize,
-      out := none
-    }
-
-/-- [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Representation>, http_protocols::hpack::Error>> for http_protocols::hpack::Representations}::next]:
-    Source: 'protocols/src/hpack.rs', lines 498:4-500:5
-    Visibility: public -/
-def
-  hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next
-  (self : hpack.Representations) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    hpack.Representation) hpack.Error)) × hpack.Representations)
-  := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
-
-/-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Representation>, http_protocols::hpack::Error>> for http_protocols::hpack::Representations}]
-    Source: 'protocols/src/hpack.rs', lines 497:0-501:1 -/
-@[reducible]
-def
-  hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError
-  : fictionet_core.Source hpack.Representations (core.result.Result
-  (fictionet_codec.parse.Fed hpack.Representation) hpack.Error) := {
-  next :=
-    hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next
-}
-
-/-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Representation, http_protocols::hpack::Error> for http_protocols::hpack::Representations}::end]:
-    Source: 'protocols/src/hpack.rs', lines 505:4-515:5
-    Visibility: public -/
-def
-  hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.end
-  (self : hpack.Representations) :
-  Result ((core.result.Result Unit hpack.Error) × hpack.Representations)
-  := do
-  let b ←
-    hpack.State.Insts.CoreCmpPartialEqState.eq self.state hpack.State.Given
-  if b
-  then ok (core.result.Result.Ok (), self)
-  else
-    let b1 ←
-      core.cmp.PartialEq.ne.trait_default
-        hpack.State.Insts.CoreCmpPartialEqState self.state hpack.State.Start
-    if b1
-    then ok (core.result.Result.Err hpack.Error.Cut, self)
-    else
-      let b2 := core.option.Option.is_some self.out
-      if b2
-      then ok (core.result.Result.Err hpack.Error.Cut, self)
-      else
-        ok (core.result.Result.Ok (),
-          {
-            self
-              with
-              state := hpack.State.Given,
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  hpack.Representation.End)))
-          })
-
-/-- [http_protocols::http1::syntax::field_byte]:
-    Source: 'protocols/src/http1/syntax.rs', lines 10:0-12:1 -/
-def http1.syntax.field_byte (byte : Std.U8) : Result Bool := do
-  if byte = 9#u8
-  then ok true
-  else if byte >= 32#u8
-       then ok (byte != 127#u8)
-       else ok false
-
-/-- [http_protocols::http1::Error]
-    Source: 'protocols/src/http1.rs', lines 15:0-35:1
-    Visibility: public -/
-@[discriminant isize]
-inductive http1.Error where
-| LineTooLong : http1.Error
-| LineEnding : http1.Error
-| Cut : http1.Error
-| StartLine : http1.Error
-| Version : http1.Error
-| Field : http1.Error
-| Host : http1.Error
-| ContentLength : http1.Error
-| ConflictingContentLength : http1.Error
-| TransferEncodingAndContentLength : http1.Error
-| TransferEncoding : http1.Error
-| ChunkedNotLast : http1.Error
-| RequestTransferEncoding : http1.Error
-| UnsupportedTransferCoding : http1.Error
-| Http10TransferEncoding : http1.Error
-| ChunkSize : http1.Error
-| ChunkExtension : http1.Error
-| ChunkEnding : http1.Error
-| Trailer : http1.Error
-
-/-- [http_protocols::http1::Version]
-    Source: 'protocols/src/http1.rs', lines 66:0-69:1
-    Visibility: public -/
-@[discriminant isize]
-inductive http1.Version where
-| Http10 : http1.Version
-| Http11 : http1.Version
-
-/-- [http_protocols::http1::Method]
-    Source: 'protocols/src/http1.rs', lines 79:0-83:1
-    Visibility: public -/
-@[discriminant isize]
-inductive http1.Method where
-| Head : http1.Method
-| Connect : http1.Method
-| Other : http1.Method
-
-/-- [http_protocols::http1::Framing]
-    Source: 'protocols/src/http1.rs', lines 85:0-90:1
-    Visibility: public -/
-@[discriminant isize]
-inductive http1.Framing where
-| Empty : http1.Framing
-| Length : Std.U64 → http1.Framing
-| Chunked : http1.Framing
-| Close : http1.Framing
-
-/-- [http_protocols::http1::Event]
-    Source: 'protocols/src/http1.rs', lines 92:0-117:1
-    Visibility: public -/
-@[discriminant isize]
-inductive http1.Event where
-| Request :
-  fictionet_codec.parse.Span →
-  fictionet_codec.parse.Span →
-  http1.Version →
-  http1.Event
-| Status :
-  http1.Version →
-  Std.U16 →
-  fictionet_codec.parse.Span →
-  http1.Event
-| Field :
-  fictionet_codec.parse.Span →
-  fictionet_codec.parse.Span →
-  http1.Event
-| Head : http1.Framing → Bool → http1.Event
-| Body : fictionet_codec.parse.Span → http1.Event
-| Trailer :
-  fictionet_codec.parse.Span →
-  fictionet_codec.parse.Span →
-  http1.Event
-| End : http1.Event
-
-/-- [http_protocols::http1::Matches]
-    Source: 'protocols/src/http1.rs', lines 120:0-123:1 -/
-structure http1.Matches where
-  bits : Std.U16
-  len : Std.Usize
-
-/-- [http_protocols::http1::{http_protocols::http1::Matches}::new]:
-    Source: 'protocols/src/http1.rs', lines 125:4-130:5 -/
-def http1.Matches.new : Result http1.Matches := do
-  ok { bits := core.num.U16.MAX, len := 0#usize }
-
-/-- [http_protocols::http1::Address]
-    Source: 'protocols/src/http1.rs', lines 153:0-161:1 -/
-structure http1.Address where
-  groups : Std.U8
-  elided : Bool
-  colons : Std.U8
-  dots : Std.U8
-  digits : Std.U8
-  decimal : Std.U16
-  plain : Bool
-
-/-- [http_protocols::http1::{http_protocols::http1::Address}::new]:
-    Source: 'protocols/src/http1.rs', lines 163:4-173:5 -/
-def http1.Address.new : Result http1.Address := do
-  ok
-    {
-      groups := 0#u8,
-      elided := false,
-      colons := 0#u8,
-      dots := 0#u8,
-      digits := 0#u8,
-      decimal := 0#u16,
-      plain := false
-    }
-
-/-- [http_protocols::http1::Authority]
-    Source: 'protocols/src/http1.rs', lines 240:0-248:1 -/
-structure http1.Authority where
-  count : Std.Usize
-  bracket : Bool
-  closed : Bool
-  port : Bool
-  port_digits : Bool
-  port_value : Std.U32
-  address : http1.Address
-
-/-- [http_protocols::http1::{http_protocols::http1::Authority}::new]:
-    Source: 'protocols/src/http1.rs', lines 250:4-260:5 -/
-def http1.Authority.new : Result http1.Authority := do
-  let a ← http1.Address.new
-  ok
-    {
-      count := 0#usize,
-      bracket := false,
-      closed := false,
-      port := false,
-      port_digits := false,
-      port_value := 0#u32,
-      address := a
-    }
-
-/-- [http_protocols::http1::Target]
-    Source: 'protocols/src/http1.rs', lines 305:0-312:1 -/
-structure http1.Target where
-  state : Std.U8
-  count : Std.Usize
-  authority : http1.Authority
-  scheme : http1.Matches
-  connect : Bool
-  options : Bool
-
-/-- [http_protocols::http1::{http_protocols::http1::Target}::new]:
-    Source: 'protocols/src/http1.rs', lines 314:4-323:5 -/
-def http1.Target.new
-  (connect : Bool) (options : Bool) : Result http1.Target := do
-  let a ← http1.Authority.new
-  let m ← http1.Matches.new
-  ok
-    {
-      state := 0#u8,
-      count := 0#usize,
-      authority := a,
-      scheme := m,
-      connect,
-      options
-    }
-
-/-- [http_protocols::http1::Side]
-    Source: 'protocols/src/http1.rs', lines 375:0-378:1 -/
-@[discriminant isize]
-inductive http1.Side where
-| Request : http1.Side
-| Response : http1.Method → http1.Side
-
-/-- [http_protocols::http1::State]
-    Source: 'protocols/src/http1.rs', lines 380:0-392:1 -/
-@[discriminant isize]
-inductive http1.State where
-| Start : http1.State
-| Fields : http1.State
-| Length : Std.U64 → http1.State
-| ChunkSize : http1.State
-| ChunkData : Std.U64 → http1.State
-| ChunkCr : http1.State
-| ChunkLf : http1.State
-| Trailers : http1.State
-| ToEnd : http1.State
-| Ending : http1.State
-| Done : http1.State
-
-/-- [http_protocols::http1::Line]
-    Source: 'protocols/src/http1.rs', lines 394:0-404:1 -/
-@[discriminant isize]
-inductive http1.Line where
-| Method : http1.Line
-| Target : http1.Line
-| Version : http1.Line
-| Status : http1.Line
-| Reason : http1.Line
-| Name : http1.Line
-| Value : http1.Line
-| Size : http1.Line
-| Extension : http1.Line
-
-/-- [http_protocols::http1::Field]
-    Source: 'protocols/src/http1.rs', lines 406:0-412:1 -/
-@[discriminant isize]
-inductive http1.Field where
-| Other : http1.Field
-| Length : http1.Field
-| Encoding : http1.Field
-| Connection : http1.Field
-| Host : http1.Field
-
-/-- [http_protocols::http1::Message]
-    Source: 'protocols/src/http1.rs', lines 416:0-447:1
-    Visibility: public -/
-structure http1.Message (CAP : Std.Usize) where
-  side : http1.Side
-  state : http1.State
-  line : http1.Line
-  position : Std.Usize
-  line_start : Std.Usize
-  cr : Bool
-  first : fictionet_codec.parse.Span
-  second : fictionet_codec.parse.Span
-  version : http1.Version
-  version_read : Std.Usize
-  status : Std.U16
-  status_digits : Std.U8
-  matched : http1.Matches
-  target : http1.Target
-  field : http1.Field
-  authority : http1.Authority
-  member : http1.Matches
-  number : Std.U64
-  digits : Bool
-  space : Bool
-  value_started : Bool
-  length : Option Std.U64
-  coded : Bool
-  named : Bool
-  chunked : Bool
-  other_coding : Bool
-  close : Bool
-  keep_alive : Bool
-  hosts : Std.U8
-  out : Option (core.result.Result (fictionet_codec.parse.Fed http1.Event)
-    http1.Error)
-
-/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::new]:
-    Source: 'protocols/src/http1.rs', lines 455:4-492:5 -/
-def http1.Message.new
-  (CAP : Std.Usize) (side : http1.Side) : Result (http1.Message CAP) := do
-  let b ←
-    match side with
-    | http1.Side.Request => ok true
-    | http1.Side.Response _ => ok false
-  let l ← if b
-            then ok http1.Line.Method
-            else ok http1.Line.Version
-  let m ← http1.Matches.new
-  let t ← http1.Target.new false false
-  let a ← http1.Authority.new
-  ok
-    {
-      side,
-      state := http1.State.Start,
-      line := l,
-      position := 0#usize,
-      line_start := 0#usize,
-      cr := false,
-      first := fictionet_codec.parse.Span.EMPTY,
-      second := fictionet_codec.parse.Span.EMPTY,
-      version := http1.Version.Http11,
-      version_read := 0#usize,
-      status := 0#u16,
-      status_digits := 0#u8,
-      matched := m,
-      target := t,
-      field := http1.Field.Other,
-      authority := a,
-      member := m,
-      number := 0#u64,
-      digits := false,
-      space := false,
-      value_started := false,
-      length := none,
-      coded := false,
-      named := false,
-      chunked := false,
-      other_coding := false,
-      close := false,
-      keep_alive := false,
-      hosts := 0#u8,
-      out := none
-    }
-
-/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::request]:
-    Source: 'protocols/src/http1.rs', lines 449:4-451:5
-    Visibility: public -/
-def http1.Message.request (CAP : Std.Usize) : Result (http1.Message CAP) := do
-  http1.Message.new CAP http1.Side.Request
-
-/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::response]:
-    Source: 'protocols/src/http1.rs', lines 452:4-454:5
-    Visibility: public -/
-def http1.Message.response
-  (CAP : Std.Usize) (method : http1.Method) : Result (http1.Message CAP) := do
-  http1.Message.new CAP (http1.Side.Response method)
-
-/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::version_byte]:
-    Source: 'protocols/src/http1.rs', lines 527:4-543:5 -/
-def http1.Message.version_byte
-  {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8) :
-  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
-  := do
-  if self.version_read < 7#usize
-  then
-    let s ←
-      lift (Array.to_slice
-        (Array.make 7#usize [
-          72#u8, 84#u8, 84#u8, 80#u8, 47#u8, 49#u8, 46#u8
-          ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.version_read
-    let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-    let b ←
-      core.cmp.PartialEq.ne.trait_default
-        (core.option.Option.Insts.CoreCmpPartialEqOption core.cmp.PartialEqU8)
-        o1 (some byte)
-    if b
-    then ok (core.result.Result.Err http1.Error.Version, self)
-    else
-      let i ← lift (core.num.Usize.saturating_add self.version_read 1#usize)
-      ok (core.result.Result.Ok (), { self with version_read := i })
-  else
-    if self.version_read = 7#usize
+/-- [http_protocols::prefix_int::mask]:
+    Source: 'protocols/src/prefix_int.rs', lines 18:0-24:1 -/
+def prefix_int.mask («prefix» : Std.U8) : Result Std.U8 := do
+  match «prefix» with
+  | 0#uscalar => ok 1#u8
+  | 1#uscalar => ok 1#u8
+  | _ =>
+    if 2#u8 <= «prefix»
     then
-      match byte with
-      | 48#uscalar =>
-        let i ←
-          lift (core.num.Usize.saturating_add self.version_read 1#usize)
-        ok (core.result.Result.Ok (),
-          { self with version := http1.Version.Http10, version_read := i })
-      | 49#uscalar =>
-        let i ←
-          lift (core.num.Usize.saturating_add self.version_read 1#usize)
-        ok (core.result.Result.Ok (),
-          { self with version := http1.Version.Http11, version_read := i })
-      | _ => ok (core.result.Result.Err http1.Error.Version, self)
-    else ok (core.result.Result.Err http1.Error.Version, self)
+      if «prefix» <= 7#u8
+      then let i ← 1#u8 <<< «prefix»
+           ok (core.num.U8.wrapping_sub i 1#u8)
+      else ok 255#u8
+    else ok 255#u8
 
-/-- [http_protocols::http2::HEADER_LEN]
-    Source: 'protocols/src/http2.rs', lines 12:0-12:32
-    Visibility: public -/
-@[global_simps, irreducible] def http2.HEADER_LEN : Std.Usize := 9#usize
-
-/-- [http_protocols::http2::MAX_FRAME_SIZE]
-    Source: 'protocols/src/http2.rs', lines 13:0-13:44
-    Visibility: public -/
-@[global_simps, irreducible]
-def http2.MAX_FRAME_SIZE : Std.Usize := 16777215#usize
-
-/-- [http_protocols::http2::DEFAULT_FRAME_SIZE]
-    Source: 'protocols/src/http2.rs', lines 14:0-14:44
-    Visibility: public -/
-@[global_simps, irreducible]
-def http2.DEFAULT_FRAME_SIZE : Std.Usize := 16384#usize
-
-/-- [http_protocols::http2::MAX_WINDOW]
-    Source: 'protocols/src/http2.rs', lines 15:0-15:40
-    Visibility: public -/
-@[global_simps, irreducible] def http2.MAX_WINDOW : Std.U32 := 2147483647#u32
-
-/-- [http_protocols::http2::Error]
-    Source: 'protocols/src/http2.rs', lines 57:0-70:1
-    Visibility: public -/
-@[discriminant isize]
-inductive http2.Error where
-| Cut : http2.Error
-| Preface : http2.Error
-| Length : http2.Error
-| Stream : http2.Error
-| Padding : http2.Error
-| PaddingOctets : http2.Error
-| Priority : http2.Error
-| Flags : http2.Error
-| Setting : http2.Error
-| Window : http2.Error
-| Kind : http2.Error
-| Shape : fictionet_codec.error.Flaw → http2.Error
-
-/-- [http_protocols::http2::valid_setting]:
-    Source: 'protocols/src/http2.rs', lines 107:0-114:1 -/
-def http2.valid_setting (id : Std.U16) (value : Std.U32) : Result Bool := do
-  match id with
-  | 2#uscalar => ok (value <= 1#u32)
-  | 8#uscalar => ok (value <= 1#u32)
-  | 4#uscalar => ok (value <= http2.MAX_WINDOW)
-  | 5#uscalar =>
-    let i ← lift (UScalar.cast .U32 http2.DEFAULT_FRAME_SIZE)
-    let i1 ← lift (UScalar.cast .U32 http2.MAX_FRAME_SIZE)
-    let ri ← core.ops.range.RangeInclusive.new i i1
-    core.ops.range.RangeInclusive.contains core.cmp.PartialOrdU32
-      core.cmp.PartialOrdU32 core.cmp.PartialOrdU32 ri value
-  | _ => ok true
-
-/-- [http_protocols::http2::FrameHeader]
-    Source: 'protocols/src/http2.rs', lines 120:0-125:1
-    Visibility: public -/
-structure http2.FrameHeader where
-  length : Std.U32
-  kind : Std.U8
-  flags : Std.U8
-  stream : Std.U32
-
-/-- [http_protocols::http2::defined_flags]:
-    Source: 'protocols/src/http2.rs', lines 126:0-136:1 -/
-def http2.defined_flags (kind : Std.U8) : Result Std.U8 := do
-  match kind with
-  | 0#uscalar => ok 9#u8
-  | 1#uscalar => ok 45#u8
-  | 4#uscalar => ok 1#u8
-  | 6#uscalar => ok 1#u8
-  | 5#uscalar => ok 12#u8
-  | 9#uscalar => ok 4#u8
-  | 2#uscalar => ok 0#u8
-  | 3#uscalar => ok 0#u8
-  | 7#uscalar => ok 0#u8
-  | 8#uscalar => ok 0#u8
-  | _ => ok 255#u8
-
-/-- [http_protocols::http2::HeaderParser]
-    Source: 'protocols/src/http2.rs', lines 205:0-210:1
-    Visibility: public -/
-structure http2.HeaderParser where
-  header : http2.FrameHeader
-  read : Std.U8
-  given : Bool
-  out : Option (core.result.Result (fictionet_codec.parse.Fed
-    http2.FrameHeader) http2.Error)
-
-/-- [http_protocols::http2::{http_protocols::http2::FrameHeader}::parser]:
-    Source: 'protocols/src/http2.rs', lines 138:4-150:5
-    Visibility: public -/
-def http2.FrameHeader.parser : Result http2.HeaderParser := do
-  ok
-    {
-      header :=
-        { length := 0#u32, kind := 0#u8, flags := 0#u8, stream := 0#u32 },
-      read := 0#u8,
-      given := false,
-      out := none
-    }
-
-/-- [http_protocols::http2::{http_protocols::http2::FrameHeader}::emitter]:
-    Source: 'protocols/src/http2.rs', lines 151:4-166:5
-    Visibility: public -/
-def http2.FrameHeader.emitter
-  (self : http2.FrameHeader) :
-  Result (core.result.Result (fictionet_codec.emit.PutArray 9#usize)
-    http2.Error)
+/-- [http_protocols::prefix_int::{http_protocols::prefix_int::Integer}::take]:
+    Source: 'protocols/src/prefix_int.rs', lines 47:4-77:5 -/
+def prefix_int.Integer.take
+  (self : prefix_int.Integer) (byte : Std.U8) :
+  Result ((core.result.Result (Option Std.U64) prefix_int.Error) ×
+    prefix_int.Integer)
   := do
-  let i ← lift (UScalar.cast .U32 http2.MAX_FRAME_SIZE)
-  if self.length > i
-  then ok (core.result.Result.Err http2.Error.Length)
-  else
-    if self.stream > http2.MAX_WINDOW
-    then ok (core.result.Result.Err http2.Error.Stream)
-    else
-      let i1 ← http2.defined_flags self.kind
-      let i2 ← lift (~~~ i1)
-      let i3 ← lift (self.flags &&& i2)
-      if i3 != 0#u8
-      then ok (core.result.Result.Err http2.Error.Flags)
-      else
-        let a ← lift (core.num.U32.to_be_bytes self.length)
-        let a1 ← Array.index_usize a 1#usize
-        let b ← Array.index_usize a 2#usize
-        let c ← Array.index_usize a 3#usize
-        let a2 ← lift (core.num.U32.to_be_bytes self.stream)
-        let s0 ← Array.index_usize a2 0#usize
-        let s1 ← Array.index_usize a2 1#usize
-        let s2 ← Array.index_usize a2 2#usize
-        let s3 ← Array.index_usize a2 3#usize
-        let pa ←
-          fictionet_codec.emit.PutArray.new
-            (Array.make 9#usize [
-              a1, b, c, self.kind, self.flags, s0, s1, s2, s3
-              ])
-        ok (core.result.Result.Ok pa)
-
-/-- [http_protocols::http2::{http_protocols::http2::HeaderParser}::byte]:
-    Source: 'protocols/src/http2.rs', lines 212:4-225:5 -/
-def http2.HeaderParser.byte
-  (self : http2.HeaderParser) (byte : Std.U8) : Result http2.HeaderParser := do
-  let (i, i1, i2, i3) ←
-    if 0#u8 <= self.read
+  match self.shift with
+  | none =>
+    let mask ← prefix_int.mask self.prefix
+    let low ← lift (byte &&& mask)
+    let i ← lift (core.convert.num.FromU64U8.from low)
+    if low != mask
     then
-      if self.read <= 2#u8
-      then
-        do
-        let i4 ← self.header.length <<< 8#i32
-        let i5 ← lift (core.convert.num.FromU32U8.from byte)
-        let i6 ← lift (i4 ||| i5)
-        ok (i6, self.header.kind, self.header.flags, self.header.stream)
-      else
-        do
-        let (i4, i5, i6) ←
-          match self.read with
-          | 3#uscalar => ok (byte, self.header.flags, self.header.stream)
-          | 4#uscalar => ok (self.header.kind, byte, self.header.stream)
-          | _ =>
-            do
-            let i7 ← self.header.stream <<< 8#i32
-            let i8 ← lift (core.convert.num.FromU32U8.from byte)
-            let i9 ← lift (i7 ||| i8)
-            ok (self.header.kind, self.header.flags, i9)
-        ok (self.header.length, i4, i5, i6)
+      ok (core.result.Result.Ok (some i),
+        { self with value := i, given := true })
     else
-      do
-      let (i4, i5, i6) ←
-        match self.read with
-        | 3#uscalar => ok (byte, self.header.flags, self.header.stream)
-        | 4#uscalar => ok (self.header.kind, byte, self.header.stream)
-        | _ =>
-          do
-          let i7 ← self.header.stream <<< 8#i32
-          let i8 ← lift (core.convert.num.FromU32U8.from byte)
-          let i9 ← lift (i7 ||| i8)
-          ok (self.header.kind, self.header.flags, i9)
-      ok (self.header.length, i4, i5, i6)
-  let i4 ← lift (core.num.U8.saturating_add self.read 1#u8)
-  let i5 ← lift (UScalar.cast .U8 http2.HEADER_LEN)
-  if i4 = i5
-  then
-    let i6 ← lift (i3 &&& http2.MAX_WINDOW)
-    ok
-      {
-        header := { length := i, kind := i1, flags := i2, stream := i6 },
-        read := i4,
-        given := true,
-        out :=
-          (some
-            (core.result.Result.Ok
-            (fictionet_codec.parse.Fed.Last
-            { length := i, kind := i1, flags := i2, stream := i6 })))
-      }
-  else
-    ok
-      {
-        self
-          with
-          header := { length := i, kind := i1, flags := i2, stream := i3 },
-          read := i4
-      }
+      ok (core.result.Result.Ok none,
+        { self with value := i, shift := (some 0#u8) })
+  | some shift =>
+    if shift > 63#u8
+    then ok (core.result.Result.Err prefix_int.Error.Overflow, self)
+    else
+      let i ← lift (byte &&& 127#u8)
+      let low ← lift (core.convert.num.FromU64U8.from i)
+      let placed ← low <<< shift
+      let i1 ← placed >>> shift
+      if i1 != low
+      then ok (core.result.Result.Err prefix_int.Error.Overflow, self)
+      else
+        let o ← lift (U64.checked_add self.value placed)
+        match o with
+        | none => ok (core.result.Result.Err prefix_int.Error.Overflow, self)
+        | some value =>
+          let i2 ← lift (byte &&& 128#u8)
+          if i2 = 0#u8
+          then ok (core.result.Result.Ok o, { self with value, given := true })
+          else
+            let i3 ← lift (core.num.U8.saturating_add shift 7#u8)
+            ok (core.result.Result.Ok none,
+              { self with value, shift := (some i3) })
 
-/-- [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}::step]: loop body 0:
-    Source: 'protocols/src/http2.rs', lines 233:8-239:9
+/-- [http_protocols::prefix_int::{impl fictionet_core::SM<u8> for http_protocols::prefix_int::Integer}::step]: loop body 0:
+    Source: 'protocols/src/prefix_int.rs', lines 86:8-100:9
     Visibility: public -/
 @[rust_loop_body]
-def http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop.body
+def prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop.body
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (fh : http2.FrameHeader) (i : Std.U8) (b : Bool)
-  (o : Option (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
-  http2.Error)) (did : Bool) :
-  Result (ControlFlow (I × http2.FrameHeader × Std.U8 × Bool × (Option
-    (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
-    http2.Error)) × Bool) (http2.FrameHeader × Std.U8 × Bool × (Option
-    (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
-    http2.Error)) × I × Bool))
+  (inputs : I) (self : prefix_int.Integer) (did : Bool) :
+  Result (ControlFlow (I × prefix_int.Integer × Bool) (prefix_int.Integer ×
+    I × Bool))
   := do
-  let (o1, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-  match o1 with
-  | none => ok (done (fh, i, b, o, inputs1, did))
+  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
+  match o with
+  | none => ok (done (self, inputs1, did))
   | some byte =>
-    let self ←
-      http2.HeaderParser.byte { header := fh, read := i, given := b, out := o }
-        byte
-    if self.given
-    then
-      ok (done (self.header, self.read, self.given, self.out, inputs1, true))
-    else
-      ok (cont (inputs1, self.header, self.read, self.given, self.out, true))
+    let (r, self1) ← prefix_int.Integer.take self byte
+    match r with
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none => ok (cont (inputs1, self1, true))
+      | some value =>
+        ok (done
+          ({
+             self1
+               with
+               out :=
+                 (some
+                   (core.result.Result.Ok
+                   (fictionet_codec.parse.Fed.Last
+                   value)))
+           }, inputs1, true))
+    | core.result.Result.Err error =>
+      ok (done
+        ({
+           self1
+             with
+             given := true, out := (some (core.result.Result.Err error))
+         }, inputs1, true))
 
-/-- [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}::step]: loop 0:
-    Source: 'protocols/src/http2.rs', lines 233:8-239:9
+/-- [http_protocols::prefix_int::{impl fictionet_core::SM<u8> for http_protocols::prefix_int::Integer}::step]: loop 0:
+    Source: 'protocols/src/prefix_int.rs', lines 86:8-100:9
     Visibility: public -/
 @[rust_loop]
-def http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop
+def prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (fh : http2.FrameHeader) (i : Std.U8) (b : Bool)
-  (o : Option (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
-  http2.Error)) (did : Bool) :
-  Result (http2.FrameHeader × Std.U8 × Bool × (Option (core.result.Result
-    (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error)) × I × Bool)
+  (inputs : I) (self : prefix_int.Integer) (did : Bool) :
+  Result (prefix_int.Integer × I × Bool)
   := do
   loop
-    (fun (inputs1, fh1, i1, b1, o1, did1) =>
-      http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop.body
-      fictionet_coreSourceIU8Inst inputs1 fh1 i1 b1 o1 did1)
-    (inputs, fh, i, b, o, did)
+    (fun (inputs1, self1, did1) =>
+      prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop.body
+      fictionet_coreSourceIU8Inst inputs1 self1 did1)
+    (inputs, self, did)
 
-/-- [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}::step]:
-    Source: 'protocols/src/http2.rs', lines 228:4-241:5
+/-- [http_protocols::prefix_int::{impl fictionet_core::SM<u8> for http_protocols::prefix_int::Integer}::step]:
+    Source: 'protocols/src/prefix_int.rs', lines 81:4-102:5
     Visibility: public -/
-def http2.HeaderParser.Insts.Fictionet_coreSMU8.step
+def prefix_int.Integer.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : http2.HeaderParser) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × http2.HeaderParser × I)
+  (self : prefix_int.Integer) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × prefix_int.Integer × I)
   := do
   if self.given
   then ok (none, self, inputs)
   else
-    let (fh, i, b, o, inputs1, did) ←
-      http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop
-        fictionet_coreSourceIU8Inst inputs self.header self.read self.given
-        self.out false
+    let (self1, inputs1, did) ←
+      prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop
+        fictionet_coreSourceIU8Inst inputs self false
     if did
-    then
-      ok (some now, { header := fh, read := i, given := b, out := o }, inputs1)
-    else ok (none, { header := fh, read := i, given := b, out := o }, inputs1)
+    then ok (some now, self1, inputs1)
+    else ok (none, self1, inputs1)
 
-/-- Trait implementation: [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}]
-    Source: 'protocols/src/http2.rs', lines 227:0-242:1 -/
-@[reducible]
-def http2.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
-  http2.HeaderParser Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => http2.HeaderParser.Insts.Fictionet_coreSMU8.step
-    fictionet_coreSourcePU8Inst
-}
-
-/-- [http_protocols::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::http2::FrameHeader>, http_protocols::http2::Error>> for http_protocols::http2::HeaderParser}::next]:
-    Source: 'protocols/src/http2.rs', lines 244:4-246:5
+/-- [http_protocols::huffman::{impl fictionet_core::Source<core::result::Result<u8, http_protocols::huffman::Error>> for http_protocols::huffman::Decode}::next]:
+    Source: 'protocols/src/huffman.rs', lines 187:4-189:5
     Visibility: public -/
-def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
-  (self : http2.HeaderParser) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    http2.FrameHeader) http2.Error)) × http2.HeaderParser)
+def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
+  (self : huffman.Decode) :
+  Result ((Option (core.result.Result Std.U8 huffman.Error)) × huffman.Decode)
   := do
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
 
-/-- Trait implementation: [http_protocols::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::http2::FrameHeader>, http_protocols::http2::Error>> for http_protocols::http2::HeaderParser}]
-    Source: 'protocols/src/http2.rs', lines 243:0-247:1 -/
-@[reducible]
-def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError :
-  fictionet_core.Source http2.HeaderParser (core.result.Result
-  (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error) := {
-  next :=
-    http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
-}
-
-/-- [http_protocols::http2::{impl fictionet_codec::parse::Parse<http_protocols::http2::FrameHeader, http_protocols::http2::Error> for http_protocols::http2::HeaderParser}::end]:
-    Source: 'protocols/src/http2.rs', lines 251:4-257:5
-    Visibility: public -/
-def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end
-  (self : http2.HeaderParser) :
-  Result ((core.result.Result Unit http2.Error) × http2.HeaderParser)
-  := do
-  if self.read = 0#u8
-  then ok (core.result.Result.Ok (), self)
-  else
-    if self.given
-    then ok (core.result.Result.Ok (), self)
-    else ok (core.result.Result.Err http2.Error.Cut, self)
+/-- [http_protocols::huffman::Huffman]
+    Source: 'protocols/src/huffman.rs', lines 26:0-32:1 -/
+structure huffman.Huffman where
+  codes : Array Std.U32 257#usize
+  first : Array Std.U32 31#usize
+  count : Array Std.U16 31#usize
+  start : Array Std.U16 31#usize
+  symbols : Array Std.U16 257#usize
 
 /-- [http_protocols::huffman::LENGTHS]
     Source: 'protocols/src/huffman.rs', lines 14:0-24:2 -/
@@ -1241,15 +942,6 @@ def huffman.LENGTHS : Array Std.U8 257#usize :=
     27#u8, 27#u8, 27#u8, 27#u8, 27#u8, 28#u8, 27#u8, 27#u8, 27#u8, 27#u8,
     27#u8, 26#u8, 30#u8
     ]
-
-/-- [http_protocols::huffman::Huffman]
-    Source: 'protocols/src/huffman.rs', lines 26:0-32:1 -/
-structure huffman.Huffman where
-  codes : Array Std.U32 257#usize
-  first : Array Std.U32 31#usize
-  count : Array Std.U16 31#usize
-  start : Array Std.U16 31#usize
-  symbols : Array Std.U16 257#usize
 
 /-- [http_protocols::huffman::build_huffman]: loop body 1:
     Source: 'protocols/src/huffman.rs', lines 50:8-61:9 -/
@@ -1425,64 +1117,8 @@ def huffman.symbol
     core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
       Std.U16 residual
 
-/-- [http_protocols::huffman::{http_protocols::huffman::Decode}::end::{closure}]
-    Source: 'protocols/src/huffman.rs', lines 125:17-125:38 -/
-@[reducible]
-def huffman.Decode.end.closure := Unit
-
-/-- [http_protocols::huffman::{http_protocols::huffman::Decode}::end::{impl core::ops::function::FnOnce<(u32,), u32> for http_protocols::huffman::{http_protocols::huffman::Decode}::end::{closure}}::call_once]:
-    Source: 'protocols/src/huffman.rs', lines 125:17-125:38 -/
-def huffman.Decode.end.closure.Insts.CoreOpsFunctionFnOnceTupleU32U32.call_once
-  (c : huffman.Decode.end.closure) (tupled_args : Std.U32) :
-  Result Std.U32
-  := do
-  ok (core.num.U32.wrapping_sub tupled_args 1#u32)
-
-/-- Trait implementation: [http_protocols::huffman::{http_protocols::huffman::Decode}::end::{impl core::ops::function::FnOnce<(u32,), u32> for http_protocols::huffman::{http_protocols::huffman::Decode}::end::{closure}}]
-    Source: 'protocols/src/huffman.rs', lines 125:17-125:38 -/
-@[reducible]
-def huffman.Decode.end.closure.Insts.CoreOpsFunctionFnOnceTupleU32U32 :
-  core.ops.function.FnOnce huffman.Decode.end.closure Std.U32 Std.U32 := {
-  call_once :=
-    huffman.Decode.end.closure.Insts.CoreOpsFunctionFnOnceTupleU32U32.call_once
-}
-
-/-- [http_protocols::huffman::{http_protocols::huffman::Decode}::end]:
-    Source: 'protocols/src/huffman.rs', lines 115:4-131:5
-    Visibility: public -/
-def huffman.Decode.end
-  (self : huffman.Decode) :
-  Result ((core.result.Result Unit huffman.Error) × huffman.Decode)
-  := do
-  if self.failed
-  then ok (core.result.Result.Err huffman.Error.Code, self)
-  else
-    if self.bits != 0#u8
-    then ok (core.result.Result.Err huffman.Error.Padding, self)
-    else
-      let b := core.option.Option.is_some self.out
-      if b
-      then ok (core.result.Result.Err huffman.Error.Padding, self)
-      else
-        let i ← lift (core.convert.num.FromU32U8.from self.len)
-        let o ← core.num.U32.checked_shl 1#u32 i
-        let ones ←
-          core.option.Option.map
-            huffman.Decode.end.closure.Insts.CoreOpsFunctionFnOnceTupleU32U32 o
-            ()
-        if self.len >= 8#u8
-        then ok (core.result.Result.Err huffman.Error.Padding, self)
-        else
-          let b1 ←
-            core.cmp.PartialEq.ne.trait_default
-              (core.option.Option.Insts.CoreCmpPartialEqOption
-              core.cmp.PartialEqU32) (some self.code) ones
-          if b1
-          then ok (core.result.Result.Err huffman.Error.Padding, self)
-          else ok (core.result.Result.Ok (), { self with ended := true })
-
 /-- [http_protocols::huffman::{impl fictionet_core::SM<u8> for http_protocols::huffman::Decode}::step]: loop body 0:
-    Source: 'protocols/src/huffman.rs', lines 149:8-180:9
+    Source: 'protocols/src/huffman.rs', lines 150:8-181:9
     Visibility: public -/
 @[rust_loop_body]
 def huffman.Decode.Insts.Fictionet_coreSMU8.step_loop.body
@@ -1551,7 +1187,7 @@ def huffman.Decode.Insts.Fictionet_coreSMU8.step_loop.body
           inputs, true))
 
 /-- [http_protocols::huffman::{impl fictionet_core::SM<u8> for http_protocols::huffman::Decode}::step]: loop 0:
-    Source: 'protocols/src/huffman.rs', lines 149:8-180:9
+    Source: 'protocols/src/huffman.rs', lines 150:8-181:9
     Visibility: public -/
 @[rust_loop]
 def huffman.Decode.Insts.Fictionet_coreSMU8.step_loop
@@ -1569,7 +1205,7 @@ def huffman.Decode.Insts.Fictionet_coreSMU8.step_loop
     (i, i1, i2, byte, inputs, did)
 
 /-- [http_protocols::huffman::{impl fictionet_core::SM<u8> for http_protocols::huffman::Decode}::step]:
-    Source: 'protocols/src/huffman.rs', lines 144:4-182:5
+    Source: 'protocols/src/huffman.rs', lines 145:4-183:5
     Visibility: public -/
 def huffman.Decode.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1616,8 +1252,7333 @@ def huffman.Decode.Insts.Fictionet_coreSMU8.step
                 failed := b1
             }, inputs1)
 
+/-- [http_protocols::huffman::{http_protocols::huffman::Decode}::end]:
+    Source: 'protocols/src/huffman.rs', lines 115:4-132:5
+    Visibility: public -/
+def huffman.Decode.end
+  (self : huffman.Decode) :
+  Result ((core.result.Result Unit huffman.Error) × huffman.Decode)
+  := do
+  if self.failed
+  then ok (core.result.Result.Err huffman.Error.Code, self)
+  else
+    if self.bits != 0#u8
+    then ok (core.result.Result.Err huffman.Error.Padding, self)
+    else
+      let b := core.option.Option.is_some self.out
+      if b
+      then ok (core.result.Result.Err huffman.Error.Padding, self)
+      else
+        if self.len >= 8#u8
+        then ok (core.result.Result.Err huffman.Error.Padding, self)
+        else
+          let i ← 1#u32 <<< self.len
+          let ones ← lift (core.num.U32.wrapping_sub i 1#u32)
+          if self.code != ones
+          then ok (core.result.Result.Err huffman.Error.Padding, self)
+          else ok (core.result.Result.Ok (), { self with ended := true })
+
+/-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure#1}]
+    Source: 'protocols/src/hpack.rs', lines 212:42-212:60 -/
+@[reducible]
+def hpack.LiteralParser.byte.closure_1 := Unit
+
+/-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{impl core::ops::function::FnOnce<(http_protocols::huffman::Error,), http_protocols::hpack::Error> for http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure#1}}::call_once]:
+    Source: 'protocols/src/hpack.rs', lines 212:42-212:60 -/
+def
+  hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+  (c : hpack.LiteralParser.byte.closure_1) (tupled_args : huffman.Error) :
+  Result hpack.Error
+  := do
+  ok hpack.Error.Huffman
+
+/-- Trait implementation: [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{impl core::ops::function::FnOnce<(http_protocols::huffman::Error,), http_protocols::hpack::Error> for http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure#1}}]
+    Source: 'protocols/src/hpack.rs', lines 212:42-212:60 -/
+@[reducible]
+def
+  hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+  : core.ops.function.FnOnce hpack.LiteralParser.byte.closure_1 huffman.Error
+  hpack.Error := {
+  call_once :=
+    hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+}
+
+/-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure}]
+    Source: 'protocols/src/hpack.rs', lines 182:68-182:86 -/
+@[reducible]
+def hpack.LiteralParser.byte.closure := Unit
+
+/-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), http_protocols::hpack::Error> for http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure}}::call_once]:
+    Source: 'protocols/src/hpack.rs', lines 182:68-182:86 -/
+def
+  hpack.LiteralParser.byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+  (c : hpack.LiteralParser.byte.closure)
+  (tupled_args : core.num.error.TryFromIntError) :
+  Result hpack.Error
+  := do
+  ok hpack.Error.TooLong
+
+/-- Trait implementation: [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), http_protocols::hpack::Error> for http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure}}]
+    Source: 'protocols/src/hpack.rs', lines 182:68-182:86 -/
+@[reducible]
+def
+  hpack.LiteralParser.byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+  : core.ops.function.FnOnce hpack.LiteralParser.byte.closure
+  core.num.error.TryFromIntError hpack.Error := {
+  call_once :=
+    hpack.LiteralParser.byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+}
+
+/-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte]: loop body 0:
+    Source: 'protocols/src/hpack.rs', lines 194:20-200:21 -/
+@[rust_loop_body]
+def hpack.LiteralParser.byte_loop.body
+  (d : huffman.Decode)
+  (source : fictionet_core.FromIter (core.option.IntoIter Std.U8))
+  (draining : Bool) (result : core.result.Result Unit hpack.Error) :
+  Result (ControlFlow (huffman.Decode × (fictionet_core.FromIter
+    (core.option.IntoIter Std.U8)) × Bool × (core.result.Result Unit
+    hpack.Error)) (huffman.Decode × (core.result.Result Unit hpack.Error)))
+  := do
+  if draining
+  then
+    let (o, d1, source1) ←
+      huffman.Decode.Insts.Fictionet_coreSMU8.step
+        (fictionet_core.FromIter.Insts.Fictionet_coreSource
+        (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator Std.U8)) d
+        0#u64 source
+    let draining1 := core.option.Option.is_some o
+    if draining1
+    then
+      let (o1, d2) ←
+        huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d1
+      let (d3, source2, b) ←
+        match o1 with
+        | none => ok (d2, source1, false)
+        | some r =>
+          do
+          let b1 ←
+            match r with
+            | core.result.Result.Ok _ => ok false
+            | core.result.Result.Err _ => ok true
+          ok (d2, source1, b1)
+      if b
+      then
+        ok (cont (d3, source2, false, core.result.Result.Err
+          hpack.Error.Huffman))
+      else ok (cont (d3, source2, draining1, result))
+    else ok (cont (d1, source1, draining1, result))
+  else ok (done (d, result))
+
+/-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte]: loop 0:
+    Source: 'protocols/src/hpack.rs', lines 194:20-200:21 -/
+@[rust_loop]
+def hpack.LiteralParser.byte_loop
+  (d : huffman.Decode)
+  (source : fictionet_core.FromIter (core.option.IntoIter Std.U8))
+  (draining : Bool) (result : core.result.Result Unit hpack.Error) :
+  Result (huffman.Decode × (core.result.Result Unit hpack.Error))
+  := do
+  loop
+    (fun (d1, source1, draining1, result1) =>
+      hpack.LiteralParser.byte_loop.body d1 source1 draining1 result1)
+    (d, source, draining, result)
+
+/-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte]:
+    Source: 'protocols/src/hpack.rs', lines 166:4-224:5 -/
+def hpack.LiteralParser.byte
+  (self : hpack.LiteralParser) (byte : Std.U8) :
+  Result ((core.result.Result Unit hpack.Error) × hpack.LiteralParser)
+  := do
+  let o ← lift (Usize.checked_add self.position 1#usize)
+  match o with
+  | none => ok (core.result.Result.Err hpack.Error.TooLong, self)
+  | some position =>
+    let b ←
+      hpack.TextState.Insts.CoreCmpPartialEqTextState.eq self.state
+        hpack.TextState.Start
+    let (ts, b1) ←
+      if b
+      then
+        do
+        let i ← lift (byte &&& 128#u8)
+        ok (hpack.TextState.Length, i != 0#u8)
+      else ok (self.state, self.coded)
+    match ts with
+    | hpack.TextState.Start =>
+      let b2 ←
+        hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
+          hpack.TextState.Start hpack.TextState.Body
+      if b2
+      then
+        if self.left = 0#u64
+        then
+          if b1
+          then
+            let (r, d) ← huffman.Decode.end self.decode
+            let r1 ←
+              core.result.Result.map_err
+                hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+                r ()
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    decode := d,
+                    state := hpack.TextState.Given,
+                    coded := b1,
+                    position,
+                    out :=
+                      (some
+                        (core.result.Result.Ok
+                        (fictionet_codec.parse.Fed.Last
+                        {
+                          value := { start := self.start, «end» := position },
+                          huffman := b1
+                        })))
+                })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r2 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame hpack.Error) residual
+              ok (r2,
+                {
+                  self
+                    with
+                    decode := d,
+                    state := hpack.TextState.Start,
+                    coded := b1,
+                    position
+                })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  state := hpack.TextState.Given,
+                  coded := b1,
+                  position,
+                  out :=
+                    (some
+                      (core.result.Result.Ok
+                      (fictionet_codec.parse.Fed.Last
+                      {
+                        value := { start := self.start, «end» := position },
+                        huffman := b1
+                      })))
+              })
+        else
+          ok (core.result.Result.Ok (),
+            { self with state := hpack.TextState.Start, coded := b1, position })
+      else
+        ok (core.result.Result.Ok (),
+          { self with state := hpack.TextState.Start, coded := b1, position })
+    | hpack.TextState.Length =>
+      let ii ←
+        core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+          (some byte)
+      let (_, i, _) ←
+        prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+          (fictionet_core.FromIter.Insts.Fictionet_coreSource
+          (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator Std.U8))
+          self.length 0#u64 ii
+      let (o1, i1) ←
+        prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next i
+      match o1 with
+      | none =>
+        let b2 ←
+          hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
+            hpack.TextState.Length hpack.TextState.Body
+        if b2
+        then
+          if self.left = 0#u64
+          then
+            if b1
+            then
+              let (r, d) ← huffman.Decode.end self.decode
+              let r1 ←
+                core.result.Result.map_err
+                  hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+                  r ()
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      length := i1,
+                      decode := d,
+                      state := hpack.TextState.Given,
+                      coded := b1,
+                      position,
+                      out :=
+                        (some
+                          (core.result.Result.Ok
+                          (fictionet_codec.parse.Fed.Last
+                          {
+                            value :=
+                              { start := self.start, «end» := position },
+                            huffman := b1
+                          })))
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r2 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame hpack.Error) residual
+                ok (r2,
+                  {
+                    self
+                      with
+                      length := i1,
+                      decode := d,
+                      state := hpack.TextState.Length,
+                      coded := b1,
+                      position
+                  })
+            else
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    length := i1,
+                    state := hpack.TextState.Given,
+                    coded := b1,
+                    position,
+                    out :=
+                      (some
+                        (core.result.Result.Ok
+                        (fictionet_codec.parse.Fed.Last
+                        {
+                          value := { start := self.start, «end» := position },
+                          huffman := b1
+                        })))
+                })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  length := i1,
+                  state := hpack.TextState.Length,
+                  coded := b1,
+                  position
+              })
+        else
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                length := i1,
+                state := hpack.TextState.Length,
+                coded := b1,
+                position
+            })
+      | some length =>
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch length
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          let left ← fictionet_codec.parse.Fed.found val
+          let r ←
+            Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from left
+          let r1 ←
+            core.result.Result.map_err
+              hpack.LiteralParser.byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+              r ()
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            let o2 ← lift (Usize.checked_add position val1)
+            let b2 := core.option.Option.is_none o2
+            if b2
+            then
+              ok (core.result.Result.Err hpack.Error.TooLong,
+                {
+                  self
+                    with
+                    length := i1,
+                    state := hpack.TextState.Length,
+                    coded := b1,
+                    left,
+                    position,
+                    start := position
+                })
+            else
+              let b3 ←
+                hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
+                  hpack.TextState.Body hpack.TextState.Body
+              if b3
+              then
+                if left = 0#u64
+                then
+                  if b1
+                  then
+                    let (r2, d) ← huffman.Decode.end self.decode
+                    let r3 ←
+                      core.result.Result.map_err
+                        hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+                        r2 ()
+                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
+                    match cf2 with
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      ok (core.result.Result.Ok (),
+                        {
+                          length := i1,
+                          decode := d,
+                          state := hpack.TextState.Given,
+                          coded := b1,
+                          left,
+                          position,
+                          start := position,
+                          out :=
+                            (some
+                              (core.result.Result.Ok
+                              (fictionet_codec.parse.Fed.Last
+                              {
+                                value :=
+                                  { start := position, «end» := position },
+                                huffman := b1
+                              })))
+                        })
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      let r4 ←
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          Unit (core.convert.FromSame hpack.Error) residual
+                      ok (r4,
+                        {
+                          self
+                            with
+                            length := i1,
+                            decode := d,
+                            state := hpack.TextState.Body,
+                            coded := b1,
+                            left,
+                            position,
+                            start := position
+                        })
+                  else
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          length := i1,
+                          state := hpack.TextState.Given,
+                          coded := b1,
+                          left,
+                          position,
+                          start := position,
+                          out :=
+                            (some
+                              (core.result.Result.Ok
+                              (fictionet_codec.parse.Fed.Last
+                              {
+                                value :=
+                                  { start := position, «end» := position },
+                                huffman := b1
+                              })))
+                      })
+                else
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        length := i1,
+                        state := hpack.TextState.Body,
+                        coded := b1,
+                        left,
+                        position,
+                        start := position
+                    })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      length := i1,
+                      state := hpack.TextState.Body,
+                      coded := b1,
+                      left,
+                      position,
+                      start := position
+                  })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame hpack.Error) residual
+            ok (r2,
+              {
+                self
+                  with
+                  length := i1,
+                  state := hpack.TextState.Length,
+                  coded := b1,
+                  left,
+                  position,
+                  start := position
+              })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit hpack.Error.Insts.CoreConvertFromError residual
+          ok (r,
+            {
+              self
+                with
+                length := i1,
+                state := hpack.TextState.Length,
+                coded := b1,
+                position
+            })
+    | hpack.TextState.Body =>
+      if b1
+      then
+        let ii ←
+          core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+            (some byte)
+        let (d, result) ←
+          hpack.LiteralParser.byte_loop self.decode ii true
+            (core.result.Result.Ok ())
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch result
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let o1 ← lift (U64.checked_sub self.left 1#u64)
+          match o1 with
+          | none =>
+            ok (core.result.Result.Err hpack.Error.TooLong,
+              {
+                self
+                  with
+                  decode := d,
+                  state := hpack.TextState.Body,
+                  coded := b1,
+                  position
+              })
+          | some left =>
+            let b2 ←
+              hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
+                hpack.TextState.Body hpack.TextState.Body
+            if b2
+            then
+              if left = 0#u64
+              then
+                if b1
+                then
+                  let (r, d1) ← huffman.Decode.end d
+                  let r1 ←
+                    core.result.Result.map_err
+                      hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+                      r ()
+                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+                  match cf1 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          decode := d1,
+                          state := hpack.TextState.Given,
+                          coded := b1,
+                          left,
+                          position,
+                          out :=
+                            (some
+                              (core.result.Result.Ok
+                              (fictionet_codec.parse.Fed.Last
+                              {
+                                value :=
+                                  { start := self.start, «end» := position },
+                                huffman := b1
+                              })))
+                      })
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r2 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        Unit (core.convert.FromSame hpack.Error) residual
+                    ok (r2,
+                      {
+                        self
+                          with
+                          decode := d1,
+                          state := hpack.TextState.Body,
+                          coded := b1,
+                          left,
+                          position
+                      })
+                else
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        decode := d,
+                        state := hpack.TextState.Given,
+                        coded := b1,
+                        left,
+                        position,
+                        out :=
+                          (some
+                            (core.result.Result.Ok
+                            (fictionet_codec.parse.Fed.Last
+                            {
+                              value :=
+                                { start := self.start, «end» := position },
+                              huffman := b1
+                            })))
+                    })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      decode := d,
+                      state := hpack.TextState.Body,
+                      coded := b1,
+                      left,
+                      position
+                  })
+            else
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    decode := d,
+                    state := hpack.TextState.Body,
+                    coded := b1,
+                    left,
+                    position
+                })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame hpack.Error) residual
+          ok (r,
+            {
+              self
+                with
+                decode := d,
+                state := hpack.TextState.Body,
+                coded := b1,
+                position
+            })
+      else
+        let o1 ← lift (U64.checked_sub self.left 1#u64)
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err hpack.Error.TooLong,
+            { self with state := hpack.TextState.Body, coded := b1, position })
+        | some left =>
+          let b2 ←
+            hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
+              hpack.TextState.Body hpack.TextState.Body
+          if b2
+          then
+            if left = 0#u64
+            then
+              if b1
+              then
+                let (r, d) ← huffman.Decode.end self.decode
+                let r1 ←
+                  core.result.Result.map_err
+                    hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+                    r ()
+                let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+                match cf with
+                | core.ops.control_flow.ControlFlow.Continue _ =>
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        decode := d,
+                        state := hpack.TextState.Given,
+                        coded := b1,
+                        left,
+                        position,
+                        out :=
+                          (some
+                            (core.result.Result.Ok
+                            (fictionet_codec.parse.Fed.Last
+                            {
+                              value :=
+                                { start := self.start, «end» := position },
+                              huffman := b1
+                            })))
+                    })
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r2 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      Unit (core.convert.FromSame hpack.Error) residual
+                  ok (r2,
+                    {
+                      self
+                        with
+                        decode := d,
+                        state := hpack.TextState.Body,
+                        coded := b1,
+                        left,
+                        position
+                    })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      state := hpack.TextState.Given,
+                      coded := b1,
+                      left,
+                      position,
+                      out :=
+                        (some
+                          (core.result.Result.Ok
+                          (fictionet_codec.parse.Fed.Last
+                          {
+                            value :=
+                              { start := self.start, «end» := position },
+                            huffman := b1
+                          })))
+                  })
+            else
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    state := hpack.TextState.Body, coded := b1, left, position
+                })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  state := hpack.TextState.Body, coded := b1, left, position
+              })
+    | hpack.TextState.Given =>
+      let b2 ←
+        hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
+          hpack.TextState.Given hpack.TextState.Body
+      if b2
+      then
+        if self.left = 0#u64
+        then
+          if b1
+          then
+            let (r, d) ← huffman.Decode.end self.decode
+            let r1 ←
+              core.result.Result.map_err
+                hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+                r ()
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    decode := d,
+                    state := hpack.TextState.Given,
+                    coded := b1,
+                    position,
+                    out :=
+                      (some
+                        (core.result.Result.Ok
+                        (fictionet_codec.parse.Fed.Last
+                        {
+                          value := { start := self.start, «end» := position },
+                          huffman := b1
+                        })))
+                })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r2 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame hpack.Error) residual
+              ok (r2,
+                {
+                  self
+                    with
+                    decode := d,
+                    state := hpack.TextState.Given,
+                    coded := b1,
+                    position
+                })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  state := hpack.TextState.Given,
+                  coded := b1,
+                  position,
+                  out :=
+                    (some
+                      (core.result.Result.Ok
+                      (fictionet_codec.parse.Fed.Last
+                      {
+                        value := { start := self.start, «end» := position },
+                        huffman := b1
+                      })))
+              })
+        else
+          ok (core.result.Result.Ok (),
+            { self with state := hpack.TextState.Given, coded := b1, position })
+      else
+        ok (core.result.Result.Ok (),
+          { self with state := hpack.TextState.Given, coded := b1, position })
+
+/-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}::step]: loop body 0:
+    Source: 'protocols/src/hpack.rs', lines 237:8-246:9
+    Visibility: public -/
+@[rust_loop_body]
+def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop.body
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (i : prefix_int.Integer) (d : huffman.Decode)
+  (ts : hpack.TextState) (b : Bool) (i1 : Std.U64) (i2 : Std.Usize)
+  (i3 : Std.Usize)
+  (o : Option (core.result.Result (fictionet_codec.parse.Fed hpack.Literal)
+  hpack.Error)) (did : Bool) :
+  Result (ControlFlow (I × prefix_int.Integer × huffman.Decode ×
+    hpack.TextState × Bool × Std.U64 × Std.Usize × Std.Usize × (Option
+    (core.result.Result (fictionet_codec.parse.Fed hpack.Literal) hpack.Error))
+    × Bool) (prefix_int.Integer × huffman.Decode × hpack.TextState × Bool
+    × Std.U64 × Std.Usize × Std.Usize × (Option (core.result.Result
+    (fictionet_codec.parse.Fed hpack.Literal) hpack.Error)) × I × Bool))
+  := do
+  let (o1, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
+  match o1 with
+  | none => ok (done (i, d, ts, b, i1, i2, i3, o, inputs1, did))
+  | some byte =>
+    let (r, self) ←
+      hpack.LiteralParser.byte
+        {
+          length := i,
+          decode := d,
+          state := ts,
+          coded := b,
+          left := i1,
+          position := i2,
+          start := i3,
+          out := o
+        } byte
+    let self1 ←
+      match r with
+      | core.result.Result.Ok _ => ok self
+      | core.result.Result.Err error =>
+        ok
+          {
+            self
+              with
+              state := hpack.TextState.Given,
+              out := (some (core.result.Result.Err error))
+          }
+    let b1 := core.option.Option.is_some self1.out
+    if b1
+    then
+      ok (done (self1.length, self1.decode, self1.state, self1.coded,
+        self1.left, self1.position, self1.start, self1.out, inputs1, true))
+    else
+      ok (cont (inputs1, self1.length, self1.decode, self1.state, self1.coded,
+        self1.left, self1.position, self1.start, self1.out, true))
+
+/-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}::step]: loop 0:
+    Source: 'protocols/src/hpack.rs', lines 237:8-246:9
+    Visibility: public -/
+@[rust_loop]
+def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (i : prefix_int.Integer) (d : huffman.Decode)
+  (ts : hpack.TextState) (b : Bool) (i1 : Std.U64) (i2 : Std.Usize)
+  (i3 : Std.Usize)
+  (o : Option (core.result.Result (fictionet_codec.parse.Fed hpack.Literal)
+  hpack.Error)) (did : Bool) :
+  Result (prefix_int.Integer × huffman.Decode × hpack.TextState × Bool ×
+    Std.U64 × Std.Usize × Std.Usize × (Option (core.result.Result
+    (fictionet_codec.parse.Fed hpack.Literal) hpack.Error)) × I × Bool)
+  := do
+  loop
+    (fun (inputs1, i4, d1, ts1, b1, i5, i6, i7, o1, did1) =>
+      hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop.body
+      fictionet_coreSourceIU8Inst inputs1 i4 d1 ts1 b1 i5 i6 i7 o1 did1)
+    (inputs, i, d, ts, b, i1, i2, i3, o, did)
+
+/-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}::step]:
+    Source: 'protocols/src/hpack.rs', lines 232:4-248:5
+    Visibility: public -/
+def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : hpack.LiteralParser) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × hpack.LiteralParser × I)
+  := do
+  let b ←
+    hpack.TextState.Insts.CoreCmpPartialEqTextState.eq self.state
+      hpack.TextState.Given
+  if b
+  then ok (none, self, inputs)
+  else
+    let (i, d, ts, b1, i1, i2, i3, o, inputs1, did) ←
+      hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop
+        fictionet_coreSourceIU8Inst inputs self.length self.decode self.state
+        self.coded self.left self.position self.start self.out false
+    if did
+    then
+      ok (some now,
+        {
+          length := i,
+          decode := d,
+          state := ts,
+          coded := b1,
+          left := i1,
+          position := i2,
+          start := i3,
+          out := o
+        }, inputs1)
+    else
+      ok (none,
+        {
+          length := i,
+          decode := d,
+          state := ts,
+          coded := b1,
+          left := i1,
+          position := i2,
+          start := i3,
+          out := o
+        }, inputs1)
+
+/-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}]
+    Source: 'protocols/src/hpack.rs', lines 231:0-249:1 -/
+@[reducible]
+def hpack.LiteralParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
+  hpack.LiteralParser Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => hpack.LiteralParser.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Literal>, http_protocols::hpack::Error>> for http_protocols::hpack::LiteralParser}::next]:
+    Source: 'protocols/src/hpack.rs', lines 251:4-253:5
+    Visibility: public -/
+def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
+  (self : hpack.LiteralParser) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed hpack.Literal)
+    hpack.Error)) × hpack.LiteralParser)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Literal>, http_protocols::hpack::Error>> for http_protocols::hpack::LiteralParser}]
+    Source: 'protocols/src/hpack.rs', lines 250:0-254:1 -/
+@[reducible]
+def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError :
+  fictionet_core.Source hpack.LiteralParser (core.result.Result
+  (fictionet_codec.parse.Fed hpack.Literal) hpack.Error) := {
+  next :=
+    hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
+}
+
+/-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Literal, http_protocols::hpack::Error> for http_protocols::hpack::LiteralParser}::end]:
+    Source: 'protocols/src/hpack.rs', lines 258:4-263:5
+    Visibility: public -/
+def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
+  (self : hpack.LiteralParser) :
+  Result ((core.result.Result Unit hpack.Error) × hpack.LiteralParser)
+  := do
+  match self.state with
+  | hpack.TextState.Start => ok (core.result.Result.Ok (), self)
+  | hpack.TextState.Length => ok (core.result.Result.Err hpack.Error.Cut, self)
+  | hpack.TextState.Body => ok (core.result.Result.Err hpack.Error.Cut, self)
+  | hpack.TextState.Given => ok (core.result.Result.Ok (), self)
+
+/-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Literal, http_protocols::hpack::Error> for http_protocols::hpack::LiteralParser}::reset]:
+    Source: 'protocols/src/hpack.rs', lines 264:4-266:5
+    Visibility: public -/
+def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
+  (self : hpack.LiteralParser) : Result hpack.LiteralParser := do
+  hpack.LiteralParser.new
+
+/-- [http_protocols::hpack::Indexing]
+    Source: 'protocols/src/hpack.rs', lines 273:0-277:1
+    Visibility: public -/
+@[discriminant isize]
+inductive hpack.Indexing where
+| Incremental : hpack.Indexing
+| Without : hpack.Indexing
+| Never : hpack.Indexing
+
+/-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Indexing> for http_protocols::hpack::Indexing}::eq]:
+    Source: 'protocols/src/hpack.rs', lines 272:29-272:38
+    Visibility: public -/
+def hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
+  (self : hpack.Indexing) (other : hpack.Indexing) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Indexing> for http_protocols::hpack::Indexing}]
+    Source: 'protocols/src/hpack.rs', lines 272:29-272:38 -/
+@[reducible]
+impl_def hpack.Indexing.Insts.CoreCmpPartialEqIndexing : core.cmp.PartialEq
+  hpack.Indexing hpack.Indexing := {
+  eq := hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    hpack.Indexing.Insts.CoreCmpPartialEqIndexing
+}
+
+/-- [http_protocols::hpack::Name]
+    Source: 'protocols/src/hpack.rs', lines 288:0-291:1
+    Visibility: public -/
+@[discriminant isize]
+inductive hpack.Name where
+| Index : Std.U64 → hpack.Name
+| Literal : hpack.Literal → hpack.Name
+
+/-- [http_protocols::hpack::Representation]
+    Source: 'protocols/src/hpack.rs', lines 293:0-302:1
+    Visibility: public -/
+@[discriminant isize]
+inductive hpack.Representation where
+| Indexed : Std.U64 → hpack.Representation
+| SizeUpdate : Std.U64 → hpack.Representation
+| Literal :
+  hpack.Name →
+  hpack.Literal →
+  hpack.Indexing →
+  hpack.Representation
+| End : hpack.Representation
+
+/-- [http_protocols::hpack::State]
+    Source: 'protocols/src/hpack.rs', lines 366:0-372:1 -/
+@[discriminant isize]
+inductive hpack.State where
+| Start : hpack.State
+| Index : hpack.State
+| Name : hpack.State
+| Value : hpack.State
+| Given : hpack.State
+
+/-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::State> for http_protocols::hpack::State}::eq]:
+    Source: 'protocols/src/hpack.rs', lines 365:29-365:38
+    Visibility: public -/
+def hpack.State.Insts.CoreCmpPartialEqState.eq
+  (self : hpack.State) (other : hpack.State) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::State> for http_protocols::hpack::State}]
+    Source: 'protocols/src/hpack.rs', lines 365:29-365:38 -/
+@[reducible]
+impl_def hpack.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
+  hpack.State hpack.State := {
+  eq := hpack.State.Insts.CoreCmpPartialEqState.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    hpack.State.Insts.CoreCmpPartialEqState
+}
+
+/-- [http_protocols::hpack::Kind]
+    Source: 'protocols/src/hpack.rs', lines 374:0-378:1 -/
+@[discriminant isize]
+inductive hpack.Kind where
+| Indexed : hpack.Kind
+| Update : hpack.Kind
+| Literal : hpack.Indexing → hpack.Kind
+
+/-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Kind> for http_protocols::hpack::Kind}::eq]:
+    Source: 'protocols/src/hpack.rs', lines 373:29-373:38
+    Visibility: public -/
+def hpack.Kind.Insts.CoreCmpPartialEqKind.eq
+  (self : hpack.Kind) (other : hpack.Kind) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | hpack.Kind.Indexed => ok true
+    | hpack.Kind.Update => ok true
+    | hpack.Kind.Literal __self_0 =>
+      match other with
+      | hpack.Kind.Indexed => ok true
+      | hpack.Kind.Update => ok true
+      | hpack.Kind.Literal __arg1_0 =>
+        hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq __self_0 __arg1_0
+  else ok false
+
+/-- Trait implementation: [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Kind> for http_protocols::hpack::Kind}]
+    Source: 'protocols/src/hpack.rs', lines 373:29-373:38 -/
+@[reducible]
+impl_def hpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq hpack.Kind
+  hpack.Kind := {
+  eq := hpack.Kind.Insts.CoreCmpPartialEqKind.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    hpack.Kind.Insts.CoreCmpPartialEqKind
+}
+
+/-- [http_protocols::hpack::Representations]
+    Source: 'protocols/src/hpack.rs', lines 381:0-391:1
+    Visibility: public -/
+structure hpack.Representations where
+  strings : hpack.LiteralParser
+  number : prefix_int.Integer
+  state : hpack.State
+  kind : hpack.Kind
+  fields_started : Bool
+  «name» : hpack.Name
+  position : Std.Usize
+  string_start : Std.Usize
+  out : Option (core.result.Result (fictionet_codec.parse.Fed
+    hpack.Representation) hpack.Error)
+
+/-- [http_protocols::hpack::{http_protocols::hpack::Representations}::new]:
+    Source: 'protocols/src/hpack.rs', lines 393:4-405:5
+    Visibility: public -/
+def hpack.Representations.new : Result hpack.Representations := do
+  let lp ← hpack.LiteralParser.new
+  let i ← prefix_int.Integer.new 7#u8
+  ok
+    {
+      strings := lp,
+      number := i,
+      state := hpack.State.Start,
+      kind := hpack.Kind.Indexed,
+      fields_started := false,
+      «name» := (hpack.Name.Index 0#u64),
+      position := 0#usize,
+      string_start := 0#usize,
+      out := none
+    }
+
+/-- [http_protocols::hpack::{http_protocols::hpack::Representations}::emit]:
+    Source: 'protocols/src/hpack.rs', lines 406:4-409:5 -/
+def hpack.Representations.emit
+  (self : hpack.Representations) (value : hpack.Representation) :
+  Result hpack.Representations
+  := do
+  ok
+    {
+      self
+        with
+        state := hpack.State.Start,
+        out :=
+          (some (core.result.Result.Ok (fictionet_codec.parse.Fed.More value)))
+    }
+
+/-- [http_protocols::hpack::{http_protocols::hpack::Representations}::byte]:
+    Source: 'protocols/src/hpack.rs', lines 410:4-487:5 -/
+def hpack.Representations.byte
+  (self : hpack.Representations) (byte : Std.U8) :
+  Result ((core.result.Result Unit hpack.Error) × hpack.Representations)
+  := do
+  let o ← lift (Usize.checked_add self.position 1#usize)
+  match o with
+  | none => ok (core.result.Result.Err hpack.Error.TooLong, self)
+  | some position =>
+    let b ←
+      hpack.State.Insts.CoreCmpPartialEqState.eq self.state hpack.State.Start
+    if b
+    then
+      let i ← lift (byte &&& 128#u8)
+      if i != 0#u8
+      then
+        let b1 ←
+          core.cmp.PartialEq.ne.trait_default
+            hpack.Kind.Insts.CoreCmpPartialEqKind hpack.Kind.Indexed
+            hpack.Kind.Update
+        let i1 ← prefix_int.Integer.new 7#u8
+        let b2 ←
+          hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
+            hpack.State.Index
+        if b2
+        then
+          let ii ←
+            core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+              (some byte)
+          let (_, i2, _) ←
+            prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+              (fictionet_core.FromIter.Insts.Fictionet_coreSource
+              (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator
+              Std.U8)) i1 0#u64 ii
+          let (o1, i3) ←
+            prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+              i2
+          match o1 with
+          | none =>
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  number := i3,
+                  state := hpack.State.Index,
+                  kind := hpack.Kind.Indexed,
+                  fields_started := (self.fields_started || b1),
+                  position
+              })
+          | some number =>
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch number
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue val =>
+              let number1 ← fictionet_codec.parse.Fed.found val
+              if number1 = 0#u64
+              then
+                ok (core.result.Result.Err hpack.Error.Index,
+                  {
+                    self
+                      with
+                      number := i3,
+                      state := hpack.State.Index,
+                      kind := hpack.Kind.Indexed,
+                      fields_started := (self.fields_started || b1),
+                      position
+                  })
+              else
+                let self1 ←
+                  hpack.Representations.emit
+                    {
+                      self
+                        with
+                        number := i3,
+                        state := hpack.State.Index,
+                        kind := hpack.Kind.Indexed,
+                        fields_started := (self.fields_started || b1),
+                        position
+                    } (hpack.Representation.Indexed number1)
+                ok (core.result.Result.Ok (), self1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit hpack.Error.Insts.CoreConvertFromError residual
+              ok (r,
+                {
+                  self
+                    with
+                    number := i3,
+                    state := hpack.State.Index,
+                    kind := hpack.Kind.Indexed,
+                    fields_started := (self.fields_started || b1),
+                    position
+                })
+        else
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                number := i1,
+                state := hpack.State.Index,
+                kind := hpack.Kind.Indexed,
+                fields_started := (self.fields_started || b1),
+                position
+            })
+      else
+        let i1 ← lift (byte &&& 64#u8)
+        if i1 != 0#u8
+        then
+          let b1 ←
+            core.cmp.PartialEq.ne.trait_default
+              hpack.Kind.Insts.CoreCmpPartialEqKind (hpack.Kind.Literal
+              hpack.Indexing.Incremental) hpack.Kind.Update
+          let i2 ← prefix_int.Integer.new 6#u8
+          let b2 ←
+            hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
+              hpack.State.Index
+          if b2
+          then
+            let ii ←
+              core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+                (some byte)
+            let (_, i3, _) ←
+              prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+                (fictionet_core.FromIter.Insts.Fictionet_coreSource
+                (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator
+                Std.U8)) i2 0#u64 ii
+            let (o1, i4) ←
+              prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+                i3
+            match o1 with
+            | none =>
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    number := i4,
+                    state := hpack.State.Index,
+                    kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
+                    fields_started := (self.fields_started || b1),
+                    position
+                })
+            | some number =>
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch number
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue val =>
+                let number1 ← fictionet_codec.parse.Fed.found val
+                let s ←
+                  if number1 = 0#u64
+                  then ok hpack.State.Name
+                  else ok hpack.State.Value
+                let lp ←
+                  hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
+                    self.strings
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      strings := lp,
+                      number := i4,
+                      state := s,
+                      kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
+                      fields_started := (self.fields_started || b1),
+                      «name» := (hpack.Name.Index number1),
+                      position,
+                      string_start := position
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit hpack.Error.Insts.CoreConvertFromError residual
+                ok (r,
+                  {
+                    self
+                      with
+                      number := i4,
+                      state := hpack.State.Index,
+                      kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
+                      fields_started := (self.fields_started || b1),
+                      position
+                  })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  number := i2,
+                  state := hpack.State.Index,
+                  kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
+                  fields_started := (self.fields_started || b1),
+                  position
+              })
+        else
+          let i2 ← lift (byte &&& 32#u8)
+          if i2 != 0#u8
+          then
+            if self.fields_started
+            then
+              ok (core.result.Result.Err hpack.Error.SizeUpdateOrder,
+                { self with position })
+            else
+              let b1 ←
+                core.cmp.PartialEq.ne.trait_default
+                  hpack.Kind.Insts.CoreCmpPartialEqKind hpack.Kind.Update
+                  hpack.Kind.Update
+              let i3 ← prefix_int.Integer.new 5#u8
+              let b2 ←
+                hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
+                  hpack.State.Index
+              if b2
+              then
+                let ii ←
+                  core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+                    (some byte)
+                let (_, i4, _) ←
+                  prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+                    (fictionet_core.FromIter.Insts.Fictionet_coreSource
+                    (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator
+                    Std.U8)) i3 0#u64 ii
+                let (o1, i5) ←
+                  prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+                    i4
+                match o1 with
+                | none =>
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        number := i5,
+                        state := hpack.State.Index,
+                        kind := hpack.Kind.Update,
+                        fields_started := (self.fields_started || b1),
+                        position
+                    })
+                | some number =>
+                  let cf ← core.result.Result.Insts.CoreOpsTry.branch number
+                  match cf with
+                  | core.ops.control_flow.ControlFlow.Continue val =>
+                    let number1 ← fictionet_codec.parse.Fed.found val
+                    let self1 ←
+                      hpack.Representations.emit
+                        {
+                          self
+                            with
+                            number := i5,
+                            state := hpack.State.Index,
+                            kind := hpack.Kind.Update,
+                            fields_started := (self.fields_started || b1),
+                            position
+                        } (hpack.Representation.SizeUpdate number1)
+                    ok (core.result.Result.Ok (), self1)
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        Unit hpack.Error.Insts.CoreConvertFromError residual
+                    ok (r,
+                      {
+                        self
+                          with
+                          number := i5,
+                          state := hpack.State.Index,
+                          kind := hpack.Kind.Update,
+                          fields_started := (self.fields_started || b1),
+                          position
+                      })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      number := i3,
+                      state := hpack.State.Index,
+                      kind := hpack.Kind.Update,
+                      fields_started := (self.fields_started || b1),
+                      position
+                  })
+          else
+            let i3 ← lift (byte &&& 16#u8)
+            let i4 ←
+              if i3 != 0#u8
+              then ok hpack.Indexing.Never
+              else ok hpack.Indexing.Without
+            let b1 ←
+              core.cmp.PartialEq.ne.trait_default
+                hpack.Kind.Insts.CoreCmpPartialEqKind (hpack.Kind.Literal i4)
+                hpack.Kind.Update
+            let i5 ← prefix_int.Integer.new 4#u8
+            let b2 ←
+              hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
+                hpack.State.Index
+            if b2
+            then
+              let ii ←
+                core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+                  (some byte)
+              let (_, i6, _) ←
+                prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+                  (fictionet_core.FromIter.Insts.Fictionet_coreSource
+                  (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator
+                  Std.U8)) i5 0#u64 ii
+              let (o1, i7) ←
+                prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+                  i6
+              match o1 with
+              | none =>
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      number := i7,
+                      state := hpack.State.Index,
+                      kind := (hpack.Kind.Literal i4),
+                      fields_started := (self.fields_started || b1),
+                      position
+                  })
+              | some number =>
+                let cf ← core.result.Result.Insts.CoreOpsTry.branch number
+                match cf with
+                | core.ops.control_flow.ControlFlow.Continue val =>
+                  let number1 ← fictionet_codec.parse.Fed.found val
+                  let s ←
+                    if number1 = 0#u64
+                    then ok hpack.State.Name
+                    else ok hpack.State.Value
+                  let lp ←
+                    hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
+                      self.strings
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        strings := lp,
+                        number := i7,
+                        state := s,
+                        kind := (hpack.Kind.Literal i4),
+                        fields_started := (self.fields_started || b1),
+                        «name» := (hpack.Name.Index number1),
+                        position,
+                        string_start := position
+                    })
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      Unit hpack.Error.Insts.CoreConvertFromError residual
+                  ok (r,
+                    {
+                      self
+                        with
+                        number := i7,
+                        state := hpack.State.Index,
+                        kind := (hpack.Kind.Literal i4),
+                        fields_started := (self.fields_started || b1),
+                        position
+                    })
+            else
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    number := i5,
+                    state := hpack.State.Index,
+                    kind := (hpack.Kind.Literal i4),
+                    fields_started := (self.fields_started || b1),
+                    position
+                })
+    else
+      let b1 ←
+        hpack.State.Insts.CoreCmpPartialEqState.eq self.state hpack.State.Index
+      if b1
+      then
+        let ii ←
+          core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+            (some byte)
+        let (_, i, _) ←
+          prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+            (fictionet_core.FromIter.Insts.Fictionet_coreSource
+            (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator Std.U8))
+            self.number 0#u64 ii
+        let (o1, i1) ←
+          prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next i
+        match o1 with
+        | none =>
+          ok (core.result.Result.Ok (), { self with number := i1, position })
+        | some number =>
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch number
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let number1 ← fictionet_codec.parse.Fed.found val
+            match self.kind with
+            | hpack.Kind.Indexed =>
+              if number1 = 0#u64
+              then
+                ok (core.result.Result.Err hpack.Error.Index,
+                  { self with number := i1, position })
+              else
+                let self1 ←
+                  hpack.Representations.emit
+                    { self with number := i1, position }
+                    (hpack.Representation.Indexed number1)
+                ok (core.result.Result.Ok (), self1)
+            | hpack.Kind.Update =>
+              let self1 ←
+                hpack.Representations.emit { self with number := i1, position }
+                  (hpack.Representation.SizeUpdate number1)
+              ok (core.result.Result.Ok (), self1)
+            | hpack.Kind.Literal _ =>
+              let s ←
+                if number1 = 0#u64
+                then ok hpack.State.Name
+                else ok hpack.State.Value
+              let lp ←
+                hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
+                  self.strings
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    strings := lp,
+                    number := i1,
+                    state := s,
+                    «name» := (hpack.Name.Index number1),
+                    position,
+                    string_start := position
+                })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit hpack.Error.Insts.CoreConvertFromError residual
+            ok (r, { self with number := i1, position })
+      else
+        let (s, b2) ←
+          match self.state with
+          | hpack.State.Start => ok (hpack.State.Start, false)
+          | hpack.State.Index => ok (hpack.State.Index, false)
+          | hpack.State.Name => ok (hpack.State.Name, true)
+          | hpack.State.Value => ok (hpack.State.Value, true)
+          | hpack.State.Given => ok (hpack.State.Given, false)
+        if b2
+        then
+          let ii ←
+            core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+              (some byte)
+          let (_, lp, _) ←
+            hpack.LiteralParser.Insts.Fictionet_coreSMU8.step
+              (fictionet_core.FromIter.Insts.Fictionet_coreSource
+              (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator
+              Std.U8)) self.strings 0#u64 ii
+          let (o1, lp1) ←
+            hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
+              lp
+          match o1 with
+          | none =>
+            ok (core.result.Result.Ok (),
+              { self with strings := lp1, state := s, position })
+          | some literal =>
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch literal
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue val =>
+              let literal1 ← fictionet_codec.parse.Fed.found val
+              let o2 ←
+                fictionet_codec.parse.Span.shifted literal1.value
+                  self.string_start
+              match o2 with
+              | none =>
+                ok (core.result.Result.Err hpack.Error.TooLong,
+                  { self with strings := lp1, state := s, position })
+              | some value =>
+                let b3 ←
+                  hpack.State.Insts.CoreCmpPartialEqState.eq s hpack.State.Name
+                if b3
+                then
+                  let lp2 ←
+                    hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
+                      lp1
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        strings := lp2,
+                        state := hpack.State.Value,
+                        «name» :=
+                          (hpack.Name.Literal { literal1 with value }),
+                        position,
+                        string_start := position
+                    })
+                else
+                  match self.kind with
+                  | hpack.Kind.Indexed =>
+                    ok (core.result.Result.Err hpack.Error.Index,
+                      { self with strings := lp1, state := s, position })
+                  | hpack.Kind.Update =>
+                    ok (core.result.Result.Err hpack.Error.Index,
+                      { self with strings := lp1, state := s, position })
+                  | hpack.Kind.Literal indexing =>
+                    let self1 ←
+                      hpack.Representations.emit
+                        { self with strings := lp1, state := s, position }
+                        (hpack.Representation.Literal self.name
+                        { literal1 with value } indexing)
+                    ok (core.result.Result.Ok (), self1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame hpack.Error) residual
+              ok (r, { self with strings := lp1, state := s, position })
+        else ok (core.result.Result.Ok (), { self with state := s, position })
+
+/-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}::step]: loop body 0:
+    Source: 'protocols/src/hpack.rs', lines 500:8-509:9
+    Visibility: public -/
+@[rust_loop_body]
+def hpack.Representations.Insts.Fictionet_coreSMU8.step_loop.body
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (lp : hpack.LiteralParser) (i : prefix_int.Integer)
+  (s : hpack.State) (k : hpack.Kind) (b : Bool) (n : hpack.Name)
+  (i1 : Std.Usize) (i2 : Std.Usize)
+  (o : Option (core.result.Result (fictionet_codec.parse.Fed
+  hpack.Representation) hpack.Error)) (did : Bool) :
+  Result (ControlFlow (I × hpack.LiteralParser × prefix_int.Integer ×
+    hpack.State × hpack.Kind × Bool × hpack.Name × Std.Usize × Std.Usize
+    × (Option (core.result.Result (fictionet_codec.parse.Fed
+    hpack.Representation) hpack.Error)) × Bool) (hpack.LiteralParser ×
+    prefix_int.Integer × hpack.State × hpack.Kind × Bool × hpack.Name ×
+    Std.Usize × Std.Usize × (Option (core.result.Result
+    (fictionet_codec.parse.Fed hpack.Representation) hpack.Error)) × I ×
+    Bool))
+  := do
+  let (o1, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
+  match o1 with
+  | none => ok (done (lp, i, s, k, b, n, i1, i2, o, inputs1, did))
+  | some byte =>
+    let (r, self) ←
+      hpack.Representations.byte
+        {
+          strings := lp,
+          number := i,
+          state := s,
+          kind := k,
+          fields_started := b,
+          «name» := n,
+          position := i1,
+          string_start := i2,
+          out := o
+        } byte
+    let self1 ←
+      match r with
+      | core.result.Result.Ok _ => ok self
+      | core.result.Result.Err error =>
+        ok
+          {
+            self
+              with
+              state := hpack.State.Given,
+              out := (some (core.result.Result.Err error))
+          }
+    let b1 := core.option.Option.is_some self1.out
+    if b1
+    then
+      ok (done (self1.strings, self1.number, self1.state, self1.kind,
+        self1.fields_started, self1.name, self1.position, self1.string_start,
+        self1.out, inputs1, true))
+    else
+      ok (cont (inputs1, self1.strings, self1.number, self1.state, self1.kind,
+        self1.fields_started, self1.name, self1.position, self1.string_start,
+        self1.out, true))
+
+/-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}::step]: loop 0:
+    Source: 'protocols/src/hpack.rs', lines 500:8-509:9
+    Visibility: public -/
+@[rust_loop]
+def hpack.Representations.Insts.Fictionet_coreSMU8.step_loop
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (lp : hpack.LiteralParser) (i : prefix_int.Integer)
+  (s : hpack.State) (k : hpack.Kind) (b : Bool) (n : hpack.Name)
+  (i1 : Std.Usize) (i2 : Std.Usize)
+  (o : Option (core.result.Result (fictionet_codec.parse.Fed
+  hpack.Representation) hpack.Error)) (did : Bool) :
+  Result (hpack.LiteralParser × prefix_int.Integer × hpack.State ×
+    hpack.Kind × Bool × hpack.Name × Std.Usize × Std.Usize × (Option
+    (core.result.Result (fictionet_codec.parse.Fed hpack.Representation)
+    hpack.Error)) × I × Bool)
+  := do
+  loop
+    (fun (inputs1, lp1, i3, s1, k1, b1, n1, i4, i5, o1, did1) =>
+      hpack.Representations.Insts.Fictionet_coreSMU8.step_loop.body
+      fictionet_coreSourceIU8Inst inputs1 lp1 i3 s1 k1 b1 n1 i4 i5 o1 did1)
+    (inputs, lp, i, s, k, b, n, i1, i2, o, did)
+
+/-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}::step]:
+    Source: 'protocols/src/hpack.rs', lines 495:4-511:5
+    Visibility: public -/
+def hpack.Representations.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : hpack.Representations) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × hpack.Representations × I)
+  := do
+  let b ←
+    hpack.State.Insts.CoreCmpPartialEqState.eq self.state hpack.State.Given
+  if b
+  then ok (none, self, inputs)
+  else
+    let b1 := core.option.Option.is_some self.out
+    if b1
+    then ok (none, self, inputs)
+    else
+      let (lp, i, s, k, b2, n, i1, i2, o, inputs1, did) ←
+        hpack.Representations.Insts.Fictionet_coreSMU8.step_loop
+          fictionet_coreSourceIU8Inst inputs self.strings self.number
+          self.state self.kind self.fields_started self.name self.position
+          self.string_start self.out false
+      if did
+      then
+        ok (some now,
+          {
+            strings := lp,
+            number := i,
+            state := s,
+            kind := k,
+            fields_started := b2,
+            «name» := n,
+            position := i1,
+            string_start := i2,
+            out := o
+          }, inputs1)
+      else
+        ok (none,
+          {
+            strings := lp,
+            number := i,
+            state := s,
+            kind := k,
+            fields_started := b2,
+            «name» := n,
+            position := i1,
+            string_start := i2,
+            out := o
+          }, inputs1)
+
+/-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}]
+    Source: 'protocols/src/hpack.rs', lines 494:0-512:1 -/
+@[reducible]
+def hpack.Representations.Insts.Fictionet_coreSMU8 : fictionet_core.SM
+  hpack.Representations Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => hpack.Representations.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Representation>, http_protocols::hpack::Error>> for http_protocols::hpack::Representations}::next]:
+    Source: 'protocols/src/hpack.rs', lines 514:4-516:5
+    Visibility: public -/
+def
+  hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next
+  (self : hpack.Representations) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
+    hpack.Representation) hpack.Error)) × hpack.Representations)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Representation>, http_protocols::hpack::Error>> for http_protocols::hpack::Representations}]
+    Source: 'protocols/src/hpack.rs', lines 513:0-517:1 -/
+@[reducible]
+def
+  hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError
+  : fictionet_core.Source hpack.Representations (core.result.Result
+  (fictionet_codec.parse.Fed hpack.Representation) hpack.Error) := {
+  next :=
+    hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next
+}
+
+/-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Representation, http_protocols::hpack::Error> for http_protocols::hpack::Representations}::end]:
+    Source: 'protocols/src/hpack.rs', lines 521:4-531:5
+    Visibility: public -/
+def
+  hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.end
+  (self : hpack.Representations) :
+  Result ((core.result.Result Unit hpack.Error) × hpack.Representations)
+  := do
+  let b ←
+    hpack.State.Insts.CoreCmpPartialEqState.eq self.state hpack.State.Given
+  if b
+  then ok (core.result.Result.Ok (), self)
+  else
+    let b1 ←
+      core.cmp.PartialEq.ne.trait_default
+        hpack.State.Insts.CoreCmpPartialEqState self.state hpack.State.Start
+    if b1
+    then ok (core.result.Result.Err hpack.Error.Cut, self)
+    else
+      let b2 := core.option.Option.is_some self.out
+      if b2
+      then ok (core.result.Result.Err hpack.Error.Cut, self)
+      else
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              state := hpack.State.Given,
+              out :=
+                (some
+                  (core.result.Result.Ok
+                  (fictionet_codec.parse.Fed.Last
+                  hpack.Representation.End)))
+          })
+
+/-- [http_protocols::http1::syntax::field_byte]:
+    Source: 'protocols/src/http1/syntax.rs', lines 10:0-12:1 -/
+def http1.syntax.field_byte (byte : Std.U8) : Result Bool := do
+  if byte = 9#u8
+  then ok true
+  else if byte >= 32#u8
+       then ok (byte != 127#u8)
+       else ok false
+
+/-- [http_protocols::http1::Error]
+    Source: 'protocols/src/http1.rs', lines 15:0-35:1
+    Visibility: public -/
+@[discriminant isize]
+inductive http1.Error where
+| LineTooLong : http1.Error
+| LineEnding : http1.Error
+| Cut : http1.Error
+| StartLine : http1.Error
+| Version : http1.Error
+| Field : http1.Error
+| Host : http1.Error
+| ContentLength : http1.Error
+| ConflictingContentLength : http1.Error
+| TransferEncodingAndContentLength : http1.Error
+| TransferEncoding : http1.Error
+| ChunkedNotLast : http1.Error
+| RequestTransferEncoding : http1.Error
+| UnsupportedTransferCoding : http1.Error
+| Http10TransferEncoding : http1.Error
+| ChunkSize : http1.Error
+| ChunkExtension : http1.Error
+| ChunkEnding : http1.Error
+| Trailer : http1.Error
+
+/-- [http_protocols::http1::Version]
+    Source: 'protocols/src/http1.rs', lines 66:0-69:1
+    Visibility: public -/
+@[discriminant isize]
+inductive http1.Version where
+| Http10 : http1.Version
+| Http11 : http1.Version
+
+/-- [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Version> for http_protocols::http1::Version}::eq]:
+    Source: 'protocols/src/http1.rs', lines 65:29-65:38
+    Visibility: public -/
+def http1.Version.Insts.CoreCmpPartialEqVersion.eq
+  (self : http1.Version) (other : http1.Version) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- [http_protocols::http1::Method]
+    Source: 'protocols/src/http1.rs', lines 79:0-83:1
+    Visibility: public -/
+@[discriminant isize]
+inductive http1.Method where
+| Head : http1.Method
+| Connect : http1.Method
+| Other : http1.Method
+
+/-- [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Method> for http_protocols::http1::Method}::eq]:
+    Source: 'protocols/src/http1.rs', lines 78:29-78:38
+    Visibility: public -/
+def http1.Method.Insts.CoreCmpPartialEqMethod.eq
+  (self : http1.Method) (other : http1.Method) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Method> for http_protocols::http1::Method}]
+    Source: 'protocols/src/http1.rs', lines 78:29-78:38 -/
+@[reducible]
+impl_def http1.Method.Insts.CoreCmpPartialEqMethod : core.cmp.PartialEq
+  http1.Method http1.Method := {
+  eq := http1.Method.Insts.CoreCmpPartialEqMethod.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    http1.Method.Insts.CoreCmpPartialEqMethod
+}
+
+/-- [http_protocols::http1::Framing]
+    Source: 'protocols/src/http1.rs', lines 85:0-90:1
+    Visibility: public -/
+@[discriminant isize]
+inductive http1.Framing where
+| Empty : http1.Framing
+| Length : Std.U64 → http1.Framing
+| Chunked : http1.Framing
+| Close : http1.Framing
+
+/-- [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Framing> for http_protocols::http1::Framing}::eq]:
+    Source: 'protocols/src/http1.rs', lines 84:29-84:38
+    Visibility: public -/
+def http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+  (self : http1.Framing) (other : http1.Framing) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | http1.Framing.Empty => ok true
+    | http1.Framing.Length __self_0 =>
+      match other with
+      | http1.Framing.Empty => ok true
+      | http1.Framing.Length __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | http1.Framing.Chunked => ok true
+      | http1.Framing.Close => ok true
+    | http1.Framing.Chunked => ok true
+    | http1.Framing.Close => ok true
+  else ok false
+
+/-- [http_protocols::http1::Framing::Length]:
+    Source: 'protocols/src/http1.rs', lines 87:4-87:15 -/
+def http1.Framing.Length.constructor (i : Std.U64) : Result http1.Framing := do
+  ok (http1.Framing.Length i)
+
+/-- [http_protocols::http1::Framing::{impl core::ops::function::FnOnce<(u64,), http_protocols::http1::Framing> for http_protocols::http1::Framing::Length}::call_once]:
+    Source: 'protocols/src/http1.rs', lines 87:4-87:15 -/
+def P.Insts.CoreOpsFunctionFnOnceTupleU64Framing.call_once
+  (state : Std.U64 → Result http1.Framing) (args : Std.U64) :
+  Result http1.Framing
+  := do
+  http1.Framing.Length.constructor args
+
+/-- Trait implementation: [http_protocols::http1::Framing::{impl core::ops::function::FnOnce<(u64,), http_protocols::http1::Framing> for http_protocols::http1::Framing::Length}]
+    Source: 'protocols/src/http1.rs', lines 87:4-87:15 -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleU64Framing : core.ops.function.FnOnce
+  (Std.U64 → Result http1.Framing) Std.U64 http1.Framing := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleU64Framing.call_once
+}
+
+/-- [http_protocols::http1::Event]
+    Source: 'protocols/src/http1.rs', lines 92:0-117:1
+    Visibility: public -/
+@[discriminant isize]
+inductive http1.Event where
+| Request :
+  fictionet_codec.parse.Span →
+  fictionet_codec.parse.Span →
+  http1.Version →
+  http1.Event
+| Status :
+  http1.Version →
+  Std.U16 →
+  fictionet_codec.parse.Span →
+  http1.Event
+| Field :
+  fictionet_codec.parse.Span →
+  fictionet_codec.parse.Span →
+  http1.Event
+| Head : http1.Framing → Bool → http1.Event
+| Body : fictionet_codec.parse.Span → http1.Event
+| Trailer :
+  fictionet_codec.parse.Span →
+  fictionet_codec.parse.Span →
+  http1.Event
+| End : http1.Event
+
+/-- [http_protocols::http1::Matches]
+    Source: 'protocols/src/http1.rs', lines 120:0-123:1 -/
+structure http1.Matches where
+  bits : Std.U16
+  len : Std.Usize
+
+/-- [http_protocols::http1::{http_protocols::http1::Matches}::new]:
+    Source: 'protocols/src/http1.rs', lines 125:4-130:5 -/
+def http1.Matches.new : Result http1.Matches := do
+  ok { bits := core.num.U16.MAX, len := 0#usize }
+
+/-- [http_protocols::http1::{http_protocols::http1::Matches}::byte]: loop body 0:
+    Source: 'protocols/src/http1.rs', lines 133:8-149:9 -/
+@[rust_loop_body]
+def http1.Matches.byte_loop.body
+  {N : Std.Usize} (byte : Std.U8) (words : Array (Option Std.U8) N)
+  (insensitive : Bool) (self : http1.Matches) (i : Std.Usize) :
+  Result (ControlFlow (http1.Matches × Std.Usize) http1.Matches)
+  := do
+  let s ← lift (Array.to_slice words)
+  let i1 := Slice.len s
+  if i < i1
+  then
+    let want ← Array.index_usize words i
+    let same ←
+      match want with
+      | none => ok false
+      | some want1 =>
+        if insensitive
+        then core.num.U8.eq_ignore_ascii_case byte want1
+        else ok (byte = want1)
+    let self1 ←
+      if same
+      then ok self
+      else
+        if i < 16#usize
+        then
+          do
+          let i2 ← 1#u16 <<< i
+          let i3 ← lift (~~~ i2)
+          let i4 ← lift (self.bits &&& i3)
+          ok { self with bits := i4 }
+        else ok self
+    let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+    ok (cont (self1, i2))
+  else ok (done self)
+
+/-- [http_protocols::http1::{http_protocols::http1::Matches}::byte]: loop 0:
+    Source: 'protocols/src/http1.rs', lines 133:8-149:9 -/
+@[rust_loop]
+def http1.Matches.byte_loop
+  {N : Std.Usize} (self : http1.Matches) (byte : Std.U8)
+  (words : Array (Option Std.U8) N) (insensitive : Bool) (i : Std.Usize) :
+  Result http1.Matches
+  := do
+  loop
+    (fun (self1, i1) => http1.Matches.byte_loop.body byte words insensitive
+      self1 i1)
+    (self, i)
+
+/-- [http_protocols::http1::{http_protocols::http1::Matches}::byte]:
+    Source: 'protocols/src/http1.rs', lines 131:4-151:5 -/
+def http1.Matches.byte
+  {N : Std.Usize} (self : http1.Matches) (byte : Std.U8)
+  (words : Array (Option Std.U8) N) (insensitive : Bool) :
+  Result http1.Matches
+  := do
+  let self1 ← http1.Matches.byte_loop self byte words insensitive 0#usize
+  let i ← lift (core.num.Usize.saturating_add self1.len 1#usize)
+  ok { self1 with len := i }
+
+/-- [http_protocols::http1::{http_protocols::http1::Matches}::is]:
+    Source: 'protocols/src/http1.rs', lines 152:4-154:5 -/
+def http1.Matches.is
+  (self : http1.Matches) (i : Std.U32) (word : Slice Std.U8) :
+  Result Bool
+  := do
+  if i < 16#u32
+  then
+    let i1 := Slice.len word
+    if self.len = i1
+    then
+      let i2 ← 1#u16 <<< i
+      let i3 ← lift (self.bits &&& i2)
+      ok (i3 != 0#u16)
+    else ok false
+  else ok false
+
+/-- [http_protocols::http1::Address]
+    Source: 'protocols/src/http1.rs', lines 158:0-166:1 -/
+structure http1.Address where
+  groups : Std.U8
+  elided : Bool
+  colons : Std.U8
+  dots : Std.U8
+  digits : Std.U8
+  decimal : Std.U16
+  plain : Bool
+
+/-- [http_protocols::http1::{http_protocols::http1::Address}::new]:
+    Source: 'protocols/src/http1.rs', lines 168:4-178:5 -/
+def http1.Address.new : Result http1.Address := do
+  ok
+    {
+      groups := 0#u8,
+      elided := false,
+      colons := 0#u8,
+      dots := 0#u8,
+      digits := 0#u8,
+      decimal := 0#u16,
+      plain := false
+    }
+
+/-- [http_protocols::http1::{http_protocols::http1::Address}::octet]:
+    Source: 'protocols/src/http1.rs', lines 179:4-181:5 -/
+def http1.Address.octet (self : http1.Address) : Result Bool := do
+  let b ←
+    if 1#u8 <= self.digits
+    then if self.digits <= 3#u8
+         then ok true
+         else ok false
+    else ok false
+  if b
+  then if self.plain
+       then ok (self.decimal <= 255#u16)
+       else ok false
+  else ok false
+
+/-- [http_protocols::http1::{http_protocols::http1::Address}::clear]:
+    Source: 'protocols/src/http1.rs', lines 182:4-186:5 -/
+def http1.Address.clear (self : http1.Address) : Result http1.Address := do
+  ok { self with digits := 0#u8, decimal := 0#u16, plain := false }
+
+/-- [http_protocols::http1::{http_protocols::http1::Address}::byte]:
+    Source: 'protocols/src/http1.rs', lines 187:4-226:5 -/
+def http1.Address.byte
+  (self : http1.Address) (byte : Std.U8) :
+  Result ((core.result.Result Unit http1.Error) × http1.Address)
+  := do
+  match byte with
+  | 58#uscalar =>
+    if self.dots != 0#u8
+    then ok (core.result.Result.Err http1.Error.Host, self)
+    else
+      if self.digits != 0#u8
+      then
+        let i ← lift (core.num.U8.saturating_add self.groups 1#u8)
+        let self1 ← http1.Address.clear { self with groups := i }
+        ok (core.result.Result.Ok (), { self1 with colons := 1#u8 })
+      else
+        if self.colons = 1#u8
+        then
+          if self.elided
+          then
+            if self.colons = 0#u8
+            then
+              if self.groups = 0#u8
+              then ok (core.result.Result.Ok (), { self with colons := 1#u8 })
+              else
+                let b ← core.num.U8.is_ascii_hexdigit byte
+                if b
+                then
+                  if self.colons = 1#u8
+                  then
+                    if self.groups = 0#u8
+                    then ok (core.result.Result.Err http1.Error.Host, self)
+                    else
+                      let b1 ←
+                        if self.digits = 0#u8
+                        then core.num.U8.is_ascii_digit byte
+                        else
+                          if self.plain
+                          then
+                            if self.decimal != 0#u16
+                            then core.num.U8.is_ascii_digit byte
+                            else ok false
+                          else ok false
+                      let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                      let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                      let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                      let i3 ← lift (core.num.U16.saturating_add i i2)
+                      let i4 ←
+                        lift (core.num.U8.saturating_add self.digits 1#u8)
+                      if i4 > 4#u8
+                      then
+                        ok (core.result.Result.Err http1.Error.Host,
+                          { self with digits := i4, decimal := i3, plain := b1
+                          })
+                      else
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              colons := 0#u8,
+                              digits := i4,
+                              decimal := i3,
+                              plain := b1
+                          })
+                  else
+                    let b1 ←
+                      if self.digits = 0#u8
+                      then core.num.U8.is_ascii_digit byte
+                      else
+                        if self.plain
+                        then
+                          if self.decimal != 0#u16
+                          then core.num.U8.is_ascii_digit byte
+                          else ok false
+                        else ok false
+                    let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                    let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                    let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                    let i3 ← lift (core.num.U16.saturating_add i i2)
+                    let i4 ←
+                      lift (core.num.U8.saturating_add self.digits 1#u8)
+                    if i4 > 4#u8
+                    then
+                      ok (core.result.Result.Err http1.Error.Host,
+                        { self with digits := i4, decimal := i3, plain := b1 })
+                    else
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            colons := 0#u8,
+                            digits := i4,
+                            decimal := i3,
+                            plain := b1
+                        })
+                else ok (core.result.Result.Err http1.Error.Host, self)
+            else
+              let b ← core.num.U8.is_ascii_hexdigit byte
+              if b
+              then
+                if self.colons = 1#u8
+                then
+                  if self.groups = 0#u8
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let b1 ←
+                      if self.digits = 0#u8
+                      then core.num.U8.is_ascii_digit byte
+                      else
+                        if self.plain
+                        then
+                          if self.decimal != 0#u16
+                          then core.num.U8.is_ascii_digit byte
+                          else ok false
+                        else ok false
+                    let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                    let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                    let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                    let i3 ← lift (core.num.U16.saturating_add i i2)
+                    let i4 ←
+                      lift (core.num.U8.saturating_add self.digits 1#u8)
+                    if i4 > 4#u8
+                    then
+                      ok (core.result.Result.Err http1.Error.Host,
+                        { self with digits := i4, decimal := i3, plain := b1 })
+                    else
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            colons := 0#u8,
+                            digits := i4,
+                            decimal := i3,
+                            plain := b1
+                        })
+                else
+                  let b1 ←
+                    if self.digits = 0#u8
+                    then core.num.U8.is_ascii_digit byte
+                    else
+                      if self.plain
+                      then
+                        if self.decimal != 0#u16
+                        then core.num.U8.is_ascii_digit byte
+                        else ok false
+                      else ok false
+                  let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                  let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                  let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                  let i3 ← lift (core.num.U16.saturating_add i i2)
+                  let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+                  if i4 > 4#u8
+                  then
+                    ok (core.result.Result.Err http1.Error.Host,
+                      { self with digits := i4, decimal := i3, plain := b1 })
+                  else
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          colons := 0#u8,
+                          digits := i4,
+                          decimal := i3,
+                          plain := b1
+                      })
+              else ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            ok (core.result.Result.Ok (),
+              { self with elided := true, colons := 2#u8 })
+        else
+          if self.colons = 0#u8
+          then
+            if self.groups = 0#u8
+            then ok (core.result.Result.Ok (), { self with colons := 1#u8 })
+            else
+              let b ← core.num.U8.is_ascii_hexdigit byte
+              if b
+              then
+                if self.colons = 1#u8
+                then
+                  if self.groups = 0#u8
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let b1 ←
+                      if self.digits = 0#u8
+                      then core.num.U8.is_ascii_digit byte
+                      else
+                        if self.plain
+                        then
+                          if self.decimal != 0#u16
+                          then core.num.U8.is_ascii_digit byte
+                          else ok false
+                        else ok false
+                    let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                    let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                    let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                    let i3 ← lift (core.num.U16.saturating_add i i2)
+                    let i4 ←
+                      lift (core.num.U8.saturating_add self.digits 1#u8)
+                    if i4 > 4#u8
+                    then
+                      ok (core.result.Result.Err http1.Error.Host,
+                        { self with digits := i4, decimal := i3, plain := b1 })
+                    else
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            colons := 0#u8,
+                            digits := i4,
+                            decimal := i3,
+                            plain := b1
+                        })
+                else
+                  let b1 ←
+                    if self.digits = 0#u8
+                    then core.num.U8.is_ascii_digit byte
+                    else
+                      if self.plain
+                      then
+                        if self.decimal != 0#u16
+                        then core.num.U8.is_ascii_digit byte
+                        else ok false
+                      else ok false
+                  let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                  let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                  let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                  let i3 ← lift (core.num.U16.saturating_add i i2)
+                  let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+                  if i4 > 4#u8
+                  then
+                    ok (core.result.Result.Err http1.Error.Host,
+                      { self with digits := i4, decimal := i3, plain := b1 })
+                  else
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          colons := 0#u8,
+                          digits := i4,
+                          decimal := i3,
+                          plain := b1
+                      })
+              else ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            let b ← core.num.U8.is_ascii_hexdigit byte
+            if b
+            then
+              if self.colons = 1#u8
+              then
+                if self.groups = 0#u8
+                then ok (core.result.Result.Err http1.Error.Host, self)
+                else
+                  let b1 ←
+                    if self.digits = 0#u8
+                    then core.num.U8.is_ascii_digit byte
+                    else
+                      if self.plain
+                      then
+                        if self.decimal != 0#u16
+                        then core.num.U8.is_ascii_digit byte
+                        else ok false
+                      else ok false
+                  let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                  let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                  let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                  let i3 ← lift (core.num.U16.saturating_add i i2)
+                  let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+                  if i4 > 4#u8
+                  then
+                    ok (core.result.Result.Err http1.Error.Host,
+                      { self with digits := i4, decimal := i3, plain := b1 })
+                  else
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          colons := 0#u8,
+                          digits := i4,
+                          decimal := i3,
+                          plain := b1
+                      })
+              else
+                let b1 ←
+                  if self.digits = 0#u8
+                  then core.num.U8.is_ascii_digit byte
+                  else
+                    if self.plain
+                    then
+                      if self.decimal != 0#u16
+                      then core.num.U8.is_ascii_digit byte
+                      else ok false
+                    else ok false
+                let i ← core.num.U16.saturating_mul self.decimal 10#u16
+                let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                let i2 ← lift (core.convert.num.FromU16U8.from i1)
+                let i3 ← lift (core.num.U16.saturating_add i i2)
+                let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+                if i4 > 4#u8
+                then
+                  ok (core.result.Result.Err http1.Error.Host,
+                    { self with digits := i4, decimal := i3, plain := b1 })
+                else
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        colons := 0#u8,
+                        digits := i4,
+                        decimal := i3,
+                        plain := b1
+                    })
+            else ok (core.result.Result.Err http1.Error.Host, self)
+  | 46#uscalar =>
+    let b ← http1.Address.octet self
+    if b
+    then
+      if self.dots < 3#u8
+      then
+        let i ← lift (core.num.U8.saturating_add self.dots 1#u8)
+        let self1 ← http1.Address.clear { self with dots := i }
+        ok (core.result.Result.Ok (), self1)
+      else
+        let b1 ← core.num.U8.is_ascii_hexdigit byte
+        if b1
+        then
+          if self.colons = 1#u8
+          then
+            if self.groups = 0#u8
+            then ok (core.result.Result.Err http1.Error.Host, self)
+            else
+              let b2 ←
+                if self.digits = 0#u8
+                then core.num.U8.is_ascii_digit byte
+                else
+                  if self.plain
+                  then
+                    if self.decimal != 0#u16
+                    then core.num.U8.is_ascii_digit byte
+                    else ok false
+                  else ok false
+              let i ← core.num.U16.saturating_mul self.decimal 10#u16
+              let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+              let i2 ← lift (core.convert.num.FromU16U8.from i1)
+              let i3 ← lift (core.num.U16.saturating_add i i2)
+              let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+              if i4 > 4#u8
+              then
+                ok (core.result.Result.Err http1.Error.Host,
+                  { self with digits := i4, decimal := i3, plain := b2 })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      colons := 0#u8, digits := i4, decimal := i3, plain := b2
+                  })
+          else
+            let b2 ←
+              if self.digits = 0#u8
+              then core.num.U8.is_ascii_digit byte
+              else
+                if self.plain
+                then
+                  if self.decimal != 0#u16
+                  then core.num.U8.is_ascii_digit byte
+                  else ok false
+                else ok false
+            let i ← core.num.U16.saturating_mul self.decimal 10#u16
+            let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+            let i2 ← lift (core.convert.num.FromU16U8.from i1)
+            let i3 ← lift (core.num.U16.saturating_add i i2)
+            let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+            if i4 > 4#u8
+            then
+              ok (core.result.Result.Err http1.Error.Host,
+                { self with digits := i4, decimal := i3, plain := b2 })
+            else
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    colons := 0#u8, digits := i4, decimal := i3, plain := b2
+                })
+        else ok (core.result.Result.Err http1.Error.Host, self)
+    else
+      let b1 ← core.num.U8.is_ascii_hexdigit byte
+      if b1
+      then
+        if self.colons = 1#u8
+        then
+          if self.groups = 0#u8
+          then ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            let b2 ←
+              if self.digits = 0#u8
+              then core.num.U8.is_ascii_digit byte
+              else
+                if self.plain
+                then
+                  if self.decimal != 0#u16
+                  then core.num.U8.is_ascii_digit byte
+                  else ok false
+                else ok false
+            let i ← core.num.U16.saturating_mul self.decimal 10#u16
+            let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+            let i2 ← lift (core.convert.num.FromU16U8.from i1)
+            let i3 ← lift (core.num.U16.saturating_add i i2)
+            let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+            if i4 > 4#u8
+            then
+              ok (core.result.Result.Err http1.Error.Host,
+                { self with digits := i4, decimal := i3, plain := b2 })
+            else
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    colons := 0#u8, digits := i4, decimal := i3, plain := b2
+                })
+        else
+          let b2 ←
+            if self.digits = 0#u8
+            then core.num.U8.is_ascii_digit byte
+            else
+              if self.plain
+              then
+                if self.decimal != 0#u16
+                then core.num.U8.is_ascii_digit byte
+                else ok false
+              else ok false
+          let i ← core.num.U16.saturating_mul self.decimal 10#u16
+          let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+          let i2 ← lift (core.convert.num.FromU16U8.from i1)
+          let i3 ← lift (core.num.U16.saturating_add i i2)
+          let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+          if i4 > 4#u8
+          then
+            ok (core.result.Result.Err http1.Error.Host,
+              { self with digits := i4, decimal := i3, plain := b2 })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  colons := 0#u8, digits := i4, decimal := i3, plain := b2
+              })
+      else ok (core.result.Result.Err http1.Error.Host, self)
+  | _ =>
+    let b ← core.num.U8.is_ascii_hexdigit byte
+    if b
+    then
+      if self.colons = 1#u8
+      then
+        if self.groups = 0#u8
+        then ok (core.result.Result.Err http1.Error.Host, self)
+        else
+          let b1 ←
+            if self.digits = 0#u8
+            then core.num.U8.is_ascii_digit byte
+            else
+              if self.plain
+              then
+                if self.decimal != 0#u16
+                then core.num.U8.is_ascii_digit byte
+                else ok false
+              else ok false
+          let i ← core.num.U16.saturating_mul self.decimal 10#u16
+          let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+          let i2 ← lift (core.convert.num.FromU16U8.from i1)
+          let i3 ← lift (core.num.U16.saturating_add i i2)
+          let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+          if i4 > 4#u8
+          then
+            ok (core.result.Result.Err http1.Error.Host,
+              { self with digits := i4, decimal := i3, plain := b1 })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  colons := 0#u8, digits := i4, decimal := i3, plain := b1
+              })
+      else
+        let b1 ←
+          if self.digits = 0#u8
+          then core.num.U8.is_ascii_digit byte
+          else
+            if self.plain
+            then
+              if self.decimal != 0#u16
+              then core.num.U8.is_ascii_digit byte
+              else ok false
+            else ok false
+        let i ← core.num.U16.saturating_mul self.decimal 10#u16
+        let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+        let i2 ← lift (core.convert.num.FromU16U8.from i1)
+        let i3 ← lift (core.num.U16.saturating_add i i2)
+        let i4 ← lift (core.num.U8.saturating_add self.digits 1#u8)
+        if i4 > 4#u8
+        then
+          ok (core.result.Result.Err http1.Error.Host,
+            { self with digits := i4, decimal := i3, plain := b1 })
+        else
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                colons := 0#u8, digits := i4, decimal := i3, plain := b1
+            })
+    else ok (core.result.Result.Err http1.Error.Host, self)
+
+/-- [http_protocols::http1::{http_protocols::http1::Address}::end]:
+    Source: 'protocols/src/http1.rs', lines 227:4-241:5 -/
+def http1.Address.end (self : http1.Address) : Result Bool := do
+  if self.dots != 0#u8
+  then
+    if self.dots != 3#u8
+    then ok false
+    else
+      let b ← http1.Address.octet self
+      if b
+      then
+        let groups ← lift (core.num.U8.saturating_add self.groups 2#u8)
+        if self.elided
+        then ok (groups < 8#u8)
+        else ok (groups = 8#u8)
+      else ok false
+  else
+    if self.digits != 0#u8
+    then
+      let groups ← lift (core.num.U8.saturating_add self.groups 1#u8)
+      if self.elided
+      then ok (groups < 8#u8)
+      else ok (groups = 8#u8)
+    else
+      if self.colons = 2#u8
+      then
+        if self.elided
+        then ok (self.groups < 8#u8)
+        else ok (self.groups = 8#u8)
+      else ok false
+
+/-- [http_protocols::http1::Authority]
+    Source: 'protocols/src/http1.rs', lines 245:0-253:1 -/
+structure http1.Authority where
+  count : Std.Usize
+  bracket : Bool
+  closed : Bool
+  port : Bool
+  port_digits : Bool
+  port_value : Std.U32
+  address : http1.Address
+
+/-- [http_protocols::http1::{http_protocols::http1::Authority}::new]:
+    Source: 'protocols/src/http1.rs', lines 255:4-265:5 -/
+def http1.Authority.new : Result http1.Authority := do
+  let a ← http1.Address.new
+  ok
+    {
+      count := 0#usize,
+      bracket := false,
+      closed := false,
+      port := false,
+      port_digits := false,
+      port_value := 0#u32,
+      address := a
+    }
+
+/-- [http_protocols::http1::{http_protocols::http1::Authority}::byte]:
+    Source: 'protocols/src/http1.rs', lines 266:4-307:5 -/
+def http1.Authority.byte
+  (self : http1.Authority) (byte : Std.U8) :
+  Result ((core.result.Result Unit http1.Error) × http1.Authority)
+  := do
+  if self.count = 0#usize
+  then
+    if byte = 91#u8
+    then
+      let o ← lift (Usize.checked_add self.count 1#usize)
+      match o with
+      | none =>
+        ok (core.result.Result.Err http1.Error.Host,
+          { self with bracket := true })
+      | some count =>
+        ok (core.result.Result.Ok (), { self with count, bracket := true })
+    else
+      if self.port
+      then
+        let b ← core.num.U8.is_ascii_digit byte
+        if b
+        then
+          let o ← lift (U32.checked_mul self.port_value 10#u32)
+          match o with
+          | none =>
+            ok (core.result.Result.Err http1.Error.Host,
+              { self with port_digits := true })
+          | some value =>
+            let i ← lift (core.num.U8.wrapping_sub byte 48#u8)
+            let i1 ← lift (core.convert.num.FromU32U8.from i)
+            let o1 ← lift (U32.checked_add value i1)
+            match o1 with
+            | none =>
+              ok (core.result.Result.Err http1.Error.Host,
+                { self with port_digits := true })
+            | some value1 =>
+              if value1 > 65535#u32
+              then
+                ok (core.result.Result.Err http1.Error.Host,
+                  { self with port_digits := true, port_value := value1 })
+              else
+                let o2 ← lift (Usize.checked_add self.count 1#usize)
+                match o2 with
+                | none =>
+                  ok (core.result.Result.Err http1.Error.Host,
+                    { self with port_digits := true, port_value := value1 })
+                | some count =>
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        count, port_digits := true, port_value := value1
+                    })
+        else ok (core.result.Result.Err http1.Error.Host, self)
+      else
+        if self.bracket
+        then
+          if self.closed
+          then
+            if byte = 58#u8
+            then
+              if self.count != 0#usize
+              then
+                let o ← lift (Usize.checked_add self.count 1#usize)
+                match o with
+                | none =>
+                  ok (core.result.Result.Err http1.Error.Host,
+                    { self with port := true })
+                | some count =>
+                  ok (core.result.Result.Ok (),
+                    { self with count, port := true })
+              else
+                if self.closed
+                then ok (core.result.Result.Err http1.Error.Host, self)
+                else
+                  let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+                  if b
+                  then
+                    let b1 ←
+                      match byte with
+                      | 44#uscalar => ok true
+                      | 64#uscalar => ok true
+                      | _ => ok false
+                    if b1
+                    then ok (core.result.Result.Err http1.Error.Host, self)
+                    else
+                      let o ← lift (Usize.checked_add self.count 1#usize)
+                      match o with
+                      | none =>
+                        ok (core.result.Result.Err http1.Error.Host, self)
+                      | some count =>
+                        ok (core.result.Result.Ok (), { self with count })
+                  else
+                    if byte = 37#u8
+                    then
+                      let b1 ←
+                        match byte with
+                        | 44#uscalar => ok true
+                        | 64#uscalar => ok true
+                        | _ => ok false
+                      if b1
+                      then ok (core.result.Result.Err http1.Error.Host, self)
+                      else
+                        let o ← lift (Usize.checked_add self.count 1#usize)
+                        match o with
+                        | none =>
+                          ok (core.result.Result.Err http1.Error.Host, self)
+                        | some count =>
+                          ok (core.result.Result.Ok (), { self with count })
+                    else ok (core.result.Result.Err http1.Error.Host, self)
+            else
+              if self.closed
+              then ok (core.result.Result.Err http1.Error.Host, self)
+              else
+                let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+                if b
+                then
+                  let b1 ←
+                    match byte with
+                    | 44#uscalar => ok true
+                    | 64#uscalar => ok true
+                    | _ => ok false
+                  if b1
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let o ← lift (Usize.checked_add self.count 1#usize)
+                    match o with
+                    | none =>
+                      ok (core.result.Result.Err http1.Error.Host, self)
+                    | some count =>
+                      ok (core.result.Result.Ok (), { self with count })
+                else
+                  if byte = 37#u8
+                  then
+                    let b1 ←
+                      match byte with
+                      | 44#uscalar => ok true
+                      | 64#uscalar => ok true
+                      | _ => ok false
+                    if b1
+                    then ok (core.result.Result.Err http1.Error.Host, self)
+                    else
+                      let o ← lift (Usize.checked_add self.count 1#usize)
+                      match o with
+                      | none =>
+                        ok (core.result.Result.Err http1.Error.Host, self)
+                      | some count =>
+                        ok (core.result.Result.Ok (), { self with count })
+                  else ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            if byte = 93#u8
+            then
+              let b ← http1.Address.end self.address
+              if b
+              then
+                let o ← lift (Usize.checked_add self.count 1#usize)
+                match o with
+                | none =>
+                  ok (core.result.Result.Err http1.Error.Host,
+                    { self with closed := true })
+                | some count =>
+                  ok (core.result.Result.Ok (),
+                    { self with count, closed := true })
+              else ok (core.result.Result.Err http1.Error.Host, self)
+            else
+              let (r, a) ← http1.Address.byte self.address byte
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let o ← lift (Usize.checked_add self.count 1#usize)
+                match o with
+                | none =>
+                  ok (core.result.Result.Err http1.Error.Host,
+                    { self with address := a })
+                | some count =>
+                  ok (core.result.Result.Ok (),
+                    { self with count, address := a })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, { self with address := a })
+        else
+          if byte = 58#u8
+          then
+            if self.count != 0#usize
+            then
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.Host,
+                  { self with port := true })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with count, port := true })
+            else
+              if self.closed
+              then ok (core.result.Result.Err http1.Error.Host, self)
+              else
+                let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+                if b
+                then
+                  let b1 ←
+                    match byte with
+                    | 44#uscalar => ok true
+                    | 64#uscalar => ok true
+                    | _ => ok false
+                  if b1
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let o ← lift (Usize.checked_add self.count 1#usize)
+                    match o with
+                    | none =>
+                      ok (core.result.Result.Err http1.Error.Host, self)
+                    | some count =>
+                      ok (core.result.Result.Ok (), { self with count })
+                else
+                  if byte = 37#u8
+                  then
+                    let b1 ←
+                      match byte with
+                      | 44#uscalar => ok true
+                      | 64#uscalar => ok true
+                      | _ => ok false
+                    if b1
+                    then ok (core.result.Result.Err http1.Error.Host, self)
+                    else
+                      let o ← lift (Usize.checked_add self.count 1#usize)
+                      match o with
+                      | none =>
+                        ok (core.result.Result.Err http1.Error.Host, self)
+                      | some count =>
+                        ok (core.result.Result.Ok (), { self with count })
+                  else ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            if self.closed
+            then ok (core.result.Result.Err http1.Error.Host, self)
+            else
+              let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+              if b
+              then
+                let b1 ←
+                  match byte with
+                  | 44#uscalar => ok true
+                  | 64#uscalar => ok true
+                  | _ => ok false
+                if b1
+                then ok (core.result.Result.Err http1.Error.Host, self)
+                else
+                  let o ← lift (Usize.checked_add self.count 1#usize)
+                  match o with
+                  | none => ok (core.result.Result.Err http1.Error.Host, self)
+                  | some count =>
+                    ok (core.result.Result.Ok (), { self with count })
+              else
+                if byte = 37#u8
+                then
+                  let b1 ←
+                    match byte with
+                    | 44#uscalar => ok true
+                    | 64#uscalar => ok true
+                    | _ => ok false
+                  if b1
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let o ← lift (Usize.checked_add self.count 1#usize)
+                    match o with
+                    | none =>
+                      ok (core.result.Result.Err http1.Error.Host, self)
+                    | some count =>
+                      ok (core.result.Result.Ok (), { self with count })
+                else ok (core.result.Result.Err http1.Error.Host, self)
+  else
+    if self.port
+    then
+      let b ← core.num.U8.is_ascii_digit byte
+      if b
+      then
+        let o ← lift (U32.checked_mul self.port_value 10#u32)
+        match o with
+        | none =>
+          ok (core.result.Result.Err http1.Error.Host,
+            { self with port_digits := true })
+        | some value =>
+          let i ← lift (core.num.U8.wrapping_sub byte 48#u8)
+          let i1 ← lift (core.convert.num.FromU32U8.from i)
+          let o1 ← lift (U32.checked_add value i1)
+          match o1 with
+          | none =>
+            ok (core.result.Result.Err http1.Error.Host,
+              { self with port_digits := true })
+          | some value1 =>
+            if value1 > 65535#u32
+            then
+              ok (core.result.Result.Err http1.Error.Host,
+                { self with port_digits := true, port_value := value1 })
+            else
+              let o2 ← lift (Usize.checked_add self.count 1#usize)
+              match o2 with
+              | none =>
+                ok (core.result.Result.Err http1.Error.Host,
+                  { self with port_digits := true, port_value := value1 })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with count, port_digits := true, port_value := value1
+                  })
+      else ok (core.result.Result.Err http1.Error.Host, self)
+    else
+      if self.bracket
+      then
+        if self.closed
+        then
+          if byte = 58#u8
+          then
+            if self.count != 0#usize
+            then
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.Host,
+                  { self with port := true })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with count, port := true })
+            else
+              if self.closed
+              then ok (core.result.Result.Err http1.Error.Host, self)
+              else
+                let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+                if b
+                then
+                  let b1 ←
+                    match byte with
+                    | 44#uscalar => ok true
+                    | 64#uscalar => ok true
+                    | _ => ok false
+                  if b1
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let o ← lift (Usize.checked_add self.count 1#usize)
+                    match o with
+                    | none =>
+                      ok (core.result.Result.Err http1.Error.Host, self)
+                    | some count =>
+                      ok (core.result.Result.Ok (), { self with count })
+                else
+                  if byte = 37#u8
+                  then
+                    let b1 ←
+                      match byte with
+                      | 44#uscalar => ok true
+                      | 64#uscalar => ok true
+                      | _ => ok false
+                    if b1
+                    then ok (core.result.Result.Err http1.Error.Host, self)
+                    else
+                      let o ← lift (Usize.checked_add self.count 1#usize)
+                      match o with
+                      | none =>
+                        ok (core.result.Result.Err http1.Error.Host, self)
+                      | some count =>
+                        ok (core.result.Result.Ok (), { self with count })
+                  else ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            if self.closed
+            then ok (core.result.Result.Err http1.Error.Host, self)
+            else
+              let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+              if b
+              then
+                let b1 ←
+                  match byte with
+                  | 44#uscalar => ok true
+                  | 64#uscalar => ok true
+                  | _ => ok false
+                if b1
+                then ok (core.result.Result.Err http1.Error.Host, self)
+                else
+                  let o ← lift (Usize.checked_add self.count 1#usize)
+                  match o with
+                  | none => ok (core.result.Result.Err http1.Error.Host, self)
+                  | some count =>
+                    ok (core.result.Result.Ok (), { self with count })
+              else
+                if byte = 37#u8
+                then
+                  let b1 ←
+                    match byte with
+                    | 44#uscalar => ok true
+                    | 64#uscalar => ok true
+                    | _ => ok false
+                  if b1
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let o ← lift (Usize.checked_add self.count 1#usize)
+                    match o with
+                    | none =>
+                      ok (core.result.Result.Err http1.Error.Host, self)
+                    | some count =>
+                      ok (core.result.Result.Ok (), { self with count })
+                else ok (core.result.Result.Err http1.Error.Host, self)
+        else
+          if byte = 93#u8
+          then
+            let b ← http1.Address.end self.address
+            if b
+            then
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.Host,
+                  { self with closed := true })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with count, closed := true })
+            else ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            let (r, a) ← http1.Address.byte self.address byte
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.Host,
+                  { self with address := a })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with count, address := a })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r1 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame http1.Error) residual
+              ok (r1, { self with address := a })
+      else
+        if byte = 58#u8
+        then
+          if self.count != 0#usize
+          then
+            let o ← lift (Usize.checked_add self.count 1#usize)
+            match o with
+            | none =>
+              ok (core.result.Result.Err http1.Error.Host,
+                { self with port := true })
+            | some count =>
+              ok (core.result.Result.Ok (), { self with count, port := true })
+          else
+            if self.closed
+            then ok (core.result.Result.Err http1.Error.Host, self)
+            else
+              let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+              if b
+              then
+                let b1 ←
+                  match byte with
+                  | 44#uscalar => ok true
+                  | 64#uscalar => ok true
+                  | _ => ok false
+                if b1
+                then ok (core.result.Result.Err http1.Error.Host, self)
+                else
+                  let o ← lift (Usize.checked_add self.count 1#usize)
+                  match o with
+                  | none => ok (core.result.Result.Err http1.Error.Host, self)
+                  | some count =>
+                    ok (core.result.Result.Ok (), { self with count })
+              else
+                if byte = 37#u8
+                then
+                  let b1 ←
+                    match byte with
+                    | 44#uscalar => ok true
+                    | 64#uscalar => ok true
+                    | _ => ok false
+                  if b1
+                  then ok (core.result.Result.Err http1.Error.Host, self)
+                  else
+                    let o ← lift (Usize.checked_add self.count 1#usize)
+                    match o with
+                    | none =>
+                      ok (core.result.Result.Err http1.Error.Host, self)
+                    | some count =>
+                      ok (core.result.Result.Ok (), { self with count })
+                else ok (core.result.Result.Err http1.Error.Host, self)
+        else
+          if self.closed
+          then ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            let b ← fictionet_codec.ascii.is_uri_reg_name_char byte
+            if b
+            then
+              let b1 ←
+                match byte with
+                | 44#uscalar => ok true
+                | 64#uscalar => ok true
+                | _ => ok false
+              if b1
+              then ok (core.result.Result.Err http1.Error.Host, self)
+              else
+                let o ← lift (Usize.checked_add self.count 1#usize)
+                match o with
+                | none => ok (core.result.Result.Err http1.Error.Host, self)
+                | some count =>
+                  ok (core.result.Result.Ok (), { self with count })
+            else
+              if byte = 37#u8
+              then
+                let b1 ←
+                  match byte with
+                  | 44#uscalar => ok true
+                  | 64#uscalar => ok true
+                  | _ => ok false
+                if b1
+                then ok (core.result.Result.Err http1.Error.Host, self)
+                else
+                  let o ← lift (Usize.checked_add self.count 1#usize)
+                  match o with
+                  | none => ok (core.result.Result.Err http1.Error.Host, self)
+                  | some count =>
+                    ok (core.result.Result.Ok (), { self with count })
+              else ok (core.result.Result.Err http1.Error.Host, self)
+
+/-- [http_protocols::http1::{http_protocols::http1::Authority}::end]:
+    Source: 'protocols/src/http1.rs', lines 308:4-312:5 -/
+def http1.Authority.end
+  (self : http1.Authority) (require_port : Bool) : Result Bool := do
+  if self.count != 0#usize
+  then
+    if self.bracket
+    then
+      if self.closed
+      then
+        if require_port
+        then if self.port
+             then ok self.port_digits
+             else ok false
+        else ok true
+      else ok false
+    else
+      if require_port
+      then if self.port
+           then ok self.port_digits
+           else ok false
+      else ok true
+  else ok false
+
+/-- [http_protocols::http1::Target]
+    Source: 'protocols/src/http1.rs', lines 316:0-323:1 -/
+structure http1.Target where
+  state : Std.U8
+  count : Std.Usize
+  authority : http1.Authority
+  scheme : http1.Matches
+  connect : Bool
+  options : Bool
+
+/-- [http_protocols::http1::{http_protocols::http1::Target}::new]:
+    Source: 'protocols/src/http1.rs', lines 325:4-334:5 -/
+def http1.Target.new
+  (connect : Bool) (options : Bool) : Result http1.Target := do
+  let a ← http1.Authority.new
+  let m ← http1.Matches.new
+  ok
+    {
+      state := 0#u8,
+      count := 0#usize,
+      authority := a,
+      scheme := m,
+      connect,
+      options
+    }
+
+/-- [http_protocols::http1::{http_protocols::http1::Target}::byte::{closure#1}]
+    Source: 'protocols/src/http1.rs', lines 375:55-375:75 -/
+@[reducible]
+def http1.Target.byte.closure_1 := Unit
+
+/-- [http_protocols::http1::{http_protocols::http1::Target}::byte::{impl core::ops::function::FnOnce<(http_protocols::http1::Error,), http_protocols::http1::Error> for http_protocols::http1::{http_protocols::http1::Target}::byte::{closure#1}}::call_once]:
+    Source: 'protocols/src/http1.rs', lines 375:55-375:75 -/
+def
+  http1.Target.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+  (c : http1.Target.byte.closure_1) (tupled_args : http1.Error) :
+  Result http1.Error
+  := do
+  ok http1.Error.StartLine
+
+/-- Trait implementation: [http_protocols::http1::{http_protocols::http1::Target}::byte::{impl core::ops::function::FnOnce<(http_protocols::http1::Error,), http_protocols::http1::Error> for http_protocols::http1::{http_protocols::http1::Target}::byte::{closure#1}}]
+    Source: 'protocols/src/http1.rs', lines 375:55-375:75 -/
+@[reducible]
+def http1.Target.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError :
+  core.ops.function.FnOnce http1.Target.byte.closure_1 http1.Error http1.Error
+  := {
+  call_once :=
+    http1.Target.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+}
+
+/-- [http_protocols::http1::{http_protocols::http1::Target}::byte::{closure}]
+    Source: 'protocols/src/http1.rs', lines 340:46-340:66 -/
+@[reducible]
+def http1.Target.byte.closure := Unit
+
+/-- [http_protocols::http1::{http_protocols::http1::Target}::byte::{impl core::ops::function::FnOnce<(http_protocols::http1::Error,), http_protocols::http1::Error> for http_protocols::http1::{http_protocols::http1::Target}::byte::{closure}}::call_once]:
+    Source: 'protocols/src/http1.rs', lines 340:46-340:66 -/
+def
+  http1.Target.byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+  (c : http1.Target.byte.closure) (tupled_args : http1.Error) :
+  Result http1.Error
+  := do
+  ok http1.Error.StartLine
+
+/-- Trait implementation: [http_protocols::http1::{http_protocols::http1::Target}::byte::{impl core::ops::function::FnOnce<(http_protocols::http1::Error,), http_protocols::http1::Error> for http_protocols::http1::{http_protocols::http1::Target}::byte::{closure}}]
+    Source: 'protocols/src/http1.rs', lines 340:46-340:66 -/
+@[reducible]
+def http1.Target.byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError :
+  core.ops.function.FnOnce http1.Target.byte.closure http1.Error http1.Error
+  := {
+  call_once :=
+    http1.Target.byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+}
+
+/-- [http_protocols::http1::{http_protocols::http1::Target}::byte]:
+    Source: 'protocols/src/http1.rs', lines 335:4-384:5 -/
+def http1.Target.byte
+  (self : http1.Target) (byte : Std.U8) :
+  Result ((core.result.Result Unit http1.Error) × http1.Target)
+  := do
+  let b ← core.num.U8.is_ascii_graphic byte
+  if b
+  then
+    if byte = 35#u8
+    then ok (core.result.Result.Err http1.Error.StartLine, self)
+    else
+      if self.connect
+      then
+        let (r, a) ← http1.Authority.byte self.authority byte
+        let r1 ←
+          core.result.Result.map_err
+            http1.Target.byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError
+            r ()
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let o ← lift (Usize.checked_add self.count 1#usize)
+          match o with
+          | none =>
+            ok (core.result.Result.Err http1.Error.StartLine,
+              { self with authority := a })
+          | some count =>
+            ok (core.result.Result.Ok (), { self with count, authority := a })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame http1.Error) residual
+          ok (r2, { self with authority := a })
+      else
+        let i ←
+          if self.state = 0#u8
+          then
+            match byte with
+            | 47#uscalar => ok 1#u8
+            | 42#uscalar => ok 2#u8
+            | _ => ok 3#u8
+          else ok self.state
+        match i with
+        | 1#uscalar =>
+          let o ← lift (Usize.checked_add self.count 1#usize)
+          match o with
+          | none =>
+            ok (core.result.Result.Err http1.Error.StartLine,
+              { self with state := i })
+          | some count =>
+            ok (core.result.Result.Ok (), { self with state := i, count })
+        | 2#uscalar =>
+          if self.options
+          then
+            if self.count != 0#usize
+            then
+              ok (core.result.Result.Err http1.Error.StartLine,
+                { self with state := i })
+            else
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.StartLine,
+                  { self with state := i })
+              | some count =>
+                ok (core.result.Result.Ok (), { self with state := i, count })
+          else
+            ok (core.result.Result.Err http1.Error.StartLine,
+              { self with state := i })
+        | 3#uscalar =>
+          if byte = 58#u8
+          then
+            let s ←
+              lift (Array.to_slice
+                (Array.make 4#usize [ 104#u8, 116#u8, 116#u8, 112#u8 ]))
+            let b1 ← http1.Matches.is self.scheme 0#u32 s
+            if b1
+            then
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.StartLine,
+                  { self with state := 4#u8 })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with state := 4#u8, count })
+            else
+              let s1 ←
+                lift (Array.to_slice
+                  (Array.make 5#usize [
+                    104#u8, 116#u8, 116#u8, 112#u8, 115#u8
+                    ]))
+              let b2 ← http1.Matches.is self.scheme 1#u32 s1
+              if b2
+              then
+                let o ← lift (Usize.checked_add self.count 1#usize)
+                match o with
+                | none =>
+                  ok (core.result.Result.Err http1.Error.StartLine,
+                    { self with state := 4#u8 })
+                | some count =>
+                  ok (core.result.Result.Ok (),
+                    { self with state := 4#u8, count })
+              else
+                ok (core.result.Result.Err http1.Error.StartLine,
+                  { self with state := i })
+          else
+            let s ←
+              lift (Array.to_slice
+                (Array.make 4#usize [ 104#u8, 116#u8, 116#u8, 112#u8 ]))
+            let o ←
+              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                Std.U8) s self.scheme.len
+            let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+            let s1 ←
+              lift (Array.to_slice
+                (Array.make 5#usize [ 104#u8, 116#u8, 116#u8, 112#u8, 115#u8 ]))
+            let o2 ←
+              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                Std.U8) s1 self.scheme.len
+            let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+            let m ←
+              http1.Matches.byte self.scheme byte
+                (Array.make 2#usize [ o1, o3 ]) true
+            let o4 ← lift (Usize.checked_add self.count 1#usize)
+            match o4 with
+            | none =>
+              ok (core.result.Result.Err http1.Error.StartLine,
+                { self with state := i, scheme := m })
+            | some count =>
+              ok (core.result.Result.Ok (),
+                { self with state := i, count, scheme := m })
+        | 4#uscalar =>
+          if byte = 47#u8
+          then
+            let i1 ← lift (core.num.U8.saturating_add i 1#u8)
+            let o ← lift (Usize.checked_add self.count 1#usize)
+            match o with
+            | none =>
+              ok (core.result.Result.Err http1.Error.StartLine,
+                { self with state := i1 })
+            | some count =>
+              ok (core.result.Result.Ok (), { self with state := i1, count })
+          else
+            ok (core.result.Result.Err http1.Error.StartLine,
+              { self with state := i })
+        | 5#uscalar =>
+          if byte = 47#u8
+          then
+            let i1 ← lift (core.num.U8.saturating_add i 1#u8)
+            let o ← lift (Usize.checked_add self.count 1#usize)
+            match o with
+            | none =>
+              ok (core.result.Result.Err http1.Error.StartLine,
+                { self with state := i1 })
+            | some count =>
+              ok (core.result.Result.Ok (), { self with state := i1, count })
+          else
+            ok (core.result.Result.Err http1.Error.StartLine,
+              { self with state := i })
+        | 6#uscalar =>
+          let b1 ←
+            match byte with
+            | 47#uscalar => ok true
+            | 63#uscalar => ok true
+            | _ => ok false
+          if b1
+          then
+            let b2 ← http1.Authority.end self.authority false
+            if b2
+            then
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.StartLine,
+                  { self with state := 1#u8 })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with state := 1#u8, count })
+            else
+              ok (core.result.Result.Err http1.Error.StartLine,
+                { self with state := i })
+          else
+            let (r, a) ← http1.Authority.byte self.authority byte
+            let r1 ←
+              core.result.Result.map_err
+                http1.Target.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+                r ()
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let o ← lift (Usize.checked_add self.count 1#usize)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.StartLine,
+                  { self with state := i, authority := a })
+              | some count =>
+                ok (core.result.Result.Ok (),
+                  { self with state := i, count, authority := a })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r2 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame http1.Error) residual
+              ok (r2, { self with state := i, authority := a })
+        | _ =>
+          ok (core.result.Result.Err http1.Error.StartLine,
+            { self with state := i })
+  else ok (core.result.Result.Err http1.Error.StartLine, self)
+
+/-- [http_protocols::http1::{http_protocols::http1::Target}::end]:
+    Source: 'protocols/src/http1.rs', lines 385:4-392:5 -/
+def http1.Target.end (self : http1.Target) : Result Bool := do
+  if self.count != 0#usize
+  then
+    if self.connect
+    then http1.Authority.end self.authority true
+    else
+      let b ←
+        match self.state with
+        | 1#uscalar => ok true
+        | 2#uscalar => ok true
+        | _ => ok false
+      if b
+      then ok true
+      else
+        if self.state = 6#u8
+        then http1.Authority.end self.authority false
+        else ok false
+  else ok false
+
+/-- [http_protocols::http1::Side]
+    Source: 'protocols/src/http1.rs', lines 396:0-399:1 -/
+@[discriminant isize]
+inductive http1.Side where
+| Request : http1.Side
+| Response : http1.Method → http1.Side
+
+/-- [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Side> for http_protocols::http1::Side}::eq]:
+    Source: 'protocols/src/http1.rs', lines 395:29-395:38
+    Visibility: public -/
+def http1.Side.Insts.CoreCmpPartialEqSide.eq
+  (self : http1.Side) (other : http1.Side) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | http1.Side.Request => ok true
+    | http1.Side.Response __self_0 =>
+      match other with
+      | http1.Side.Request => ok true
+      | http1.Side.Response __arg1_0 =>
+        http1.Method.Insts.CoreCmpPartialEqMethod.eq __self_0 __arg1_0
+  else ok false
+
+/-- [http_protocols::http1::State]
+    Source: 'protocols/src/http1.rs', lines 401:0-413:1 -/
+@[discriminant isize]
+inductive http1.State where
+| Start : http1.State
+| Fields : http1.State
+| Length : Std.U64 → http1.State
+| ChunkSize : http1.State
+| ChunkData : Std.U64 → http1.State
+| ChunkCr : http1.State
+| ChunkLf : http1.State
+| Trailers : http1.State
+| ToEnd : http1.State
+| Ending : http1.State
+| Done : http1.State
+
+/-- [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::State> for http_protocols::http1::State}::eq]:
+    Source: 'protocols/src/http1.rs', lines 400:29-400:38
+    Visibility: public -/
+def http1.State.Insts.CoreCmpPartialEqState.eq
+  (self : http1.State) (other : http1.State) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | http1.State.Start => ok true
+    | http1.State.Fields => ok true
+    | http1.State.Length __self_0 =>
+      match other with
+      | http1.State.Start => ok true
+      | http1.State.Fields => ok true
+      | http1.State.Length __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | http1.State.ChunkSize => ok true
+      | http1.State.ChunkData _ => ok true
+      | http1.State.ChunkCr => ok true
+      | http1.State.ChunkLf => ok true
+      | http1.State.Trailers => ok true
+      | http1.State.ToEnd => ok true
+      | http1.State.Ending => ok true
+      | http1.State.Done => ok true
+    | http1.State.ChunkSize => ok true
+    | http1.State.ChunkData __self_0 =>
+      match other with
+      | http1.State.Start => ok true
+      | http1.State.Fields => ok true
+      | http1.State.Length _ => ok true
+      | http1.State.ChunkSize => ok true
+      | http1.State.ChunkData __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | http1.State.ChunkCr => ok true
+      | http1.State.ChunkLf => ok true
+      | http1.State.Trailers => ok true
+      | http1.State.ToEnd => ok true
+      | http1.State.Ending => ok true
+      | http1.State.Done => ok true
+    | http1.State.ChunkCr => ok true
+    | http1.State.ChunkLf => ok true
+    | http1.State.Trailers => ok true
+    | http1.State.ToEnd => ok true
+    | http1.State.Ending => ok true
+    | http1.State.Done => ok true
+  else ok false
+
+/-- [http_protocols::http1::Line]
+    Source: 'protocols/src/http1.rs', lines 415:0-425:1 -/
+@[discriminant isize]
+inductive http1.Line where
+| Method : http1.Line
+| Target : http1.Line
+| Version : http1.Line
+| Status : http1.Line
+| Reason : http1.Line
+| Name : http1.Line
+| Value : http1.Line
+| Size : http1.Line
+| Extension : http1.Line
+
+/-- [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Line> for http_protocols::http1::Line}::eq]:
+    Source: 'protocols/src/http1.rs', lines 414:29-414:38
+    Visibility: public -/
+def http1.Line.Insts.CoreCmpPartialEqLine.eq
+  (self : http1.Line) (other : http1.Line) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Line> for http_protocols::http1::Line}]
+    Source: 'protocols/src/http1.rs', lines 414:29-414:38 -/
+@[reducible]
+impl_def http1.Line.Insts.CoreCmpPartialEqLine : core.cmp.PartialEq http1.Line
+  http1.Line := {
+  eq := http1.Line.Insts.CoreCmpPartialEqLine.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    http1.Line.Insts.CoreCmpPartialEqLine
+}
+
+/-- [http_protocols::http1::Field]
+    Source: 'protocols/src/http1.rs', lines 427:0-433:1 -/
+@[discriminant isize]
+inductive http1.Field where
+| Other : http1.Field
+| Length : http1.Field
+| Encoding : http1.Field
+| Connection : http1.Field
+| Host : http1.Field
+
+/-- [http_protocols::http1::{impl core::cmp::PartialEq<http_protocols::http1::Field> for http_protocols::http1::Field}::eq]:
+    Source: 'protocols/src/http1.rs', lines 426:29-426:38
+    Visibility: public -/
+def http1.Field.Insts.CoreCmpPartialEqField.eq
+  (self : http1.Field) (other : http1.Field) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- [http_protocols::http1::Message]
+    Source: 'protocols/src/http1.rs', lines 437:0-468:1
+    Visibility: public -/
+structure http1.Message (CAP : Std.Usize) where
+  side : http1.Side
+  state : http1.State
+  line : http1.Line
+  position : Std.Usize
+  line_start : Std.Usize
+  cr : Bool
+  first : fictionet_codec.parse.Span
+  second : fictionet_codec.parse.Span
+  version : http1.Version
+  version_read : Std.Usize
+  status : Std.U16
+  status_digits : Std.U8
+  matched : http1.Matches
+  target : http1.Target
+  field : http1.Field
+  authority : http1.Authority
+  member : http1.Matches
+  number : Std.U64
+  digits : Bool
+  space : Bool
+  value_started : Bool
+  length : Option Std.U64
+  coded : Bool
+  named : Bool
+  chunked : Bool
+  other_coding : Bool
+  close : Bool
+  keep_alive : Bool
+  hosts : Std.U8
+  out : Option (core.result.Result (fictionet_codec.parse.Fed http1.Event)
+    http1.Error)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::new]:
+    Source: 'protocols/src/http1.rs', lines 476:4-513:5 -/
+def http1.Message.new
+  (CAP : Std.Usize) (side : http1.Side) : Result (http1.Message CAP) := do
+  let b ←
+    match side with
+    | http1.Side.Request => ok true
+    | http1.Side.Response _ => ok false
+  let l ← if b
+            then ok http1.Line.Method
+            else ok http1.Line.Version
+  let m ← http1.Matches.new
+  let t ← http1.Target.new false false
+  let a ← http1.Authority.new
+  ok
+    {
+      side,
+      state := http1.State.Start,
+      line := l,
+      position := 0#usize,
+      line_start := 0#usize,
+      cr := false,
+      first := fictionet_codec.parse.Span.EMPTY,
+      second := fictionet_codec.parse.Span.EMPTY,
+      version := http1.Version.Http11,
+      version_read := 0#usize,
+      status := 0#u16,
+      status_digits := 0#u8,
+      matched := m,
+      target := t,
+      field := http1.Field.Other,
+      authority := a,
+      member := m,
+      number := 0#u64,
+      digits := false,
+      space := false,
+      value_started := false,
+      length := none,
+      coded := false,
+      named := false,
+      chunked := false,
+      other_coding := false,
+      close := false,
+      keep_alive := false,
+      hosts := 0#u8,
+      out := none
+    }
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::request]:
+    Source: 'protocols/src/http1.rs', lines 470:4-472:5
+    Visibility: public -/
+def http1.Message.request (CAP : Std.Usize) : Result (http1.Message CAP) := do
+  http1.Message.new CAP http1.Side.Request
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::response]:
+    Source: 'protocols/src/http1.rs', lines 473:4-475:5
+    Visibility: public -/
+def http1.Message.response
+  (CAP : Std.Usize) (method : http1.Method) : Result (http1.Message CAP) := do
+  http1.Message.new CAP (http1.Side.Response method)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::give]:
+    Source: 'protocols/src/http1.rs', lines 522:4-524:5 -/
+def http1.Message.give
+  {CAP : Std.Usize} (self : http1.Message CAP) (event : http1.Event) :
+  Result (http1.Message CAP)
+  := do
+  ok
+    {
+      self
+        with
+        out :=
+          (some (core.result.Result.Ok (fictionet_codec.parse.Fed.More event)))
+    }
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::start_line]:
+    Source: 'protocols/src/http1.rs', lines 525:4-547:5 -/
+def http1.Message.start_line
+  {CAP : Std.Usize} (self : http1.Message CAP) :
+  Result (http1.Message CAP)
+  := do
+  let m ← http1.Matches.new
+  let a ← http1.Authority.new
+  match self.state with
+  | http1.State.Start =>
+    let b ←
+      http1.Side.Insts.CoreCmpPartialEqSide.eq self.side http1.Side.Request
+    if b
+    then
+      ok
+        {
+          self
+            with
+            line := http1.Line.Method,
+            line_start := self.position,
+            first := { start := self.position, «end» := self.position },
+            second := { start := self.position, «end» := self.position },
+            version_read := 0#usize,
+            matched := m,
+            field := http1.Field.Other,
+            authority := a,
+            member := m,
+            number := 0#u64,
+            digits := false,
+            space := false,
+            value_started := false
+        }
+    else
+      ok
+        {
+          self
+            with
+            line := http1.Line.Version,
+            line_start := self.position,
+            first := { start := self.position, «end» := self.position },
+            second := { start := self.position, «end» := self.position },
+            version_read := 0#usize,
+            matched := m,
+            field := http1.Field.Other,
+            authority := a,
+            member := m,
+            number := 0#u64,
+            digits := false,
+            space := false,
+            value_started := false
+        }
+  | http1.State.Fields =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.Length _ =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.ChunkSize =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Size,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.ChunkData _ =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.ChunkCr =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.ChunkLf =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.Trailers =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.ToEnd =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.Ending =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+  | http1.State.Done =>
+    ok
+      {
+        self
+          with
+          line := http1.Line.Name,
+          line_start := self.position,
+          first := { start := self.position, «end» := self.position },
+          second := { start := self.position, «end» := self.position },
+          version_read := 0#usize,
+          matched := m,
+          field := http1.Field.Other,
+          authority := a,
+          member := m,
+          number := 0#u64,
+          digits := false,
+          space := false,
+          value_started := false
+      }
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::version_byte]:
+    Source: 'protocols/src/http1.rs', lines 548:4-564:5 -/
+def http1.Message.version_byte
+  {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  if self.version_read < 7#usize
+  then
+    let s ←
+      lift (Array.to_slice
+        (Array.make 7#usize [
+          72#u8, 84#u8, 84#u8, 80#u8, 47#u8, 49#u8, 46#u8
+          ]))
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+        self.version_read
+    let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+    let b ←
+      core.cmp.PartialEq.ne.trait_default
+        (core.option.Option.Insts.CoreCmpPartialEqOption core.cmp.PartialEqU8)
+        o1 (some byte)
+    if b
+    then ok (core.result.Result.Err http1.Error.Version, self)
+    else
+      let i ← lift (core.num.Usize.saturating_add self.version_read 1#usize)
+      ok (core.result.Result.Ok (), { self with version_read := i })
+  else
+    if self.version_read = 7#usize
+    then
+      match byte with
+      | 48#uscalar =>
+        let i ←
+          lift (core.num.Usize.saturating_add self.version_read 1#usize)
+        ok (core.result.Result.Ok (),
+          { self with version := http1.Version.Http10, version_read := i })
+      | 49#uscalar =>
+        let i ←
+          lift (core.num.Usize.saturating_add self.version_read 1#usize)
+        ok (core.result.Result.Ok (),
+          { self with version := http1.Version.Http11, version_read := i })
+      | _ => ok (core.result.Result.Err http1.Error.Version, self)
+    else ok (core.result.Result.Err http1.Error.Version, self)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::member_end::{closure}]
+    Source: 'protocols/src/http1.rs', lines 571:43-571:71 -/
+@[reducible]
+def http1.Message.member_end.closure (CAP : Std.Usize) := Std.U64
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::member_end::{impl core::ops::function::FnOnce<(u64,), bool> for http_protocols::http1::{http_protocols::http1::Message<CAP>}::member_end::{closure}<'_0, CAP>}::call_once]:
+    Source: 'protocols/src/http1.rs', lines 571:43-571:71 -/
+def
+  http1.Message.member_end.closure.Insts.CoreOpsFunctionFnOnceTupleU64Bool.call_once
+  {CAP : Std.Usize} (c : http1.Message.member_end.closure CAP)
+  (tupled_args : Std.U64) :
+  Result Bool
+  := do
+  ok (tupled_args != c)
+
+/-- Trait implementation: [http_protocols::http1::{http_protocols::http1::Message<CAP>}::member_end::{impl core::ops::function::FnOnce<(u64,), bool> for http_protocols::http1::{http_protocols::http1::Message<CAP>}::member_end::{closure}<'_0, CAP>}]
+    Source: 'protocols/src/http1.rs', lines 571:43-571:71 -/
+@[reducible]
+def http1.Message.member_end.closure.Insts.CoreOpsFunctionFnOnceTupleU64Bool
+  (CAP : Std.Usize) : core.ops.function.FnOnce
+  (http1.Message.member_end.closure CAP) Std.U64 Bool := {
+  call_once :=
+    http1.Message.member_end.closure.Insts.CoreOpsFunctionFnOnceTupleU64Bool.call_once
+}
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::member_end]:
+    Source: 'protocols/src/http1.rs', lines 565:4-596:5 -/
+def http1.Message.member_end
+  {CAP : Std.Usize} (self : http1.Message CAP) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  match self.field with
+  | http1.Field.Other =>
+    let m ← http1.Matches.new
+    ok (core.result.Result.Ok (),
+      { self with member := m, number := 0#u64, digits := false, space := false
+      })
+  | http1.Field.Length =>
+    if self.digits
+    then
+      let b ←
+        core.option.Option.is_some_and
+          (http1.Message.member_end.closure.Insts.CoreOpsFunctionFnOnceTupleU64Bool
+          CAP) self.length self.number
+      if b
+      then
+        ok (core.result.Result.Err http1.Error.ConflictingContentLength, self)
+      else
+        let m ← http1.Matches.new
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              member := m,
+              number := 0#u64,
+              digits := false,
+              space := false,
+              length := (some self.number)
+          })
+    else ok (core.result.Result.Err http1.Error.ContentLength, self)
+  | http1.Field.Encoding =>
+    if self.member.len != 0#usize
+    then
+      let b ←
+        http1.Field.Insts.CoreCmpPartialEqField.eq http1.Field.Encoding
+          http1.Field.Encoding
+      if b
+      then
+        if self.chunked
+        then ok (core.result.Result.Err http1.Error.ChunkedNotLast, self)
+        else
+          let s ←
+            lift (Array.to_slice
+              (Array.make 7#usize [
+                99#u8, 104#u8, 117#u8, 110#u8, 107#u8, 101#u8, 100#u8
+                ]))
+          let b1 ← http1.Matches.is self.member 0#u32 s
+          let m ← http1.Matches.new
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                member := m,
+                number := 0#u64,
+                digits := false,
+                space := false,
+                named := true,
+                chunked := b1,
+                other_coding := (self.other_coding || (¬ b1))
+            })
+      else
+        let s ←
+          lift (Array.to_slice
+            (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+        let b1 ← http1.Matches.is self.member 1#u32 s
+        let s1 ←
+          lift (Array.to_slice
+            (Array.make 10#usize [
+              107#u8, 101#u8, 101#u8, 112#u8, 45#u8, 97#u8, 108#u8, 105#u8,
+              118#u8, 101#u8
+              ]))
+        let b2 ← http1.Matches.is self.member 2#u32 s1
+        let m ← http1.Matches.new
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              member := m,
+              number := 0#u64,
+              digits := false,
+              space := false,
+              close := (self.close || b1),
+              keep_alive := (self.keep_alive || b2)
+          })
+    else
+      let m ← http1.Matches.new
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            member := m, number := 0#u64, digits := false, space := false
+        })
+  | http1.Field.Connection =>
+    if self.member.len != 0#usize
+    then
+      let b ←
+        http1.Field.Insts.CoreCmpPartialEqField.eq http1.Field.Connection
+          http1.Field.Encoding
+      if b
+      then
+        if self.chunked
+        then ok (core.result.Result.Err http1.Error.ChunkedNotLast, self)
+        else
+          let s ←
+            lift (Array.to_slice
+              (Array.make 7#usize [
+                99#u8, 104#u8, 117#u8, 110#u8, 107#u8, 101#u8, 100#u8
+                ]))
+          let b1 ← http1.Matches.is self.member 0#u32 s
+          let m ← http1.Matches.new
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                member := m,
+                number := 0#u64,
+                digits := false,
+                space := false,
+                named := true,
+                chunked := b1,
+                other_coding := (self.other_coding || (¬ b1))
+            })
+      else
+        let s ←
+          lift (Array.to_slice
+            (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+        let b1 ← http1.Matches.is self.member 1#u32 s
+        let s1 ←
+          lift (Array.to_slice
+            (Array.make 10#usize [
+              107#u8, 101#u8, 101#u8, 112#u8, 45#u8, 97#u8, 108#u8, 105#u8,
+              118#u8, 101#u8
+              ]))
+        let b2 ← http1.Matches.is self.member 2#u32 s1
+        let m ← http1.Matches.new
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              member := m,
+              number := 0#u64,
+              digits := false,
+              space := false,
+              close := (self.close || b1),
+              keep_alive := (self.keep_alive || b2)
+          })
+    else
+      let m ← http1.Matches.new
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            member := m, number := 0#u64, digits := false, space := false
+        })
+  | http1.Field.Host =>
+    let m ← http1.Matches.new
+    ok (core.result.Result.Ok (),
+      { self with member := m, number := 0#u64, digits := false, space := false
+      })
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::value_byte]:
+    Source: 'protocols/src/http1.rs', lines 597:4-671:5 -/
+def http1.Message.value_byte
+  {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8)
+  («at» : Std.Usize) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  let b ← http1.syntax.field_byte byte
+  if b
+  then
+    let ows ←
+      match byte with
+      | 32#uscalar => ok true
+      | 9#uscalar => ok true
+      | _ => ok false
+    let (s, b1) ←
+      if self.value_started
+      then ok (self.second, self.value_started)
+      else
+        if ows
+        then ok (self.second, self.value_started)
+        else ok ({ self.second with start := «at» }, true)
+    let s1 ←
+      if ows
+      then
+        if b1
+        then ok s
+        else
+          ok ({ start := self.position, «end» := self.position } :
+            fictionet_codec.parse.Span)
+      else ok { s with «end» := self.position }
+    match self.field with
+    | http1.Field.Other =>
+      ok (core.result.Result.Ok (),
+        { self with second := s1, value_started := b1 })
+    | http1.Field.Length =>
+      if byte = 44#u8
+      then
+        let (r, self1) ←
+          http1.Message.member_end
+            { self with second := s1, value_started := b1 }
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame http1.Error) residual
+          ok (r1, self1)
+      else
+        if ows
+        then
+          if self.digits
+          then
+            ok (core.result.Result.Ok (),
+              { self with second := s1, space := true, value_started := b1 })
+          else
+            ok (core.result.Result.Ok (),
+              { self with second := s1, value_started := b1 })
+        else
+          let b2 ← core.num.U8.is_ascii_digit byte
+          if b2
+          then
+            if self.space
+            then
+              ok (core.result.Result.Err http1.Error.ContentLength,
+                { self with second := s1, value_started := b1 })
+            else
+              let o ← lift (U64.checked_mul self.number 10#u64)
+              match o with
+              | none =>
+                ok (core.result.Result.Err http1.Error.ContentLength,
+                  { self with second := s1, value_started := b1 })
+              | some value =>
+                let i ← lift (core.num.U8.wrapping_sub byte 48#u8)
+                let i1 ← lift (core.convert.num.FromU64U8.from i)
+                let o1 ← lift (U64.checked_add value i1)
+                match o1 with
+                | none =>
+                  ok (core.result.Result.Err http1.Error.ContentLength,
+                    { self with second := s1, value_started := b1 })
+                | some value1 =>
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        second := s1,
+                        number := value1,
+                        digits := true,
+                        value_started := b1
+                    })
+          else
+            ok (core.result.Result.Err http1.Error.ContentLength,
+              { self with second := s1, value_started := b1 })
+    | http1.Field.Encoding =>
+      if byte = 44#u8
+      then
+        let (r, self1) ←
+          http1.Message.member_end
+            { self with second := s1, value_started := b1 }
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame http1.Error) residual
+          ok (r1, self1)
+      else
+        if ows
+        then
+          if self.member.len != 0#usize
+          then
+            ok (core.result.Result.Ok (),
+              { self with second := s1, space := true, value_started := b1 })
+          else
+            ok (core.result.Result.Ok (),
+              { self with second := s1, value_started := b1 })
+        else
+          if self.space
+          then
+            let b2 ←
+              http1.Field.Insts.CoreCmpPartialEqField.eq http1.Field.Encoding
+                http1.Field.Encoding
+            if b2
+            then
+              ok (core.result.Result.Err http1.Error.TransferEncoding,
+                { self with second := s1, value_started := b1 })
+            else
+              ok (core.result.Result.Err http1.Error.Field,
+                { self with second := s1, value_started := b1 })
+          else
+            let b2 ← fictionet_codec.ascii.is_tchar byte
+            if b2
+            then
+              let s2 ←
+                lift (Array.to_slice
+                  (Array.make 7#usize [
+                    99#u8, 104#u8, 117#u8, 110#u8, 107#u8, 101#u8, 100#u8
+                    ]))
+              let o ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) s2 self.member.len
+              let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+              let s3 ←
+                lift (Array.to_slice
+                  (Array.make 5#usize [
+                    99#u8, 108#u8, 111#u8, 115#u8, 101#u8
+                    ]))
+              let o2 ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) s3 self.member.len
+              let o3 ←
+                core.option.OptionShared0T.copied core.marker.CopyU8 o2
+              let s4 ←
+                lift (Array.to_slice
+                  (Array.make 10#usize [
+                    107#u8, 101#u8, 101#u8, 112#u8, 45#u8, 97#u8, 108#u8,
+                    105#u8, 118#u8, 101#u8
+                    ]))
+              let o4 ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) s4 self.member.len
+              let o5 ←
+                core.option.OptionShared0T.copied core.marker.CopyU8 o4
+              let m ←
+                http1.Matches.byte self.member byte
+                  (Array.make 3#usize [ o1, o3, o5 ]) true
+              ok (core.result.Result.Ok (),
+                { self with second := s1, member := m, value_started := b1 })
+            else
+              let b3 ←
+                http1.Field.Insts.CoreCmpPartialEqField.eq http1.Field.Encoding
+                  http1.Field.Encoding
+              if b3
+              then
+                ok (core.result.Result.Err http1.Error.TransferEncoding,
+                  { self with second := s1, value_started := b1 })
+              else
+                ok (core.result.Result.Err http1.Error.Field,
+                  { self with second := s1, value_started := b1 })
+    | http1.Field.Connection =>
+      if byte = 44#u8
+      then
+        let (r, self1) ←
+          http1.Message.member_end
+            { self with second := s1, value_started := b1 }
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame http1.Error) residual
+          ok (r1, self1)
+      else
+        if ows
+        then
+          if self.member.len != 0#usize
+          then
+            ok (core.result.Result.Ok (),
+              { self with second := s1, space := true, value_started := b1 })
+          else
+            ok (core.result.Result.Ok (),
+              { self with second := s1, value_started := b1 })
+        else
+          if self.space
+          then
+            let b2 ←
+              http1.Field.Insts.CoreCmpPartialEqField.eq http1.Field.Connection
+                http1.Field.Encoding
+            if b2
+            then
+              ok (core.result.Result.Err http1.Error.TransferEncoding,
+                { self with second := s1, value_started := b1 })
+            else
+              ok (core.result.Result.Err http1.Error.Field,
+                { self with second := s1, value_started := b1 })
+          else
+            let b2 ← fictionet_codec.ascii.is_tchar byte
+            if b2
+            then
+              let s2 ←
+                lift (Array.to_slice
+                  (Array.make 7#usize [
+                    99#u8, 104#u8, 117#u8, 110#u8, 107#u8, 101#u8, 100#u8
+                    ]))
+              let o ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) s2 self.member.len
+              let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+              let s3 ←
+                lift (Array.to_slice
+                  (Array.make 5#usize [
+                    99#u8, 108#u8, 111#u8, 115#u8, 101#u8
+                    ]))
+              let o2 ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) s3 self.member.len
+              let o3 ←
+                core.option.OptionShared0T.copied core.marker.CopyU8 o2
+              let s4 ←
+                lift (Array.to_slice
+                  (Array.make 10#usize [
+                    107#u8, 101#u8, 101#u8, 112#u8, 45#u8, 97#u8, 108#u8,
+                    105#u8, 118#u8, 101#u8
+                    ]))
+              let o4 ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) s4 self.member.len
+              let o5 ←
+                core.option.OptionShared0T.copied core.marker.CopyU8 o4
+              let m ←
+                http1.Matches.byte self.member byte
+                  (Array.make 3#usize [ o1, o3, o5 ]) true
+              ok (core.result.Result.Ok (),
+                { self with second := s1, member := m, value_started := b1 })
+            else
+              let b3 ←
+                http1.Field.Insts.CoreCmpPartialEqField.eq
+                  http1.Field.Connection http1.Field.Encoding
+              if b3
+              then
+                ok (core.result.Result.Err http1.Error.TransferEncoding,
+                  { self with second := s1, value_started := b1 })
+              else
+                ok (core.result.Result.Err http1.Error.Field,
+                  { self with second := s1, value_started := b1 })
+    | http1.Field.Host =>
+      if ows
+      then
+        if self.authority.count != 0#usize
+        then
+          ok (core.result.Result.Ok (),
+            { self with second := s1, space := true, value_started := b1 })
+        else
+          ok (core.result.Result.Ok (),
+            { self with second := s1, value_started := b1 })
+      else
+        if self.space
+        then
+          ok (core.result.Result.Err http1.Error.Host,
+            { self with second := s1, value_started := b1 })
+        else
+          let (r, a) ← http1.Authority.byte self.authority byte
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok (),
+              { self with second := s1, authority := a, value_started := b1 })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame http1.Error) residual
+            ok (r1,
+              { self with second := s1, authority := a, value_started := b1 })
+  else ok (core.result.Result.Err http1.Error.Field, self)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::field_name_end]:
+    Source: 'protocols/src/http1.rs', lines 672:4-714:5 -/
+def http1.Message.field_name_end
+  {CAP : Std.Usize} (self : http1.Message CAP) («at» : Std.Usize) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  if self.first.start = «at»
+  then ok (core.result.Result.Err http1.Error.Field, self)
+  else
+    let b ←
+      http1.State.Insts.CoreCmpPartialEqState.eq self.state
+        http1.State.Trailers
+    if b
+    then
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            line := http1.Line.Value,
+            first := { self.first with «end» := «at» },
+            second := { start := self.position, «end» := self.position }
+        })
+    else
+      let s ←
+        lift (Array.to_slice
+          (Array.make 14#usize [
+            99#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8,
+            108#u8, 101#u8, 110#u8, 103#u8, 116#u8, 104#u8
+            ]))
+      let b1 ← http1.Matches.is self.matched 0#u32 s
+      let f ←
+        if b1
+        then ok http1.Field.Length
+        else
+          do
+          let s1 ←
+            lift (Array.to_slice
+              (Array.make 17#usize [
+                116#u8, 114#u8, 97#u8, 110#u8, 115#u8, 102#u8, 101#u8, 114#u8,
+                45#u8, 101#u8, 110#u8, 99#u8, 111#u8, 100#u8, 105#u8, 110#u8,
+                103#u8
+                ]))
+          let b2 ← http1.Matches.is self.matched 1#u32 s1
+          if b2
+          then ok http1.Field.Encoding
+          else
+            let s2 ←
+              lift (Array.to_slice
+                (Array.make 10#usize [
+                  99#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8,
+                  111#u8, 110#u8
+                  ]))
+            let b3 ← http1.Matches.is self.matched 2#u32 s2
+            if b3
+            then ok http1.Field.Connection
+            else
+              let s3 ←
+                lift (Array.to_slice
+                  (Array.make 4#usize [ 104#u8, 111#u8, 115#u8, 116#u8 ]))
+              let b4 ← http1.Matches.is self.matched 3#u32 s3
+              if b4
+              then
+                let b5 ←
+                  http1.Side.Insts.CoreCmpPartialEqSide.eq self.side
+                    http1.Side.Request
+                if b5
+                then ok http1.Field.Host
+                else ok http1.Field.Other
+              else ok http1.Field.Other
+      match f with
+      | http1.Field.Other =>
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              line := http1.Line.Value,
+              first := { self.first with «end» := «at» },
+              second := { start := self.position, «end» := self.position },
+              field := http1.Field.Other
+          })
+      | http1.Field.Length =>
+        if self.coded
+        then
+          ok (core.result.Result.Err
+            http1.Error.TransferEncodingAndContentLength,
+            {
+              self
+                with
+                line := http1.Line.Value,
+                first := { self.first with «end» := «at» },
+                second := { start := self.position, «end» := self.position },
+                field := http1.Field.Length
+            })
+        else
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                line := http1.Line.Value,
+                first := { self.first with «end» := «at» },
+                second := { start := self.position, «end» := self.position },
+                field := http1.Field.Length
+            })
+      | http1.Field.Encoding =>
+        let b2 := core.option.Option.is_some self.length
+        if b2
+        then
+          ok (core.result.Result.Err
+            http1.Error.TransferEncodingAndContentLength,
+            {
+              self
+                with
+                line := http1.Line.Value,
+                first := { self.first with «end» := «at» },
+                second := { start := self.position, «end» := self.position },
+                field := http1.Field.Encoding
+            })
+        else
+          let b3 ←
+            http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+              http1.Version.Http10
+          if b3
+          then
+            ok (core.result.Result.Err http1.Error.Http10TransferEncoding,
+              {
+                self
+                  with
+                  line := http1.Line.Value,
+                  first := { self.first with «end» := «at» },
+                  second :=
+                    { start := self.position, «end» := self.position },
+                  field := http1.Field.Encoding
+              })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  line := http1.Line.Value,
+                  first := { self.first with «end» := «at» },
+                  second :=
+                    { start := self.position, «end» := self.position },
+                  field := http1.Field.Encoding,
+                  coded := true
+              })
+      | http1.Field.Connection =>
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              line := http1.Line.Value,
+              first := { self.first with «end» := «at» },
+              second := { start := self.position, «end» := self.position },
+              field := http1.Field.Connection
+          })
+      | http1.Field.Host =>
+        let i ← lift (core.num.U8.saturating_add self.hosts 1#u8)
+        if i > 1#u8
+        then
+          ok (core.result.Result.Err http1.Error.Host,
+            {
+              self
+                with
+                line := http1.Line.Value,
+                first := { self.first with «end» := «at» },
+                second := { start := self.position, «end» := self.position },
+                field := http1.Field.Host,
+                hosts := i
+            })
+        else
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                line := http1.Line.Value,
+                first := { self.first with «end» := «at» },
+                second := { start := self.position, «end» := self.position },
+                field := http1.Field.Host,
+                hosts := i
+            })
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::line_byte]:
+    Source: 'protocols/src/http1.rs', lines 715:4-841:5 -/
+def http1.Message.line_byte
+  {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8)
+  («at» : Std.Usize) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  match self.line with
+  | http1.Line.Method =>
+    if byte = 32#u8
+    then
+      if self.first.start = «at»
+      then ok (core.result.Result.Err http1.Error.StartLine, self)
+      else
+        let s ←
+          lift (Array.to_slice
+            (Array.make 7#usize [
+              67#u8, 79#u8, 78#u8, 78#u8, 69#u8, 67#u8, 84#u8
+              ]))
+        let b ← http1.Matches.is self.matched 0#u32 s
+        let s1 ←
+          lift (Array.to_slice
+            (Array.make 7#usize [
+              79#u8, 80#u8, 84#u8, 73#u8, 79#u8, 78#u8, 83#u8
+              ]))
+        let b1 ← http1.Matches.is self.matched 1#u32 s1
+        let t ← http1.Target.new b b1
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              line := http1.Line.Target,
+              first := { self.first with «end» := «at» },
+              second := { start := self.position, «end» := self.position },
+              target := t
+          })
+    else
+      let b ← fictionet_codec.ascii.is_tchar byte
+      if b
+      then
+        let s ←
+          lift (Array.to_slice
+            (Array.make 7#usize [
+              67#u8, 79#u8, 78#u8, 78#u8, 69#u8, 67#u8, 84#u8
+              ]))
+        let o ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+            self.matched.len
+        let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+        let s1 ←
+          lift (Array.to_slice
+            (Array.make 7#usize [
+              79#u8, 80#u8, 84#u8, 73#u8, 79#u8, 78#u8, 83#u8
+              ]))
+        let o2 ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            s1 self.matched.len
+        let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+        let m ←
+          http1.Matches.byte self.matched byte (Array.make 2#usize [ o1, o3 ])
+            false
+        ok (core.result.Result.Ok (), { self with matched := m })
+      else ok (core.result.Result.Err http1.Error.StartLine, self)
+  | http1.Line.Target =>
+    if byte = 32#u8
+    then
+      let b ← http1.Target.end self.target
+      if b
+      then
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              line := http1.Line.Version,
+              second := { self.second with «end» := «at» }
+          })
+      else ok (core.result.Result.Err http1.Error.StartLine, self)
+    else
+      let (r, t) ← http1.Target.byte self.target byte
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (), { self with target := t })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame http1.Error) residual
+        ok (r1, { self with target := t })
+  | http1.Line.Version =>
+    let (s, b) ←
+      match self.side with
+      | http1.Side.Request => ok (http1.Side.Request, false)
+      | http1.Side.Response _ => ok (self.side, true)
+    if b
+    then
+      if byte = 32#u8
+      then
+        if self.version_read != 8#usize
+        then
+          ok (core.result.Result.Err http1.Error.Version,
+            { self with side := s })
+        else
+          ok (core.result.Result.Ok (),
+            { self with side := s, line := http1.Line.Status })
+      else
+        let (r, self1) ←
+          http1.Message.version_byte { self with side := s } byte
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame http1.Error) residual
+          ok (r1, self1)
+    else
+      let (r, self1) ←
+        http1.Message.version_byte { self with side := s } byte
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (), self1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame http1.Error) residual
+        ok (r1, self1)
+  | http1.Line.Status =>
+    if self.status_digits = 3#u8
+    then
+      if byte = 32#u8
+      then
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              line := http1.Line.Reason,
+              second := { start := self.position, «end» := self.position }
+          })
+      else
+        if self.status_digits >= 3#u8
+        then ok (core.result.Result.Err http1.Error.StartLine, self)
+        else
+          let b ← core.num.U8.is_ascii_digit byte
+          if b
+          then
+            let i ← core.num.U16.saturating_mul self.status 10#u16
+            let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+            let i2 ← lift (core.convert.num.FromU16U8.from i1)
+            let i3 ← lift (core.num.U16.saturating_add i i2)
+            let i4 ←
+              lift (core.num.U8.saturating_add self.status_digits 1#u8)
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  second :=
+                    { start := self.position, «end» := self.position },
+                  status := i3,
+                  status_digits := i4
+              })
+          else ok (core.result.Result.Err http1.Error.StartLine, self)
+    else
+      if self.status_digits >= 3#u8
+      then ok (core.result.Result.Err http1.Error.StartLine, self)
+      else
+        let b ← core.num.U8.is_ascii_digit byte
+        if b
+        then
+          let i ← core.num.U16.saturating_mul self.status 10#u16
+          let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+          let i2 ← lift (core.convert.num.FromU16U8.from i1)
+          let i3 ← lift (core.num.U16.saturating_add i i2)
+          let i4 ← lift (core.num.U8.saturating_add self.status_digits 1#u8)
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                second := { start := self.position, «end» := self.position },
+                status := i3,
+                status_digits := i4
+            })
+        else ok (core.result.Result.Err http1.Error.StartLine, self)
+  | http1.Line.Reason =>
+    let b ← http1.syntax.field_byte byte
+    if b
+    then
+      ok (core.result.Result.Ok (),
+        { self with second := { self.second with «end» := self.position } })
+    else ok (core.result.Result.Err http1.Error.StartLine, self)
+  | http1.Line.Name =>
+    if byte = 58#u8
+    then
+      let (r, self1) ← http1.Message.field_name_end self «at»
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (), self1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame http1.Error) residual
+        ok (r1, self1)
+    else
+      let b ← fictionet_codec.ascii.is_tchar byte
+      if b
+      then
+        let s ←
+          lift (Array.to_slice
+            (Array.make 14#usize [
+              99#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8,
+              108#u8, 101#u8, 110#u8, 103#u8, 116#u8, 104#u8
+              ]))
+        let o ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+            self.matched.len
+        let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+        let s1 ←
+          lift (Array.to_slice
+            (Array.make 17#usize [
+              116#u8, 114#u8, 97#u8, 110#u8, 115#u8, 102#u8, 101#u8, 114#u8,
+              45#u8, 101#u8, 110#u8, 99#u8, 111#u8, 100#u8, 105#u8, 110#u8,
+              103#u8
+              ]))
+        let o2 ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            s1 self.matched.len
+        let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+        let s2 ←
+          lift (Array.to_slice
+            (Array.make 10#usize [
+              99#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8,
+              111#u8, 110#u8
+              ]))
+        let o4 ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            s2 self.matched.len
+        let o5 ← core.option.OptionShared0T.copied core.marker.CopyU8 o4
+        let s3 ←
+          lift (Array.to_slice
+            (Array.make 4#usize [ 104#u8, 111#u8, 115#u8, 116#u8 ]))
+        let o6 ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            s3 self.matched.len
+        let o7 ← core.option.OptionShared0T.copied core.marker.CopyU8 o6
+        let m ←
+          http1.Matches.byte self.matched byte
+            (Array.make 4#usize [ o1, o3, o5, o7 ]) true
+        ok (core.result.Result.Ok (), { self with matched := m })
+      else ok (core.result.Result.Err http1.Error.Field, self)
+  | http1.Line.Value =>
+    let (r, self1) ← http1.Message.value_byte self byte «at»
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok (), self1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame http1.Error) residual
+      ok (r1, self1)
+  | http1.Line.Size =>
+    if byte = 59#u8
+    then
+      if self.digits
+      then
+        ok (core.result.Result.Ok (),
+          { self with line := http1.Line.Extension })
+      else ok (core.result.Result.Err http1.Error.ChunkSize, self)
+    else
+      let b ←
+        match byte with
+        | 32#uscalar => ok true
+        | 9#uscalar => ok true
+        | _ => ok false
+      if b
+      then
+        if self.digits
+        then ok (core.result.Result.Ok (), { self with space := true })
+        else ok (core.result.Result.Err http1.Error.ChunkSize, self)
+      else
+        if self.space
+        then ok (core.result.Result.Err http1.Error.ChunkSize, self)
+        else
+          let o ← fictionet_codec.ascii.hex_value byte
+          match o with
+          | none => ok (core.result.Result.Err http1.Error.ChunkSize, self)
+          | some digit =>
+            let o1 ← lift (U64.checked_mul self.number 16#u64)
+            match o1 with
+            | none => ok (core.result.Result.Err http1.Error.ChunkSize, self)
+            | some value =>
+              let i ← lift (core.convert.num.FromU64U8.from digit)
+              let o2 ← lift (U64.checked_add value i)
+              match o2 with
+              | none => ok (core.result.Result.Err http1.Error.ChunkSize, self)
+              | some value1 =>
+                ok (core.result.Result.Ok (),
+                  { self with number := value1, digits := true })
+  | http1.Line.Extension =>
+    let b ← http1.syntax.field_byte byte
+    if b
+    then ok (core.result.Result.Ok (), self)
+    else ok (core.result.Result.Err http1.Error.ChunkExtension, self)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::head]:
+    Source: 'protocols/src/http1.rs', lines 842:4-888:5 -/
+def http1.Message.head
+  {CAP : Std.Usize} (self : http1.Message CAP) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  if self.coded
+  then
+    if self.named
+    then
+      match self.side with
+      | http1.Side.Request =>
+        let b ←
+          http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+            http1.Version.Http11
+        if b
+        then
+          if self.hosts != 1#u8
+          then ok (core.result.Result.Err http1.Error.Host, self)
+          else
+            if self.named
+            then
+              if self.chunked
+              then
+                if self.other_coding
+                then
+                  ok (core.result.Result.Err
+                    http1.Error.UnsupportedTransferCoding, self)
+                else
+                  let close ←
+                    if self.close
+                    then ok true
+                    else
+                      do
+                      let b1 ←
+                        http1.Version.Insts.CoreCmpPartialEqVersion.eq
+                          self.version http1.Version.Http10
+                      if b1
+                      then
+                        if self.keep_alive
+                        then
+                          http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                            http1.Framing.Chunked http1.Framing.Close
+                        else ok true
+                      else
+                        http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                          http1.Framing.Chunked http1.Framing.Close
+                  let self1 ←
+                    http1.Message.give
+                      { self with state := http1.State.ChunkSize }
+                      (http1.Event.Head http1.Framing.Chunked close)
+                  ok (core.result.Result.Ok (), self1)
+              else
+                ok (core.result.Result.Err http1.Error.RequestTransferEncoding,
+                  self)
+            else
+              let framing ←
+                core.option.Option.map_or
+                  P.Insts.CoreOpsFunctionFnOnceTupleU64Framing self.length
+                  http1.Framing.Empty (http1.Framing.Length.constructor)
+              let s ←
+                match framing with
+                | http1.Framing.Empty => ok http1.State.Ending
+                | http1.Framing.Length n =>
+                  match n with
+                  | 0#uscalar => ok http1.State.Ending
+                  | _ => ok (http1.State.Length n)
+                | http1.Framing.Chunked => ok http1.State.ChunkSize
+                | http1.Framing.Close => ok http1.State.ToEnd
+              let close ←
+                if self.close
+                then ok true
+                else
+                  do
+                  let b1 ←
+                    http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+                      http1.Version.Http10
+                  if b1
+                  then
+                    if self.keep_alive
+                    then
+                      http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                        http1.Framing.Close
+                    else ok true
+                  else
+                    http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                      http1.Framing.Close
+              let self1 ←
+                http1.Message.give { self with state := s } (http1.Event.Head
+                  framing close)
+              ok (core.result.Result.Ok (), self1)
+        else
+          if self.named
+          then
+            if self.chunked
+            then
+              if self.other_coding
+              then
+                ok (core.result.Result.Err
+                  http1.Error.UnsupportedTransferCoding, self)
+              else
+                let close ←
+                  if self.close
+                  then ok true
+                  else
+                    do
+                    let b1 ←
+                      http1.Version.Insts.CoreCmpPartialEqVersion.eq
+                        self.version http1.Version.Http10
+                    if b1
+                    then
+                      if self.keep_alive
+                      then
+                        http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                          http1.Framing.Chunked http1.Framing.Close
+                      else ok true
+                    else
+                      http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                        http1.Framing.Chunked http1.Framing.Close
+                let self1 ←
+                  http1.Message.give
+                    { self with state := http1.State.ChunkSize }
+                    (http1.Event.Head http1.Framing.Chunked close)
+                ok (core.result.Result.Ok (), self1)
+            else
+              ok (core.result.Result.Err http1.Error.RequestTransferEncoding,
+                self)
+          else
+            let framing ←
+              core.option.Option.map_or
+                P.Insts.CoreOpsFunctionFnOnceTupleU64Framing self.length
+                http1.Framing.Empty (http1.Framing.Length.constructor)
+            let s ←
+              match framing with
+              | http1.Framing.Empty => ok http1.State.Ending
+              | http1.Framing.Length n =>
+                match n with
+                | 0#uscalar => ok http1.State.Ending
+                | _ => ok (http1.State.Length n)
+              | http1.Framing.Chunked => ok http1.State.ChunkSize
+              | http1.Framing.Close => ok http1.State.ToEnd
+            let close ←
+              if self.close
+              then ok true
+              else
+                do
+                let b1 ←
+                  http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+                    http1.Version.Http10
+                if b1
+                then
+                  if self.keep_alive
+                  then
+                    http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                      http1.Framing.Close
+                  else ok true
+                else
+                  http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                    http1.Framing.Close
+            let self1 ←
+              http1.Message.give { self with state := s } (http1.Event.Head
+                framing close)
+            ok (core.result.Result.Ok (), self1)
+      | http1.Side.Response method =>
+        let framing ←
+          if self.status < 200#u16
+          then ok http1.Framing.Empty
+          else
+            do
+            let b ←
+              match self.status with
+              | 204#uscalar => ok true
+              | 304#uscalar => ok true
+              | _ => ok false
+            if b
+            then ok http1.Framing.Empty
+            else
+              let b1 ←
+                http1.Method.Insts.CoreCmpPartialEqMethod.eq method
+                  http1.Method.Head
+              if b1
+              then ok http1.Framing.Empty
+              else
+                let b2 ←
+                  http1.Method.Insts.CoreCmpPartialEqMethod.eq method
+                    http1.Method.Connect
+                if b2
+                then
+                  let b3 ←
+                    if 200#u16 <= self.status
+                    then if self.status <= 299#u16
+                         then ok true
+                         else ok false
+                    else ok false
+                  if b3
+                  then ok http1.Framing.Empty
+                  else
+                    if self.chunked
+                    then ok http1.Framing.Chunked
+                    else
+                      if self.named
+                      then ok http1.Framing.Close
+                      else
+                        core.option.Option.map_or
+                          P.Insts.CoreOpsFunctionFnOnceTupleU64Framing
+                          self.length http1.Framing.Close
+                          (http1.Framing.Length.constructor)
+                else
+                  if self.chunked
+                  then ok http1.Framing.Chunked
+                  else
+                    if self.named
+                    then ok http1.Framing.Close
+                    else
+                      core.option.Option.map_or
+                        P.Insts.CoreOpsFunctionFnOnceTupleU64Framing
+                        self.length http1.Framing.Close
+                        (http1.Framing.Length.constructor)
+        let s ←
+          match framing with
+          | http1.Framing.Empty => ok http1.State.Ending
+          | http1.Framing.Length n =>
+            match n with
+            | 0#uscalar => ok http1.State.Ending
+            | _ => ok (http1.State.Length n)
+          | http1.Framing.Chunked => ok http1.State.ChunkSize
+          | http1.Framing.Close => ok http1.State.ToEnd
+        let close ←
+          if self.close
+          then ok true
+          else
+            do
+            let b ←
+              http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+                http1.Version.Http10
+            if b
+            then
+              if self.keep_alive
+              then
+                http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                  http1.Framing.Close
+              else ok true
+            else
+              http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                http1.Framing.Close
+        let self1 ←
+          http1.Message.give { self with state := s } (http1.Event.Head framing
+            close)
+        ok (core.result.Result.Ok (), self1)
+    else ok (core.result.Result.Err http1.Error.TransferEncoding, self)
+  else
+    match self.side with
+    | http1.Side.Request =>
+      let b ←
+        http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+          http1.Version.Http11
+      if b
+      then
+        if self.hosts != 1#u8
+        then ok (core.result.Result.Err http1.Error.Host, self)
+        else
+          if self.named
+          then
+            if self.chunked
+            then
+              if self.other_coding
+              then
+                ok (core.result.Result.Err
+                  http1.Error.UnsupportedTransferCoding, self)
+              else
+                let close ←
+                  if self.close
+                  then ok true
+                  else
+                    do
+                    let b1 ←
+                      http1.Version.Insts.CoreCmpPartialEqVersion.eq
+                        self.version http1.Version.Http10
+                    if b1
+                    then
+                      if self.keep_alive
+                      then
+                        http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                          http1.Framing.Chunked http1.Framing.Close
+                      else ok true
+                    else
+                      http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                        http1.Framing.Chunked http1.Framing.Close
+                let self1 ←
+                  http1.Message.give
+                    { self with state := http1.State.ChunkSize }
+                    (http1.Event.Head http1.Framing.Chunked close)
+                ok (core.result.Result.Ok (), self1)
+            else
+              ok (core.result.Result.Err http1.Error.RequestTransferEncoding,
+                self)
+          else
+            let framing ←
+              core.option.Option.map_or
+                P.Insts.CoreOpsFunctionFnOnceTupleU64Framing self.length
+                http1.Framing.Empty (http1.Framing.Length.constructor)
+            let s ←
+              match framing with
+              | http1.Framing.Empty => ok http1.State.Ending
+              | http1.Framing.Length n =>
+                match n with
+                | 0#uscalar => ok http1.State.Ending
+                | _ => ok (http1.State.Length n)
+              | http1.Framing.Chunked => ok http1.State.ChunkSize
+              | http1.Framing.Close => ok http1.State.ToEnd
+            let close ←
+              if self.close
+              then ok true
+              else
+                do
+                let b1 ←
+                  http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+                    http1.Version.Http10
+                if b1
+                then
+                  if self.keep_alive
+                  then
+                    http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                      http1.Framing.Close
+                  else ok true
+                else
+                  http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                    http1.Framing.Close
+            let self1 ←
+              http1.Message.give { self with state := s } (http1.Event.Head
+                framing close)
+            ok (core.result.Result.Ok (), self1)
+      else
+        if self.named
+        then
+          if self.chunked
+          then
+            if self.other_coding
+            then
+              ok (core.result.Result.Err http1.Error.UnsupportedTransferCoding,
+                self)
+            else
+              let close ←
+                if self.close
+                then ok true
+                else
+                  do
+                  let b1 ←
+                    http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+                      http1.Version.Http10
+                  if b1
+                  then
+                    if self.keep_alive
+                    then
+                      http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                        http1.Framing.Chunked http1.Framing.Close
+                    else ok true
+                  else
+                    http1.Framing.Insts.CoreCmpPartialEqFraming.eq
+                      http1.Framing.Chunked http1.Framing.Close
+              let self1 ←
+                http1.Message.give { self with state := http1.State.ChunkSize }
+                  (http1.Event.Head http1.Framing.Chunked close)
+              ok (core.result.Result.Ok (), self1)
+          else
+            ok (core.result.Result.Err http1.Error.RequestTransferEncoding,
+              self)
+        else
+          let framing ←
+            core.option.Option.map_or
+              P.Insts.CoreOpsFunctionFnOnceTupleU64Framing self.length
+              http1.Framing.Empty (http1.Framing.Length.constructor)
+          let s ←
+            match framing with
+            | http1.Framing.Empty => ok http1.State.Ending
+            | http1.Framing.Length n =>
+              match n with
+              | 0#uscalar => ok http1.State.Ending
+              | _ => ok (http1.State.Length n)
+            | http1.Framing.Chunked => ok http1.State.ChunkSize
+            | http1.Framing.Close => ok http1.State.ToEnd
+          let close ←
+            if self.close
+            then ok true
+            else
+              do
+              let b1 ←
+                http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+                  http1.Version.Http10
+              if b1
+              then
+                if self.keep_alive
+                then
+                  http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                    http1.Framing.Close
+                else ok true
+              else
+                http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                  http1.Framing.Close
+          let self1 ←
+            http1.Message.give { self with state := s } (http1.Event.Head
+              framing close)
+          ok (core.result.Result.Ok (), self1)
+    | http1.Side.Response method =>
+      let framing ←
+        if self.status < 200#u16
+        then ok http1.Framing.Empty
+        else
+          do
+          let b ←
+            match self.status with
+            | 204#uscalar => ok true
+            | 304#uscalar => ok true
+            | _ => ok false
+          if b
+          then ok http1.Framing.Empty
+          else
+            let b1 ←
+              http1.Method.Insts.CoreCmpPartialEqMethod.eq method
+                http1.Method.Head
+            if b1
+            then ok http1.Framing.Empty
+            else
+              let b2 ←
+                http1.Method.Insts.CoreCmpPartialEqMethod.eq method
+                  http1.Method.Connect
+              if b2
+              then
+                let b3 ←
+                  if 200#u16 <= self.status
+                  then if self.status <= 299#u16
+                       then ok true
+                       else ok false
+                  else ok false
+                if b3
+                then ok http1.Framing.Empty
+                else
+                  if self.chunked
+                  then ok http1.Framing.Chunked
+                  else
+                    if self.named
+                    then ok http1.Framing.Close
+                    else
+                      core.option.Option.map_or
+                        P.Insts.CoreOpsFunctionFnOnceTupleU64Framing
+                        self.length http1.Framing.Close
+                        (http1.Framing.Length.constructor)
+              else
+                if self.chunked
+                then ok http1.Framing.Chunked
+                else
+                  if self.named
+                  then ok http1.Framing.Close
+                  else
+                    core.option.Option.map_or
+                      P.Insts.CoreOpsFunctionFnOnceTupleU64Framing self.length
+                      http1.Framing.Close (http1.Framing.Length.constructor)
+      let s ←
+        match framing with
+        | http1.Framing.Empty => ok http1.State.Ending
+        | http1.Framing.Length n =>
+          match n with
+          | 0#uscalar => ok http1.State.Ending
+          | _ => ok (http1.State.Length n)
+        | http1.Framing.Chunked => ok http1.State.ChunkSize
+        | http1.Framing.Close => ok http1.State.ToEnd
+      let close ←
+        if self.close
+        then ok true
+        else
+          do
+          let b ←
+            http1.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+              http1.Version.Http10
+          if b
+          then
+            if self.keep_alive
+            then
+              http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+                http1.Framing.Close
+            else ok true
+          else
+            http1.Framing.Insts.CoreCmpPartialEqFraming.eq framing
+              http1.Framing.Close
+      let self1 ←
+        http1.Message.give { self with state := s } (http1.Event.Head framing
+          close)
+      ok (core.result.Result.Ok (), self1)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::line_end]:
+    Source: 'protocols/src/http1.rs', lines 889:4-958:5 -/
+def http1.Message.line_end
+  {CAP : Std.Usize} (self : http1.Message CAP) («end» : Std.Usize) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  match self.state with
+  | http1.State.Start =>
+    if «end» = self.line_start
+    then
+      let b ←
+        http1.Side.Insts.CoreCmpPartialEqSide.eq self.side http1.Side.Request
+      if b
+      then
+        let self1 ← http1.Message.start_line self
+        ok (core.result.Result.Ok (), self1)
+      else
+        if b
+        then
+          let b1 ←
+            core.cmp.PartialEq.ne.trait_default
+              http1.Line.Insts.CoreCmpPartialEqLine self.line
+              http1.Line.Version
+          if b1
+          then ok (core.result.Result.Err http1.Error.StartLine, self)
+          else
+            if self.version_read != 8#usize
+            then ok (core.result.Result.Err http1.Error.StartLine, self)
+            else
+              let self1 ←
+                http1.Message.give { self with state := http1.State.Fields }
+                  (http1.Event.Request self.first self.second self.version)
+              let self2 ← http1.Message.start_line self1
+              ok (core.result.Result.Ok (), self2)
+        else
+          let (l, b1) ←
+            match self.line with
+            | http1.Line.Method => ok (http1.Line.Method, false)
+            | http1.Line.Target => ok (http1.Line.Target, false)
+            | http1.Line.Version => ok (http1.Line.Version, false)
+            | http1.Line.Status => ok (http1.Line.Status, true)
+            | http1.Line.Reason => ok (http1.Line.Reason, true)
+            | http1.Line.Name => ok (http1.Line.Name, false)
+            | http1.Line.Value => ok (http1.Line.Value, false)
+            | http1.Line.Size => ok (http1.Line.Size, false)
+            | http1.Line.Extension => ok (http1.Line.Extension, false)
+          if b1
+          then
+            if self.status_digits != 3#u8
+            then
+              ok (core.result.Result.Err http1.Error.StartLine,
+                { self with line := l })
+            else
+              let b2 ←
+                if 100#u16 <= self.status
+                then if self.status <= 599#u16
+                     then ok true
+                     else ok false
+                else ok false
+              if b2
+              then
+                let self1 ←
+                  http1.Message.give
+                    { self with state := http1.State.Fields, line := l }
+                    (http1.Event.Status self.version self.status self.second)
+                let self2 ← http1.Message.start_line self1
+                ok (core.result.Result.Ok (), self2)
+              else
+                ok (core.result.Result.Err http1.Error.StartLine,
+                  { self with line := l })
+          else
+            ok (core.result.Result.Err http1.Error.StartLine,
+              { self with line := l })
+    else
+      let b ←
+        http1.Side.Insts.CoreCmpPartialEqSide.eq self.side http1.Side.Request
+      if b
+      then
+        let b1 ←
+          core.cmp.PartialEq.ne.trait_default
+            http1.Line.Insts.CoreCmpPartialEqLine self.line http1.Line.Version
+        if b1
+        then ok (core.result.Result.Err http1.Error.StartLine, self)
+        else
+          if self.version_read != 8#usize
+          then ok (core.result.Result.Err http1.Error.StartLine, self)
+          else
+            let self1 ←
+              http1.Message.give { self with state := http1.State.Fields }
+                (http1.Event.Request self.first self.second self.version)
+            let self2 ← http1.Message.start_line self1
+            ok (core.result.Result.Ok (), self2)
+      else
+        let (l, b1) ←
+          match self.line with
+          | http1.Line.Method => ok (http1.Line.Method, false)
+          | http1.Line.Target => ok (http1.Line.Target, false)
+          | http1.Line.Version => ok (http1.Line.Version, false)
+          | http1.Line.Status => ok (http1.Line.Status, true)
+          | http1.Line.Reason => ok (http1.Line.Reason, true)
+          | http1.Line.Name => ok (http1.Line.Name, false)
+          | http1.Line.Value => ok (http1.Line.Value, false)
+          | http1.Line.Size => ok (http1.Line.Size, false)
+          | http1.Line.Extension => ok (http1.Line.Extension, false)
+        if b1
+        then
+          if self.status_digits != 3#u8
+          then
+            ok (core.result.Result.Err http1.Error.StartLine,
+              { self with line := l })
+          else
+            let b2 ←
+              if 100#u16 <= self.status
+              then if self.status <= 599#u16
+                   then ok true
+                   else ok false
+              else ok false
+            if b2
+            then
+              let self1 ←
+                http1.Message.give
+                  { self with state := http1.State.Fields, line := l }
+                  (http1.Event.Status self.version self.status self.second)
+              let self2 ← http1.Message.start_line self1
+              ok (core.result.Result.Ok (), self2)
+            else
+              ok (core.result.Result.Err http1.Error.StartLine,
+                { self with line := l })
+        else
+          ok (core.result.Result.Err http1.Error.StartLine,
+            { self with line := l })
+  | http1.State.Fields =>
+    if «end» = self.line_start
+    then
+      let (r, self1) ← http1.Message.head self
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let self2 ← http1.Message.start_line self1
+        ok (core.result.Result.Ok (), self2)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame http1.Error) residual
+        ok (r1, self1)
+    else
+      if «end» = self.line_start
+      then
+        let self1 ← http1.Message.start_line self
+        ok (core.result.Result.Ok (), self1)
+      else
+        let b ←
+          core.cmp.PartialEq.ne.trait_default
+            http1.Line.Insts.CoreCmpPartialEqLine self.line http1.Line.Value
+        if b
+        then ok (core.result.Result.Err http1.Error.Field, self)
+        else
+          let (r, self1) ← http1.Message.member_end self
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let b1 ←
+              http1.Field.Insts.CoreCmpPartialEqField.eq self1.field
+                http1.Field.Host
+            if b1
+            then
+              if self1.authority.count != 0#usize
+              then
+                let b2 ← http1.Authority.end self1.authority false
+                if b2
+                then
+                  let b3 ←
+                    http1.State.Insts.CoreCmpPartialEqState.eq self1.state
+                      http1.State.Fields
+                  let event ←
+                    if b3
+                    then ok (http1.Event.Field self1.first self1.second)
+                    else ok (http1.Event.Trailer self1.first self1.second)
+                  let self2 ← http1.Message.give self1 event
+                  let self3 ← http1.Message.start_line self2
+                  ok (core.result.Result.Ok (), self3)
+                else ok (core.result.Result.Err http1.Error.Host, self1)
+              else
+                let b2 ←
+                  http1.State.Insts.CoreCmpPartialEqState.eq self1.state
+                    http1.State.Fields
+                let event ←
+                  if b2
+                  then ok (http1.Event.Field self1.first self1.second)
+                  else ok (http1.Event.Trailer self1.first self1.second)
+                let self2 ← http1.Message.give self1 event
+                let self3 ← http1.Message.start_line self2
+                ok (core.result.Result.Ok (), self3)
+            else
+              let b2 ←
+                http1.State.Insts.CoreCmpPartialEqState.eq self1.state
+                  http1.State.Fields
+              let event ←
+                if b2
+                then ok (http1.Event.Field self1.first self1.second)
+                else ok (http1.Event.Trailer self1.first self1.second)
+              let self2 ← http1.Message.give self1 event
+              let self3 ← http1.Message.start_line self2
+              ok (core.result.Result.Ok (), self3)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame http1.Error) residual
+            ok (r1, self1)
+  | http1.State.Length _ =>
+    let self1 ← http1.Message.start_line self
+    ok (core.result.Result.Ok (), self1)
+  | http1.State.ChunkSize =>
+    if self.digits
+    then
+      if self.space
+      then
+        let b ←
+          core.cmp.PartialEq.ne.trait_default
+            http1.Line.Insts.CoreCmpPartialEqLine self.line
+            http1.Line.Extension
+        if b
+        then ok (core.result.Result.Err http1.Error.ChunkSize, self)
+        else
+          let s ←
+            if self.number = 0#u64
+            then ok http1.State.Trailers
+            else ok (http1.State.ChunkData self.number)
+          let self1 ← http1.Message.start_line { self with state := s }
+          ok (core.result.Result.Ok (), self1)
+      else
+        let s ←
+          if self.number = 0#u64
+          then ok http1.State.Trailers
+          else ok (http1.State.ChunkData self.number)
+        let self1 ← http1.Message.start_line { self with state := s }
+        ok (core.result.Result.Ok (), self1)
+    else ok (core.result.Result.Err http1.Error.ChunkSize, self)
+  | http1.State.ChunkData _ =>
+    let self1 ← http1.Message.start_line self
+    ok (core.result.Result.Ok (), self1)
+  | http1.State.ChunkCr =>
+    let self1 ← http1.Message.start_line self
+    ok (core.result.Result.Ok (), self1)
+  | http1.State.ChunkLf =>
+    let self1 ← http1.Message.start_line self
+    ok (core.result.Result.Ok (), self1)
+  | http1.State.Trailers =>
+    if «end» = self.line_start
+    then
+      let self1 ←
+        http1.Message.start_line { self with state := http1.State.Ending }
+      ok (core.result.Result.Ok (), self1)
+    else
+      let b ←
+        core.cmp.PartialEq.ne.trait_default
+          http1.Line.Insts.CoreCmpPartialEqLine self.line http1.Line.Value
+      if b
+      then ok (core.result.Result.Err http1.Error.Field, self)
+      else
+        let (r, self1) ← http1.Message.member_end self
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let b1 ←
+            http1.Field.Insts.CoreCmpPartialEqField.eq self1.field
+              http1.Field.Host
+          if b1
+          then
+            if self1.authority.count != 0#usize
+            then
+              let b2 ← http1.Authority.end self1.authority false
+              if b2
+              then
+                let b3 ←
+                  http1.State.Insts.CoreCmpPartialEqState.eq self1.state
+                    http1.State.Fields
+                let event ←
+                  if b3
+                  then ok (http1.Event.Field self1.first self1.second)
+                  else ok (http1.Event.Trailer self1.first self1.second)
+                let self2 ← http1.Message.give self1 event
+                let self3 ← http1.Message.start_line self2
+                ok (core.result.Result.Ok (), self3)
+              else ok (core.result.Result.Err http1.Error.Host, self1)
+            else
+              let b2 ←
+                http1.State.Insts.CoreCmpPartialEqState.eq self1.state
+                  http1.State.Fields
+              let event ←
+                if b2
+                then ok (http1.Event.Field self1.first self1.second)
+                else ok (http1.Event.Trailer self1.first self1.second)
+              let self2 ← http1.Message.give self1 event
+              let self3 ← http1.Message.start_line self2
+              ok (core.result.Result.Ok (), self3)
+          else
+            let b2 ←
+              http1.State.Insts.CoreCmpPartialEqState.eq self1.state
+                http1.State.Fields
+            let event ←
+              if b2
+              then ok (http1.Event.Field self1.first self1.second)
+              else ok (http1.Event.Trailer self1.first self1.second)
+            let self2 ← http1.Message.give self1 event
+            let self3 ← http1.Message.start_line self2
+            ok (core.result.Result.Ok (), self3)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame http1.Error) residual
+          ok (r1, self1)
+  | http1.State.ToEnd =>
+    let self1 ← http1.Message.start_line self
+    ok (core.result.Result.Ok (), self1)
+  | http1.State.Ending =>
+    let self1 ← http1.Message.start_line self
+    ok (core.result.Result.Ok (), self1)
+  | http1.State.Done =>
+    let self1 ← http1.Message.start_line self
+    ok (core.result.Result.Ok (), self1)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::byte]:
+    Source: 'protocols/src/http1.rs', lines 959:4-993:5 -/
+def http1.Message.byte
+  {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  let o ← lift (Usize.checked_add self.position 1#usize)
+  match o with
+  | none => ok (core.result.Result.Err http1.Error.LineTooLong, self)
+  | some position =>
+    match self.state with
+    | http1.State.Start =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.Fields =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.Length _ =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.ChunkSize =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.ChunkData _ =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.ChunkCr =>
+      if byte = 13#u8
+      then
+        ok (core.result.Result.Ok (),
+          { self with state := http1.State.ChunkLf, position })
+      else
+        ok (core.result.Result.Err http1.Error.ChunkEnding,
+          { self with position })
+    | http1.State.ChunkLf =>
+      if byte = 10#u8
+      then
+        let self1 ←
+          http1.Message.start_line
+            { self with state := http1.State.ChunkSize, position }
+        ok (core.result.Result.Ok (), self1)
+      else
+        ok (core.result.Result.Err http1.Error.ChunkEnding,
+          { self with position })
+    | http1.State.Trailers =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.ToEnd =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.Ending =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+    | http1.State.Done =>
+      if self.cr
+      then
+        if byte != 10#u8
+        then
+          ok (core.result.Result.Err http1.Error.LineEnding,
+            { self with position })
+        else
+          let i ← lift (core.num.Usize.saturating_sub self.position 1#usize)
+          http1.Message.line_end { self with position, cr := false } i
+      else
+        let i ← lift (core.num.Usize.saturating_sub position self.line_start)
+        if i > CAP
+        then
+          ok (core.result.Result.Err http1.Error.LineTooLong,
+            { self with position })
+        else
+          if byte = 13#u8
+          then
+            ok (core.result.Result.Ok (), { self with position, cr := true })
+          else
+            if byte = 10#u8
+            then
+              ok (core.result.Result.Err http1.Error.LineEnding,
+                { self with position })
+            else
+              let (r, self1) ←
+                http1.Message.line_byte { self with position } byte
+                  self.position
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (), self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame http1.Error) residual
+                ok (r1, self1)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::body]: loop body 0:
+    Source: 'protocols/src/http1.rs', lines 998:8-1024:9 -/
+@[rust_loop_body]
+def http1.Message.body_loop.body
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (s : http1.State) (start : Std.Usize) (inputs : I) (reading : Bool)
+  (result : core.result.Result Unit http1.Error) :
+  Result (ControlFlow (http1.State × Std.Usize × I × Bool ×
+    (core.result.Result Unit http1.Error)) (http1.State × Std.Usize × I ×
+    (core.result.Result Unit http1.Error)))
+  := do
+  if reading
+  then
+    let b ←
+      match s with
+      | http1.State.Start => ok false
+      | http1.State.Fields => ok false
+      | http1.State.Length i => if 1#u64 <= i
+                                then ok true
+                                else ok false
+      | http1.State.ChunkSize => ok false
+      | http1.State.ChunkData i => if 1#u64 <= i
+                                   then ok true
+                                   else ok false
+      | http1.State.ChunkCr => ok false
+      | http1.State.ChunkLf => ok false
+      | http1.State.Trailers => ok false
+      | http1.State.ToEnd => ok true
+      | http1.State.Ending => ok false
+      | http1.State.Done => ok false
+    if b
+    then
+      let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
+      let b1 := core.option.Option.is_none o
+      if b1
+      then ok (cont (s, start, inputs1, false, result))
+      else
+        let o1 ← lift (Usize.checked_add start 1#usize)
+        match o1 with
+        | none =>
+          ok (cont (s, start, inputs1, false, core.result.Result.Err
+            http1.Error.LineTooLong))
+        | some position =>
+          match s with
+          | http1.State.Start =>
+            ok (cont (http1.State.Start, position, inputs1, reading, result))
+          | http1.State.Fields =>
+            ok (cont (http1.State.Fields, position, inputs1, reading, result))
+          | http1.State.Length n =>
+            match n with
+            | 1#uscalar =>
+              ok (cont (http1.State.Ending, position, inputs1, reading,
+                result))
+            | _ =>
+              let i ← lift (core.num.U64.saturating_sub n 1#u64)
+              ok (cont (http1.State.Length i, position, inputs1, reading,
+                result))
+          | http1.State.ChunkSize =>
+            ok (cont (http1.State.ChunkSize, position, inputs1, reading,
+              result))
+          | http1.State.ChunkData n =>
+            match n with
+            | 1#uscalar =>
+              ok (cont (http1.State.ChunkCr, position, inputs1, reading,
+                result))
+            | _ =>
+              let i ← lift (core.num.U64.saturating_sub n 1#u64)
+              ok (cont (http1.State.ChunkData i, position, inputs1, reading,
+                result))
+          | http1.State.ChunkCr =>
+            ok (cont (http1.State.ChunkCr, position, inputs1, reading, result))
+          | http1.State.ChunkLf =>
+            ok (cont (http1.State.ChunkLf, position, inputs1, reading, result))
+          | http1.State.Trailers =>
+            ok (cont (http1.State.Trailers, position, inputs1, reading,
+              result))
+          | http1.State.ToEnd =>
+            ok (cont (http1.State.ToEnd, position, inputs1, reading, result))
+          | http1.State.Ending =>
+            ok (cont (http1.State.Ending, position, inputs1, reading, result))
+          | http1.State.Done =>
+            ok (cont (http1.State.Done, position, inputs1, reading, result))
+    else ok (done (s, start, inputs, result))
+  else ok (done (s, start, inputs, result))
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::body]: loop 0:
+    Source: 'protocols/src/http1.rs', lines 998:8-1024:9 -/
+@[rust_loop]
+def http1.Message.body_loop
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (s : http1.State) (start : Std.Usize) (inputs : I) (reading : Bool)
+  (result : core.result.Result Unit http1.Error) :
+  Result (http1.State × Std.Usize × I × (core.result.Result Unit
+    http1.Error))
+  := do
+  loop
+    (fun (s1, start1, inputs1, reading1, result1) =>
+      http1.Message.body_loop.body fictionet_coreSourceIU8Inst s1 start1
+      inputs1 reading1 result1)
+    (s, start, inputs, reading, result)
+
+/-- [http_protocols::http1::{http_protocols::http1::Message<CAP>}::body]:
+    Source: 'protocols/src/http1.rs', lines 994:4-1035:5 -/
+def http1.Message.body
+  {I : Type _} {CAP : Std.Usize} (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (self : http1.Message CAP) (inputs : I) :
+  Result ((core.result.Result Bool http1.Error) × (http1.Message CAP) × I)
+  := do
+  let (s, i, inputs1, result) ←
+    http1.Message.body_loop fictionet_coreSourceIU8Inst self.state
+      self.position inputs true (core.result.Result.Ok ())
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch result
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    if i != self.position
+    then
+      let self1 ←
+        http1.Message.give { self with state := s, position := i }
+          (http1.Event.Body { start := self.position, «end» := i })
+      ok (core.result.Result.Ok true, self1, inputs1)
+    else
+      ok (core.result.Result.Ok false, { self with state := s, position := i },
+        inputs1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Bool (core.convert.FromSame http1.Error) residual
+    ok (r, { self with state := s, position := i }, inputs1)
+
+/-- [http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step::{closure}]
+    Source: 'protocols/src/http1.rs', lines 1056:36-1056:45 -/
+@[reducible]
+def http1.SMMessageU8.step.closure (I : Type _) (CAP : Std.Usize) := Unit
+
+/-- [http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step::{impl core::ops::function::FnOnce<((),), bool> for http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step::{closure}<I, CAP>}::call_once]:
+    Source: 'protocols/src/http1.rs', lines 1056:36-1056:45 -/
+def
+  http1.SMMessageU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleTupleBool.call_once
+  {I : Type _} {CAP : Std.Usize} (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (c : http1.SMMessageU8.step.closure I CAP)
+  (_ : Unit) :
+  Result Bool
+  := do
+  ok true
+
+/-- Trait implementation: [http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step::{impl core::ops::function::FnOnce<((),), bool> for http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step::{closure}<I, CAP>}]
+    Source: 'protocols/src/http1.rs', lines 1056:36-1056:45 -/
+@[reducible]
+def http1.SMMessageU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleTupleBool {I
+  : Type _} (CAP : Std.Usize) (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) : core.ops.function.FnOnce
+  (http1.SMMessageU8.step.closure I CAP) Unit Bool := {
+  call_once :=
+    http1.SMMessageU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleTupleBool.call_once
+    fictionet_coreSourceIU8Inst
+}
+
+/-- [http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step]: loop body 0:
+    Source: 'protocols/src/http1.rs', lines 1049:8-1078:9
+    Visibility: public -/
+@[rust_loop_body]
+def http1.Message.Insts.Fictionet_coreSMU8.step_loop.body
+  {I : Type _} (CAP : Std.Usize) (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (s : http1.Side) (s1 : http1.State)
+  (l : http1.Line) (i : Std.Usize) (i1 : Std.Usize) (b : Bool)
+  (s2 : fictionet_codec.parse.Span) (s3 : fictionet_codec.parse.Span)
+  (v : http1.Version) (i2 : Std.Usize) (i3 : Std.U16) (i4 : Std.U8)
+  (m : http1.Matches) (t : http1.Target) (f : http1.Field)
+  (a : http1.Authority) (m1 : http1.Matches) (i5 : Std.U64) (b1 : Bool)
+  (b2 : Bool) (b3 : Bool) (o : Option Std.U64) (b4 : Bool) (b5 : Bool)
+  (b6 : Bool) (b7 : Bool) (b8 : Bool) (b9 : Bool) (i6 : Std.U8)
+  (o1 : Option (core.result.Result (fictionet_codec.parse.Fed http1.Event)
+  http1.Error)) (inputs : I) (did : Bool) (stepping : Bool) :
+  Result (ControlFlow (http1.Side × http1.State × http1.Line × Std.Usize ×
+    Std.Usize × Bool × fictionet_codec.parse.Span ×
+    fictionet_codec.parse.Span × http1.Version × Std.Usize × Std.U16 ×
+    Std.U8 × http1.Matches × http1.Target × http1.Field × http1.Authority
+    × http1.Matches × Std.U64 × Bool × Bool × Bool × (Option Std.U64) ×
+    Bool × Bool × Bool × Bool × Bool × Bool × Std.U8 × (Option
+    (core.result.Result (fictionet_codec.parse.Fed http1.Event) http1.Error))
+    × I × Bool × Bool) (http1.Side × http1.State × http1.Line × Std.Usize
+    × Std.Usize × Bool × fictionet_codec.parse.Span ×
+    fictionet_codec.parse.Span × http1.Version × Std.Usize × Std.U16 ×
+    Std.U8 × http1.Matches × http1.Target × http1.Field × http1.Authority
+    × http1.Matches × Std.U64 × Bool × Bool × Bool × (Option Std.U64) ×
+    Bool × Bool × Bool × Bool × Bool × Bool × Std.U8 × (Option
+    (core.result.Result (fictionet_codec.parse.Fed http1.Event) http1.Error))
+    × I × Bool))
+  := do
+  if stepping
+  then
+    let b10 ←
+      match s1 with
+      | http1.State.Start => ok false
+      | http1.State.Fields => ok false
+      | http1.State.Length _ => ok true
+      | http1.State.ChunkSize => ok false
+      | http1.State.ChunkData _ => ok true
+      | http1.State.ChunkCr => ok false
+      | http1.State.ChunkLf => ok false
+      | http1.State.Trailers => ok false
+      | http1.State.ToEnd => ok true
+      | http1.State.Ending => ok false
+      | http1.State.Done => ok false
+    let (self, inputs1, result) ←
+      if b10
+      then
+        do
+        let (result1, self1, inputs2) ←
+          http1.Message.body fictionet_coreSourceIU8Inst
+            {
+              side := s,
+              state := s1,
+              line := l,
+              position := i,
+              line_start := i1,
+              cr := b,
+              first := s2,
+              second := s3,
+              version := v,
+              version_read := i2,
+              status := i3,
+              status_digits := i4,
+              matched := m,
+              target := t,
+              field := f,
+              authority := a,
+              member := m1,
+              number := i5,
+              digits := b1,
+              space := b2,
+              value_started := b3,
+              length := o,
+              coded := b4,
+              named := b5,
+              chunked := b6,
+              other_coding := b7,
+              close := b8,
+              keep_alive := b9,
+              hosts := i6,
+              out := o1
+            } inputs
+        ok (self1, inputs2, result1)
+      else
+        do
+        let (o2, inputs2) ← fictionet_coreSourceIU8Inst.next inputs
+        let (m2, r) ←
+          match o2 with
+          | none =>
+            ok
+              (({
+                  side := s,
+                  state := s1,
+                  line := l,
+                  position := i,
+                  line_start := i1,
+                  cr := b,
+                  first := s2,
+                  second := s3,
+                  version := v,
+                  version_read := i2,
+                  status := i3,
+                  status_digits := i4,
+                  matched := m,
+                  target := t,
+                  field := f,
+                  authority := a,
+                  member := m1,
+                  number := i5,
+                  digits := b1,
+                  space := b2,
+                  value_started := b3,
+                  length := o,
+                  coded := b4,
+                  named := b5,
+                  chunked := b6,
+                  other_coding := b7,
+                  close := b8,
+                  keep_alive := b9,
+                  hosts := i6,
+                  out := o1
+                } : http1.Message CAP), core.result.Result.Ok false)
+          | some byte =>
+            do
+            let (r1, self1) ←
+              http1.Message.byte
+                {
+                  side := s,
+                  state := s1,
+                  line := l,
+                  position := i,
+                  line_start := i1,
+                  cr := b,
+                  first := s2,
+                  second := s3,
+                  version := v,
+                  version_read := i2,
+                  status := i3,
+                  status_digits := i4,
+                  matched := m,
+                  target := t,
+                  field := f,
+                  authority := a,
+                  member := m1,
+                  number := i5,
+                  digits := b1,
+                  space := b2,
+                  value_started := b3,
+                  length := o,
+                  coded := b4,
+                  named := b5,
+                  chunked := b6,
+                  other_coding := b7,
+                  close := b8,
+                  keep_alive := b9,
+                  hosts := i6,
+                  out := o1
+                } byte
+            let result1 ←
+              core.result.Result.map
+                (http1.SMMessageU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleTupleBool
+                CAP fictionet_coreSourceIU8Inst) r1 ()
+            ok (self1, result1)
+        ok (m2, inputs2, r)
+    let (self1, did1, stepping1) ←
+      match result with
+      | core.result.Result.Ok b11 =>
+        do
+        let (b12, b13) ← if b11
+                           then ok (true, stepping)
+                           else ok (did, false)
+        ok (self, b12, b13)
+      | core.result.Result.Err error =>
+        ok
+          ({
+             self
+               with
+               state := http1.State.Done,
+               out := (some (core.result.Result.Err error))
+           }, true, false)
+    let b11 := core.option.Option.is_some self1.out
+    let stepping2 ← if b11
+                      then ok false
+                      else ok stepping1
+    if stepping2
+    then
+      let b12 ←
+        http1.State.Insts.CoreCmpPartialEqState.eq self1.state
+          http1.State.Ending
+      if b12
+      then
+        ok (cont (self1.side, http1.State.Done, self1.line, self1.position,
+          self1.line_start, self1.cr, self1.first, self1.second, self1.version,
+          self1.version_read, self1.status, self1.status_digits, self1.matched,
+          self1.target, self1.field, self1.authority, self1.member,
+          self1.number, self1.digits, self1.space, self1.value_started,
+          self1.length, self1.coded, self1.named, self1.chunked,
+          self1.other_coding, self1.close, self1.keep_alive, self1.hosts, some
+          (core.result.Result.Ok (fictionet_codec.parse.Fed.Last
+          http1.Event.End)), inputs1, did1, false))
+      else
+        ok (cont (self1.side, self1.state, self1.line, self1.position,
+          self1.line_start, self1.cr, self1.first, self1.second, self1.version,
+          self1.version_read, self1.status, self1.status_digits, self1.matched,
+          self1.target, self1.field, self1.authority, self1.member,
+          self1.number, self1.digits, self1.space, self1.value_started,
+          self1.length, self1.coded, self1.named, self1.chunked,
+          self1.other_coding, self1.close, self1.keep_alive, self1.hosts,
+          self1.out, inputs1, did1, stepping2))
+    else
+      ok (cont (self1.side, self1.state, self1.line, self1.position,
+        self1.line_start, self1.cr, self1.first, self1.second, self1.version,
+        self1.version_read, self1.status, self1.status_digits, self1.matched,
+        self1.target, self1.field, self1.authority, self1.member, self1.number,
+        self1.digits, self1.space, self1.value_started, self1.length,
+        self1.coded, self1.named, self1.chunked, self1.other_coding,
+        self1.close, self1.keep_alive, self1.hosts, self1.out, inputs1, did1,
+        stepping2))
+  else
+    ok (done (s, s1, l, i, i1, b, s2, s3, v, i2, i3, i4, m, t, f, a, m1, i5,
+      b1, b2, b3, o, b4, b5, b6, b7, b8, b9, i6, o1, inputs, did))
+
+/-- [http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step]: loop 0:
+    Source: 'protocols/src/http1.rs', lines 1049:8-1078:9
+    Visibility: public -/
+@[rust_loop]
+def http1.Message.Insts.Fictionet_coreSMU8.step_loop
+  {I : Type _} (CAP : Std.Usize) (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (s : http1.Side) (s1 : http1.State)
+  (l : http1.Line) (i : Std.Usize) (i1 : Std.Usize) (b : Bool)
+  (s2 : fictionet_codec.parse.Span) (s3 : fictionet_codec.parse.Span)
+  (v : http1.Version) (i2 : Std.Usize) (i3 : Std.U16) (i4 : Std.U8)
+  (m : http1.Matches) (t : http1.Target) (f : http1.Field)
+  (a : http1.Authority) (m1 : http1.Matches) (i5 : Std.U64) (b1 : Bool)
+  (b2 : Bool) (b3 : Bool) (o : Option Std.U64) (b4 : Bool) (b5 : Bool)
+  (b6 : Bool) (b7 : Bool) (b8 : Bool) (b9 : Bool) (i6 : Std.U8)
+  (o1 : Option (core.result.Result (fictionet_codec.parse.Fed http1.Event)
+  http1.Error)) (inputs : I) (did : Bool) (stepping : Bool) :
+  Result (http1.Side × http1.State × http1.Line × Std.Usize × Std.Usize ×
+    Bool × fictionet_codec.parse.Span × fictionet_codec.parse.Span ×
+    http1.Version × Std.Usize × Std.U16 × Std.U8 × http1.Matches ×
+    http1.Target × http1.Field × http1.Authority × http1.Matches × Std.U64
+    × Bool × Bool × Bool × (Option Std.U64) × Bool × Bool × Bool × Bool
+    × Bool × Bool × Std.U8 × (Option (core.result.Result
+    (fictionet_codec.parse.Fed http1.Event) http1.Error)) × I × Bool)
+  := do
+  loop
+    (fun (s4, s5, l1, i7, i8, b10, s6, s7, v1, i9, i10, i11, m2, t1, f1, a1,
+      m3, i12, b11, b12, b13, o2, b14, b15, b16, b17, b18, b19, i13, o3,
+      inputs1, did1, stepping1) =>
+      http1.Message.Insts.Fictionet_coreSMU8.step_loop.body CAP
+      fictionet_coreSourceIU8Inst s4 s5 l1 i7 i8 b10 s6 s7 v1 i9 i10 i11 m2 t1
+      f1 a1 m3 i12 b11 b12 b13 o2 b14 b15 b16 b17 b18 b19 i13 o3 inputs1 did1
+      stepping1)
+    (s, s1, l, i, i1, b, s2, s3, v, i2, i3, i4, m, t, f, a, m1, i5, b1, b2, b3,
+      o, b4, b5, b6, b7, b8, b9, i6, o1, inputs, did, stepping)
+
+/-- [http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}::step]:
+    Source: 'protocols/src/http1.rs', lines 1038:4-1080:5
+    Visibility: public -/
+def http1.Message.Insts.Fictionet_coreSMU8.step
+  {I : Type _} {CAP : Std.Usize} (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (self : http1.Message CAP)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (http1.Message CAP) × I)
+  := do
+  let b := core.option.Option.is_some self.out
+  if b
+  then ok (none, self, inputs)
+  else
+    let b1 ←
+      http1.State.Insts.CoreCmpPartialEqState.eq self.state http1.State.Done
+    if b1
+    then ok (none, self, inputs)
+    else
+      let b2 ←
+        http1.State.Insts.CoreCmpPartialEqState.eq self.state
+          http1.State.Ending
+      if b2
+      then
+        ok (some now,
+          {
+            self
+              with
+              state := http1.State.Done,
+              out :=
+                (some
+                  (core.result.Result.Ok
+                  (fictionet_codec.parse.Fed.Last
+                  http1.Event.End)))
+          }, inputs)
+      else
+        let (s, s1, l, i, i1, b3, s2, s3, v, i2, i3, i4, m, t, f, a, m1, i5,
+          b4, b5, b6, o, b7, b8, b9, b10, b11, b12, i6, o1, inputs1, did) ←
+          http1.Message.Insts.Fictionet_coreSMU8.step_loop CAP
+            fictionet_coreSourceIU8Inst self.side self.state self.line
+            self.position self.line_start self.cr self.first self.second
+            self.version self.version_read self.status self.status_digits
+            self.matched self.target self.field self.authority self.member
+            self.number self.digits self.space self.value_started self.length
+            self.coded self.named self.chunked self.other_coding self.close
+            self.keep_alive self.hosts self.out inputs false true
+        if did
+        then
+          ok (some now,
+            {
+              side := s,
+              state := s1,
+              line := l,
+              position := i,
+              line_start := i1,
+              cr := b3,
+              first := s2,
+              second := s3,
+              version := v,
+              version_read := i2,
+              status := i3,
+              status_digits := i4,
+              matched := m,
+              target := t,
+              field := f,
+              authority := a,
+              member := m1,
+              number := i5,
+              digits := b4,
+              space := b5,
+              value_started := b6,
+              length := o,
+              coded := b7,
+              named := b8,
+              chunked := b9,
+              other_coding := b10,
+              close := b11,
+              keep_alive := b12,
+              hosts := i6,
+              out := o1
+            }, inputs1)
+        else
+          ok (none,
+            {
+              side := s,
+              state := s1,
+              line := l,
+              position := i,
+              line_start := i1,
+              cr := b3,
+              first := s2,
+              second := s3,
+              version := v,
+              version_read := i2,
+              status := i3,
+              status_digits := i4,
+              matched := m,
+              target := t,
+              field := f,
+              authority := a,
+              member := m1,
+              number := i5,
+              digits := b4,
+              space := b5,
+              value_started := b6,
+              length := o,
+              coded := b7,
+              named := b8,
+              chunked := b9,
+              other_coding := b10,
+              close := b11,
+              keep_alive := b12,
+              hosts := i6,
+              out := o1
+            }, inputs1)
+
+/-- Trait implementation: [http_protocols::http1::{impl fictionet_core::SM<u8> for http_protocols::http1::Message<CAP>}]
+    Source: 'protocols/src/http1.rs', lines 1037:0-1081:1 -/
+@[reducible]
+def http1.Message.Insts.Fictionet_coreSMU8 (CAP : Std.Usize) :
+  fictionet_core.SM (http1.Message CAP) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => http1.Message.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [http_protocols::http1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::http1::Event>, http_protocols::http1::Error>> for http_protocols::http1::Message<CAP>}::next]:
+    Source: 'protocols/src/http1.rs', lines 1083:4-1085:5
+    Visibility: public -/
+def http1.Message.Insts.Fictionet_coreSourceResultFedEventError.next
+  {CAP : Std.Usize} (self : http1.Message CAP) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed http1.Event)
+    http1.Error)) × (http1.Message CAP))
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [http_protocols::http1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::http1::Event>, http_protocols::http1::Error>> for http_protocols::http1::Message<CAP>}]
+    Source: 'protocols/src/http1.rs', lines 1082:0-1086:1 -/
+@[reducible]
+def http1.Message.Insts.Fictionet_coreSourceResultFedEventError (CAP :
+  Std.Usize) : fictionet_core.Source (http1.Message CAP) (core.result.Result
+  (fictionet_codec.parse.Fed http1.Event) http1.Error) := {
+  next := http1.Message.Insts.Fictionet_coreSourceResultFedEventError.next
+}
+
+/-- [http_protocols::http1::{impl fictionet_codec::parse::Parse<http_protocols::http1::Event, http_protocols::http1::Error> for http_protocols::http1::Message<CAP>}::end]:
+    Source: 'protocols/src/http1.rs', lines 1090:4-1101:5
+    Visibility: public -/
+def http1.Message.Insts.Fictionet_codecParseParseEventError.end
+  {CAP : Std.Usize} (self : http1.Message CAP) :
+  Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
+  := do
+  match self.state with
+  | http1.State.Start =>
+    if self.position = self.line_start
+    then
+      if self.cr
+      then ok (core.result.Result.Err http1.Error.Cut, self)
+      else ok (core.result.Result.Ok (), self)
+    else ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.Fields => ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.Length _ => ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.ChunkSize => ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.ChunkData _ =>
+    ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.ChunkCr => ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.ChunkLf => ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.Trailers => ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.ToEnd =>
+    let b := core.option.Option.is_none self.out
+    if b
+    then
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            state := http1.State.Done,
+            out :=
+              (some
+                (core.result.Result.Ok
+                (fictionet_codec.parse.Fed.Last
+                http1.Event.End)))
+        })
+    else ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.Ending =>
+    let b := core.option.Option.is_none self.out
+    if b
+    then
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            state := http1.State.Done,
+            out :=
+              (some
+                (core.result.Result.Ok
+                (fictionet_codec.parse.Fed.Last
+                http1.Event.End)))
+        })
+    else ok (core.result.Result.Err http1.Error.Cut, self)
+  | http1.State.Done => ok (core.result.Result.Ok (), self)
+
+/-- [http_protocols::http2::HEADER_LEN]
+    Source: 'protocols/src/http2.rs', lines 12:0-12:32
+    Visibility: public -/
+@[global_simps, irreducible] def http2.HEADER_LEN : Std.Usize := 9#usize
+
+/-- [http_protocols::http2::MAX_FRAME_SIZE]
+    Source: 'protocols/src/http2.rs', lines 13:0-13:44
+    Visibility: public -/
+@[global_simps, irreducible]
+def http2.MAX_FRAME_SIZE : Std.Usize := 16777215#usize
+
+/-- [http_protocols::http2::DEFAULT_FRAME_SIZE]
+    Source: 'protocols/src/http2.rs', lines 14:0-14:44
+    Visibility: public -/
+@[global_simps, irreducible]
+def http2.DEFAULT_FRAME_SIZE : Std.Usize := 16384#usize
+
+/-- [http_protocols::http2::MAX_WINDOW]
+    Source: 'protocols/src/http2.rs', lines 15:0-15:40
+    Visibility: public -/
+@[global_simps, irreducible] def http2.MAX_WINDOW : Std.U32 := 2147483647#u32
+
+/-- [http_protocols::http2::Error]
+    Source: 'protocols/src/http2.rs', lines 57:0-70:1
+    Visibility: public -/
+@[discriminant isize]
+inductive http2.Error where
+| Cut : http2.Error
+| Preface : http2.Error
+| Length : http2.Error
+| Stream : http2.Error
+| Padding : http2.Error
+| PaddingOctets : http2.Error
+| Priority : http2.Error
+| Flags : http2.Error
+| Setting : http2.Error
+| Window : http2.Error
+| Kind : http2.Error
+| Shape : fictionet_codec.error.Flaw → http2.Error
+
+/-- [http_protocols::http2::valid_setting]:
+    Source: 'protocols/src/http2.rs', lines 107:0-114:1 -/
+def http2.valid_setting (id : Std.U16) (value : Std.U32) : Result Bool := do
+  match id with
+  | 2#uscalar => ok (value <= 1#u32)
+  | 8#uscalar => ok (value <= 1#u32)
+  | 4#uscalar => ok (value <= http2.MAX_WINDOW)
+  | 5#uscalar =>
+    let i ← lift (UScalar.cast .U32 http2.DEFAULT_FRAME_SIZE)
+    if value >= i
+    then
+      let i1 ← lift (UScalar.cast .U32 http2.MAX_FRAME_SIZE)
+      ok (value <= i1)
+    else ok false
+  | _ => ok true
+
+/-- [http_protocols::http2::FrameHeader]
+    Source: 'protocols/src/http2.rs', lines 120:0-125:1
+    Visibility: public -/
+structure http2.FrameHeader where
+  length : Std.U32
+  kind : Std.U8
+  flags : Std.U8
+  stream : Std.U32
+
+/-- [http_protocols::http2::defined_flags]:
+    Source: 'protocols/src/http2.rs', lines 126:0-136:1 -/
+def http2.defined_flags (kind : Std.U8) : Result Std.U8 := do
+  match kind with
+  | 0#uscalar => ok 9#u8
+  | 1#uscalar => ok 45#u8
+  | 4#uscalar => ok 1#u8
+  | 6#uscalar => ok 1#u8
+  | 5#uscalar => ok 12#u8
+  | 9#uscalar => ok 4#u8
+  | 2#uscalar => ok 0#u8
+  | 3#uscalar => ok 0#u8
+  | 7#uscalar => ok 0#u8
+  | 8#uscalar => ok 0#u8
+  | _ => ok 255#u8
+
+/-- [http_protocols::http2::HeaderParser]
+    Source: 'protocols/src/http2.rs', lines 207:0-212:1
+    Visibility: public -/
+structure http2.HeaderParser where
+  header : http2.FrameHeader
+  read : Std.U8
+  given : Bool
+  out : Option (core.result.Result (fictionet_codec.parse.Fed
+    http2.FrameHeader) http2.Error)
+
+/-- [http_protocols::http2::{http_protocols::http2::FrameHeader}::parser]:
+    Source: 'protocols/src/http2.rs', lines 138:4-150:5
+    Visibility: public -/
+def http2.FrameHeader.parser : Result http2.HeaderParser := do
+  ok
+    {
+      header :=
+        { length := 0#u32, kind := 0#u8, flags := 0#u8, stream := 0#u32 },
+      read := 0#u8,
+      given := false,
+      out := none
+    }
+
+/-- [http_protocols::http2::{http_protocols::http2::FrameHeader}::emitter]:
+    Source: 'protocols/src/http2.rs', lines 151:4-166:5
+    Visibility: public -/
+def http2.FrameHeader.emitter
+  (self : http2.FrameHeader) :
+  Result (core.result.Result (fictionet_codec.emit.PutArray 9#usize)
+    http2.Error)
+  := do
+  let i ← lift (UScalar.cast .U32 http2.MAX_FRAME_SIZE)
+  if self.length > i
+  then ok (core.result.Result.Err http2.Error.Length)
+  else
+    if self.stream > http2.MAX_WINDOW
+    then ok (core.result.Result.Err http2.Error.Stream)
+    else
+      let i1 ← http2.defined_flags self.kind
+      let i2 ← lift (~~~ i1)
+      let i3 ← lift (self.flags &&& i2)
+      if i3 != 0#u8
+      then ok (core.result.Result.Err http2.Error.Flags)
+      else
+        let a ← lift (core.num.U32.to_be_bytes self.length)
+        let a1 ← Array.index_usize a 1#usize
+        let b ← Array.index_usize a 2#usize
+        let c ← Array.index_usize a 3#usize
+        let a2 ← lift (core.num.U32.to_be_bytes self.stream)
+        let s0 ← Array.index_usize a2 0#usize
+        let s1 ← Array.index_usize a2 1#usize
+        let s2 ← Array.index_usize a2 2#usize
+        let s3 ← Array.index_usize a2 3#usize
+        let pa ←
+          fictionet_codec.emit.PutArray.new
+            (Array.make 9#usize [
+              a1, b, c, self.kind, self.flags, s0, s1, s2, s3
+              ])
+        ok (core.result.Result.Ok pa)
+
+/-- [http_protocols::http2::{http_protocols::http2::FrameHeader}::fields]:
+    Source: 'protocols/src/http2.rs', lines 167:4-204:5 -/
+def http2.FrameHeader.fields
+  (self : http2.FrameHeader) :
+  Result (core.result.Result Std.Usize http2.Error)
+  := do
+  if self.stream > http2.MAX_WINDOW
+  then ok (core.result.Result.Err http2.Error.Stream)
+  else
+    let stream ←
+      if 0#u8 <= self.kind
+      then
+        if self.kind <= 3#u8
+        then
+          if self.stream = 0#u32
+          then ok (core.result.Result.Err http2.Error.Stream)
+          else ok (core.result.Result.Ok ())
+        else
+          match self.kind with
+          | 5#uscalar =>
+            if self.stream = 0#u32
+            then ok (core.result.Result.Err http2.Error.Stream)
+            else ok (core.result.Result.Ok ())
+          | 9#uscalar =>
+            if self.stream = 0#u32
+            then ok (core.result.Result.Err http2.Error.Stream)
+            else ok (core.result.Result.Ok ())
+          | 4#uscalar =>
+            if self.stream != 0#u32
+            then ok (core.result.Result.Err http2.Error.Stream)
+            else ok (core.result.Result.Ok ())
+          | 6#uscalar =>
+            if self.stream != 0#u32
+            then ok (core.result.Result.Err http2.Error.Stream)
+            else ok (core.result.Result.Ok ())
+          | 7#uscalar =>
+            if self.stream != 0#u32
+            then ok (core.result.Result.Err http2.Error.Stream)
+            else ok (core.result.Result.Ok ())
+          | _ => ok (core.result.Result.Ok ())
+      else
+        match self.kind with
+        | 5#uscalar =>
+          if self.stream = 0#u32
+          then ok (core.result.Result.Err http2.Error.Stream)
+          else ok (core.result.Result.Ok ())
+        | 9#uscalar =>
+          if self.stream = 0#u32
+          then ok (core.result.Result.Err http2.Error.Stream)
+          else ok (core.result.Result.Ok ())
+        | 4#uscalar =>
+          if self.stream != 0#u32
+          then ok (core.result.Result.Err http2.Error.Stream)
+          else ok (core.result.Result.Ok ())
+        | 6#uscalar =>
+          if self.stream != 0#u32
+          then ok (core.result.Result.Err http2.Error.Stream)
+          else ok (core.result.Result.Ok ())
+        | 7#uscalar =>
+          if self.stream != 0#u32
+          then ok (core.result.Result.Err http2.Error.Stream)
+          else ok (core.result.Result.Ok ())
+        | _ => ok (core.result.Result.Ok ())
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch stream
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let shape ←
+        match self.kind with
+        | 2#uscalar =>
+          if self.length != 5#u32
+          then ok (core.result.Result.Err http2.Error.Length)
+          else ok (core.result.Result.Ok ())
+        | 3#uscalar =>
+          if self.length != 4#u32
+          then ok (core.result.Result.Err http2.Error.Length)
+          else ok (core.result.Result.Ok ())
+        | 8#uscalar =>
+          if self.length != 4#u32
+          then ok (core.result.Result.Err http2.Error.Length)
+          else ok (core.result.Result.Ok ())
+        | 4#uscalar =>
+          do
+          let i ← lift (self.flags &&& 1#u8)
+          if i != 0#u8
+          then
+            if self.length != 0#u32
+            then ok (core.result.Result.Err http2.Error.Length)
+            else
+              let i1 ← lift (self.flags &&& 1#u8)
+              if i1 = 0#u8
+              then
+                let b ← core.num.U32.is_multiple_of self.length 6#u32
+                if b
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err http2.Error.Length)
+              else ok (core.result.Result.Ok ())
+          else
+            let i1 ← lift (self.flags &&& 1#u8)
+            if i1 = 0#u8
+            then
+              let b ← core.num.U32.is_multiple_of self.length 6#u32
+              if b
+              then ok (core.result.Result.Ok ())
+              else ok (core.result.Result.Err http2.Error.Length)
+            else ok (core.result.Result.Ok ())
+        | 6#uscalar =>
+          if self.length != 8#u32
+          then ok (core.result.Result.Err http2.Error.Length)
+          else ok (core.result.Result.Ok ())
+        | 7#uscalar =>
+          if self.length < 8#u32
+          then ok (core.result.Result.Err http2.Error.Length)
+          else ok (core.result.Result.Ok ())
+        | _ => ok (core.result.Result.Ok ())
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch shape
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let i ← lift (UScalar.cast .U32 http2.MAX_FRAME_SIZE)
+        if self.length > i
+        then ok (core.result.Result.Err http2.Error.Length)
+        else
+          let b ←
+            match self.kind with
+            | 0#uscalar => ok true
+            | 1#uscalar => ok true
+            | 5#uscalar => ok true
+            | _ => ok false
+          let b1 ←
+            if b
+            then do
+                 let i1 ← lift (self.flags &&& 8#u8)
+                 ok (i1 != 0#u8)
+            else ok false
+          let pad ← lift (core.convert.num.FromUsizeBool.from b1)
+          let fields ←
+            match self.kind with
+            | 0#uscalar => ok pad
+            | 1#uscalar =>
+              do
+              let i1 ← lift (self.flags &&& 32#u8)
+              let i2 ← if i1 != 0#u8
+                         then ok 5#usize
+                         else ok 0#usize
+              ok (core.num.Usize.saturating_add pad i2)
+            | 2#uscalar => ok 5#usize
+            | 3#uscalar => ok 4#usize
+            | 8#uscalar => ok 4#usize
+            | 5#uscalar => ok (core.num.Usize.saturating_add pad 4#usize)
+            | 6#uscalar => ok 8#usize
+            | 7#uscalar => ok 8#usize
+            | _ => ok 0#usize
+          let i1 ← lift (UScalar.cast .Usize self.length)
+          if i1 < fields
+          then ok (core.result.Result.Err http2.Error.Length)
+          else ok (core.result.Result.Ok fields)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.Usize (core.convert.FromSame http2.Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame http2.Error) residual
+
+/-- [http_protocols::http2::{http_protocols::http2::HeaderParser}::byte]:
+    Source: 'protocols/src/http2.rs', lines 214:4-227:5 -/
+def http2.HeaderParser.byte
+  (self : http2.HeaderParser) (byte : Std.U8) : Result http2.HeaderParser := do
+  let (i, i1, i2, i3) ←
+    if 0#u8 <= self.read
+    then
+      if self.read <= 2#u8
+      then
+        do
+        let i4 ← self.header.length <<< 8#i32
+        let i5 ← lift (core.convert.num.FromU32U8.from byte)
+        let i6 ← lift (i4 ||| i5)
+        ok (i6, self.header.kind, self.header.flags, self.header.stream)
+      else
+        do
+        let (i4, i5, i6) ←
+          match self.read with
+          | 3#uscalar => ok (byte, self.header.flags, self.header.stream)
+          | 4#uscalar => ok (self.header.kind, byte, self.header.stream)
+          | _ =>
+            do
+            let i7 ← self.header.stream <<< 8#i32
+            let i8 ← lift (core.convert.num.FromU32U8.from byte)
+            let i9 ← lift (i7 ||| i8)
+            ok (self.header.kind, self.header.flags, i9)
+        ok (self.header.length, i4, i5, i6)
+    else
+      do
+      let (i4, i5, i6) ←
+        match self.read with
+        | 3#uscalar => ok (byte, self.header.flags, self.header.stream)
+        | 4#uscalar => ok (self.header.kind, byte, self.header.stream)
+        | _ =>
+          do
+          let i7 ← self.header.stream <<< 8#i32
+          let i8 ← lift (core.convert.num.FromU32U8.from byte)
+          let i9 ← lift (i7 ||| i8)
+          ok (self.header.kind, self.header.flags, i9)
+      ok (self.header.length, i4, i5, i6)
+  let i4 ← lift (core.num.U8.saturating_add self.read 1#u8)
+  let i5 ← lift (UScalar.cast .U8 http2.HEADER_LEN)
+  if i4 = i5
+  then
+    let i6 ← lift (i3 &&& http2.MAX_WINDOW)
+    ok
+      {
+        header := { length := i, kind := i1, flags := i2, stream := i6 },
+        read := i4,
+        given := true,
+        out :=
+          (some
+            (core.result.Result.Ok
+            (fictionet_codec.parse.Fed.Last
+            { length := i, kind := i1, flags := i2, stream := i6 })))
+      }
+  else
+    ok
+      {
+        self
+          with
+          header := { length := i, kind := i1, flags := i2, stream := i3 },
+          read := i4
+      }
+
+/-- [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}::step]: loop body 0:
+    Source: 'protocols/src/http2.rs', lines 235:8-241:9
+    Visibility: public -/
+@[rust_loop_body]
+def http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop.body
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (fh : http2.FrameHeader) (i : Std.U8) (b : Bool)
+  (o : Option (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
+  http2.Error)) (did : Bool) :
+  Result (ControlFlow (I × http2.FrameHeader × Std.U8 × Bool × (Option
+    (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
+    http2.Error)) × Bool) (http2.FrameHeader × Std.U8 × Bool × (Option
+    (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
+    http2.Error)) × I × Bool))
+  := do
+  let (o1, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
+  match o1 with
+  | none => ok (done (fh, i, b, o, inputs1, did))
+  | some byte =>
+    let self ←
+      http2.HeaderParser.byte { header := fh, read := i, given := b, out := o }
+        byte
+    if self.given
+    then
+      ok (done (self.header, self.read, self.given, self.out, inputs1, true))
+    else
+      ok (cont (inputs1, self.header, self.read, self.given, self.out, true))
+
+/-- [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}::step]: loop 0:
+    Source: 'protocols/src/http2.rs', lines 235:8-241:9
+    Visibility: public -/
+@[rust_loop]
+def http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (fh : http2.FrameHeader) (i : Std.U8) (b : Bool)
+  (o : Option (core.result.Result (fictionet_codec.parse.Fed http2.FrameHeader)
+  http2.Error)) (did : Bool) :
+  Result (http2.FrameHeader × Std.U8 × Bool × (Option (core.result.Result
+    (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error)) × I × Bool)
+  := do
+  loop
+    (fun (inputs1, fh1, i1, b1, o1, did1) =>
+      http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop.body
+      fictionet_coreSourceIU8Inst inputs1 fh1 i1 b1 o1 did1)
+    (inputs, fh, i, b, o, did)
+
+/-- [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}::step]:
+    Source: 'protocols/src/http2.rs', lines 230:4-243:5
+    Visibility: public -/
+def http2.HeaderParser.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : http2.HeaderParser) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × http2.HeaderParser × I)
+  := do
+  if self.given
+  then ok (none, self, inputs)
+  else
+    let (fh, i, b, o, inputs1, did) ←
+      http2.HeaderParser.Insts.Fictionet_coreSMU8.step_loop
+        fictionet_coreSourceIU8Inst inputs self.header self.read self.given
+        self.out false
+    if did
+    then
+      ok (some now, { header := fh, read := i, given := b, out := o }, inputs1)
+    else ok (none, { header := fh, read := i, given := b, out := o }, inputs1)
+
+/-- Trait implementation: [http_protocols::http2::{impl fictionet_core::SM<u8> for http_protocols::http2::HeaderParser}]
+    Source: 'protocols/src/http2.rs', lines 229:0-244:1 -/
+@[reducible]
+def http2.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
+  http2.HeaderParser Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => http2.HeaderParser.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [http_protocols::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::http2::FrameHeader>, http_protocols::http2::Error>> for http_protocols::http2::HeaderParser}::next]:
+    Source: 'protocols/src/http2.rs', lines 246:4-248:5
+    Visibility: public -/
+def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
+  (self : http2.HeaderParser) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
+    http2.FrameHeader) http2.Error)) × http2.HeaderParser)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [http_protocols::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::http2::FrameHeader>, http_protocols::http2::Error>> for http_protocols::http2::HeaderParser}]
+    Source: 'protocols/src/http2.rs', lines 245:0-249:1 -/
+@[reducible]
+def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError :
+  fictionet_core.Source http2.HeaderParser (core.result.Result
+  (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error) := {
+  next :=
+    http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
+}
+
+/-- [http_protocols::http2::{impl fictionet_codec::parse::Parse<http_protocols::http2::FrameHeader, http_protocols::http2::Error> for http_protocols::http2::HeaderParser}::end]:
+    Source: 'protocols/src/http2.rs', lines 253:4-259:5
+    Visibility: public -/
+def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end
+  (self : http2.HeaderParser) :
+  Result ((core.result.Result Unit http2.Error) × http2.HeaderParser)
+  := do
+  if self.read = 0#u8
+  then ok (core.result.Result.Ok (), self)
+  else
+    if self.given
+    then ok (core.result.Result.Ok (), self)
+    else ok (core.result.Result.Err http2.Error.Cut, self)
+
 /-- Trait implementation: [http_protocols::huffman::{impl fictionet_core::SM<u8> for http_protocols::huffman::Decode}]
-    Source: 'protocols/src/huffman.rs', lines 143:0-183:1 -/
+    Source: 'protocols/src/huffman.rs', lines 144:0-184:1 -/
 @[reducible]
 def huffman.Decode.Insts.Fictionet_coreSMU8 : fictionet_core.SM huffman.Decode
   Std.U8 := {
@@ -1626,18 +8587,8 @@ def huffman.Decode.Insts.Fictionet_coreSMU8 : fictionet_core.SM huffman.Decode
     fictionet_coreSourcePU8Inst
 }
 
-/-- [http_protocols::huffman::{impl fictionet_core::Source<core::result::Result<u8, http_protocols::huffman::Error>> for http_protocols::huffman::Decode}::next]:
-    Source: 'protocols/src/huffman.rs', lines 186:4-188:5
-    Visibility: public -/
-def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
-  (self : huffman.Decode) :
-  Result ((Option (core.result.Result Std.U8 huffman.Error)) × huffman.Decode)
-  := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
-
 /-- Trait implementation: [http_protocols::huffman::{impl fictionet_core::Source<core::result::Result<u8, http_protocols::huffman::Error>> for http_protocols::huffman::Decode}]
-    Source: 'protocols/src/huffman.rs', lines 185:0-189:1 -/
+    Source: 'protocols/src/huffman.rs', lines 186:0-190:1 -/
 @[reducible]
 def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error :
   fictionet_core.Source huffman.Decode (core.result.Result Std.U8
@@ -1646,7 +8597,7 @@ def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error :
 }
 
 /-- [http_protocols::huffman::Encode]
-    Source: 'protocols/src/huffman.rs', lines 192:0-196:1
+    Source: 'protocols/src/huffman.rs', lines 193:0-197:1
     Visibility: public -/
 structure huffman.Encode where
   rest : Slice Std.U8
@@ -1654,138 +8605,159 @@ structure huffman.Encode where
   bits : Std.U32
 
 /-- [http_protocols::huffman::{http_protocols::huffman::Encode<'a>}::new]:
-    Source: 'protocols/src/huffman.rs', lines 199:4-205:5
+    Source: 'protocols/src/huffman.rs', lines 200:4-206:5
     Visibility: public -/
 def huffman.Encode.new (plain : Slice Std.U8) : Result huffman.Encode := do
   ok { rest := plain, pending := 0#u64, bits := 0#u32 }
 
-/-- [http_protocols::prefix_int::mask]:
-    Source: 'protocols/src/prefix_int.rs', lines 18:0-24:1 -/
-def prefix_int.mask («prefix» : Std.U8) : Result Std.U8 := do
-  match «prefix» with
-  | 0#uscalar => ok 1#u8
-  | 1#uscalar => ok 1#u8
-  | _ =>
-    if 2#u8 <= «prefix»
-    then
-      if «prefix» <= 7#u8
-      then let i ← 1#u8 <<< «prefix»
-           ok (core.num.U8.wrapping_sub i 1#u8)
-      else ok 255#u8
-    else ok 255#u8
-
-/-- [http_protocols::prefix_int::{http_protocols::prefix_int::Integer}::take]:
-    Source: 'protocols/src/prefix_int.rs', lines 47:4-77:5 -/
-def prefix_int.Integer.take
-  (self : prefix_int.Integer) (byte : Std.U8) :
-  Result ((core.result.Result (Option Std.U64) prefix_int.Error) ×
-    prefix_int.Integer)
-  := do
-  match self.shift with
-  | none =>
-    let mask ← prefix_int.mask self.prefix
-    let low ← lift (byte &&& mask)
-    let i ← lift (core.convert.num.FromU64U8.from low)
-    if low != mask
-    then
-      ok (core.result.Result.Ok (some i),
-        { self with value := i, given := true })
-    else
-      ok (core.result.Result.Ok none,
-        { self with value := i, shift := (some 0#u8) })
-  | some shift =>
-    if shift > 63#u8
-    then ok (core.result.Result.Err prefix_int.Error.Overflow, self)
-    else
-      let i ← lift (byte &&& 127#u8)
-      let low ← lift (core.convert.num.FromU64U8.from i)
-      let placed ← low <<< shift
-      let i1 ← placed >>> shift
-      if i1 != low
-      then ok (core.result.Result.Err prefix_int.Error.Overflow, self)
-      else
-        let o ← lift (U64.checked_add self.value placed)
-        match o with
-        | none => ok (core.result.Result.Err prefix_int.Error.Overflow, self)
-        | some value =>
-          let i2 ← lift (byte &&& 128#u8)
-          if i2 = 0#u8
-          then ok (core.result.Result.Ok o, { self with value, given := true })
-          else
-            let i3 ← lift (core.num.U8.saturating_add shift 7#u8)
-            ok (core.result.Result.Ok none,
-              { self with value, shift := (some i3) })
-
-/-- [http_protocols::prefix_int::{impl fictionet_core::SM<u8> for http_protocols::prefix_int::Integer}::step]: loop body 0:
-    Source: 'protocols/src/prefix_int.rs', lines 86:8-100:9
+/-- [http_protocols::huffman::{impl fictionet_codec::emit::Emit for http_protocols::huffman::Encode<'_0>}::emit]: loop body 1:
+    Source: 'protocols/src/huffman.rs', lines 216:12-230:13
     Visibility: public -/
 @[rust_loop_body]
-def prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop.body
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : prefix_int.Integer) (did : Bool) :
-  Result (ControlFlow (I × prefix_int.Integer × Bool) (prefix_int.Integer ×
-    I × Bool))
+def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0_loop0.body
+  (s : Slice Std.U8) (i : Std.U64) (i1 : Std.U32) :
+  Result (ControlFlow ((Slice Std.U8) × Std.U64 × Std.U32) ((Slice Std.U8) ×
+    Std.U64 × Std.U32))
   := do
-  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-  match o with
-  | none => ok (done (self, inputs1, did))
-  | some byte =>
-    let (r, self1) ← prefix_int.Integer.take self byte
-    match r with
-    | core.result.Result.Ok o1 =>
-      match o1 with
-      | none => ok (cont (inputs1, self1, true))
-      | some value =>
-        ok (done
-          ({
-             self1
-               with
-               out :=
-                 (some
-                   (core.result.Result.Ok
-                   (fictionet_codec.parse.Fed.Last
-                   value)))
-           }, inputs1, true))
-    | core.result.Result.Err error =>
-      ok (done
-        ({
-           self1
-             with
-             given := true, out := (some (core.result.Result.Err error))
-         }, inputs1, true))
+  if i1 < 8#u32
+  then
+    let b ← core.slice.Slice.is_empty s
+    if b
+    then ok (done (s, i, i1))
+    else
+      let byte ← Slice.index_usize s 0#usize
+      let rest ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) s
+          { start := 1#usize }
+      let index ← lift (core.convert.num.FromUsizeU8.from byte)
+      let h ← huffman.HUFFMAN
+      let s1 ← lift (Array.to_slice h.codes)
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U32) s1
+          index
+      let s2 ← lift (Array.to_slice huffman.LENGTHS)
+      let o1 ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s2
+          index
+      match o with
+      | none => ok (done (s, i, i1))
+      | some code =>
+        match o1 with
+        | none => ok (done (s, i, i1))
+        | some length =>
+          let i2 ← i <<< length
+          let i3 ← lift (core.convert.num.FromU64U32.from code)
+          let i4 ← lift (i2 ||| i3)
+          let i5 ← lift (core.convert.num.FromU32U8.from length)
+          let i6 ← lift (core.num.U32.saturating_add i1 i5)
+          ok (cont (rest, i4, i6))
+  else ok (done (s, i, i1))
 
-/-- [http_protocols::prefix_int::{impl fictionet_core::SM<u8> for http_protocols::prefix_int::Integer}::step]: loop 0:
-    Source: 'protocols/src/prefix_int.rs', lines 86:8-100:9
+/-- [http_protocols::huffman::{impl fictionet_codec::emit::Emit for http_protocols::huffman::Encode<'_0>}::emit]: loop 1:
+    Source: 'protocols/src/huffman.rs', lines 216:12-230:13
     Visibility: public -/
 @[rust_loop]
-def prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : prefix_int.Integer) (did : Bool) :
-  Result (prefix_int.Integer × I × Bool)
+def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0_loop0
+  (s : Slice Std.U8) (i : Std.U64) (i1 : Std.U32) :
+  Result ((Slice Std.U8) × Std.U64 × Std.U32)
   := do
   loop
-    (fun (inputs1, self1, did1) =>
-      prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop.body
-      fictionet_coreSourceIU8Inst inputs1 self1 did1)
-    (inputs, self, did)
+    (fun (s1, i2, i3) =>
+      huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0_loop0.body s1 i2
+      i3)
+    (s, i, i1)
 
-/-- [http_protocols::prefix_int::{impl fictionet_core::SM<u8> for http_protocols::prefix_int::Integer}::step]:
-    Source: 'protocols/src/prefix_int.rs', lines 81:4-102:5
+/-- [http_protocols::huffman::{impl fictionet_codec::emit::Emit for http_protocols::huffman::Encode<'_0>}::emit]: loop body 0:
+    Source: 'protocols/src/huffman.rs', lines 212:8-243:9
     Visibility: public -/
-def prefix_int.Integer.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : prefix_int.Integer) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × prefix_int.Integer × I)
+@[rust_loop_body]
+def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0.body
+  (s : Slice Std.U8) (i : Std.U64) (i1 : Std.U32) (out : Slice Std.U8)
+  (written : Std.Usize) :
+  Result (ControlFlow ((Slice Std.U8) × Std.U64 × Std.U32 × (Slice Std.U8)
+    × Std.Usize) ((Slice Std.U8) × Std.U64 × Std.U32 × (Slice Std.U8) ×
+    Std.Usize))
   := do
-  if self.given
-  then ok (none, self, inputs)
-  else
-    let (self1, inputs1, did) ←
-      prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop
-        fictionet_coreSourceIU8Inst inputs self false
-    if did
-    then ok (some now, self1, inputs1)
-    else ok (none, self1, inputs1)
+  let i2 := Slice.len out
+  if written < i2
+  then
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+        out written
+    match o with
+    | none => let out1 := get_mut_back none
+              ok (done (s, i, i1, out1, written))
+    | some _ =>
+      let (s1, i3, i4) ←
+        huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0_loop0 s i i1
+      if i4 >= 8#u32
+      then
+        let i5 ← lift (core.num.U32.saturating_sub i4 8#u32)
+        let i6 ← i3 >>> i5
+        let slot ← lift (UScalar.cast .U8 i6)
+        let i7 ← 1#u64 <<< i5
+        let i8 ← lift (core.num.U64.wrapping_sub i7 1#u64)
+        let i9 ← lift (i3 &&& i8)
+        let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
+        let out1 := get_mut_back (some slot)
+        ok (cont (s1, i9, i5, out1, written1))
+      else
+        if i4 > 0#u32
+        then
+          let i5 ← lift (core.num.U32.saturating_sub 8#u32 i4)
+          let i6 ← i3 <<< i5
+          let i7 ← lift (UScalar.cast .U8 i6)
+          let i8 ← 255#u8 >>> i4
+          let slot ← lift (i7 ||| i8)
+          let i9 ← 1#u64 <<< 0#u32
+          let i10 ← lift (core.num.U64.wrapping_sub i9 1#u64)
+          let i11 ← lift (i3 &&& i10)
+          let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
+          let out1 := get_mut_back (some slot)
+          ok (cont (s1, i11, 0#u32, out1, written1))
+        else let out1 := get_mut_back o
+             ok (done (s1, i3, i4, out1, written))
+  else ok (done (s, i, i1, out, written))
+
+/-- [http_protocols::huffman::{impl fictionet_codec::emit::Emit for http_protocols::huffman::Encode<'_0>}::emit]: loop 0:
+    Source: 'protocols/src/huffman.rs', lines 212:8-243:9
+    Visibility: public -/
+@[rust_loop]
+def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0
+  (s : Slice Std.U8) (i : Std.U64) (i1 : Std.U32) (out : Slice Std.U8)
+  (written : Std.Usize) :
+  Result ((Slice Std.U8) × Std.U64 × Std.U32 × (Slice Std.U8) × Std.Usize)
+  := do
+  loop
+    (fun (s1, i2, i3, out1, written1) =>
+      huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0.body s1 i2 i3
+      out1 written1)
+    (s, i, i1, out, written)
+
+/-- [http_protocols::huffman::{impl fictionet_codec::emit::Emit for http_protocols::huffman::Encode<'_0>}::emit]:
+    Source: 'protocols/src/huffman.rs', lines 210:4-245:5
+    Visibility: public -/
+def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit
+  (self : huffman.Encode) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × huffman.Encode × (Slice Std.U8))
+  := do
+  let (s, i, i1, out1, written) ←
+    huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop0 self.rest
+      self.pending self.bits out 0#usize
+  let b ← core.slice.Slice.is_empty s
+  if b
+  then
+    ok ((written, i1 = 0#u32), { rest := s, pending := i, bits := i1 }, out1)
+  else ok ((written, false), { rest := s, pending := i, bits := i1 }, out1)
+
+/-- Trait implementation: [http_protocols::huffman::{impl fictionet_codec::emit::Emit for http_protocols::huffman::Encode<'_0>}]
+    Source: 'protocols/src/huffman.rs', lines 209:0-246:1 -/
+@[reducible]
+def huffman.Encode.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
+  huffman.Encode := {
+  emit := huffman.Encode.Insts.Fictionet_codecEmitEmit.emit
+}
 
 /-- Trait implementation: [http_protocols::prefix_int::{impl fictionet_core::SM<u8> for http_protocols::prefix_int::Integer}]
     Source: 'protocols/src/prefix_int.rs', lines 80:0-103:1 -/
@@ -1796,17 +8768,6 @@ def prefix_int.Integer.Insts.Fictionet_coreSMU8 : fictionet_core.SM
     Std.U8) => prefix_int.Integer.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourcePU8Inst
 }
-
-/-- [http_protocols::prefix_int::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, http_protocols::prefix_int::Error>> for http_protocols::prefix_int::Integer}::next]:
-    Source: 'protocols/src/prefix_int.rs', lines 106:4-108:5
-    Visibility: public -/
-def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-  (self : prefix_int.Integer) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed Std.U64)
-    prefix_int.Error)) × prefix_int.Integer)
-  := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
 
 /-- Trait implementation: [http_protocols::prefix_int::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, http_protocols::prefix_int::Error>> for http_protocols::prefix_int::Integer}]
     Source: 'protocols/src/prefix_int.rs', lines 105:0-109:1 -/
@@ -1924,5 +8885,77 @@ def prefix_int.PutInteger.next
         let i ← lift (UScalar.cast .U8 rest)
         ok (some i, { first := o1, rest := none })
   | some _ => ok (o, { self with first := o1 })
+
+/-- [http_protocols::prefix_int::{http_protocols::prefix_int::PutInteger}::write]: loop body 0:
+    Source: 'protocols/src/prefix_int.rs', lines 189:8-198:9 -/
+@[rust_loop_body]
+def prefix_int.PutInteger.write_loop.body
+  (self : prefix_int.PutInteger) (out : Slice Std.U8) (written : Std.Usize) :
+  Result (ControlFlow (prefix_int.PutInteger × (Slice Std.U8) × Std.Usize)
+    (prefix_int.PutInteger × (Slice Std.U8) × Std.Usize))
+  := do
+  let i := Slice.len out
+  if written < i
+  then
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+        out written
+    match o with
+    | none => let out1 := get_mut_back none
+              ok (done (self, out1, written))
+    | some _ =>
+      let (o1, self1) ← prefix_int.PutInteger.next self
+      match o1 with
+      | none => let out1 := get_mut_back o
+                ok (done (self1, out1, written))
+      | some _ =>
+        let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
+        let out1 := get_mut_back o1
+        ok (cont (self1, out1, written1))
+  else ok (done (self, out, written))
+
+/-- [http_protocols::prefix_int::{http_protocols::prefix_int::PutInteger}::write]: loop 0:
+    Source: 'protocols/src/prefix_int.rs', lines 189:8-198:9 -/
+@[rust_loop]
+def prefix_int.PutInteger.write_loop
+  (self : prefix_int.PutInteger) (out : Slice Std.U8) (written : Std.Usize) :
+  Result (prefix_int.PutInteger × (Slice Std.U8) × Std.Usize)
+  := do
+  loop
+    (fun (self1, out1, written1) => prefix_int.PutInteger.write_loop.body self1
+      out1 written1)
+    (self, out, written)
+
+/-- [http_protocols::prefix_int::{http_protocols::prefix_int::PutInteger}::write]:
+    Source: 'protocols/src/prefix_int.rs', lines 187:4-200:5 -/
+def prefix_int.PutInteger.write
+  (self : prefix_int.PutInteger) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × prefix_int.PutInteger × (Slice Std.U8))
+  := do
+  let (self1, out1, written) ←
+    prefix_int.PutInteger.write_loop self out 0#usize
+  let b := core.option.Option.is_none self1.first
+  if b
+  then
+    let b1 := core.option.Option.is_none self1.rest
+    ok ((written, b1), self1, out1)
+  else ok ((written, false), self1, out1)
+
+/-- [http_protocols::prefix_int::{impl fictionet_codec::emit::Emit for http_protocols::prefix_int::PutInteger}::emit]:
+    Source: 'protocols/src/prefix_int.rs', lines 204:4-206:5
+    Visibility: public -/
+def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
+  (self : prefix_int.PutInteger) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × prefix_int.PutInteger × (Slice Std.U8))
+  := do
+  prefix_int.PutInteger.write self out
+
+/-- Trait implementation: [http_protocols::prefix_int::{impl fictionet_codec::emit::Emit for http_protocols::prefix_int::PutInteger}]
+    Source: 'protocols/src/prefix_int.rs', lines 203:0-207:1 -/
+@[reducible]
+def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit :
+  fictionet_codec.emit.Emit prefix_int.PutInteger := {
+  emit := prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
+}
 
 end http_protocols

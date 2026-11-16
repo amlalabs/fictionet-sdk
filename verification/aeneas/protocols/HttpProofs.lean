@@ -97,6 +97,26 @@ theorem setting_window (value : U32) :
   rw [hm]
   omega
 
+/-- RFC 9113 section 6.5.2: maximum frame size is from sixteen kibibytes
+through the largest value that fits the frame's three length octets. -/
+theorem setting_frame_size (value : U32) :
+    http2.valid_setting 5#u16 value =
+      ok (decide (16384 ≤ value.val ∧ value.val ≤ 16777215)) := by
+  have hmin : (UScalar.cast .U32 http2.DEFAULT_FRAME_SIZE).val = 16384 := by
+    simp [http2.DEFAULT_FRAME_SIZE]
+  have hmax : (UScalar.cast .U32 http2.MAX_FRAME_SIZE).val = 16777215 := by
+    simp [http2.MAX_FRAME_SIZE]
+  have low : value ≥ UScalar.cast .U32 http2.DEFAULT_FRAME_SIZE ↔ 16384 ≤ value.val := by
+    scalar_tac
+  have high : value ≤ UScalar.cast .U32 http2.MAX_FRAME_SIZE ↔ value.val ≤ 16777215 := by
+    scalar_tac
+  dsimp only [http2.valid_setting, UScalar.ofNatCore]
+  simp only [lift, bind_ok]
+  change (if value ≥ UScalar.cast .U32 http2.DEFAULT_FRAME_SIZE
+    then ok (decide (value ≤ UScalar.cast .U32 http2.MAX_FRAME_SIZE)) else ok false) = _
+  simp only [low, high]
+  split_ifs <;> simp_all
+
 /-- RFC 9113 section 6.5.2: unknown settings pass validation. -/
 theorem setting_unknown (id : U16) (value : U32)
     (h2 : id ≠ 2#u16) (h4 : id ≠ 4#u16) (h5 : id ≠ 5#u16) (h8 : id ≠ 8#u16) :
@@ -558,6 +578,334 @@ theorem round_trip (h : http2.FrameHeader) (p : fictionet_codec.emit.PutArray 9#
       | exact hltopbits _ (by omega) (by omega)
       | exact hstopbits _ (by omega) (by omega)
 
+/-- RFC 9113 section 4.1: three length octets, type and flags, then a
+reserved bit and thirty-one stream bits. Concatenation is big endian. -/
+def fields (a b c kind flags f g h i : U8) : http2.FrameHeader := {
+  length := ⟨0#8 ++ a.bv ++ b.bv ++ c.bv⟩
+  kind := kind
+  flags := flags
+  stream := ⟨(f.bv ++ g.bv ++ h.bv ++ i.bv) &&& 0x7fffffff#32⟩
+}
+
+/-- RFC 9113 section 4.1: one frame header occupies nine octets. The
+reserved stream bit is ignored, and undefined flag bits are preserved.
+No input is distinct from an incomplete header at EOF. -/
+def grammar : List U8 → Except http2.Error (Option (http2.FrameHeader × List U8))
+  | [] => .ok none
+  | a :: b :: c :: d :: e :: f :: g :: h :: i :: tail =>
+    .ok (some (fields a b c d e f g h i, tail))
+  | _ => .error .Cut
+
+private def initial : http2.HeaderParser :=
+  ⟨⟨0#u32, 0#u8, 0#u8, 0#u32⟩, 0#u8, false, none⟩
+
+private theorem nine (a b c d e f g h i : U8) (tail : List U8) :
+    feed initial (a :: b :: c :: d :: e :: f :: g :: h :: i :: tail) =
+      ok (⟨fields a b c d e f g h i, 9#u8, true,
+        some (.Ok (.Last (fields a b c d e f g h i)))⟩, tail) := by
+  rw [feed_eq]
+  norm_num only [initial, walk, byte_model, core.num.U8.saturating_add,
+    UScalar.saturating_add, UScalar.val, UScalar.max, UScalarTy.numBits,
+    UScalar.ofNatCore, BitVec.toNat, BitVec.ofNat, UScalarTy.U8_numBits_eq,
+    Fin.Internal.ofNat, Nat.min_def, lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  apply congrArg (fun header : http2.FrameHeader =>
+    ok ((⟨header, 9#u8, true, some (.Ok (.Last header))⟩ : http2.HeaderParser), tail))
+  unfold fields
+  congr 1 <;> apply U32.bv_eq_imp_eq <;>
+    simp only [core.convert.num.FromU32U8.from, U32.bv,
+      UScalar.bv_or, UScalar.bv_and, http2.MAX_WINDOW,
+      UScalar.ofNatCore_bv, UScalarTy.U32_numBits_eq] <;>
+    apply BitVec.eq_of_getLsbD_eq_iff.mpr <;> intro j hj
+  · simp only [BitVec.getLsbD_append (x := 0#8 ++ a.bv ++ b.bv) (y := c.bv),
+      BitVec.getLsbD_append (x := 0#8 ++ a.bv) (y := b.bv),
+      BitVec.getLsbD_append (x := 0#8) (y := a.bv)]
+    interval_cases j <;> simp
+  · simp only [BitVec.getLsbD_and,
+      BitVec.getLsbD_append (x := f.bv ++ g.bv ++ h.bv) (y := i.bv),
+      BitVec.getLsbD_append (x := f.bv ++ g.bv) (y := h.bv),
+      BitVec.getLsbD_append (x := f.bv) (y := g.bv)]
+    interval_cases j <;> simp
+
+private def observes (s : http2.HeaderParser) (rest : List U8) :
+    Except http2.Error (Option (http2.FrameHeader × List U8)) → Prop
+  | .ok none => s.out = none ∧
+      http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end s = ok (.Ok (), s)
+  | .ok (some (h, suffix)) => s.header = h ∧ rest = suffix ∧
+      s.out = some (.Ok (.Last h)) ∧
+      http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end s = ok (.Ok (), s)
+  | .error error => error = .Cut ∧ s.out = none ∧
+      http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end s = ok (.Err .Cut, s)
+
+/-- RFC 9113 section 4.1: the extracted parser returns exactly the
+independently specified fields and suffix, or the specified EOF error,
+for every byte sequence, including reserved and unknown flag bits. -/
+theorem grammar_refines (input : List U8) :
+    ∃ s1 rest, http2.FrameHeader.parser = ok initial ∧
+      feed initial input = ok (s1, rest) ∧ observes s1 rest (grammar input) := by
+  rcases input with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e,
+    _ | ⟨f, _ | ⟨g, _ | ⟨h, _ | ⟨i, tail⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  any_goals exact ⟨_, tail, rfl, nine a b c d e f g h i tail,
+    rfl, rfl, rfl, rfl⟩
+  all_goals
+    rw [feed_eq]
+    norm_num only [initial, walk, byte_model, core.num.U8.saturating_add,
+      UScalar.saturating_add, UScalar.val, UScalar.max, UScalarTy.numBits,
+      UScalar.ofNatCore, BitVec.toNat, BitVec.ofNat, UScalarTy.U8_numBits_eq,
+      Fin.Internal.ofNat, Nat.min_def, lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨_, [], rfl, rfl, ?_⟩
+    norm_num only [grammar, observes,
+      http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end,
+      UScalar.val, UScalar.ofNatCore, BitVec.toNat, BitVec.ofNat,
+      Fin.Internal.ofNat, Bool.false_eq_true, ↓reduceIte]
+    simp [UScalar.mk.injEq]
+
+private def pieces (s : http2.HeaderParser) :
+    List (List U8) → Result (http2.HeaderParser × List U8)
+  | [] => feed s []
+  | first :: tail => do
+    let (s1, rest) ← feed s first
+    if s1.given then ok (s1, rest ++ tail.flatten) else pieces s1 tail
+
+theorem every_cut (s : http2.HeaderParser) (chunks : List (List U8)) :
+    pieces s chunks = feed s chunks.flatten := by
+  induction chunks generalizing s with
+  | nil => rfl
+  | cons first tail ih =>
+    simp only [pieces, List.flatten_cons, split_input]
+    obtain ⟨s1, rest, hfeed⟩ : ∃ s1 rest, feed s first = ok (s1, rest) := by
+      rw [feed_eq]
+      split
+      · exact ⟨s, first, rfl⟩
+      · obtain ⟨s1, rest, _, hw⟩ := loop_bytes first s false
+        exact ⟨s1, rest, hw⟩
+    rw [hfeed]
+    simp only [bind_ok, ih]
+
+/-- RFC 9113 section 4.1: the independent header grammar and the actual
+parser agree on every input and every finite sequence of cuts. -/
+theorem refinement (chunks : List (List U8)) :
+    ∃ s1 rest, http2.FrameHeader.parser = ok initial ∧
+      pieces initial chunks = ok (s1, rest) ∧ observes s1 rest (grammar chunks.flatten) := by
+  simpa only [every_cut] using grammar_refines chunks.flatten
+
+/-- RFC 9113 section 4.1: every successful real header encoder produces
+octets that the independent grammar reads as its original fields. -/
+theorem encoder_refinement (h : http2.FrameHeader)
+    (p : fictionet_codec.emit.PutArray 9#usize)
+    (hp : http2.FrameHeader.emitter h = ok (.Ok p)) (tail : List U8) :
+    grammar (p.bytes.val ++ tail) = .ok (some (h, tail)) := by
+  obtain ⟨s0, s1, hs0, hread⟩ := round_trip h p hp
+  obtain ⟨hf, hh, ho⟩ := hread tail
+  have hi : s0 = initial := by
+    have he : http2.FrameHeader.parser = ok initial := rfl
+    rw [he] at hs0
+    simpa only [ok.injEq] using hs0.symm
+  subst s0
+  obtain ⟨t1, rest, _, ht, hs⟩ := grammar_refines (p.bytes.val ++ tail)
+  rw [hf] at ht
+  have he : t1 = s1 ∧ rest = tail := by simpa only [ok.injEq, Prod.mk.injEq] using ht.symm
+  rcases he with ⟨he1, he2⟩
+  subst t1
+  subst rest
+  cases hg : grammar (p.bytes.val ++ tail) with
+  | error error => simp [hg, observes, ho] at hs
+  | ok found =>
+    cases found with
+    | none => simp [hg, observes, ho] at hs
+    | some found =>
+      rcases found with ⟨found, suffix⟩
+      rw [hg] at hs
+      obtain ⟨hfound, htail, _, _⟩ := hs
+      rw [hh] at hfound
+      simp [← hfound, ← htail]
+
+/-- RFC 9113 sections 6.1 and 6.2: padding has one length octet;
+HEADERS priority has five octets. Sections 6.3, 6.4, 6.6, 6.7, 6.8
+and 6.9 specify the fixed fields of the other known frame types. -/
+def minimum (h : http2.FrameHeader) : Usize :=
+  match h.kind.val with
+  | 0 => if h.flags &&& 8#u8 = 0#u8 then 0#usize else 1#usize
+  | 1 =>
+    if h.flags &&& 8#u8 = 0#u8 then
+      if h.flags &&& 32#u8 = 0#u8 then 0#usize else 5#usize
+    else if h.flags &&& 32#u8 = 0#u8 then 1#usize else 6#usize
+  | 2 => 5#usize
+  | 3 | 8 => 4#usize
+  | 5 => if h.flags &&& 8#u8 = 0#u8 then 4#usize else 5#usize
+  | 6 | 7 => 8#usize
+  | _ => 0#usize
+
+/-- RFC 9113 sections 6.1 through 6.10: the stream class and fixed
+payload lengths of every known frame type. Section 6.5 requires
+six-octet SETTINGS entries and an empty acknowledgement. Section 4.2
+bounds wire lengths to twenty-four bits. Unknown types have no fixed
+fields. This describes frame shape, before parsing its payload. -/
+def frameGrammar (h : http2.FrameHeader) : Except http2.Error Usize :=
+  let stream : Bool := match h.kind.val with
+    | 0 | 1 | 2 | 3 | 5 | 9 => decide (h.stream ≠ 0#u32)
+    | 4 | 6 | 7 => decide (h.stream = 0#u32)
+    | _ => true
+  let length : Bool := match h.kind.val with
+    | 2 => decide (h.length = 5#u32)
+    | 3 | 8 => decide (h.length = 4#u32)
+    | 4 => if h.flags &&& 1#u8 = 0#u8 then decide (h.length.val % 6 = 0)
+      else decide (h.length = 0#u32)
+    | 6 => decide (h.length = 8#u32)
+    | 7 => decide (8 ≤ h.length.val)
+    | _ => true
+  if h.stream.val ≥ 2 ^ 31 ∨ stream = false then .error .Stream
+  else if h.length.val ≥ 2 ^ 24 ∨ length = false ∨ h.length.val < (minimum h).val
+    then .error .Length
+  else .ok (minimum h)
+
+private theorem scalar_mk_val {ty : UScalarTy} (b : BitVec ty.numBits) :
+    (UScalar.mk b).val = b.toNat := rfl
+
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 4096 in
+/-- RFC 9113 sections 4.2 and 6.1 through 6.10: the extracted shape
+checker returns exactly the specification's fixed-field count or error. -/
+theorem frame_refinement (h : http2.FrameHeader) :
+    http2.FrameHeader.fields h = ok (match frameGrammar h with
+      | .ok fields => .Ok fields
+      | .error error => .Err error) := by
+  cases h with
+  | mk length kind flags stream =>
+    have hcast : (UScalar.cast .Usize length).val = length.val := by scalar_tac
+    have hmax : 4294967295 ≤ Usize.max := by scalar_tac
+    have hs : stream > http2.MAX_WINDOW ↔ stream.val ≥ 2 ^ 31 := by
+      have hv : http2.MAX_WINDOW.val = 2147483647 := by simp [http2.MAX_WINDOW]
+      scalar_tac
+    have hz : 0#u8 ≤ kind := by scalar_tac
+    have hk : kind = 0#u8 ∨ kind = 1#u8 ∨ kind = 2#u8 ∨ kind = 3#u8 ∨
+        kind = 4#u8 ∨ kind = 5#u8 ∨ kind = 6#u8 ∨ kind = 7#u8 ∨
+        kind = 8#u8 ∨ kind = 9#u8 ∨ 10 ≤ kind.val := by scalar_tac
+    rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | hk
+    all_goals
+      simp [http2.FrameHeader.fields, frameGrammar, minimum, hs, UScalar.ofNatCore,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.num.FromUsizeBool.from, lift, bind_ok, http2.MAX_FRAME_SIZE,
+        scalar_mk_val, UScalar.eq_equiv]
+      repeat' (split at * <;>
+        simp_all -failIfUnchanged [bind_ok, core.num.U32.is_multiple_of,
+          UScalar.is_multiple_of, UScalar.eq_equiv, usize_sat_val,
+          scalar_mk_val] <;> try scalar_tac)
+
 end Header
 
+namespace Hpack
+
+/-- RFC 7541 sections 2.3.3, 6.1 and 6.2: an index selects an entry in
+the static table followed by the current dynamic table. Section 6.3:
+a size update cannot exceed the connection's negotiated maximum. A
+failure here is a compression decoding error. Both connection values
+are parameters supplied by the owner of the dynamic table. -/
+def tableOwner (dynamicLength negotiatedLimit : Nat) (value : hpack.Representation) :
+    Except Unit hpack.Representation :=
+  match value with
+  | .Indexed index | .Literal (.Index index) _ _ =>
+    if 0 < index.val ∧ index.val ≤ 61 + dynamicLength then .ok value else .error ()
+  | .SizeUpdate size =>
+    if size.val ≤ negotiatedLimit then .ok value else .error ()
+  | _ => .ok value
+
+/-- Every emitted representation is handed to the consumer without
+changing any index, size, indexing mode, literal span or Huffman flag. -/
+theorem handoff (s : hpack.Representations) (value : hpack.Representation) :
+    (do
+      let s1 ← hpack.Representations.emit s value
+      hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next s1) =
+      ok (some (.Ok (.More value)), {s with state := .Start, out := none}) := by
+  simp [hpack.Representations.emit,
+    hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next,
+    core.option.Option.take]
+
+/-- RFC 7541 sections 2.3.3 and 6.1: for every dynamic table length,
+the raw indexed value handed off by the parser is sufficient to reject
+exactly zero and indexes beyond the combined tables. -/
+theorem indexed_owner (dynamicLength negotiatedLimit : Nat) (index : U64) :
+    tableOwner dynamicLength negotiatedLimit (.Indexed index) = .ok (.Indexed index) ↔
+      0 < index.val ∧ index.val ≤ 61 + dynamicLength := by
+  simp [tableOwner]
+
+/-- RFC 7541 section 6.2: the same combined-table bound applies to a
+literal's indexed name, for every table length and every indexing mode. -/
+theorem name_owner (dynamicLength negotiatedLimit : Nat) (index : U64)
+    (value : hpack.Literal) (mode : hpack.Indexing) :
+    tableOwner dynamicLength negotiatedLimit (.Literal (.Index index) value mode) =
+      .ok (.Literal (.Index index) value mode) ↔
+        0 < index.val ∧ index.val ≤ 61 + dynamicLength := by
+  simp [tableOwner]
+
+/-- RFC 7541 section 6.3: for every negotiated maximum, the raw update
+size handed off by the parser is sufficient to check precisely that limit. -/
+theorem size_owner (dynamicLength negotiatedLimit : Nat) (size : U64) :
+    tableOwner dynamicLength negotiatedLimit (.SizeUpdate size) = .ok (.SizeUpdate size) ↔
+      size.val ≤ negotiatedLimit := by
+  simp [tableOwner]
+
+/-- RFC 7541 section 6.1: when the actual integer machine completes an
+indexed representation, the representation parser hands the same
+nonzero integer to the table owner. The integer premise concerns the
+real extracted machine, whose byte grammar is proved in PrefixInt. -/
+theorem indexed_value (s : hpack.Representations) (byte : U8)
+    (position : Usize) (number : prefix_int.Integer) (index : U64)
+    (wake : Option fictionet_core.Time) (rest : core.option.IntoIter U8)
+    (hposition : Usize.checked_add s.position 1#usize = some position)
+    (hstate : s.state = .Index) (hkind : s.kind = .Indexed) (hn : index ≠ 0#u64)
+    (hstep : prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.FromIter.Insts.Fictionet_coreSource
+        (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator U8))
+      s.number 0#u64 ⟨⟨some byte⟩⟩ = ok (wake, number, rest))
+    (hout : number.out = some (.Ok (.Last index))) :
+    ∃ s1, hpack.Representations.byte s byte = ok (.Ok (), s1) ∧
+      s1.out = some (.Ok (.More (.Indexed index))) := by
+  refine ⟨{s with
+    number := {number with out := none}
+    position := position
+    state := .Start
+    out := some (.Ok (.More (.Indexed index)))}, ?_, rfl⟩
+  simp [hpack.Representations.byte, hposition, hstate, hkind, hn, hstep, hout,
+    hpack.State.Insts.CoreCmpPartialEqState.eq, hpack.State.read_discriminant,
+    core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter,
+    prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next,
+    core.option.Option.take, core.result.Result.Insts.CoreOpsTry.branch,
+    fictionet_codec.parse.Fed.found, hpack.Representations.emit, lift, bind_ok]
+
+/-- RFC 7541 section 6.3: a completed update integer is handed to the
+table owner unchanged; that owner applies its negotiated maximum. -/
+theorem update_value (s : hpack.Representations) (byte : U8)
+    (position : Usize) (number : prefix_int.Integer) (size : U64)
+    (wake : Option fictionet_core.Time) (rest : core.option.IntoIter U8)
+    (hposition : Usize.checked_add s.position 1#usize = some position)
+    (hstate : s.state = .Index) (hkind : s.kind = .Update)
+    (hstep : prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.FromIter.Insts.Fictionet_coreSource
+        (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator U8))
+      s.number 0#u64 ⟨⟨some byte⟩⟩ = ok (wake, number, rest))
+    (hout : number.out = some (.Ok (.Last size))) :
+    ∃ s1, hpack.Representations.byte s byte = ok (.Ok (), s1) ∧
+      s1.out = some (.Ok (.More (.SizeUpdate size))) := by
+  refine ⟨{s with
+    number := {number with out := none}
+    position := position
+    state := .Start
+    out := some (.Ok (.More (.SizeUpdate size)))}, ?_, rfl⟩
+  simp [hpack.Representations.byte, hposition, hstate, hkind, hstep, hout,
+    hpack.State.Insts.CoreCmpPartialEqState.eq, hpack.State.read_discriminant,
+    core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter,
+    prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next,
+    core.option.Option.take, core.result.Result.Insts.CoreOpsTry.branch,
+    fictionet_codec.parse.Fed.found, hpack.Representations.emit, lift, bind_ok]
+
+end Hpack
+
 end HttpProofs
+
+#print axioms HttpProofs.Header.refinement
+#print axioms HttpProofs.Header.encoder_refinement
+#print axioms HttpProofs.Header.frame_refinement
+#print axioms HttpProofs.Hpack.handoff
+#print axioms HttpProofs.Hpack.indexed_value
+#print axioms HttpProofs.Hpack.update_value
