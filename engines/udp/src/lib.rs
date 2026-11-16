@@ -1,7 +1,7 @@
 #![no_std]
 //! UDP between one IP layer and the applications of one host (RFC 768,
 //! RFC 8200 section 8.1, RFC 1122 section 4.1), written from
-//! `engines/udp/verification/Spec.lean`. No I/O: inputs from IP and
+//! `engines/udp/verification/UdpEngineSpec.lean`. No I/O: inputs from IP and
 //! commands from applications are pulled; what goes to IP, answers to
 //! commands and deliveries to bound endpoints are given when asked.
 //!
@@ -141,6 +141,14 @@ pub struct IcmpError<B> {
     pub remote: Address,
     /// The quoted octets of the original UDP datagram, from its header on.
     pub quoted: B,
+}
+
+impl<B> IcmpError<B> {
+    /// ICMPv4 Source Quench, type 4 (RFC 792). ICMPv6 has none; its type 4
+    /// is Parameter Problem (RFC 4443).
+    fn is_source_quench(&self) -> bool {
+        self.sender.is_v4() && self.kind == 4
+    }
 }
 
 pub enum IpInput<B> {
@@ -306,6 +314,9 @@ pub enum DropReason {
     ReportWaiting,
     IcmpShort,
     IcmpNoPort,
+    /// RFC 6633 5: "UDP endpoints MUST silently discard received ICMP
+    /// Source Quench messages".
+    SourceQuench,
 }
 
 impl DropReason {
@@ -323,6 +334,7 @@ impl DropReason {
             DropReason::ReportWaiting => 9,
             DropReason::IcmpShort => 10,
             DropReason::IcmpNoPort => 11,
+            DropReason::SourceQuench => 12,
         }
     }
 }
@@ -343,6 +355,10 @@ pub trait Ip {
 pub struct Config {
     /// Octets of unread datagrams a binding holds, headers included.
     pub receive_buffer: usize,
+    /// Unread ICMP error reports a binding holds, apart from its
+    /// datagrams, so a full data queue never blocks a report (RFC 1122
+    /// 4.1.3.3). At least one.
+    pub report_capacity: usize,
     /// Where port 0 binds pick from, inside 1024..65535 (RFC 6056 3.2).
     pub ephemeral_low: u16,
     pub ephemeral_high: u16,
@@ -352,10 +368,12 @@ pub struct Config {
     pub require_checksum: bool,
 }
 
-/// What one binding holds: its unread deliveries, and the octets they take.
+/// What one binding holds: its unread deliveries, the octets its datagrams
+/// take, and how many ICMP error reports wait.
 pub struct Inbox<B, const M: usize> {
     deliveries: Queue<Delivery<B>, M>,
     used: usize,
+    reports: usize,
 }
 
 /// A test for the binding table: the exact endpoint.
@@ -386,7 +404,7 @@ pub struct Udp<P, B, const N: usize, const M: usize> {
     report: Option<Datagram<B>>,
     /// The Port Unreachable report goes before a waiting request.
     report_turn: bool,
-    drops: [u64; 12],
+    drops: [u64; 13],
 }
 
 /// The 16-bit words of an address, in the order of the pseudo-header.
@@ -469,8 +487,9 @@ fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
 impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     /// An engine with no bindings, or `None` when the settings are not
     /// valid: the ephemeral range must lie in 1024..65535 and be ordered,
-    /// and a binding's receive buffer must fit its `M` rows (every
-    /// delivery takes at least 8 octets).
+    /// a binding must hold at least one ICMP error report, and its
+    /// receive buffer and reports must fit its `M` rows (every datagram
+    /// takes at least 8 octets of the buffer).
     pub fn new(config: Config, ip: P) -> Option<Self> {
         if config.ephemeral_low < 1024 {
             return None;
@@ -478,7 +497,13 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         if config.ephemeral_low > config.ephemeral_high {
             return None;
         }
-        if config.receive_buffer / HEADER_LEN > M {
+        if config.report_capacity == 0 {
+            return None;
+        }
+        if config.report_capacity > M {
+            return None;
+        }
+        if config.receive_buffer / HEADER_LEN > M - config.report_capacity {
             return None;
         }
         Some(Self {
@@ -489,7 +514,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             pending: None,
             report: None,
             report_turn: false,
-            drops: [0; 12],
+            drops: [0; 13],
         })
     }
 
@@ -628,8 +653,12 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     /// RFC 1122 4.1.3.3: an ICMP error goes up to the endpoint that sent the
-    /// original datagram. It takes the room of an empty datagram.
+    /// original datagram. Reports have their own room, so unread datagrams
+    /// never block one. RFC 6633 5: Source Quench is discarded.
     fn receive_icmp(&mut self, e: IcmpError<B>) {
+        if e.is_source_quench() {
+            return self.drop(DropReason::SourceQuench);
+        }
         let quoted = e.quoted.as_ref();
         if quoted.len() < 4 {
             return self.drop(DropReason::IcmpShort);
@@ -640,11 +669,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             Some(at) => at,
             None => return self.drop(DropReason::IcmpNoPort),
         };
-        let receive_buffer = self.config.receive_buffer;
+        let report_capacity = self.config.report_capacity;
         let Some(inbox) = self.bindings.get_mut(at) else {
             return;
         };
-        if receive_buffer - inbox.used < HEADER_LEN {
+        if inbox.reports >= report_capacity {
             return self.drop(DropReason::Full);
         }
         let report = IcmpReport {
@@ -653,7 +682,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             remote_port,
         };
         match inbox.deliveries.push(Delivery::IcmpError(report)) {
-            Ok(()) => inbox.used += HEADER_LEN,
+            Ok(()) => inbox.reports += 1,
             Err(_) => self.drop(DropReason::Full),
         }
     }
@@ -717,6 +746,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
                 let inbox = Inbox {
                     deliveries: Queue::new(),
                     used: 0,
+                    reports: 0,
                 };
                 match self.bindings.insert(b, inbox) {
                     Ok(_) => Ok(b),
@@ -934,11 +964,10 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         let Some(delivery) = inbox.deliveries.pop() else {
             return None;
         };
-        let taken = match &delivery {
-            Delivery::Datagram(r) => r.data.end - r.data.start + HEADER_LEN,
-            Delivery::IcmpError(_) => HEADER_LEN,
-        };
-        inbox.used -= taken;
+        match &delivery {
+            Delivery::Datagram(r) => inbox.used -= r.data.end - r.data.start + HEADER_LEN,
+            Delivery::IcmpError(_) => inbox.reports -= 1,
+        }
         Some(delivery)
     }
 }
