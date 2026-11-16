@@ -1,6 +1,9 @@
 import Lake
 open Lake DSL
 
-package linkEngineSpec
+require linkSpec from "../../../protocols/link/verification/spec"
 
-@[default_target] lean_lib Spec
+package linkEngineSpec where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+
+@[default_target] lean_lib LinkEngineSpec
