@@ -1,3 +1,5 @@
+import WirePrelude
+
 /-
 # Modbus: specification from the Modbus Organization documents
 
@@ -239,15 +241,17 @@ namespace Modbus
 
 /-! ## Bytes and big-endian fields ([APP] 4.2) -/
 
-abbrev Byte := UInt8
-abbrev Bytes := List Byte
+abbrev Byte := Wire.Byte
+abbrev Bytes := Wire.Bytes
+
+scoped instance (n : Nat) : OfNat Byte n := ⟨Wire.byte n⟩
 
 /-- A 16-bit big-endian quantity: "the most significant byte is sent first"
 ([APP] 4.2, [TCP] 3.1.3). -/
-def be16 (hi lo : Byte) : Nat := hi.toNat * 256 + lo.toNat
+abbrev be16 (hi lo : Byte) : Nat := Wire.beNat [hi, lo]
 
 /-- The two bytes of a 16-bit value, most significant first ([APP] 4.2). -/
-def u16 (n : Nat) : Bytes := [UInt8.ofNat (n / 256), UInt8.ofNat n]
+abbrev u16 := Wire.beBytes 2
 
 /-- The number of bytes that carry `n` packed bits: "N = Quantity / 8, if the
 remainder is different of 0 N = N+1" ([APP] 6.1, 6.2, 6.11). -/
@@ -259,7 +263,7 @@ def ceil8 (n : Nat) : Nat := (n + 7) / 8
 def maxPduLength : Nat := 253
 
 /-- Bit `i` of a byte, LSB is bit 0. -/
-def bitOf (b : Byte) (i : Nat) : Bool := b.toNat / 2 ^ i % 2 == 1
+def bitOf (b : Byte) (i : Nat) : Bool := b.val / 2 ^ i % 2 == 1
 
 /-- The eight bits of a byte, LSB first: "The LSB of the first data byte
 contains the output addressed in the query. The other coils follow toward
@@ -278,7 +282,7 @@ def packBitsAux : Nat → List Bool → Bytes
   | _, [] => []
   | n + 1, b :: r =>
       let bs := b :: r
-      UInt8.ofNat (bitsVal (bs.take 8)) :: packBitsAux n (bs.drop 8)
+      Wire.byte (bitsVal (bs.take 8)) :: packBitsAux n (bs.drop 8)
 
 /-- Bits packed LSB first, the final byte "padded with zeros (toward the high
 order end of the byte)" ([APP] 6.1). -/
@@ -377,7 +381,7 @@ def ExceptionCode.toByte : ExceptionCode → Byte
 /-- The exception codes of the [APP] section 7 table. A server sends only
 these (`ServerStep` ranges over `ExceptionCode`). -/
 def ExceptionCode.ofByte? (b : Byte) : Option ExceptionCode :=
-  match b.toNat with
+  match b.val with
   | 0x01 => some .illegalFunction
   | 0x02 => some .illegalDataAddress
   | 0x03 => some .illegalDataValue
@@ -757,7 +761,7 @@ private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
   | [] => .error .empty
   | fcb :: d =>
     if pdu.length > maxPduLength then .error .pduTooLong else
-    let fc := fcb.toNat
+    let fc := fcb.val
     if fc = 0 ∨ 0x80 ≤ fc then .error (.invalidFunctionCode fc) else
     match fc with
     | 0x01 => readBitsReq d .readCoils
@@ -794,8 +798,8 @@ private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
         | a1 :: a0 :: q1 :: q0 :: bc :: vals =>
             let q := be16 q1 q0
             if ¬ (1 ≤ q ∧ q ≤ 0x07B0) then .error .quantityOutOfRange
-            else if bc.toNat ≠ ceil8 q then .error .byteCountMismatch
-            else if vals.length ≠ bc.toNat then .error .lengthMismatch
+            else if bc.val ≠ ceil8 q then .error .byteCountMismatch
+            else if vals.length ≠ bc.val then .error .lengthMismatch
             else .ok (.writeMultipleCoils (be16 a1 a0) ((unpackBits vals).take q))
         | _ => .error .lengthMismatch
     | 0x10 =>
@@ -803,8 +807,8 @@ private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
         | a1 :: a0 :: q1 :: q0 :: bc :: vals =>
             let q := be16 q1 q0
             if ¬ (1 ≤ q ∧ q ≤ 0x007B) then .error .quantityOutOfRange
-            else if bc.toNat ≠ 2 * q then .error .byteCountMismatch
-            else if vals.length ≠ bc.toNat then .error .lengthMismatch
+            else if bc.val ≠ 2 * q then .error .byteCountMismatch
+            else if vals.length ≠ bc.val then .error .lengthMismatch
             else match regsOf vals with
               | some vs => .ok (.writeMultipleRegisters (be16 a1 a0) vs)
               | none => .error .lengthMismatch
@@ -813,8 +817,8 @@ private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
     | 0x14 =>
         match d with
         | bc :: rest =>
-            if ¬ (0x07 ≤ bc.toNat ∧ bc.toNat ≤ 0xF5) then .error .byteCountOutOfRange
-            else if rest.length ≠ bc.toNat then .error .lengthMismatch
+            if ¬ (0x07 ≤ bc.val ∧ bc.val ≤ 0xF5) then .error .byteCountOutOfRange
+            else if rest.length ≠ bc.val then .error .lengthMismatch
             else match parseReadSubs rest with
               | none => .error .byteCountOutOfRange
               | some subs =>
@@ -824,8 +828,8 @@ private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
     | 0x15 =>
         match d with
         | bc :: rest =>
-            if ¬ (0x09 ≤ bc.toNat ∧ bc.toNat ≤ 0xFB) then .error .byteCountOutOfRange
-            else if rest.length ≠ bc.toNat then .error .lengthMismatch
+            if ¬ (0x09 ≤ bc.val ∧ bc.val ≤ 0xFB) then .error .byteCountOutOfRange
+            else if rest.length ≠ bc.val then .error .lengthMismatch
             else match parseWriteSubs rest.length rest with
               | none => .error .lengthMismatch
               | some subs => .ok (.writeFileRecord subs)
@@ -842,8 +846,8 @@ private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
             let wq := be16 wq1 wq0
             if ¬ (1 ≤ rq ∧ rq ≤ 0x007D) then .error .quantityOutOfRange
             else if ¬ (1 ≤ wq ∧ wq ≤ 0x0079) then .error .quantityOutOfRange
-            else if bc.toNat ≠ 2 * wq then .error .byteCountMismatch
-            else if vals.length ≠ bc.toNat then .error .lengthMismatch
+            else if bc.val ≠ 2 * wq then .error .byteCountMismatch
+            else if vals.length ≠ bc.val then .error .lengthMismatch
             else match regsOf vals with
               | some vs => .ok (.readWriteMultipleRegisters (be16 r1 r0) rq (be16 w1 w0) vs)
               | none => .error .lengthMismatch
@@ -855,12 +859,12 @@ private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
     | 0x2B =>
         match d with
         | mei :: rest =>
-            if mei.toNat = 0x0D then .ok (.canopenGeneralReference rest)
-            else if mei.toNat = 0x0E then
+            if mei.val = 0x0D then .ok (.canopenGeneralReference rest)
+            else if mei.val = 0x0E then
               match rest with
               | [code, obj] =>
-                  match ReadDevIdCode.ofNat? code.toNat with
-                  | some c => .ok (.readDeviceIdentification c obj.toNat)
+                  match ReadDevIdCode.ofNat? code.val with
+                  | some c => .ok (.readDeviceIdentification c obj.val)
                   | none => .error .illegalReadDevIdCode
               | _ => .error .devIdLengthMismatch
             else .error .reservedMeiType
@@ -909,27 +913,27 @@ def encodeRequest : Request → Bytes
   | .getCommEventCounter => [0x0B]
   | .getCommEventLog => [0x0C]
   | .writeMultipleCoils a vs =>
-      [0x0F] ++ u16 a ++ u16 vs.length ++ [UInt8.ofNat (ceil8 vs.length)] ++ packBits vs
+      [0x0F] ++ u16 a ++ u16 vs.length ++ [Wire.byte (ceil8 vs.length)] ++ packBits vs
   | .writeMultipleRegisters a vs =>
-      [0x10] ++ u16 a ++ u16 vs.length ++ [UInt8.ofNat (2 * vs.length)] ++ regsBytes vs
+      [0x10] ++ u16 a ++ u16 vs.length ++ [Wire.byte (2 * vs.length)] ++ regsBytes vs
   | .reportServerId => [0x11]
   | .readFileRecord subs =>
       let body := subs.flatMap fun s =>
         [s.refType] ++ u16 s.fileNumber ++ u16 s.recordNumber ++ u16 s.recordLength
-      [0x14, UInt8.ofNat body.length] ++ body
+      [0x14, Wire.byte body.length] ++ body
   | .writeFileRecord subs =>
       let body := subs.flatMap fun s =>
         [s.refType] ++ u16 s.fileNumber ++ u16 s.recordNumber ++ u16 s.data.length
           ++ regsBytes s.data
-      [0x15, UInt8.ofNat body.length] ++ body
+      [0x15, Wire.byte body.length] ++ body
   | .maskWriteRegister a n o => [0x16] ++ u16 a ++ u16 n ++ u16 o
   | .readWriteMultipleRegisters rs rq ws vs =>
       [0x17] ++ u16 rs ++ u16 rq ++ u16 ws ++ u16 vs.length
-        ++ [UInt8.ofNat (2 * vs.length)] ++ regsBytes vs
+        ++ [Wire.byte (2 * vs.length)] ++ regsBytes vs
   | .readFifoQueue p => [0x18] ++ u16 p
   | .canopenGeneralReference d => [0x2B, 0x0D] ++ d
-  | .readDeviceIdentification c o => [0x2B, 0x0E, UInt8.ofNat c.toNat, UInt8.ofNat o]
-  | .other fc d => UInt8.ofNat fc :: d
+  | .readDeviceIdentification c o => [0x2B, 0x0E, Wire.byte c.toNat, Wire.byte o]
+  | .other fc d => Wire.byte fc :: d
 
 /-- What a client may send for `req`: any PDU that decodes to exactly `req`.
 The only freedom is the padding bits of Write Multiple Coils ([APP] 6.11). -/
@@ -941,7 +945,7 @@ def EncodesRequest (req : Request) (pdu : Bytes) : Prop :=
 def RequestPaddingZero (pdu : Bytes) : Prop :=
   match pdu with
   | fc :: _ :: _ :: q1 :: q0 :: _ :: vals =>
-      fc.toNat = 0x0F → paddingZero vals (be16 q1 q0) = true
+      fc.val = 0x0F → paddingZero vals (be16 q1 q0) = true
   | _ => True
 
 /-! ## Comm event log bytes ([APP] 6.10, "What the Event Bytes Contain") -/
@@ -972,8 +976,8 @@ def CommEvent.ofByte? (b : Byte) : Option CommEvent :=
     else some (.receive (bitOf b 1) (bitOf b 4) (bitOf b 5) (bitOf b 6))
   else if bitOf b 6 then
     some (.send (bitOf b 0) (bitOf b 1) (bitOf b 2) (bitOf b 3) (bitOf b 4) (bitOf b 5))
-  else if b.toNat = 0x04 ∨ b.toNat = 0x20 then some .enteredListenOnly
-  else if b.toNat = 0x00 then some .restart
+  else if b.val = 0x04 ∨ b.val = 0x20 then some .enteredListenOnly
+  else if b.val = 0x00 then some .restart
   else none
 
 /-! ## Responses ([APP] 6, 7) -/
@@ -1121,7 +1125,7 @@ def parseFileResps : List FileReadSub → Bytes → Option (List (List Nat))
   | [], _ :: _ => none
   | s :: ss, frl :: rt :: rest =>
       let n := s.recordLength
-      if frl.toNat = 1 + 2 * n ∧ rt.toNat = 6 ∧ 2 * n ≤ rest.length then
+      if frl.val = 1 + 2 * n ∧ rt.val = 6 ∧ 2 * n ≤ rest.length then
         match regsOf (rest.take (2 * n)) with
         | some vs => (parseFileResps ss (rest.drop (2 * n))).map (vs :: ·)
         | none => none
@@ -1132,14 +1136,14 @@ def parseObjects : Nat → Bytes → Option (List (Nat × Bytes))
   | 0, [] => some []
   | 0, _ :: _ => none
   | n + 1, oid :: len :: rest =>
-      if rest.length < len.toNat then none
-      else (parseObjects n (rest.drop len.toNat)).map
-        ((oid.toNat, rest.take len.toNat) :: ·)
+      if rest.length < len.val then none
+      else (parseObjects n (rest.drop len.val)).map
+        ((oid.val, rest.take len.val) :: ·)
   | _ + 1, _ => none
 
 /-- Objects 0x00-0x06 are "ASCII String" ([APP] 6.21 object table). -/
 def objectValueOk (o : Nat × Bytes) : Bool :=
-  if o.1 ≤ 0x06 then o.2.all (·.toNat < 0x80) else true
+  if o.1 ≤ 0x06 then o.2.all (·.val < 0x80) else true
 
 /-- Object ids 0x07-0x7F: "0x07 ... 0x7F Reserved" in the [APP] 6.21 object
 table. The defined ids are 0x00-0x06 (Basic and Regular) and the private
@@ -1180,8 +1184,8 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
   | .readCoils _ q | .readDiscreteInputs _ q =>
       match d with
       | bc :: vals =>
-          if bc.toNat ≠ ceil8 q then .error .byteCountMismatch
-          else if vals.length ≠ bc.toNat then .error .lengthMismatch
+          if bc.val ≠ ceil8 q then .error .byteCountMismatch
+          else if vals.length ≠ bc.val then .error .lengthMismatch
           else if paddingZero vals q = false then .error .paddingNotZero
           else
             let bits := (unpackBits vals).take q
@@ -1192,8 +1196,8 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
   | .readHoldingRegisters _ q | .readInputRegisters _ q =>
       match d with
       | bc :: vals =>
-          if bc.toNat ≠ 2 * q then .error .byteCountMismatch
-          else if vals.length ≠ bc.toNat then .error .lengthMismatch
+          if bc.val ≠ 2 * q then .error .byteCountMismatch
+          else if vals.length ≠ bc.val then .error .lengthMismatch
           else match regsOf vals, req with
             | some vs, .readHoldingRegisters .. => .ok (.readHoldingRegisters vs)
             | some vs, _ => .ok (.readInputRegisters vs)
@@ -1227,8 +1231,8 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
       match d with
       | bc :: s1 :: s0 :: e1 :: e0 :: m1 :: m0 :: evs =>
           -- "N = Quantity of Events + 3 x 2 Bytes", events "0-64 bytes"
-          if ¬ (6 ≤ bc.toNat ∧ bc.toNat ≤ 70) then .error .byteCountMismatch
-          else if evs.length + 6 ≠ bc.toNat then .error .lengthMismatch
+          if ¬ (6 ≤ bc.val ∧ bc.val ≤ 70) then .error .byteCountMismatch
+          else if evs.length + 6 ≠ bc.val then .error .lengthMismatch
           else match statusBusy s1 s0 with
             | none => .error .badStatusWord
             | some b =>
@@ -1251,16 +1255,16 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
   | .reportServerId =>
       match d with
       | bc :: data =>
-          if data.length ≠ bc.toNat then .error .lengthMismatch
-          else if (data.drop 1).any (fun b => b.toNat = 0x00 || b.toNat = 0xFF) then
+          if data.length ≠ bc.val then .error .lengthMismatch
+          else if (data.drop 1).any (fun b => b.val = 0x00 || b.val = 0xFF) then
             .ok (.reportServerId data)
           else .error .noRunIndicator
       | [] => .error .lengthMismatch
   | .readFileRecord subs =>
       match d with
       | rdl :: rest =>
-          if rest.length ≠ rdl.toNat then .error .lengthMismatch
-          else if rdl.toNat > 0xF5 then .error .byteCountMismatch
+          if rest.length ≠ rdl.val then .error .lengthMismatch
+          else if rdl.val > 0xF5 then .error .byteCountMismatch
           else match parseFileResps subs rest with
             | some gs => .ok (.readFileRecord gs)
             | none => .error .byteCountMismatch
@@ -1268,8 +1272,8 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
   | .readWriteMultipleRegisters _ rq _ _ =>
       match d with
       | bc :: vals =>
-          if bc.toNat ≠ 2 * rq then .error .byteCountMismatch
-          else if vals.length ≠ bc.toNat then .error .lengthMismatch
+          if bc.val ≠ 2 * rq then .error .byteCountMismatch
+          else if vals.length ≠ bc.val then .error .lengthMismatch
           else match regsOf vals with
             | some vs => .ok (.readWriteMultipleRegisters vs)
             | none => .error .lengthMismatch
@@ -1287,40 +1291,40 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
       | _ => .error .lengthMismatch
   | .canopenGeneralReference _ =>
       match d with
-      | mei :: rest => if mei.toNat = 0x0D then .ok (.canopenGeneralReference rest) else .error .echoMismatch
+      | mei :: rest => if mei.val = 0x0D then .ok (.canopenGeneralReference rest) else .error .echoMismatch
       | [] => .error .lengthMismatch
   | .readDeviceIdentification code obj =>
       match d with
       | mei :: c :: conf :: more :: next :: num :: objs =>
-          if mei.toNat ≠ 0x0E ∨ c.toNat ≠ code.toNat then .error .echoMismatch
-          else if conformityOk conf.toNat = false then .error .badConformityLevel
-          else if ¬ (more.toNat = 0x00 ∨ more.toNat = 0xFF) then .error .badMoreFollows
-          else if more.toNat = 0x00 ∧ next.toNat ≠ 0 then .error .nextObjectIdNotZero
-          else match parseObjects num.toNat objs with
+          if mei.val ≠ 0x0E ∨ c.val ≠ code.toNat then .error .echoMismatch
+          else if conformityOk conf.val = false then .error .badConformityLevel
+          else if ¬ (more.val = 0x00 ∨ more.val = 0xFF) then .error .badMoreFollows
+          else if more.val = 0x00 ∧ next.val ≠ 0 then .error .nextObjectIdNotZero
+          else match parseObjects num.val objs with
             | none => .error .lengthMismatch
             | some os =>
                 if os.any (fun o => reservedObjectId o.1) then .error .reservedObjectId
                 else if code = .specific ∧
-                    ¬ (more.toNat = 0 ∧ os.map Prod.fst = [obj] ∧ 0x80 ≤ conf.toNat) then
+                    ¬ (more.val = 0 ∧ os.map Prod.fst = [obj] ∧ 0x80 ≤ conf.val) then
                   .error .badIndividualAccess
-                else if ¬ os.all (fun o => decide (objCategory o.1 ≤ conf.toNat % 0x80) &&
+                else if ¬ os.all (fun o => decide (objCategory o.1 ≤ conf.val % 0x80) &&
                     (code = .specific || decide (objCategory o.1 ≤ code.level))) then
                   .error .objectAboveLevel
                 else if code ≠ .specific ∧
                     ¬ (os ≠ [] ∧ (os.map Prod.fst).Nodup ∧
                        (os.head?.map Prod.fst = some obj ∨
                          (2 < obj ∧ os.head?.map Prod.fst = some 0)) ∧
-                       (more.toNat = 0 ∧ os.head?.map Prod.fst = some 0 →
+                       (more.val = 0 ∧ os.head?.map Prod.fst = some 0 →
                          [0, 1, 2].all (fun i => i ∈ os.map Prod.fst)) ∧
-                       (more.toNat = 0xFF →
-                         next.toNat ∉ os.map Prod.fst ∧
-                         reservedObjectId next.toNat = false ∧
-                         objCategory next.toNat ≤ min code.level (conf.toNat % 0x80))) then
+                       (more.val = 0xFF →
+                         next.val ∉ os.map Prod.fst ∧
+                         reservedObjectId next.val = false ∧
+                         objCategory next.val ≤ min code.level (conf.val % 0x80))) then
                   .error .badDeviceIdStream
                 else if os.all objectValueOk = false then .error .notAscii
                 else .ok (.readDeviceIdentification
-                  { code := code, conformity := conf.toNat, moreFollows := more.toNat = 0xFF,
-                    nextObjectId := next.toNat, objects := os })
+                  { code := code, conformity := conf.val, moreFollows := more.val = 0xFF,
+                    nextObjectId := next.val, objects := os })
       | _ => .error .lengthMismatch
   | .other fc _ => .ok (.other fc d)
 
@@ -1336,12 +1340,12 @@ def decodeResponse (req : Request) (pdu : Bytes) : Except ResponseError Response
   | [] => .error .lengthMismatch
   | fcb :: d =>
     if pdu.length > maxPduLength then .error .pduTooLong
-    else if fcb.toNat = req.functionCode then (decodeNormal req pdu d).map .normal
-    else if fcb.toNat = exceptionFunctionCode req.functionCode then
+    else if fcb.val = req.functionCode then (decodeNormal req pdu d).map .normal
+    else if fcb.val = exceptionFunctionCode req.functionCode then
       match d with
       | [code] =>
           if (ExceptionCode.ofByte? code).isSome ∧
-              (code ≠ 0x08 ∨ req.usesFileExceptions) then .ok (.exception fcb.toNat code)
+              (code ≠ 0x08 ∨ req.usesFileExceptions) then .ok (.exception fcb.val code)
           else .error .badExceptionCode
       | _ => .error .lengthMismatch
     else .error .unexpectedFunctionCode
@@ -1447,7 +1451,7 @@ Length "the size of the MODBUS PDU plus the Unit Identifier byte" (by
 Identifier. The exception function code sets the request byte's most
 significant bit ([APP] 4.1, 7), including for an invalid request code. -/
 def exceptionFcByte (fcb : Byte) : Byte :=
-  if fcb.toNat < 0x80 then fcb + 0x80 else fcb
+  if fcb.val < 0x80 then Wire.byte (fcb.val + 0x80) else fcb
 
 /-- "The MODBUS slave device addresses on serial line are assigned from 1 to
 247 (decimal). Address 0 is used as broadcast address" ([TCP] 4.4.1.2). -/
@@ -1470,7 +1474,7 @@ inductive UnitTarget where
 address 0, behind a gateway ([TCP] 4.4.1.2). -/
 def UnitIdOk : UnitTarget → Byte → Prop
   | .direct, u => DirectUnitId u
-  | .gateway sl, u => (SerialSlaveAddress sl ∨ sl = 0) ∧ u.toNat = sl
+  | .gateway sl, u => (SerialSlaveAddress sl ∨ sl = 0) ∧ u.val = sl
 
 /-- Size of a Read Device Identification normal response carrying `objs`:
 function code, MEI type, ReadDevId code, conformity level, More Follows,
@@ -1669,10 +1673,10 @@ example : decodeResponse (.readWriteMultipleRegisters 3 6 14 [0xFF, 0xFF, 0xFF])
 example : decodeRequest [0x18, 0x04, 0xDE] = .ok (.readFifoQueue 0x04DE) := by rfl
 
 -- APP 6.21: the printed text values, without typographical quotation marks.
-private def exampleCompany : Bytes := "Company identification".toUTF8.data.toList
-private def exampleProduct : Bytes := "Product code XX".toUTF8.data.toList
-private def exampleLongProduct : Bytes := "Product code XXXXXXXXXXXXXXXX".toUTF8.data.toList
-private def exampleRevision : Bytes := "V2.11".toUTF8.data.toList
+private def exampleCompany : Bytes := "Company identification".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
+private def exampleProduct : Bytes := "Product code XX".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
+private def exampleLongProduct : Bytes := "Product code XXXXXXXXXXXXXXXX".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
+private def exampleRevision : Bytes := "V2.11".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
 
 -- The single-response table prints length 0D for a 15-byte product string.
 example : exampleProduct.length = 15 := by rfl
@@ -1727,6 +1731,8 @@ example : decodeFrame [0, 1, 0, 0, 0, 0xFF, 0xFF] =
 end Modbus
 
 namespace Spec
+
+open scoped Modbus
 
 abbrev Byte := Modbus.Byte
 abbrev Bytes := Modbus.Bytes

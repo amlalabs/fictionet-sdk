@@ -70,7 +70,7 @@ structure DataModel.WellFormed (m : DataModel) : Prop where
   /-- Only defined ids: 0x00-0x06 and the private range 0x80-0xFF; "0x07 ...
   0x7F Reserved" ([APP] 6.21 object table). -/
   objectIds : ∀ i, (m.deviceObjects i).isSome → i ≤ 0xFF ∧ reservedObjectId i = false
-  ascii : ∀ i v, i ≤ 0x06 → m.deviceObjects i = some v → ∀ b ∈ v, b.toNat < 0x80
+  ascii : ∀ i v, i ≤ 0x06 → m.deviceObjects i = some v → ∀ b ∈ v, b.val < 0x80
   /-- "An object is indivisible, therefore any object must have a size
   consistent with the size of transaction response" ([APP] 6.21): one object
   fits a Read Device Identification response of at most 253 bytes, whose
@@ -179,7 +179,7 @@ def Written {α : Type} (t : Nat → Option α) (start : Nat) (vals : List α) :
 AND File Number == OK AND Record number == OK AND Starting Address +
 Register length == OK", with exception 02. -/
 def FileSubOk (m : DataModel) (refType : Byte) (file recNo len : Nat) : Prop :=
-  refType.toNat = 6 ∧ 1 ≤ file ∧ file ≤ 0xFFFF ∧ recNo ≤ 0x270F ∧ recNo + len ≤ 10000 ∧
+  refType.val = 6 ∧ 1 ≤ file ∧ file ≤ 0xFFFF ∧ recNo ≤ 0x270F ∧ recNo + len ≤ 10000 ∧
   ∀ i, i < len → (m.fileRecords file (recNo + i)).isSome
 
 /-- Exception 02 checks ([APP] figures 11-30). -/
@@ -617,7 +617,7 @@ def RegularStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop 
   match pdu with
   | [] => out = .silent ∧ NoAction s s'
   | fcb :: _ =>
-    let fc := fcb.toNat
+    let fc := fcb.val
     if pdu.length > maxPduLength then out = .silent ∧ NoAction s s'
     else if fc = 0 then out = .exception .illegalFunction ∧ NoAction s s'
     else if 0x80 ≤ fc then out = .exception .illegalFunction ∧ NoAction s s'
@@ -1024,7 +1024,7 @@ def clientReceive (pending : List Txn) (a : Adu) : ClientReceive :=
       else match t.target with
         | .direct => .confirmation t (confirm t.req a.pdu)
         | .gateway slave =>
-            if a.unitId.toNat ≠ slave then .confirmation t (.negative .badUnitId)
+            if a.unitId.val ≠ slave then .confirmation t (.negative .badUnitId)
             else .confirmation t (confirm t.req a.pdu)
 
 /-- Progress of one user operation's identification stream. The response
@@ -1519,7 +1519,9 @@ example :
 
 
 example : DevIdContinuation
-    (some ⟨.basic, 1, true, 2, [(0, ("Company identification".toUTF8.data.toList)), (1, ("Product code XXXXXXXXXXXXXXXX".toUTF8.data.toList))]⟩)
+    (some ⟨.basic, 1, true, 2,
+      [(0, "Company identification".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)),
+       (1, "Product code XXXXXXXXXXXXXXXX".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat))]⟩)
     .basic 2 := by right; exact ⟨rfl, rfl, rfl⟩
 
 example : clientReceive []

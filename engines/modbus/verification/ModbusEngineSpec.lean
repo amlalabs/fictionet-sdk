@@ -164,6 +164,8 @@ run obligation at the end, not a claimed theorem obtained by inventing a timer.
 
 namespace Spec
 
+open scoped Modbus
+
 /-! ## Semantic protocol boundary [APP 4, 6; TCP 3.1.3] -/
 
 /-! ## Application data and execution [APP 4.3-4.4, 6] -/
@@ -200,7 +202,7 @@ def DataModel.WellFormed (m : DataModel) (identification : Bool) : Prop :=
     (∀ i, i ∈ m.objectOrder ↔ (m.deviceObjects i).isSome) ∧
     ∀ i v, m.deviceObjects i = some v →
       i < 256 ∧ (i ≤ 6 ∨ 128 ≤ i) ∧ objectCategory i ≤ m.level ∧
-      9 + v.length ≤ 253 ∧ (i ≤ 6 → ∀ b ∈ v, b.toNat < 128))
+      9 + v.length ≤ 253 ∧ (i ≤ 6 → ∀ b ∈ v, b.val < 128))
 
 /-- Protocol `Modbus.Item`, extended with file cells and FIFO queues for
 confinement of application data effects [APP 4.3, 6.14-6.18]. -/
