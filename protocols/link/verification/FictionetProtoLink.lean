@@ -470,6 +470,29 @@ axiom core.slice.Slice.split_at_checked
   {T : Type _} :
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
+/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
+@[rust_fun
+  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
+  :
+  Result (fictionet_codec.parse.Fed T)
+  := do
+  fictionet_codec.parse.Fed.Last.constructor args
+
+/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
+  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
+  (fictionet_codec.parse.Fed T) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+}
+
 /-- [fictionet_proto_link::arp::HARDWARE_ETHERNET]
     Source: 'protocols/link/src/arp.rs', lines 9:0-9:37
     Visibility: public -/
@@ -949,7 +972,7 @@ def arp.Packet.CODEC.Parser.settle_field
       then
         let (r, u) ←
           fictionet_codec.layout.take
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
             self.parts.hardware_len ending false ((self.used = 0#usize) &&
             (self.at = 0#usize))
         match r with
@@ -960,7 +983,7 @@ def arp.Packet.CODEC.Parser.settle_field
               { self with parts := { self.parts with hardware_len := u } })
           | some found =>
             let r1 ←
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                 found self.base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
@@ -1011,7 +1034,7 @@ def arp.Packet.CODEC.Parser.settle_field
         then
           let (r, u) ←
             fictionet_codec.layout.take
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               self.parts.protocol_len ending false ((self.used = 0#usize) &&
               (self.at = 0#usize))
           match r with
@@ -1022,7 +1045,7 @@ def arp.Packet.CODEC.Parser.settle_field
                 { self with parts := { self.parts with protocol_len := u } })
             | some found =>
               let r1 ←
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                   found self.base
               let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
               match cf with
@@ -1141,7 +1164,7 @@ def arp.Packet.CODEC.Parser.settle_field
             then
               let (r, ra) ←
                 fictionet_codec.layout.take
-                  (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+                  (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
                   6#usize) self.parts.sender_mac ending false ((self.used =
                   0#usize) && (self.at = 0#usize))
               match r with
@@ -1152,7 +1175,7 @@ def arp.Packet.CODEC.Parser.settle_field
                     { self with parts := { self.parts with sender_mac := ra } })
                 | some found =>
                   let r1 ←
-                    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                       found self.base
                   let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
                   match cf with
@@ -1192,7 +1215,7 @@ def arp.Packet.CODEC.Parser.settle_field
               then
                 let (r, ra) ←
                   fictionet_codec.layout.take
-                    (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+                    (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
                     4#usize) self.parts.sender_ip ending false ((self.used =
                     0#usize) && (self.at = 0#usize))
                 match r with
@@ -1204,7 +1227,7 @@ def arp.Packet.CODEC.Parser.settle_field
                       })
                   | some found =>
                     let r1 ←
-                      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                         found self.base
                     let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
                     match cf with
@@ -1249,7 +1272,7 @@ def arp.Packet.CODEC.Parser.settle_field
                 then
                   let (r, ra) ←
                     fictionet_codec.layout.take
-                      (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+                      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
                       6#usize) self.parts.target_mac ending false ((self.used =
                       0#usize) && (self.at = 0#usize))
                   match r with
@@ -1264,7 +1287,7 @@ def arp.Packet.CODEC.Parser.settle_field
                         })
                     | some found =>
                       let r1 ←
-                        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                           found self.base
                       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
                       match cf with
@@ -1315,7 +1338,7 @@ def arp.Packet.CODEC.Parser.settle_field
                   then
                     let (r, ra) ←
                       fictionet_codec.layout.take
-                        (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+                        (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
                         4#usize) self.parts.target_ip ending false ((
                         self.used = 0#usize) && (self.at = 0#usize))
                     match r with
@@ -1330,7 +1353,7 @@ def arp.Packet.CODEC.Parser.settle_field
                           })
                       | some found =>
                         let r1 ←
-                          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                             found self.base
                         let cf ←
                           core.result.Result.Insts.CoreOpsTry.branch r1
@@ -2043,11 +2066,11 @@ def arp.Packet.CODEC.wire_size (value : arp.Packet) : Result Std.Usize := do
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.protocol
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.hardware_len
   let i5 ← lift (core.num.Usize.saturating_add i3 i4)
   let i6 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.protocol_len
   let i7 ← lift (core.num.Usize.saturating_add i5 i6)
   let i8 ←
@@ -2055,19 +2078,19 @@ def arp.Packet.CODEC.wire_size (value : arp.Packet) : Result Std.Usize := do
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.operation
   let i9 ← lift (core.num.Usize.saturating_add i7 i8)
   let i10 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.sender_mac
   let i11 ← lift (core.num.Usize.saturating_add i9 i10)
   let i12 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.sender_ip
   let i13 ← lift (core.num.Usize.saturating_add i11 i12)
   let i14 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.target_mac
   let i15 ← lift (core.num.Usize.saturating_add i13 i14)
   let i16 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.target_ip
   ok (core.num.Usize.saturating_add i15 i16)
 
@@ -2101,19 +2124,19 @@ def arp.Packet.CODEC.show_fields
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.protocol
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
   let output4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.hardware_len
       (fictionet_codec.view.Name.Is (toStr "hardware_len")) at2 bytes output3
   let i3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.hardware_len
   let at3 ← lift (core.num.Usize.saturating_add at2 i3)
   let output5 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.protocol_len
       (fictionet_codec.view.Name.Is (toStr "protocol_len")) at3 bytes output4
   let i4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.protocol_len
   let at4 ← lift (core.num.Usize.saturating_add at3 i4)
   let output6 ←
@@ -2126,35 +2149,35 @@ def arp.Packet.CODEC.show_fields
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.operation
   let at5 ← lift (core.num.Usize.saturating_add at4 i5)
   let output7 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.sender_mac
       (fictionet_codec.view.Name.Is (toStr "sender_mac")) at5 bytes output6
   let i6 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.sender_mac
   let at6 ← lift (core.num.Usize.saturating_add at5 i6)
   let output8 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.sender_ip (fictionet_codec.view.Name.Is
       (toStr "sender_ip")) at6 bytes output7
   let i7 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.sender_ip
   let at7 ← lift (core.num.Usize.saturating_add at6 i7)
   let output9 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.target_mac
       (fictionet_codec.view.Name.Is (toStr "target_mac")) at7 bytes output8
   let i8 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.target_mac
   let at8 ← lift (core.num.Usize.saturating_add at7 i8)
   let output10 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.target_ip (fictionet_codec.view.Name.Is
       (toStr "target_ip")) at8 bytes output9
   let _ ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.target_ip
   fictionet_codecviewViewInst.close output10
 
@@ -2174,37 +2197,40 @@ def arp.Packet.CODEC.Parser.Insts.Fictionet_codecParseParsePacketFlaw.show
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
 @[global_simps, irreducible]
-def arp.Packet.CODEC.NOTHING : Result arp.Packet.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      6#usize
-  let a1 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      4#usize
-  ok
-    {
-      hardware := i,
-      protocol := i,
-      hardware_len := i1,
-      protocol_len := i1,
-      operation := i,
-      sender_mac := a,
-      sender_ip := a1,
-      target_mac := a,
-      target_ip := a1
-    }
+def arp.Packet.CODEC.NOTHING : arp.Packet.CODEC.Seen :=
+  {
+    hardware :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    protocol :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    hardware_len :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    protocol_len :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    operation :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    sender_mac :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    sender_ip :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        4#usize),
+    target_mac :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    target_ip :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        4#usize)
+  }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
     Visibility: public -/
 def arp.Packet.CODEC.Parser.Insts.Fictionet_codecParseParsePacketFlaw.reset
   (self : arp.Packet.CODEC.Parser) : Result arp.Packet.CODEC.Parser := do
-  let s ← arp.Packet.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -2253,7 +2279,7 @@ def arp.Packet.CODEC.Parser.Insts.Fictionet_codecParseParsePacketFlaw.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := arp.Packet.CODEC.NOTHING,
       parts :=
         {
           hardware := u,
@@ -2305,30 +2331,34 @@ def arp.Packet.CODEC.Parser.Insts.Fictionet_codecParseParsePacketFlaw :
 @[global_simps, irreducible]
 def
   arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw.EMPTY
-  : Result arp.Packet := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      6#usize
-  let a1 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      4#usize
-  ok
-    {
-      hardware := i,
-      protocol := i,
-      hardware_len := i1,
-      protocol_len := i1,
-      operation := i,
-      sender_mac := a,
-      sender_ip := a1,
-      target_mac := a,
-      target_ip := a1
-    }
+  : arp.Packet :=
+  {
+    hardware :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    protocol :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    hardware_len :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    protocol_len :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    operation :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    sender_mac :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    sender_ip :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        4#usize),
+    target_mac :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    target_ip :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        4#usize)
+  }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
@@ -2366,13 +2396,13 @@ def
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
           value.hardware_len «by»
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
         let r3 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             value.protocol_len «by»
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
@@ -2385,25 +2415,25 @@ def
           match cf4 with
           | core.ops.control_flow.ControlFlow.Continue val4 =>
             let r5 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 value.sender_mac «by»
             let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
             match cf5 with
             | core.ops.control_flow.ControlFlow.Continue val5 =>
               let r6 ←
-                ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                   value.sender_ip «by»
               let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
               match cf6 with
               | core.ops.control_flow.ControlFlow.Continue val6 =>
                 let r7 ←
-                  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                  fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                     value.target_mac «by»
                 let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
                 match cf7 with
                 | core.ops.control_flow.ControlFlow.Continue val7 =>
                   let r8 ←
-                    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                       value.target_ip «by»
                   let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
                   match cf8 with
@@ -2482,7 +2512,6 @@ def
     (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 6#usize)
     (fictionet_codec.emit.PutArray 4#usize))))))))) fictionet_codec.error.Flaw)
   := do
-  let _ ← arp.Packet.CODEC.NOTHING
   let b ← match value.hardware with
             | 1#uscalar => ok true
             | _ => ok false
@@ -2526,12 +2555,12 @@ def
               match r1 with
               | core.result.Result.Ok emitter1 =>
                 let r2 ←
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                     value.hardware_len bytes
                 match r2 with
                 | core.result.Result.Ok emitter2 =>
                   let r3 ←
-                    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                       value.protocol_len bytes
                   match r3 with
                   | core.result.Result.Ok emitter3 =>
@@ -2542,22 +2571,22 @@ def
                     match r4 with
                     | core.result.Result.Ok emitter4 =>
                       let r5 ←
-                        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+                        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                           value.sender_mac bytes
                       match r5 with
                       | core.result.Result.Ok emitter5 =>
                         let r6 ←
-                          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+                          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                             value.sender_ip bytes
                         match r6 with
                         | core.result.Result.Ok emitter6 =>
                           let r7 ←
-                            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+                            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                               value.target_mac bytes
                           match r7 with
                           | core.result.Result.Ok emitter7 =>
                             let r8 ←
-                              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+                              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                                 value.target_ip bytes
                             match r8 with
                             | core.result.Result.Ok emitter8 =>
@@ -2622,21 +2651,20 @@ def
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let u1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       6#usize
   let ra1 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       4#usize
-  let s ← arp.Packet.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := arp.Packet.CODEC.NOTHING,
       parts :=
         {
           hardware := u,
@@ -2671,7 +2699,7 @@ def
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 6#usize)
   (fictionet_codec.emit.PutArray 4#usize))))))))) fictionet_codec.error.Flaw
   := {
-  EMPTY :=
+  EMPTY := ok
     arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw.EMPTY
   coremarkerCopyInst := arp.Packet.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -2943,7 +2971,7 @@ def ethernet.Header.CODEC.Parser.settle_field
   then
     let (r, ra) ←
       fictionet_codec.layout.take
-        (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+        (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
         6#usize) self.parts.destination ending false ((self.used = 0#usize) &&
         (self.at = 0#usize))
     match r with
@@ -2954,7 +2982,7 @@ def ethernet.Header.CODEC.Parser.settle_field
           { self with parts := { self.parts with destination := ra } })
       | some found =>
         let r1 ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -2990,7 +3018,7 @@ def ethernet.Header.CODEC.Parser.settle_field
     then
       let (r, ra) ←
         fictionet_codec.layout.take
-          (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
           6#usize) self.parts.source ending false ((self.used = 0#usize) &&
           (self.at = 0#usize))
       match r with
@@ -3001,7 +3029,7 @@ def ethernet.Header.CODEC.Parser.settle_field
             { self with parts := { self.parts with source := ra } })
         | some found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -3511,11 +3539,11 @@ def ethernet.Header.CODEC.Parser.Insts.Fictionet_coreSourceResultFedHeaderFlaw
 def ethernet.Header.CODEC.wire_size
   (value : ethernet.Header) : Result Std.Usize := do
   let i ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.destination
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.source
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
@@ -3536,19 +3564,19 @@ def ethernet.Header.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.destination
       (fictionet_codec.view.Name.Is (toStr "destination")) «at» bytes output1
   let i1 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.destination
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.source (fictionet_codec.view.Name.Is
       (toStr "source")) at1 bytes output2
   let i2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.source
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
   let output4 ←
@@ -3578,14 +3606,18 @@ def ethernet.Header.CODEC.Parser.Insts.Fictionet_codecParseParseHeaderFlaw.show
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
 @[global_simps, irreducible]
-def ethernet.Header.CODEC.NOTHING : Result ethernet.Header.CODEC.Seen := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      6#usize
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { destination := a, source := a, length_type := i }
+def ethernet.Header.CODEC.NOTHING : ethernet.Header.CODEC.Seen :=
+  {
+    destination :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    source :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    length_type :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
@@ -3595,7 +3627,6 @@ def
   (self : ethernet.Header.CODEC.Parser) :
   Result ethernet.Header.CODEC.Parser
   := do
-  let s ← ethernet.Header.CODEC.NOTHING
   let ra ←
     fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
       self.parts.destination
@@ -3614,7 +3645,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ethernet.Header.CODEC.NOTHING,
       parts := { destination := ra, source := ra1, length_type := u },
       out := none
     }
@@ -3655,14 +3686,18 @@ def ethernet.Header.CODEC.Parser.Insts.Fictionet_codecParseParseHeaderFlaw :
 @[global_simps, irreducible]
 def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawParserSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY
-  : Result ethernet.Header := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      6#usize
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { destination := a, source := a, length_type := i }
+  : ethernet.Header :=
+  {
+    destination :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    source :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    length_type :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
@@ -3686,13 +3721,13 @@ def
   Result (core.result.Result ethernet.Header fictionet_codec.error.Flaw)
   := do
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
       value.destination «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value.source «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
@@ -3738,7 +3773,6 @@ def
     (fictionet_codec.emit.PutArray 6#usize) (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 2#usize))) fictionet_codec.error.Flaw)
   := do
-  let _ ← ethernet.Header.CODEC.NOTHING
   let i ← Array.index_usize value.source 0#usize
   let i1 ← lift (i &&& 1#u8)
   if i1 = 0#u8
@@ -3746,12 +3780,12 @@ def
     if value.length_type <= 1500#u16
     then
       let r ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
           value.destination bytes
       match r with
       | core.result.Result.Ok emitter =>
         let r1 ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
             value.source bytes
         match r1 with
         | core.result.Result.Ok emitter1 =>
@@ -3777,12 +3811,12 @@ def
       if value.length_type >= 1536#u16
       then
         let r ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
             value.destination bytes
         match r with
         | core.result.Result.Ok emitter =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
               value.source bytes
           match r1 with
           | core.result.Result.Ok emitter1 =>
@@ -3814,19 +3848,18 @@ def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawParserSeqPutArray6SeqPutArray6PutUintBe2Flaw.parser
   : Result ethernet.Header.CODEC.Parser := do
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       6#usize
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ethernet.Header.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ethernet.Header.CODEC.NOTHING,
       parts := { destination := ra, source := ra, length_type := u },
       out := none
     }
@@ -3842,7 +3875,7 @@ def
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 6#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)))
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawParserSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY
   coremarkerCopyInst := ethernet.Header.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -4750,7 +4783,7 @@ def ethernet.TaggedHeader.CODEC.Parser.settle_field
   then
     let (r, ra) ←
       fictionet_codec.layout.take
-        (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+        (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
         6#usize) self.parts.destination ending false ((self.used = 0#usize) &&
         (self.at = 0#usize))
     match r with
@@ -4761,7 +4794,7 @@ def ethernet.TaggedHeader.CODEC.Parser.settle_field
           { self with parts := { self.parts with destination := ra } })
       | some found =>
         let r1 ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -4797,7 +4830,7 @@ def ethernet.TaggedHeader.CODEC.Parser.settle_field
     then
       let (r, ra) ←
         fictionet_codec.layout.take
-          (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
           6#usize) self.parts.source ending false ((self.used = 0#usize) &&
           (self.at = 0#usize))
       match r with
@@ -4808,7 +4841,7 @@ def ethernet.TaggedHeader.CODEC.Parser.settle_field
             { self with parts := { self.parts with source := ra } })
         | some found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -5528,11 +5561,11 @@ def
 def ethernet.TaggedHeader.CODEC.wire_size
   (value : ethernet.TaggedHeader) : Result Std.Usize := do
   let i ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.destination
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.source
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
@@ -5562,19 +5595,19 @@ def ethernet.TaggedHeader.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.destination
       (fictionet_codec.view.Name.Is (toStr "destination")) «at» bytes output1
   let i1 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.destination
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.source (fictionet_codec.view.Name.Is
       (toStr "source")) at1 bytes output2
   let i2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.source
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
   let output4 ←
@@ -5623,23 +5656,23 @@ def
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
 @[global_simps, irreducible]
-def ethernet.TaggedHeader.CODEC.NOTHING
-  : Result ethernet.TaggedHeader.CODEC.Seen := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      6#usize
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok
-    {
-      destination := a,
-      source := a,
-      tag_protocol := i,
-      control :=
-        ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.EMPTY,
-      length_type := i
-    }
+def ethernet.TaggedHeader.CODEC.NOTHING : ethernet.TaggedHeader.CODEC.Seen :=
+  {
+    destination :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    source :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    tag_protocol :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    control :=
+      ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.EMPTY,
+    length_type :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
@@ -5649,7 +5682,6 @@ def
   (self : ethernet.TaggedHeader.CODEC.Parser) :
   Result ethernet.TaggedHeader.CODEC.Parser
   := do
-  let s ← ethernet.TaggedHeader.CODEC.NOTHING
   let ra ←
     fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
       self.parts.destination
@@ -5677,7 +5709,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ethernet.TaggedHeader.CODEC.NOTHING,
       parts :=
         {
           destination := ra,
@@ -5727,22 +5759,23 @@ def
 @[global_simps, irreducible]
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawParserSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY
-  : Result ethernet.TaggedHeader := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      6#usize
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok
-    {
-      destination := a,
-      source := a,
-      tag_protocol := i,
-      control :=
-        ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.EMPTY,
-      length_type := i
-    }
+  : ethernet.TaggedHeader :=
+  {
+    destination :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    source :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        6#usize),
+    tag_protocol :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    control :=
+      ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.EMPTY,
+    length_type :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
@@ -5766,13 +5799,13 @@ def
   Result (core.result.Result ethernet.TaggedHeader fictionet_codec.error.Flaw)
   := do
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
       value.destination «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value.source «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
@@ -5848,7 +5881,6 @@ def
     fictionet_codec.parse.Be 2#usize) (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 2#usize))))) fictionet_codec.error.Flaw)
   := do
-  let _ ← ethernet.TaggedHeader.CODEC.NOTHING
   let i ← Array.index_usize value.source 0#usize
   let i1 ← lift (i &&& 1#u8)
   if i1 = 0#u8
@@ -5862,12 +5894,12 @@ def
       if value.length_type <= 1500#u16
       then
         let r ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
             value.destination bytes
         match r with
         | core.result.Result.Ok emitter =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
               value.source bytes
           match r1 with
           | core.result.Result.Ok emitter1 =>
@@ -5912,12 +5944,12 @@ def
         if value.length_type >= 1536#u16
         then
           let r ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
               value.destination bytes
           match r with
           | core.result.Result.Ok emitter =>
             let r1 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                 value.source bytes
             match r1 with
             | core.result.Result.Ok emitter1 =>
@@ -5969,21 +6001,20 @@ def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawParserSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.parser
   : Result ethernet.TaggedHeader.CODEC.Parser := do
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       6#usize
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let p ←
     ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.parser
-  let s ← ethernet.TaggedHeader.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ethernet.TaggedHeader.CODEC.NOTHING,
       parts :=
         {
           destination := ra,
@@ -6009,7 +6040,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)))))
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawParserSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY
   coremarkerCopyInst := ethernet.TaggedHeader.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -8214,7 +8245,6 @@ def ndp.Message.option_byte
                 option_start := val
             })
       | 4#uscalar =>
-        let s ← fictionet_codec.parse.Span.EMPTY
         let o1 ← lift (Usize.checked_add self.option_have 1#usize)
         let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -8228,7 +8258,9 @@ def ndp.Message.option_byte
                 {
                   self
                     with
-                    option := (ndp.NdOption.RedirectedHeader s),
+                    option :=
+                      (ndp.NdOption.RedirectedHeader
+                        fictionet_codec.parse.Span.EMPTY),
                     option_start := val,
                     out :=
                       (some
@@ -8236,14 +8268,16 @@ def ndp.Message.option_byte
                         (fictionet_codec.parse.Fed.More
                         (ndp.Event.Option
                         (ndp.NdOption.RedirectedHeader
-                        s)))))
+                        fictionet_codec.parse.Span.EMPTY)))))
                 })
             else
               ok (core.result.Result.Ok (),
                 {
                   self
                     with
-                    option := (ndp.NdOption.RedirectedHeader s),
+                    option :=
+                      (ndp.NdOption.RedirectedHeader
+                        fictionet_codec.parse.Span.EMPTY),
                     option_have := val1,
                     option_start := val
                 })
@@ -8252,7 +8286,9 @@ def ndp.Message.option_byte
               {
                 self
                   with
-                  option := (ndp.NdOption.RedirectedHeader s),
+                  option :=
+                    (ndp.NdOption.RedirectedHeader
+                      fictionet_codec.parse.Span.EMPTY),
                   option_have := val1,
                   option_start := val
               })
@@ -8264,7 +8300,9 @@ def ndp.Message.option_byte
             {
               self
                 with
-                option := (ndp.NdOption.RedirectedHeader s),
+                option :=
+                  (ndp.NdOption.RedirectedHeader
+                    fictionet_codec.parse.Span.EMPTY),
                 option_start := val
             })
       | 5#uscalar =>
@@ -8317,7 +8355,6 @@ def ndp.Message.option_byte
             { self with option := (ndp.NdOption.Mtu 0#u32), option_start := val
             })
       | _ =>
-        let s ← fictionet_codec.parse.Span.EMPTY
         let o1 ← lift (Usize.checked_add self.option_have 1#usize)
         let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -8331,7 +8368,10 @@ def ndp.Message.option_byte
                 {
                   self
                     with
-                    option := (ndp.NdOption.Unknown byte s),
+                    option :=
+                      (ndp.NdOption.Unknown
+                        byte
+                        fictionet_codec.parse.Span.EMPTY),
                     option_start := val,
                     out :=
                       (some
@@ -8340,14 +8380,17 @@ def ndp.Message.option_byte
                         (ndp.Event.Option
                         (ndp.NdOption.Unknown
                         byte
-                        s)))))
+                        fictionet_codec.parse.Span.EMPTY)))))
                 })
             else
               ok (core.result.Result.Ok (),
                 {
                   self
                     with
-                    option := (ndp.NdOption.Unknown byte s),
+                    option :=
+                      (ndp.NdOption.Unknown
+                        byte
+                        fictionet_codec.parse.Span.EMPTY),
                     option_have := val1,
                     option_start := val
                 })
@@ -8356,7 +8399,10 @@ def ndp.Message.option_byte
               {
                 self
                   with
-                  option := (ndp.NdOption.Unknown byte s),
+                  option :=
+                    (ndp.NdOption.Unknown
+                      byte
+                      fictionet_codec.parse.Span.EMPTY),
                   option_have := val1,
                   option_start := val
               })
@@ -8368,7 +8414,9 @@ def ndp.Message.option_byte
             {
               self
                 with
-                option := (ndp.NdOption.Unknown byte s), option_start := val
+                option :=
+                  (ndp.NdOption.Unknown byte fictionet_codec.parse.Span.EMPTY),
+                option_start := val
             })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←

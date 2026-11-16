@@ -308,6 +308,29 @@ axiom core.slice.Slice.split_at_checked
   {T : Type _} :
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
+/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
+@[rust_fun
+  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
+  :
+  Result (fictionet_codec.parse.Fed T)
+  := do
+  fictionet_codec.parse.Fed.Last.constructor args
+
+/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
+  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
+  (fictionet_codec.parse.Fed T) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+}
+
 /-- [fictionet_proto_modbus::modbus::PORT]
     Source: 'protocols/modbus/src/modbus.rs', lines 12:0-12:26
     Visibility: public -/
@@ -1261,7 +1284,7 @@ def modbus.Frame.CODEC.Parser.settle_field
         then
           let (r, u) ←
             fictionet_codec.layout.take
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               self.parts.unit ending (self.left = 0#usize) ((self.used =
               0#usize) && (self.at = 0#usize))
           match r with
@@ -1272,7 +1295,7 @@ def modbus.Frame.CODEC.Parser.settle_field
                 { self with parts := { self.parts with unit := u } })
             | some found =>
               let r1 ←
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                   found self.base
               let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
               match cf with
@@ -1843,20 +1866,19 @@ def modbus.Frame.CODEC.wire_size
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.protocol
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i5 ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i4
-  let i6 ← lift (core.num.Usize.saturating_add i3 i5)
-  let i7 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+  let i6 ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.unit
-  let i8 ← lift (core.num.Usize.saturating_add i6 i7)
-  let i9 ←
+  let i7 ← lift (core.num.Usize.saturating_add i5 i6)
+  let i8 ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
       value.pdu
-  ok (core.num.Usize.saturating_add i8 i9)
+  ok (core.num.Usize.saturating_add i7 i8)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
@@ -1884,7 +1906,7 @@ def modbus.Frame.CODEC.show_fields
     | some sum =>
       do
       let i1 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
           value.unit
       let sum1 ← lift (core.num.Usize.saturating_add sum i1)
       let s2 := get_mut_back (some sum1)
@@ -1928,33 +1950,32 @@ def modbus.Frame.CODEC.show_fields
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value2.protocol
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
-  let i3 ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let width ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i3
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   let s3 ← lift (Array.to_slice covered2)
-  let i4 ← lift (IScalar.hcast .Usize 2#isize)
+  let i3 ← lift (IScalar.hcast .Usize 2#isize)
   let o2 ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s3
-      i4
+      i3
   let o3 ← core.option.OptionShared0T.copied core.marker.CopyUsize o2
   let length ← lift (core.option.Option.unwrap_or o3 0#usize)
   let s4 ← fictionet_codec.layout.span_at at2 width
-  let i5 ← lift (UScalar.cast .U128 length)
+  let i4 ← lift (UScalar.cast .U128 length)
   let output4 ←
     fictionet_codecviewViewInst.field output3 (fictionet_codec.view.Name.Is
-      (toStr "length")) s4 (fictionet_codec.view.Value.Number i5)
+      (toStr "length")) s4 (fictionet_codec.view.Value.Number i4)
   let at3 ← lift (core.num.Usize.saturating_add at2 width)
   let output5 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value2.unit (fictionet_codec.view.Name.Is
       (toStr "unit")) at3 bytes output4
-  let i6 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+  let i5 ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value2.unit
-  let at4 ← lift (core.num.Usize.saturating_add at3 i6)
+  let at4 ← lift (core.num.Usize.saturating_add at3 i5)
   let output6 ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
       fictionet_codecviewViewInst value2.pdu (fictionet_codec.view.Name.Is
@@ -1980,22 +2001,28 @@ def modbus.Frame.CODEC.Parser.Insts.Fictionet_codecParseParseFrameError.show
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
 @[global_simps, irreducible]
-def modbus.Frame.CODEC.NOTHING : Result modbus.Frame.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { transaction := i, protocol := i, length := i, unit := i1, pdu := s }
+def modbus.Frame.CODEC.NOTHING : modbus.Frame.CODEC.Seen :=
+  {
+    transaction :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    protocol :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    length :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    unit :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    pdu :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
     Visibility: public -/
 def modbus.Frame.CODEC.Parser.Insts.Fictionet_codecParseParseFrameError.reset
   (self : modbus.Frame.CODEC.Parser) : Result modbus.Frame.CODEC.Parser := do
-  let s ← modbus.Frame.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -2029,7 +2056,7 @@ def modbus.Frame.CODEC.Parser.Insts.Fictionet_codecParseParseFrameError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.Frame.CODEC.NOTHING,
       parts :=
         { transaction := u, protocol := u1, length := u2, unit := u3, pdu := t
         },
@@ -2071,15 +2098,19 @@ def modbus.Frame.CODEC.Parser.Insts.Fictionet_codecParseParseFrameError :
 @[global_simps, irreducible]
 def
   modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
-  : Result modbus.Frame := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { transaction := i, protocol := i, unit := i1, pdu := s }
+  : modbus.Frame :=
+  {
+    transaction :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    protocol :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    unit :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    pdu :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
@@ -2117,7 +2148,7 @@ def
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
           value.unit «by»
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
@@ -2169,7 +2200,6 @@ def
     fictionet_codec.parse.Be 1#usize) fictionet_codec.emit.PutBytes))))
     modbus.Error)
   := do
-  let _ ← modbus.Frame.CODEC.NOTHING
   let covered := Array.repeat 5#usize 0#usize
   let «open» ← lift (IScalar.hcast .Usize 2#isize)
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut covered)
@@ -2183,7 +2213,7 @@ def
     | some sum =>
       do
       let i ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
           value.unit
       let sum1 ← lift (core.num.Usize.saturating_add sum i)
       let s1 := get_mut_back (some sum1)
@@ -2251,7 +2281,7 @@ def
               match r3 with
               | core.result.Result.Ok emitter2 =>
                 let r4 ←
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                     value.unit bytes
                 match r4 with
                 | core.result.Result.Ok emitter3 =>
@@ -2299,17 +2329,16 @@ def
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let u1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← modbus.Frame.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.Frame.CODEC.NOTHING,
       parts :=
         { transaction := u, protocol := u, length := u, unit := u1, pdu := t },
       out := none
@@ -2329,7 +2358,7 @@ def
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 1#usize) fictionet_codec.emit.PutBytes))))
   modbus.Error := {
-  EMPTY :=
+  EMPTY := ok
     modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
   coremarkerCopyInst := modbus.Frame.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -3096,11 +3125,15 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
 @[global_simps, irreducible]
-def modbus.ReadBits.CODEC.NOTHING : Result modbus.ReadBits.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+def modbus.ReadBits.CODEC.NOTHING : modbus.ReadBits.CODEC.Seen :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
@@ -3110,7 +3143,6 @@ def
   (self : modbus.ReadBits.CODEC.Parser) :
   Result modbus.ReadBits.CODEC.Parser
   := do
-  let s ← modbus.ReadBits.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -3129,7 +3161,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.ReadBits.CODEC.NOTHING,
       parts := { address := u, quantity := u1 },
       out := none
     }
@@ -3171,11 +3203,15 @@ def modbus.ReadBits.CODEC.Parser.Insts.Fictionet_codecParseParseReadBitsError :
 @[global_simps, irreducible]
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
-  : Result modbus.ReadBits := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+  : modbus.ReadBits :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
@@ -3241,7 +3277,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))
     modbus.Error)
   := do
-  let _ ← modbus.ReadBits.CODEC.NOTHING
   let b ←
     if 1#u16 <= value.quantity
     then if value.quantity <= 2000#u16
@@ -3285,14 +3320,13 @@ def
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← modbus.ReadBits.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.ReadBits.CODEC.NOTHING,
       parts := { address := u, quantity := u },
       out := none
     }
@@ -3307,7 +3341,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)) modbus.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
   coremarkerCopyInst := modbus.ReadBits.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -4082,12 +4116,15 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
 @[global_simps, irreducible]
-def modbus.ReadRegisters.CODEC.NOTHING
-  : Result modbus.ReadRegisters.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+def modbus.ReadRegisters.CODEC.NOTHING : modbus.ReadRegisters.CODEC.Seen :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
@@ -4097,7 +4134,6 @@ def
   (self : modbus.ReadRegisters.CODEC.Parser) :
   Result modbus.ReadRegisters.CODEC.Parser
   := do
-  let s ← modbus.ReadRegisters.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -4116,7 +4152,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.ReadRegisters.CODEC.NOTHING,
       parts := { address := u, quantity := u1 },
       out := none
     }
@@ -4159,11 +4195,15 @@ def
 @[global_simps, irreducible]
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
-  : Result modbus.ReadRegisters := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+  : modbus.ReadRegisters :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
@@ -4229,7 +4269,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))
     modbus.Error)
   := do
-  let _ ← modbus.ReadRegisters.CODEC.NOTHING
   let b ←
     if 1#u16 <= value.quantity
     then if value.quantity <= 125#u16
@@ -4273,14 +4312,13 @@ def
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← modbus.ReadRegisters.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.ReadRegisters.CODEC.NOTHING,
       parts := { address := u, quantity := u },
       out := none
     }
@@ -4295,7 +4333,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)) modbus.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
   coremarkerCopyInst := modbus.ReadRegisters.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -5038,11 +5076,15 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
 @[global_simps, irreducible]
-def modbus.WriteCoil.CODEC.NOTHING : Result modbus.WriteCoil.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, value := i }
+def modbus.WriteCoil.CODEC.NOTHING : modbus.WriteCoil.CODEC.Seen :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    value :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
@@ -5052,7 +5094,6 @@ def
   (self : modbus.WriteCoil.CODEC.Parser) :
   Result modbus.WriteCoil.CODEC.Parser
   := do
-  let s ← modbus.WriteCoil.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -5071,7 +5112,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WriteCoil.CODEC.NOTHING,
       parts := { address := u, value := u1 },
       out := none
     }
@@ -5113,11 +5154,15 @@ def modbus.WriteCoil.CODEC.Parser.Insts.Fictionet_codecParseParseWriteCoilError
 @[global_simps, irreducible]
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
-  : Result modbus.WriteCoil := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, value := i }
+  : modbus.WriteCoil :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    value :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
@@ -5183,7 +5228,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))
     modbus.Error)
   := do
-  let _ ← modbus.WriteCoil.CODEC.NOTHING
   let b ←
     match value.value with
     | 65280#uscalar => ok true
@@ -5222,14 +5266,13 @@ def
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← modbus.WriteCoil.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WriteCoil.CODEC.NOTHING,
       parts := { address := u, value := u },
       out := none
     }
@@ -5244,7 +5287,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)) modbus.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
   coremarkerCopyInst := modbus.WriteCoil.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -5992,12 +6035,15 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
 @[global_simps, irreducible]
-def modbus.WriteRegister.CODEC.NOTHING
-  : Result modbus.WriteRegister.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, value := i }
+def modbus.WriteRegister.CODEC.NOTHING : modbus.WriteRegister.CODEC.Seen :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    value :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
@@ -6007,7 +6053,6 @@ def
   (self : modbus.WriteRegister.CODEC.Parser) :
   Result modbus.WriteRegister.CODEC.Parser
   := do
-  let s ← modbus.WriteRegister.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -6026,7 +6071,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WriteRegister.CODEC.NOTHING,
       parts := { address := u, value := u1 },
       out := none
     }
@@ -6069,11 +6114,15 @@ def
 @[global_simps, irreducible]
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawParserSeqPutUintBe2PutUintBe2Flaw.EMPTY
-  : Result modbus.WriteRegister := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, value := i }
+  : modbus.WriteRegister :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    value :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
@@ -6139,7 +6188,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))
     fictionet_codec.error.Flaw)
   := do
-  let _ ← modbus.WriteRegister.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.address
@@ -6170,14 +6218,13 @@ def
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← modbus.WriteRegister.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WriteRegister.CODEC.NOTHING,
       parts := { address := u, value := u },
       out := none
     }
@@ -6192,7 +6239,7 @@ def
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 2#usize) (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 2#usize)) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawParserSeqPutUintBe2PutUintBe2Flaw.EMPTY
   coremarkerCopyInst := modbus.WriteRegister.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -6583,7 +6630,7 @@ def modbus.WriteCoils.CODEC.Parser.settle_field
       then
         let (r, u) ←
           fictionet_codec.layout.take
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
             self.parts.count ending false ((self.used = 0#usize) && (
             self.at = 0#usize))
         match r with
@@ -6594,7 +6641,7 @@ def modbus.WriteCoils.CODEC.Parser.settle_field
               { self with parts := { self.parts with count := u } })
           | some found =>
             let r1 ←
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                 found self.base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
@@ -7160,15 +7207,13 @@ def modbus.WriteCoils.CODEC.wire_size
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.quantity
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i5 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i4
-  let i6 ← lift (core.num.Usize.saturating_add i3 i5)
-  let i7 ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+  let i6 ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
       value.values
-  ok (core.num.Usize.saturating_add i6 i7)
+  ok (core.num.Usize.saturating_add i5 i6)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
@@ -7220,23 +7265,21 @@ def modbus.WriteCoils.CODEC.show_fields
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value1.quantity
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
-  let i3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let width ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i3
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let s2 ← lift (Array.to_slice covered1)
-  let i4 ← lift (IScalar.hcast .Usize 2#isize)
+  let i3 ← lift (IScalar.hcast .Usize 2#isize)
   let o1 ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s2
-      i4
+      i3
   let o2 ← core.option.OptionShared0T.copied core.marker.CopyUsize o1
   let length ← lift (core.option.Option.unwrap_or o2 0#usize)
   let s3 ← fictionet_codec.layout.span_at at2 width
-  let i5 ← lift (UScalar.cast .U128 length)
+  let i4 ← lift (UScalar.cast .U128 length)
   let output4 ←
     fictionet_codecviewViewInst.field output3 (fictionet_codec.view.Name.Is
-      (toStr "count")) s3 (fictionet_codec.view.Value.Number i5)
+      (toStr "count")) s3 (fictionet_codec.view.Value.Number i4)
   let at3 ← lift (core.num.Usize.saturating_add at2 width)
   let output5 ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
@@ -7264,15 +7307,19 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
 @[global_simps, irreducible]
-def modbus.WriteCoils.CODEC.NOTHING : Result modbus.WriteCoils.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { address := i, quantity := i, count := i1, values := s }
+def modbus.WriteCoils.CODEC.NOTHING : modbus.WriteCoils.CODEC.Seen :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    count :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    values :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
@@ -7282,7 +7329,6 @@ def
   (self : modbus.WriteCoils.CODEC.Parser) :
   Result modbus.WriteCoils.CODEC.Parser
   := do
-  let s ← modbus.WriteCoils.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -7310,7 +7356,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WriteCoils.CODEC.NOTHING,
       parts := { address := u, quantity := u1, count := u2, values := t },
       out := none
     }
@@ -7353,13 +7399,17 @@ def
 @[global_simps, irreducible]
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
-  : Result modbus.WriteCoils := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { address := i, quantity := i, values := s }
+  : modbus.WriteCoils :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    values :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
@@ -7438,7 +7488,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
     fictionet_codec.emit.PutBytes))) modbus.Error)
   := do
-  let _ ← modbus.WriteCoils.CODEC.NOTHING
   let covered := Array.repeat 4#usize 0#usize
   let «open» ← lift (IScalar.hcast .Usize 2#isize)
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut covered)
@@ -7499,7 +7548,7 @@ def
               match r2 with
               | core.result.Result.Ok emitter1 =>
                 let r3 ←
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                     length bytes
                 match r3 with
                 | core.result.Result.Ok emitter2 =>
@@ -7544,17 +7593,16 @@ def
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let u1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← modbus.WriteCoils.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WriteCoils.CODEC.NOTHING,
       parts := { address := u, quantity := u, count := u1, values := t },
       out := none
     }
@@ -7571,7 +7619,7 @@ def
   fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   fictionet_codec.emit.PutBytes))) modbus.Error := {
-  EMPTY :=
+  EMPTY := ok
     modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
   coremarkerCopyInst := modbus.WriteCoils.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -7977,7 +8025,7 @@ def modbus.WriteRegisters.CODEC.Parser.settle_field
       then
         let (r, u) ←
           fictionet_codec.layout.take
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
             self.parts.count ending false ((self.used = 0#usize) && (
             self.at = 0#usize))
         match r with
@@ -7988,7 +8036,7 @@ def modbus.WriteRegisters.CODEC.Parser.settle_field
               { self with parts := { self.parts with count := u } })
           | some found =>
             let r1 ←
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                 found self.base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
@@ -8590,16 +8638,14 @@ def modbus.WriteRegisters.CODEC.wire_size
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.quantity
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i5 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i4
-  let i6 ← lift (core.num.Usize.saturating_add i3 i5)
-  let i7 ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+  let i6 ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.size
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian) value.values
-  ok (core.num.Usize.saturating_add i6 i7)
+  ok (core.num.Usize.saturating_add i5 i6)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
@@ -8653,23 +8699,21 @@ def modbus.WriteRegisters.CODEC.show_fields
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value1.quantity
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
-  let i3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let width ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i3
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let s2 ← lift (Array.to_slice covered1)
-  let i4 ← lift (IScalar.hcast .Usize 2#isize)
+  let i3 ← lift (IScalar.hcast .Usize 2#isize)
   let o1 ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s2
-      i4
+      i3
   let o2 ← core.option.OptionShared0T.copied core.marker.CopyUsize o1
   let length ← lift (core.option.Option.unwrap_or o2 0#usize)
   let s3 ← fictionet_codec.layout.span_at at2 width
-  let i5 ← lift (UScalar.cast .U128 length)
+  let i4 ← lift (UScalar.cast .U128 length)
   let output4 ←
     fictionet_codecviewViewInst.field output3 (fictionet_codec.view.Name.Is
-      (toStr "count")) s3 (fictionet_codec.view.Value.Number i5)
+      (toStr "count")) s3 (fictionet_codec.view.Value.Number i4)
   let at3 ← lift (core.num.Usize.saturating_add at2 width)
   let output5 ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
@@ -8702,16 +8746,22 @@ def
 @[global_simps, irreducible]
 def modbus.WriteRegisters.CODEC.NOTHING
   : Result modbus.WriteRegisters.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.EMPTY
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  ok { address := i, quantity := i, count := i1, values := l }
+  ok
+    {
+      address :=
+        (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+      quantity :=
+        (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+      count :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      values := l
+    }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
@@ -8795,14 +8845,20 @@ def
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
   : Result modbus.WriteRegisters := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.EMPTY
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  ok { address := i, quantity := i, values := l }
+  ok
+    {
+      address :=
+        (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+      quantity :=
+        (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+      values := l
+    }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
@@ -8962,7 +9018,7 @@ def
                 match r3 with
                 | core.result.Result.Ok emitter1 =>
                   let r4 ←
-                    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                       length bytes
                   match r4 with
                   | core.result.Result.Ok emitter2 =>
@@ -9010,7 +9066,7 @@ def
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let u1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -9277,7 +9333,7 @@ def modbus.ReadDeviceId.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.code ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -9288,7 +9344,7 @@ def modbus.ReadDeviceId.CODEC.Parser.settle_field
           { self with parts := { self.parts with code := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -9343,7 +9399,7 @@ def modbus.ReadDeviceId.CODEC.Parser.settle_field
     then
       let (r, u) ←
         fictionet_codec.layout.take
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           self.parts.object ending false ((self.used = 0#usize) && (self.at =
           0#usize))
       match r with
@@ -9354,7 +9410,7 @@ def modbus.ReadDeviceId.CODEC.Parser.settle_field
             { self with parts := { self.parts with object := u } })
         | some found =>
           let r1 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -9742,11 +9798,11 @@ def
 def modbus.ReadDeviceId.CODEC.wire_size
   (value : modbus.ReadDeviceId) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.code
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.object
   ok (core.num.Usize.saturating_add i1 i2)
 
@@ -9762,19 +9818,19 @@ def modbus.ReadDeviceId.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.code (fictionet_codec.view.Name.Is
       (toStr "code")) «at» bytes output1
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.code
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.object (fictionet_codec.view.Name.Is
       (toStr "object")) at1 bytes output2
   let _ ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.object
   fictionet_codecviewViewInst.close output3
 
@@ -9795,11 +9851,13 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
 @[global_simps, irreducible]
-def modbus.ReadDeviceId.CODEC.NOTHING
-  : Result modbus.ReadDeviceId.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { code := i, object := i }
+def modbus.ReadDeviceId.CODEC.NOTHING : modbus.ReadDeviceId.CODEC.Seen :=
+  {
+    code :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    object :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
@@ -9809,7 +9867,6 @@ def
   (self : modbus.ReadDeviceId.CODEC.Parser) :
   Result modbus.ReadDeviceId.CODEC.Parser
   := do
-  let s ← modbus.ReadDeviceId.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -9828,7 +9885,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.ReadDeviceId.CODEC.NOTHING,
       parts := { code := u, object := u1 },
       out := none
     }
@@ -9871,10 +9928,13 @@ def
 @[global_simps, irreducible]
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorParserSeqPutUintBe1PutUintBe1Error.EMPTY
-  : Result modbus.ReadDeviceId := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { code := i, object := i }
+  : modbus.ReadDeviceId :=
+  {
+    code :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    object :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
@@ -9898,13 +9958,13 @@ def
   Result (core.result.Result modbus.ReadDeviceId fictionet_codec.error.Flaw)
   := do
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
       value.code «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
         value.object «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
@@ -9938,7 +9998,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
     modbus.Error)
   := do
-  let _ ← modbus.ReadDeviceId.CODEC.NOTHING
   let b ←
     if 1#u8 <= value.code
     then if value.code <= 4#u8
@@ -9948,12 +10007,12 @@ def
   if b
   then
     let r ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
         value.code bytes
     match r with
     | core.result.Result.Ok emitter =>
       let r1 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           value.object bytes
       match r1 with
       | core.result.Result.Ok emitter1 =>
@@ -9974,15 +10033,14 @@ def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorParserSeqPutUintBe1PutUintBe1Error.parser
   : Result modbus.ReadDeviceId.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
-  let s ← modbus.ReadDeviceId.CODEC.NOTHING
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.ReadDeviceId.CODEC.NOTHING,
       parts := { code := u, object := u },
       out := none
     }
@@ -9997,7 +10055,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)) modbus.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorParserSeqPutUintBe1PutUintBe1Error.EMPTY
   coremarkerCopyInst := modbus.ReadDeviceId.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -11104,11 +11162,9 @@ def
 def modbus.Encapsulated.CODEC.wire_size
   (value : modbus.Encapsulated) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | modbus.Encapsulated.DeviceIdentification value1 =>
       modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorParserSeqPutUintBe1PutUintBe1Error.size
@@ -11116,7 +11172,7 @@ def modbus.Encapsulated.CODEC.wire_size
     | modbus.Encapsulated.Other _ value1 =>
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
@@ -11127,31 +11183,29 @@ def modbus.Encapsulated.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← modbus.Encapsulated.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← modbus.Encapsulated.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | modbus.Encapsulated.DeviceIdentification value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 14#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 14#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorParserSeqPutUintBe1PutUintBe1Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "DeviceIdentification")) head.end bytes output3
     | modbus.Encapsulated.Other tag value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from tag)
+      let i2 ← lift (core.convert.num.FromU128U8.from tag)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Other")) head.end bytes output3
@@ -11277,10 +11331,9 @@ def modbus.Encapsulated.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.EMPTY
-  : Result modbus.Encapsulated := do
-  let rdi ←
+  : modbus.Encapsulated :=
+  modbus.Encapsulated.DeviceIdentification
     modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorParserSeqPutUintBe1PutUintBe1Error.EMPTY
-  ok (modbus.Encapsulated.DeviceIdentification rdi)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
@@ -11463,7 +11516,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           14#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -11513,7 +11566,7 @@ def
         match cf with
         | core.ops.control_flow.ControlFlow.Continue pb =>
           let r2 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
               tag bytes
           let r3 ←
             core.result.Result.map_err
@@ -11541,18 +11594,17 @@ def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.parser
   : Result modbus.Encapsulated.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorParserSeqPutUintBe1PutUintBe1Error.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some modbus.Encapsulated.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts := { DeviceIdentification := p, Other := t },
       out := none
@@ -11566,7 +11618,7 @@ def
   : fictionet_codec.layout.Layout modbus.Encapsulated modbus.Encapsulated
   modbus.Error modbus.Encapsulated.CODEC.Parser
   modbus.Encapsulated.CODEC.Emitter modbus.Error := {
-  EMPTY :=
+  EMPTY := ok
     modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.EMPTY
   coremarkerCopyInst := modbus.Encapsulated.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -14732,11 +14784,9 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_coreSourceResultFedRequestError
 def modbus.Request.CODEC.wire_size
   (value : modbus.Request) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | modbus.Request.ReadCoils value1 =>
       modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorParserSeqPutUintBe2PutUintBe2Error.size
@@ -14768,7 +14818,7 @@ def modbus.Request.CODEC.wire_size
     | modbus.Request.Other _ value1 =>
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
@@ -14779,103 +14829,101 @@ def modbus.Request.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← modbus.Request.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← modbus.Request.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | modbus.Request.ReadCoils value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 1#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 1#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadCoils")) head.end bytes output3
     | modbus.Request.ReadDiscreteInputs value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 2#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 2#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadDiscreteInputs")) head.end bytes output3
     | modbus.Request.ReadHoldingRegisters value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 3#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 3#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadHoldingRegisters")) head.end bytes output3
     | modbus.Request.ReadInputRegisters value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 4#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 4#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadInputRegisters")) head.end bytes output3
     | modbus.Request.WriteSingleCoil value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 5#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 5#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteSingleCoil")) head.end bytes output3
     | modbus.Request.WriteSingleRegister value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 6#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 6#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawParserSeqPutUintBe2PutUintBe2Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteSingleRegister")) head.end bytes output3
     | modbus.Request.WriteMultipleCoils value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 15#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 15#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteMultipleCoils")) head.end bytes output3
     | modbus.Request.WriteMultipleRegisters value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 16#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 16#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorParserSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteMultipleRegisters")) head.end bytes output3
     | modbus.Request.Encapsulated value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 43#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 43#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Encapsulated")) head.end bytes output3
     | modbus.Request.Other tag value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from tag)
+      let i2 ← lift (core.convert.num.FromU128U8.from tag)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Other")) head.end bytes output3
@@ -15128,10 +15176,9 @@ def modbus.Request.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.EMPTY
-  : Result modbus.Request := do
-  let rb ←
+  : modbus.Request :=
+  modbus.Request.ReadCoils
     modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
-  ok (modbus.Request.ReadCoils rb)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
@@ -15786,7 +15833,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           1#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -15817,7 +15864,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           2#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -15849,7 +15896,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           3#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -15881,7 +15928,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           4#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -15913,7 +15960,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           5#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -15945,7 +15992,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           6#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -15977,7 +16024,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           15#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -16009,7 +16056,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           16#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -16041,7 +16088,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           43#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -16091,7 +16138,7 @@ def
         match cf with
         | core.ops.control_flow.ControlFlow.Continue pb =>
           let r2 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
               tag bytes
           let r3 ←
             core.result.Result.map_err
@@ -16118,7 +16165,7 @@ def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.parser
   : Result modbus.Request.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorParserSeqPutUintBe2PutUintBe2Error.parser
   let p1 ←
@@ -16135,13 +16182,12 @@ def
     modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some modbus.Request.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts :=
         {
@@ -16166,7 +16212,7 @@ def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError
   : fictionet_codec.layout.Layout modbus.Request modbus.Request modbus.Error
   modbus.Request.CODEC.Parser modbus.Request.CODEC.Emitter modbus.Error := {
-  EMPTY :=
+  EMPTY := ok
     modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.EMPTY
   coremarkerCopyInst := modbus.Request.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -16384,7 +16430,7 @@ def modbus.Bits.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.count ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -16395,7 +16441,7 @@ def modbus.Bits.CODEC.Parser.settle_field
           { self with parts := { self.parts with count := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -16857,15 +16903,13 @@ def modbus.Bits.CODEC.Parser.Insts.Fictionet_coreSourceResultFedBitsError :
     Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
 def modbus.Bits.CODEC.wire_size (value : modbus.Bits) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ← lift (core.num.Usize.saturating_add 0#usize i1)
-  let i3 ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
+  let i2 ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
       value.status
-  ok (core.num.Usize.saturating_add i2 i3)
+  ok (core.num.Usize.saturating_add i1 i2)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
@@ -16899,23 +16943,21 @@ def modbus.Bits.CODEC.show_fields
       let s2 := get_mut_back (some sum1)
       let covered2 := to_slice_mut_back s2
       ok (value, covered2)
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let width ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i1
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let s2 ← lift (Array.to_slice covered1)
-  let i2 ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 0#isize)
   let o1 ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s2
-      i2
+      i1
   let o2 ← core.option.OptionShared0T.copied core.marker.CopyUsize o1
   let length ← lift (core.option.Option.unwrap_or o2 0#usize)
   let s3 ← fictionet_codec.layout.span_at «at» width
-  let i3 ← lift (UScalar.cast .U128 length)
+  let i2 ← lift (UScalar.cast .U128 length)
   let output2 ←
     fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-      (toStr "count")) s3 (fictionet_codec.view.Value.Number i3)
+      (toStr "count")) s3 (fictionet_codec.view.Value.Number i2)
   let at1 ← lift (core.num.Usize.saturating_add «at» width)
   let output3 ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
@@ -16942,19 +16984,19 @@ def modbus.Bits.CODEC.Parser.Insts.Fictionet_codecParseParseBitsError.show
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
 @[global_simps, irreducible]
-def modbus.Bits.CODEC.NOTHING : Result modbus.Bits.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { count := i, status := s }
+def modbus.Bits.CODEC.NOTHING : modbus.Bits.CODEC.Seen :=
+  {
+    count :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    status :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
     Visibility: public -/
 def modbus.Bits.CODEC.Parser.Insts.Fictionet_codecParseParseBitsError.reset
   (self : modbus.Bits.CODEC.Parser) : Result modbus.Bits.CODEC.Parser := do
-  let s ← modbus.Bits.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -16970,7 +17012,7 @@ def modbus.Bits.CODEC.Parser.Insts.Fictionet_codecParseParseBitsError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.Bits.CODEC.NOTHING,
       parts := { count := u, status := t },
       out := none
     }
@@ -17010,10 +17052,11 @@ def modbus.Bits.CODEC.Parser.Insts.Fictionet_codecParseParseBitsError :
 @[global_simps, irreducible]
 def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.EMPTY
-  : Result modbus.Bits := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { status := s }
+  : modbus.Bits :=
+  {
+    status :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
@@ -17065,7 +17108,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
     fictionet_codec.emit.PutBytes) modbus.Error)
   := do
-  let _ ← modbus.Bits.CODEC.NOTHING
   let covered := Array.repeat 2#usize 0#usize
   let «open» ← lift (IScalar.hcast .Usize 0#isize)
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut covered)
@@ -17107,7 +17149,7 @@ def
       if b
       then
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
             length bytes
         match r1 with
         | core.result.Result.Ok emitter =>
@@ -17138,17 +17180,16 @@ def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.parser
   : Result modbus.Bits.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← modbus.Bits.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.Bits.CODEC.NOTHING,
       parts := { count := u, status := t },
       out := none
     }
@@ -17162,7 +17203,7 @@ def
   modbus.Bits.CODEC.Parser (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   fictionet_codec.emit.PutBytes) modbus.Error := {
-  EMPTY :=
+  EMPTY := ok
     modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.EMPTY
   coremarkerCopyInst := modbus.Bits.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -17396,7 +17437,7 @@ def modbus.Registers.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.count ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -17407,7 +17448,7 @@ def modbus.Registers.CODEC.Parser.settle_field
           { self with parts := { self.parts with count := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -17900,16 +17941,14 @@ def
 def modbus.Registers.CODEC.wire_size
   (value : modbus.Registers) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ← lift (core.num.Usize.saturating_add 0#usize i1)
-  let i3 ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
+  let i2 ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.size
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian) value.values
-  ok (core.num.Usize.saturating_add i2 i3)
+  ok (core.num.Usize.saturating_add i1 i2)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
@@ -17945,23 +17984,21 @@ def modbus.Registers.CODEC.show_fields
       let s2 := get_mut_back (some sum1)
       let covered2 := to_slice_mut_back s2
       ok (value, covered2)
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let width ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i1
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let s2 ← lift (Array.to_slice covered1)
-  let i2 ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 0#isize)
   let o1 ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s2
-      i2
+      i1
   let o2 ← core.option.OptionShared0T.copied core.marker.CopyUsize o1
   let length ← lift (core.option.Option.unwrap_or o2 0#usize)
   let s3 ← fictionet_codec.layout.span_at «at» width
-  let i3 ← lift (UScalar.cast .U128 length)
+  let i2 ← lift (UScalar.cast .U128 length)
   let output2 ←
     fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-      (toStr "count")) s3 (fictionet_codec.view.Value.Number i3)
+      (toStr "count")) s3 (fictionet_codec.view.Value.Number i2)
   let at1 ← lift (core.num.Usize.saturating_add «at» width)
   let output3 ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
@@ -17993,13 +18030,16 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
 @[global_simps, irreducible]
 def modbus.Registers.CODEC.NOTHING : Result modbus.Registers.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.EMPTY
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  ok { count := i, values := l }
+  ok
+    {
+      count :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      values := l
+    }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
@@ -18176,7 +18216,7 @@ def
         if b1
         then
           let r1 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
               length bytes
           match r1 with
           | core.result.Result.Ok emitter =>
@@ -18210,7 +18250,7 @@ def
   modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorParserSeqPutUintBe1PutBytesError.parser
   : Result modbus.Registers.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -19001,11 +19041,15 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
 @[global_simps, irreducible]
-def modbus.WroteCoils.CODEC.NOTHING : Result modbus.WroteCoils.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+def modbus.WroteCoils.CODEC.NOTHING : modbus.WroteCoils.CODEC.Seen :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
@@ -19015,7 +19059,6 @@ def
   (self : modbus.WroteCoils.CODEC.Parser) :
   Result modbus.WroteCoils.CODEC.Parser
   := do
-  let s ← modbus.WroteCoils.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -19034,7 +19077,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WroteCoils.CODEC.NOTHING,
       parts := { address := u, quantity := u1 },
       out := none
     }
@@ -19077,11 +19120,15 @@ def
 @[global_simps, irreducible]
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
-  : Result modbus.WroteCoils := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+  : modbus.WroteCoils :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
@@ -19147,7 +19194,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))
     modbus.Error)
   := do
-  let _ ← modbus.WroteCoils.CODEC.NOTHING
   let b ←
     if 1#u16 <= value.quantity
     then if value.quantity <= 1968#u16
@@ -19191,14 +19237,13 @@ def
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← modbus.WroteCoils.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WroteCoils.CODEC.NOTHING,
       parts := { address := u, quantity := u },
       out := none
     }
@@ -19213,7 +19258,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)) modbus.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
   coremarkerCopyInst := modbus.WroteCoils.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -19991,12 +20036,15 @@ def
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
 @[global_simps, irreducible]
-def modbus.WroteRegisters.CODEC.NOTHING
-  : Result modbus.WroteRegisters.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+def modbus.WroteRegisters.CODEC.NOTHING : modbus.WroteRegisters.CODEC.Seen :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
@@ -20006,7 +20054,6 @@ def
   (self : modbus.WroteRegisters.CODEC.Parser) :
   Result modbus.WroteRegisters.CODEC.Parser
   := do
-  let s ← modbus.WroteRegisters.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -20025,7 +20072,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WroteRegisters.CODEC.NOTHING,
       parts := { address := u, quantity := u1 },
       out := none
     }
@@ -20068,11 +20115,15 @@ def
 @[global_simps, irreducible]
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
-  : Result modbus.WroteRegisters := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := i, quantity := i }
+  : modbus.WroteRegisters :=
+  {
+    address :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
@@ -20138,7 +20189,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))
     modbus.Error)
   := do
-  let _ ← modbus.WroteRegisters.CODEC.NOTHING
   let b ←
     if 1#u16 <= value.quantity
     then if value.quantity <= 123#u16
@@ -20182,14 +20232,13 @@ def
   let u ←
     fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← modbus.WroteRegisters.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.WroteRegisters.CODEC.NOTHING,
       parts := { address := u, quantity := u },
       out := none
     }
@@ -20204,7 +20253,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)) modbus.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorParserSeqPutUintBe2PutUintBe2Error.EMPTY
   coremarkerCopyInst := modbus.WroteRegisters.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw
@@ -20442,7 +20491,7 @@ def modbus.Object.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.id ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -20453,7 +20502,7 @@ def modbus.Object.CODEC.Parser.settle_field
           { self with parts := { self.parts with id := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -20490,7 +20539,7 @@ def modbus.Object.CODEC.Parser.settle_field
       let (r, c) ←
         fictionet_codec.layout.take
           (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           (core.convert.IntoFrom core.convert.FromU64U8)
           U8.Insts.CoreConvertTryFromU64TryFromIntError) self.parts.value
           ending false ((self.used = 0#usize) && (self.at = 0#usize))
@@ -20503,7 +20552,7 @@ def modbus.Object.CODEC.Parser.settle_field
         | some found =>
           let r1 ←
             fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               (core.convert.IntoFrom core.convert.FromU64U8)
               U8.Insts.CoreConvertTryFromU64TryFromIntError found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -20907,12 +20956,12 @@ def modbus.Object.CODEC.Parser.Insts.Fictionet_coreSourceResultFedObjectFlaw :
 def modbus.Object.CODEC.wire_size
   (value : modbus.Object) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.id
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.value
   ok (core.num.Usize.saturating_add i1 i2)
@@ -20929,23 +20978,23 @@ def modbus.Object.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.id (fictionet_codec.view.Name.Is (toStr
       "id")) «at» bytes output1
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.id
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError fictionet_codecviewViewInst
       value.value (fictionet_codec.view.Name.Is (toStr "value")) at1 bytes
       output2
   let _ ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.value
   fictionet_codecviewViewInst.close output3
@@ -20966,23 +21015,23 @@ def modbus.Object.CODEC.Parser.Insts.Fictionet_codecParseParseObjectFlaw.show
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
 @[global_simps, irreducible]
-def modbus.Object.CODEC.NOTHING : Result modbus.Object.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let s ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom
-      core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
-  ok { id := i, value := s }
+def modbus.Object.CODEC.NOTHING : modbus.Object.CODEC.Seen :=
+  {
+    id :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    value :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
     Visibility: public -/
 def modbus.Object.CODEC.Parser.Insts.Fictionet_codecParseParseObjectFlaw.reset
   (self : modbus.Object.CODEC.Parser) : Result modbus.Object.CODEC.Parser := do
-  let s ← modbus.Object.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -21007,7 +21056,7 @@ def modbus.Object.CODEC.Parser.Insts.Fictionet_codecParseParseObjectFlaw.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.Object.CODEC.NOTHING,
       parts := { id := u, value := c },
       out := none
     }
@@ -21048,16 +21097,17 @@ def modbus.Object.CODEC.Parser.Insts.Fictionet_codecParseParseObjectFlaw :
 @[global_simps, irreducible]
 def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.EMPTY
-  : Result modbus.Object := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let s ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom
-      core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
-  ok { id := i, value := s }
+  : modbus.Object :=
+  {
+    id :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    value :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError)
+  }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
@@ -21081,14 +21131,14 @@ def
   Result (core.result.Result modbus.Object fictionet_codec.error.Flaw)
   := do
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
       value.id «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
       fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         (core.convert.IntoFrom core.convert.FromU64U8)
         U8.Insts.CoreConvertTryFromU64TryFromIntError value.value «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -21123,15 +21173,14 @@ def
     fictionet_codec.parse.Be 1#usize) fictionet_codec.emit.PutBytes))
     fictionet_codec.error.Flaw)
   := do
-  let _ ← modbus.Object.CODEC.NOTHING
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
       value.id bytes
   match r with
   | core.result.Result.Ok emitter =>
     let r1 ←
       fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         (core.convert.IntoFrom core.convert.FromU64U8)
         U8.Insts.CoreConvertTryFromU64TryFromIntError value.value bytes
     match r1 with
@@ -21152,20 +21201,19 @@ def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.parser
   : Result modbus.Object.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let c ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError
-  let s ← modbus.Object.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := modbus.Object.CODEC.NOTHING,
       parts := { id := u, value := c },
       out := none
     }
@@ -21181,7 +21229,7 @@ def
   fictionet_codec.parse.Be 1#usize) (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   fictionet_codec.emit.PutBytes)) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.EMPTY
   coremarkerCopyInst := modbus.Object.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -21509,7 +21557,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.code ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -21520,7 +21568,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
           { self with parts := { self.parts with code := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -21575,7 +21623,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
     then
       let (r, u) ←
         fictionet_codec.layout.take
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           self.parts.conformity ending false ((self.used = 0#usize) && (
           self.at = 0#usize))
       match r with
@@ -21586,7 +21634,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
             { self with parts := { self.parts with conformity := u } })
         | some found =>
           let r1 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -21655,7 +21703,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
       then
         let (r, u) ←
           fictionet_codec.layout.take
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
             self.parts.more_follows ending false ((self.used = 0#usize) &&
             (self.at = 0#usize))
         match r with
@@ -21666,7 +21714,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
               { self with parts := { self.parts with more_follows := u } })
           | some found =>
             let r1 ←
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                 found self.base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
@@ -21718,7 +21766,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
         then
           let (r, u) ←
             fictionet_codec.layout.take
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               self.parts.next_object ending false ((self.used = 0#usize) &&
               (self.at = 0#usize))
           match r with
@@ -21729,7 +21777,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
                 { self with parts := { self.parts with next_object := u } })
             | some found =>
               let r1 ←
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                   found self.base
               let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
               match cf with
@@ -21791,7 +21839,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
           then
             let (r, u) ←
               fictionet_codec.layout.take
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                 self.parts.count ending false ((self.used = 0#usize) &&
                 (self.at = 0#usize))
             match r with
@@ -21802,7 +21850,7 @@ def modbus.DeviceIdentification.CODEC.Parser.settle_field
                   { self with parts := { self.parts with count := u } })
               | some found =>
                 let r1 ←
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                     found self.base
                 let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
                 match cf with
@@ -22448,23 +22496,23 @@ def
 def modbus.DeviceIdentification.CODEC.wire_size
   (value : modbus.DeviceIdentification) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.code
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.conformity
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.more_follows
   let i5 ← lift (core.num.Usize.saturating_add i3 i4)
   let i6 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.next_object
   let i7 ← lift (core.num.Usize.saturating_add i5 i6)
   let i8 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.count
   let i9 ← lift (core.num.Usize.saturating_add i7 i8)
   let i10 ←
@@ -22485,43 +22533,43 @@ def modbus.DeviceIdentification.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.code (fictionet_codec.view.Name.Is
       (toStr "code")) «at» bytes output1
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.code
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.conformity
       (fictionet_codec.view.Name.Is (toStr "conformity")) at1 bytes output2
   let i2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.conformity
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
   let output4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.more_follows
       (fictionet_codec.view.Name.Is (toStr "more_follows")) at2 bytes output3
   let i3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.more_follows
   let at3 ← lift (core.num.Usize.saturating_add at2 i3)
   let output5 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.next_object
       (fictionet_codec.view.Name.Is (toStr "next_object")) at3 bytes output4
   let i4 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.next_object
   let at4 ← lift (core.num.Usize.saturating_add at3 i4)
   let output6 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.count (fictionet_codec.view.Name.Is
       (toStr "count")) at4 bytes output5
   let i5 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.count
   let at5 ← lift (core.num.Usize.saturating_add at4 i5)
   let output7 ←
@@ -22556,18 +22604,21 @@ def
 @[global_simps, irreducible]
 def modbus.DeviceIdentification.CODEC.NOTHING
   : Result modbus.DeviceIdentification.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.EMPTY
       modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw
   ok
     {
-      code := i,
-      conformity := i,
-      more_follows := i,
-      next_object := i,
-      count := i,
+      code :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      conformity :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      more_follows :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      next_object :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      count :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       objects := l
     }
 
@@ -22672,18 +22723,21 @@ def
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorParserSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.EMPTY
   : Result modbus.DeviceIdentification := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.EMPTY
       modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw
   ok
     {
-      code := i,
-      conformity := i,
-      more_follows := i,
-      next_object := i,
-      count := i,
+      code :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      conformity :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      more_follows :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      next_object :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+      count :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       objects := l
     }
 
@@ -22710,31 +22764,31 @@ def
     fictionet_codec.error.Flaw)
   := do
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
       value.code «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
         value.conformity «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
           value.more_follows «by»
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
         let r3 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             value.next_object «by»
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
         | core.ops.control_flow.ControlFlow.Continue val3 =>
           let r4 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
               value.count «by»
           let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
           match cf4 with
@@ -22857,27 +22911,27 @@ def
           if value.more_follows = 255#u8
           then
             let r1 ←
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                 value.code bytes
             match r1 with
             | core.result.Result.Ok emitter =>
               let r2 ←
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                   value.conformity bytes
               match r2 with
               | core.result.Result.Ok emitter1 =>
                 let r3 ←
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                     value.more_follows bytes
                 match r3 with
                 | core.result.Result.Ok emitter2 =>
                   let r4 ←
-                    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                       value.next_object bytes
                   match r4 with
                   | core.result.Result.Ok emitter3 =>
                     let r5 ←
-                      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                         value.count bytes
                     match r5 with
                     | core.result.Result.Ok emitter4 =>
@@ -22918,27 +22972,27 @@ def
             if value.next_object = 0#u8
             then
               let r1 ←
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                   value.code bytes
               match r1 with
               | core.result.Result.Ok emitter =>
                 let r2 ←
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                     value.conformity bytes
                 match r2 with
                 | core.result.Result.Ok emitter1 =>
                   let r3 ←
-                    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                       value.more_follows bytes
                   match r3 with
                   | core.result.Result.Ok emitter2 =>
                     let r4 ←
-                      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                         value.next_object bytes
                     match r4 with
                     | core.result.Result.Ok emitter3 =>
                       let r5 ←
-                        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                           value.count bytes
                       match r5 with
                       | core.result.Result.Ok emitter4 =>
@@ -22988,7 +23042,7 @@ def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorParserSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.parser
   : Result modbus.DeviceIdentification.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let l ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
       modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw
@@ -24168,11 +24222,9 @@ def
 def modbus.EncapsulatedReply.CODEC.wire_size
   (value : modbus.EncapsulatedReply) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | modbus.EncapsulatedReply.DeviceIdentification value1 =>
       modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorParserSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.size
@@ -24180,7 +24232,7 @@ def modbus.EncapsulatedReply.CODEC.wire_size
     | modbus.EncapsulatedReply.Other _ value1 =>
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
@@ -24191,31 +24243,29 @@ def modbus.EncapsulatedReply.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← modbus.EncapsulatedReply.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← modbus.EncapsulatedReply.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | modbus.EncapsulatedReply.DeviceIdentification value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 14#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 14#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorParserSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "DeviceIdentification")) head.end bytes output3
     | modbus.EncapsulatedReply.Other tag value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from tag)
+      let i2 ← lift (core.convert.num.FromU128U8.from tag)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Other")) head.end bytes output3
@@ -24544,7 +24594,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           14#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -24594,7 +24644,7 @@ def
         match cf with
         | core.ops.control_flow.ControlFlow.Continue pb =>
           let r2 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
               tag bytes
           let r3 ←
             core.result.Result.map_err
@@ -24622,18 +24672,17 @@ def
   modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.parser
   : Result modbus.EncapsulatedReply.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorParserSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some modbus.EncapsulatedReply.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts := { DeviceIdentification := p, Other := t },
       out := none
@@ -25881,7 +25930,7 @@ def modbus.Response.CODEC.Parser.Exception
                 { self with parts := { self.parts with Exception := u1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -25951,7 +26000,7 @@ def modbus.Response.CODEC.Parser.Exception
               { self with parts := { self.parts with Exception := u } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -28077,11 +28126,9 @@ def
 def modbus.Response.CODEC.wire_size
   (value : modbus.Response) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | modbus.Response.ReadCoils value1 =>
       modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.size
@@ -28111,12 +28158,12 @@ def modbus.Response.CODEC.wire_size
       modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.size
         value1
     | modbus.Response.Exception _ value1 =>
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
         value1
     | modbus.Response.Other _ value1 =>
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
@@ -28127,113 +28174,111 @@ def modbus.Response.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← modbus.Response.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← modbus.Response.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | modbus.Response.ReadCoils value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 1#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 1#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadCoils")) head.end bytes output3
     | modbus.Response.ReadDiscreteInputs value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 2#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 2#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadDiscreteInputs")) head.end bytes output3
     | modbus.Response.ReadHoldingRegisters value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 3#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 3#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorParserSeqPutUintBe1PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadHoldingRegisters")) head.end bytes output3
     | modbus.Response.ReadInputRegisters value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 4#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 4#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorParserSeqPutUintBe1PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ReadInputRegisters")) head.end bytes output3
     | modbus.Response.WriteSingleCoil value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 5#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 5#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteSingleCoil")) head.end bytes output3
     | modbus.Response.WriteSingleRegister value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 6#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 6#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawParserSeqPutUintBe2PutUintBe2Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteSingleRegister")) head.end bytes output3
     | modbus.Response.WriteMultipleCoils value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 15#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 15#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteMultipleCoils")) head.end bytes output3
     | modbus.Response.WriteMultipleRegisters value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 16#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 16#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorParserSeqPutUintBe2PutUintBe2Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WriteMultipleRegisters")) head.end bytes output3
     | modbus.Response.Encapsulated value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 43#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 43#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Encapsulated")) head.end bytes output3
     | modbus.Response.Exception tag value1 =>
       do
       let tag1 ← lift (tag ||| 128#u8)
-      let i3 ← lift (core.convert.num.FromU128U8.from tag1)
+      let i2 ← lift (core.convert.num.FromU128U8.from tag1)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Exception")) head.end bytes output3
     | modbus.Response.Other tag value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from tag)
+      let i2 ← lift (core.convert.num.FromU128U8.from tag)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Other")) head.end bytes output3
@@ -28489,10 +28534,9 @@ def modbus.Response.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.EMPTY
-  : Result modbus.Response := do
-  let b ←
+  : modbus.Response :=
+  modbus.Response.ReadCoils
     modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.EMPTY
-  ok (modbus.Response.ReadCoils b)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
@@ -28626,7 +28670,7 @@ def
         residual
   | modbus.Response.Exception tag value1 =>
     let r ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -29206,7 +29250,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           1#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29237,7 +29281,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           2#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29269,7 +29313,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           3#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29301,7 +29345,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           4#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29333,7 +29377,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           5#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29365,7 +29409,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           6#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29397,7 +29441,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           15#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29429,7 +29473,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           16#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29461,7 +29505,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           43#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -29491,7 +29535,7 @@ def
       ok (core.result.Result.Err e)
     else
       let r ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           value1 bytes
       let r1 ←
         core.result.Result.map_err
@@ -29502,7 +29546,7 @@ def
       | core.ops.control_flow.ControlFlow.Continue val =>
         let i1 ← Shared0U8.Insts.CoreOpsBitBitOrU8U8.bitor tag 128#u8
         let r2 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
             i1 bytes
         let r3 ←
           core.result.Result.map_err
@@ -29552,7 +29596,7 @@ def
         match cf with
         | core.ops.control_flow.ControlFlow.Continue pb =>
           let r2 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
               tag bytes
           let r3 ←
             core.result.Result.map_err
@@ -29579,7 +29623,7 @@ def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.parser
   : Result modbus.Response.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorParserSeqPutUintBe1PutBytesError.parser
   let p1 ←
@@ -29596,13 +29640,12 @@ def
     modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some modbus.Response.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts :=
         {
@@ -29628,7 +29671,7 @@ def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError
   : fictionet_codec.layout.Layout modbus.Response modbus.Response modbus.Error
   modbus.Response.CODEC.Parser modbus.Response.CODEC.Emitter modbus.Error := {
-  EMPTY :=
+  EMPTY := ok
     modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.EMPTY
   coremarkerCopyInst := modbus.Response.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := modbus.Error.Insts.CoreConvertFromFlaw

@@ -515,6 +515,30 @@ axiom Pair.Insts.CoreCmpPartialOrdPair.ge
   (cmpPartialOrdInst1 : core.cmp.PartialOrd T T) :
   (U × T) → (U × T) → Result Bool
 
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
+  {T : Type _} (state : fictionet_codec.parse.Fed T → Result T)
+  (args : fictionet_codec.parse.Fed T) :
+  Result T
+  := do
+  fictionet_codec.parse.Fed.found args
+
+/-- Trait implementation: [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}]
+    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Name pattern: [core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleFedT (T : Type _) :
+  core.ops.function.FnOnce (fictionet_codec.parse.Fed T → Result T)
+  (fictionet_codec.parse.Fed T) T := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
+}
+
 /-- [fictionet_proto_x509::x509::MAX_CERT]
     Source: 'protocols/x509/src/x509.rs', lines 13:0-13:38
     Visibility: public -/
@@ -1791,17 +1815,17 @@ structure x509.Frame where
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::EMPTY]
     Source: 'protocols/x509/src/x509.rs', lines 2709:4-2720:6 -/
 @[global_simps, irreducible]
-def x509.Frame.EMPTY : Result x509.Frame := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let a := Array.repeat 10#usize s
+def x509.Frame.EMPTY : Result x509.Frame :=
+  do
+  let a := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
   let t ← fictionet_proto_asn1.asn1.Tag.NULL
   ok
     {
       out := none,
       kind := x509.Kind.Raw,
       tag := t,
-      span := s,
-      body := s,
+      span := fictionet_codec.parse.Span.EMPTY,
+      body := fictionet_codec.parse.Span.EMPTY,
       fields := a,
       slot := 0#usize,
       next := 0#usize,
@@ -1861,9 +1885,8 @@ def x509.Get.new (root : x509.Kind) : Result x509.Get := do
       fictionet_proto_asn1.asn1.Rules.Der
   let f ← x509.Frame.EMPTY
   let a := Array.repeat 33#usize f
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let a1 := Array.repeat 2#usize s
-  let a2 := Array.repeat 64#usize s
+  let a1 := Array.repeat 2#usize fictionet_codec.parse.Span.EMPTY
+  let a2 := Array.repeat 64#usize fictionet_codec.parse.Span.EMPTY
   ok
     {
       root,
@@ -2268,9 +2291,8 @@ def
   (tupled_args : fictionet_codec.parse.Span) :
   Result Bool
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  if tupled_args.start = s.start
-  then ok (tupled_args.end = s.end)
+  if tupled_args.start = fictionet_codec.parse.Span.EMPTY.start
+  then ok (tupled_args.end = fictionet_codec.parse.Span.EMPTY.end)
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#3}<'_0>}]
@@ -2297,9 +2319,8 @@ def
   (tupled_args : fictionet_codec.parse.Span) :
   Result Bool
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  if tupled_args.start = s.start
-  then ok (tupled_args.end = s.end)
+  if tupled_args.start = fictionet_codec.parse.Span.EMPTY.start
+  then ok (tupled_args.end = fictionet_codec.parse.Span.EMPTY.end)
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#2}<'_0>}]
@@ -2326,10 +2347,9 @@ def
   (tupled_args : fictionet_codec.parse.Span) :
   Result Bool
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  if tupled_args.start != s.start
+  if tupled_args.start != fictionet_codec.parse.Span.EMPTY.start
   then ok true
-  else ok (tupled_args.end != s.end)
+  else ok (tupled_args.end != fictionet_codec.parse.Span.EMPTY.end)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#1}<'_0>}]
     Source: 'protocols/x509/src/x509.rs', lines 2822:37-2822:97 -/
@@ -2355,10 +2375,9 @@ def
   :
   Result Bool
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  if tupled_args.start != s.start
+  if tupled_args.start != fictionet_codec.parse.Span.EMPTY.start
   then ok true
-  else ok (tupled_args.end != s.end)
+  else ok (tupled_args.end != fictionet_codec.parse.Span.EMPTY.end)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure}<'_0>}]
     Source: 'protocols/x509/src/x509.rs', lines 2818:33-2818:93 -/
@@ -10338,8 +10357,7 @@ def x509.Get.advance_byte
       then
         if val1.tag.number = 8#u32
         then
-          let i2 ← fictionet_proto_asn1.asn1.MAX_OID_LEN
-          if self.length >= i2
+          if self.length >= fictionet_proto_asn1.asn1.MAX_OID_LEN
           then
             ok (core.result.Result.Err x509.Error.Value,
               { self with first := i, second := i1, last := byte, number := o2
@@ -10356,8 +10374,8 @@ def x509.Get.advance_byte
               let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
               match cf2 with
               | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let i3 ← lift (byte &&& 128#u8)
-                let i4 ← if i3 != 0#u8
+                let i2 ← lift (byte &&& 128#u8)
+                let i3 ← if i2 != 0#u8
                            then ok val2
                            else ok 0#u128
                 let (k, b2) ←
@@ -10478,7 +10496,7 @@ def x509.Get.advance_byte
                               ok (self.ascii && b10)
                             else ok self.ascii
                           else ok self.ascii
-                        let i5 ←
+                        let i4 ←
                           if b7
                           then
                             if val1.tag.number = 6#u32
@@ -10529,12 +10547,12 @@ def x509.Get.advance_byte
                                 second := i1,
                                 last := byte,
                                 number := o2,
-                                oid_arc := i4,
-                                oid_continued := (i3 != 0#u8),
+                                oid_arc := i3,
+                                oid_continued := (i2 != 0#u8),
                                 nonzero := b3,
                                 bits_past_limit := b4,
                                 ascii := b8,
-                                uri := i5,
+                                uri := i4,
                                 year := val3
                             })
                         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -10550,12 +10568,12 @@ def x509.Get.advance_byte
                                 second := i1,
                                 last := byte,
                                 number := o2,
-                                oid_arc := i4,
-                                oid_continued := (i3 != 0#u8),
+                                oid_arc := i3,
+                                oid_continued := (i2 != 0#u8),
                                 nonzero := b3,
                                 bits_past_limit := b4,
                                 ascii := b8,
-                                uri := i5,
+                                uri := i4,
                                 year := val3
                             })
                       | core.ops.control_flow.ControlFlow.Break residual =>
@@ -10571,8 +10589,8 @@ def x509.Get.advance_byte
                               second := i1,
                               last := byte,
                               number := o2,
-                              oid_arc := i4,
-                              oid_continued := (i3 != 0#u8),
+                              oid_arc := i3,
+                              oid_continued := (i2 != 0#u8),
                               nonzero := b3,
                               bits_past_limit := b4
                           })
@@ -10585,8 +10603,8 @@ def x509.Get.advance_byte
                             second := i1,
                             last := byte,
                             number := o2,
-                            oid_arc := i4,
-                            oid_continued := (i3 != 0#u8),
+                            oid_arc := i3,
+                            oid_continued := (i2 != 0#u8),
                             nonzero := b3,
                             bits_past_limit := b4
                         })
@@ -10610,7 +10628,7 @@ def x509.Get.advance_byte
                           ok (self.ascii && b9)
                         else ok self.ascii
                       else ok self.ascii
-                    let i5 ←
+                    let i4 ←
                       if b6
                       then
                         if val1.tag.number = 6#u32
@@ -10659,12 +10677,12 @@ def x509.Get.advance_byte
                             second := i1,
                             last := byte,
                             number := o2,
-                            oid_arc := i4,
-                            oid_continued := (i3 != 0#u8),
+                            oid_arc := i3,
+                            oid_continued := (i2 != 0#u8),
                             nonzero := b3,
                             bits_past_limit := b4,
                             ascii := b7,
-                            uri := i5
+                            uri := i4
                         })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r4 ←
@@ -10678,12 +10696,12 @@ def x509.Get.advance_byte
                             second := i1,
                             last := byte,
                             number := o2,
-                            oid_arc := i4,
-                            oid_continued := (i3 != 0#u8),
+                            oid_arc := i3,
+                            oid_continued := (i2 != 0#u8),
                             nonzero := b3,
                             bits_past_limit := b4,
                             ascii := b7,
-                            uri := i5
+                            uri := i4
                         })
                 else
                   let b6 ←
@@ -10705,7 +10723,7 @@ def x509.Get.advance_byte
                         ok (self.ascii && b9)
                       else ok self.ascii
                     else ok self.ascii
-                  let i5 ←
+                  let i4 ←
                     if b6
                     then
                       if val1.tag.number = 6#u32
@@ -10754,12 +10772,12 @@ def x509.Get.advance_byte
                           second := i1,
                           last := byte,
                           number := o2,
-                          oid_arc := i4,
-                          oid_continued := (i3 != 0#u8),
+                          oid_arc := i3,
+                          oid_continued := (i2 != 0#u8),
                           nonzero := b3,
                           bits_past_limit := b4,
                           ascii := b7,
-                          uri := i5
+                          uri := i4
                       })
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r4 ←
@@ -10773,12 +10791,12 @@ def x509.Get.advance_byte
                           second := i1,
                           last := byte,
                           number := o2,
-                          oid_arc := i4,
-                          oid_continued := (i3 != 0#u8),
+                          oid_arc := i3,
+                          oid_continued := (i2 != 0#u8),
                           nonzero := b3,
                           bits_past_limit := b4,
                           ascii := b7,
-                          uri := i5
+                          uri := i4
                       })
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r3 ←
@@ -10809,8 +10827,8 @@ def x509.Get.advance_byte
                 let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
                 match cf2 with
                 | core.ops.control_flow.ControlFlow.Continue val2 =>
-                  let i3 ← lift (byte &&& 128#u8)
-                  let i4 ← if i3 != 0#u8
+                  let i2 ← lift (byte &&& 128#u8)
+                  let i3 ← if i2 != 0#u8
                              then ok val2
                              else ok 0#u128
                   let (k, b2) ←
@@ -10935,7 +10953,7 @@ def x509.Get.advance_byte
                                 ok (self.ascii && b10)
                               else ok self.ascii
                             else ok self.ascii
-                          let i5 ←
+                          let i4 ←
                             if b7
                             then
                               if val1.tag.number = 6#u32
@@ -10989,12 +11007,12 @@ def x509.Get.advance_byte
                                   second := i1,
                                   last := byte,
                                   number := o2,
-                                  oid_arc := i4,
-                                  oid_continued := (i3 != 0#u8),
+                                  oid_arc := i3,
+                                  oid_continued := (i2 != 0#u8),
                                   nonzero := b3,
                                   bits_past_limit := b4,
                                   ascii := b8,
-                                  uri := i5,
+                                  uri := i4,
                                   year := val3
                               })
                           | core.ops.control_flow.ControlFlow.Break residual =>
@@ -11010,12 +11028,12 @@ def x509.Get.advance_byte
                                   second := i1,
                                   last := byte,
                                   number := o2,
-                                  oid_arc := i4,
-                                  oid_continued := (i3 != 0#u8),
+                                  oid_arc := i3,
+                                  oid_continued := (i2 != 0#u8),
                                   nonzero := b3,
                                   bits_past_limit := b4,
                                   ascii := b8,
-                                  uri := i5,
+                                  uri := i4,
                                   year := val3
                               })
                         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -11031,8 +11049,8 @@ def x509.Get.advance_byte
                                 second := i1,
                                 last := byte,
                                 number := o2,
-                                oid_arc := i4,
-                                oid_continued := (i3 != 0#u8),
+                                oid_arc := i3,
+                                oid_continued := (i2 != 0#u8),
                                 nonzero := b3,
                                 bits_past_limit := b4
                             })
@@ -11045,8 +11063,8 @@ def x509.Get.advance_byte
                               second := i1,
                               last := byte,
                               number := o2,
-                              oid_arc := i4,
-                              oid_continued := (i3 != 0#u8),
+                              oid_arc := i3,
+                              oid_continued := (i2 != 0#u8),
                               nonzero := b3,
                               bits_past_limit := b4
                           })
@@ -11070,7 +11088,7 @@ def x509.Get.advance_byte
                             ok (self.ascii && b9)
                           else ok self.ascii
                         else ok self.ascii
-                      let i5 ←
+                      let i4 ←
                         if b6
                         then
                           if val1.tag.number = 6#u32
@@ -11120,12 +11138,12 @@ def x509.Get.advance_byte
                               second := i1,
                               last := byte,
                               number := o2,
-                              oid_arc := i4,
-                              oid_continued := (i3 != 0#u8),
+                              oid_arc := i3,
+                              oid_continued := (i2 != 0#u8),
                               nonzero := b3,
                               bits_past_limit := b4,
                               ascii := b7,
-                              uri := i5
+                              uri := i4
                           })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         let r4 ←
@@ -11140,12 +11158,12 @@ def x509.Get.advance_byte
                               second := i1,
                               last := byte,
                               number := o2,
-                              oid_arc := i4,
-                              oid_continued := (i3 != 0#u8),
+                              oid_arc := i3,
+                              oid_continued := (i2 != 0#u8),
                               nonzero := b3,
                               bits_past_limit := b4,
                               ascii := b7,
-                              uri := i5
+                              uri := i4
                           })
                   else
                     let b6 ←
@@ -11167,7 +11185,7 @@ def x509.Get.advance_byte
                           ok (self.ascii && b9)
                         else ok self.ascii
                       else ok self.ascii
-                    let i5 ←
+                    let i4 ←
                       if b6
                       then
                         if val1.tag.number = 6#u32
@@ -11216,12 +11234,12 @@ def x509.Get.advance_byte
                             second := i1,
                             last := byte,
                             number := o2,
-                            oid_arc := i4,
-                            oid_continued := (i3 != 0#u8),
+                            oid_arc := i3,
+                            oid_continued := (i2 != 0#u8),
                             nonzero := b3,
                             bits_past_limit := b4,
                             ascii := b7,
-                            uri := i5
+                            uri := i4
                         })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r4 ←
@@ -11235,12 +11253,12 @@ def x509.Get.advance_byte
                             second := i1,
                             last := byte,
                             number := o2,
-                            oid_arc := i4,
-                            oid_continued := (i3 != 0#u8),
+                            oid_arc := i3,
+                            oid_continued := (i2 != 0#u8),
                             nonzero := b3,
                             bits_past_limit := b4,
                             ascii := b7,
-                            uri := i5
+                            uri := i4
                         })
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r3 ←
@@ -18647,12 +18665,11 @@ def x509.Certificate.emitter
   (self : x509.Certificate) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -18661,12 +18678,12 @@ def x509.Certificate.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.tbs)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.tbs)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -18675,12 +18692,12 @@ def x509.Certificate.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.signature_algorithm)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.signature_algorithm)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -18689,8 +18706,8 @@ def x509.Certificate.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.signature)
-              let parts3 := to_slice_mut_back2 s6
+              let s5 := get_mut_back2 (some self.signature)
+              let parts3 := to_slice_mut_back2 s5
               let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
               x509.Put.new x509.Kind.Certificate t source parts3 val2
             | core.ops.control_flow.ControlFlow.Break residual =>
@@ -18906,12 +18923,11 @@ def x509.Crl.emitter
   (self : x509.Crl) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -18920,12 +18936,12 @@ def x509.Crl.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.tbs)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.tbs)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -18934,12 +18950,12 @@ def x509.Crl.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.signature_algorithm)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.signature_algorithm)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -18948,8 +18964,8 @@ def x509.Crl.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.signature)
-              let parts3 := to_slice_mut_back2 s6
+              let s5 := get_mut_back2 (some self.signature)
+              let parts3 := to_slice_mut_back2 s5
               let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
               x509.Put.new x509.Kind.Crl t source parts3 val2
             | core.ops.control_flow.ControlFlow.Break residual =>
@@ -19342,12 +19358,11 @@ def x509.TbsCertificate.emitter
   (self : x509.TbsCertificate) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -19356,12 +19371,12 @@ def x509.TbsCertificate.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.version)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.version)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -19370,12 +19385,12 @@ def x509.TbsCertificate.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.serial)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.serial)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -19384,12 +19399,12 @@ def x509.TbsCertificate.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.signature)
-              let parts3 := to_slice_mut_back2 s6
-              let (s7, to_slice_mut_back3) ← lift (Array.to_slice_mut parts3)
+              let s5 := get_mut_back2 (some self.signature)
+              let parts3 := to_slice_mut_back2 s5
+              let (s6, to_slice_mut_back3) ← lift (Array.to_slice_mut parts3)
               let (o6, get_mut_back3) ←
                 core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                  fictionet_codec.parse.Span) s7 val2
+                  fictionet_codec.parse.Span) s6 val2
               match o6 with
               | none => ok (core.result.Result.Err x509.Error.Limit)
               | some _ =>
@@ -19398,14 +19413,14 @@ def x509.TbsCertificate.emitter
                 let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
                 match cf3 with
                 | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  let s8 := get_mut_back3 (some self.issuer)
-                  let parts4 := to_slice_mut_back3 s8
-                  let (s9, to_slice_mut_back4) ←
+                  let s7 := get_mut_back3 (some self.issuer)
+                  let parts4 := to_slice_mut_back3 s7
+                  let (s8, to_slice_mut_back4) ←
                     lift (Array.to_slice_mut parts4)
                   let (o8, get_mut_back4) ←
                     core.slice.Slice.get_mut
                       (core.slice.index.SliceIndexUsizeSlice
-                      fictionet_codec.parse.Span) s9 val3
+                      fictionet_codec.parse.Span) s8 val3
                   match o8 with
                   | none => ok (core.result.Result.Err x509.Error.Limit)
                   | some _ =>
@@ -19414,14 +19429,14 @@ def x509.TbsCertificate.emitter
                     let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
                     match cf4 with
                     | core.ops.control_flow.ControlFlow.Continue val4 =>
-                      let s10 := get_mut_back4 (some self.validity)
-                      let parts5 := to_slice_mut_back4 s10
-                      let (s11, to_slice_mut_back5) ←
+                      let s9 := get_mut_back4 (some self.validity)
+                      let parts5 := to_slice_mut_back4 s9
+                      let (s10, to_slice_mut_back5) ←
                         lift (Array.to_slice_mut parts5)
                       let (o10, get_mut_back5) ←
                         core.slice.Slice.get_mut
                           (core.slice.index.SliceIndexUsizeSlice
-                          fictionet_codec.parse.Span) s11 val4
+                          fictionet_codec.parse.Span) s10 val4
                       match o10 with
                       | none => ok (core.result.Result.Err x509.Error.Limit)
                       | some _ =>
@@ -19432,14 +19447,14 @@ def x509.TbsCertificate.emitter
                           core.result.Result.Insts.CoreOpsTry.branch r5
                         match cf5 with
                         | core.ops.control_flow.ControlFlow.Continue val5 =>
-                          let s12 := get_mut_back5 (some self.subject)
-                          let parts6 := to_slice_mut_back5 s12
-                          let (s13, to_slice_mut_back6) ←
+                          let s11 := get_mut_back5 (some self.subject)
+                          let parts6 := to_slice_mut_back5 s11
+                          let (s12, to_slice_mut_back6) ←
                             lift (Array.to_slice_mut parts6)
                           let (o12, get_mut_back6) ←
                             core.slice.Slice.get_mut
                               (core.slice.index.SliceIndexUsizeSlice
-                              fictionet_codec.parse.Span) s13 val5
+                              fictionet_codec.parse.Span) s12 val5
                           match o12 with
                           | none =>
                             ok (core.result.Result.Err x509.Error.Limit)
@@ -19452,14 +19467,14 @@ def x509.TbsCertificate.emitter
                             match cf6 with
                             | core.ops.control_flow.ControlFlow.Continue val6
                               =>
-                              let s14 := get_mut_back6 (some self.public_key)
-                              let parts7 := to_slice_mut_back6 s14
-                              let (s15, to_slice_mut_back7) ←
+                              let s13 := get_mut_back6 (some self.public_key)
+                              let parts7 := to_slice_mut_back6 s13
+                              let (s14, to_slice_mut_back7) ←
                                 lift (Array.to_slice_mut parts7)
                               let (o14, get_mut_back7) ←
                                 core.slice.Slice.get_mut
                                   (core.slice.index.SliceIndexUsizeSlice
-                                  fictionet_codec.parse.Span) s15 val6
+                                  fictionet_codec.parse.Span) s14 val6
                               match o14 with
                               | none =>
                                 ok (core.result.Result.Err x509.Error.Limit)
@@ -19473,15 +19488,15 @@ def x509.TbsCertificate.emitter
                                 match cf7 with
                                 | core.ops.control_flow.ControlFlow.Continue
                                   val7 =>
-                                  let s16 :=
+                                  let s15 :=
                                     get_mut_back7 (some self.issuer_unique_id)
-                                  let parts8 := to_slice_mut_back7 s16
-                                  let (s17, to_slice_mut_back8) ←
+                                  let parts8 := to_slice_mut_back7 s15
+                                  let (s16, to_slice_mut_back8) ←
                                     lift (Array.to_slice_mut parts8)
                                   let (o16, get_mut_back8) ←
                                     core.slice.Slice.get_mut
                                       (core.slice.index.SliceIndexUsizeSlice
-                                      fictionet_codec.parse.Span) s17 val7
+                                      fictionet_codec.parse.Span) s16 val7
                                   match o16 with
                                   | none =>
                                     ok (core.result.Result.Err
@@ -19499,16 +19514,16 @@ def x509.TbsCertificate.emitter
                                     |
                                       core.ops.control_flow.ControlFlow.Continue
                                       val8 =>
-                                      let s18 :=
+                                      let s17 :=
                                         get_mut_back8 (some
                                           self.subject_unique_id)
-                                      let parts9 := to_slice_mut_back8 s18
-                                      let (s19, to_slice_mut_back9) ←
+                                      let parts9 := to_slice_mut_back8 s17
+                                      let (s18, to_slice_mut_back9) ←
                                         lift (Array.to_slice_mut parts9)
                                       let (o18, get_mut_back9) ←
                                         core.slice.Slice.get_mut
                                           (core.slice.index.SliceIndexUsizeSlice
-                                          fictionet_codec.parse.Span) s19 val8
+                                          fictionet_codec.parse.Span) s18 val8
                                       match o18 with
                                       | none =>
                                         ok (core.result.Result.Err
@@ -19526,10 +19541,10 @@ def x509.TbsCertificate.emitter
                                         |
                                           core.ops.control_flow.ControlFlow.Continue
                                           val9 =>
-                                          let s20 :=
+                                          let s19 :=
                                             get_mut_back9 (some
                                               self.extensions)
-                                          let parts10 := to_slice_mut_back9 s20
+                                          let parts10 := to_slice_mut_back9 s19
                                           let t ←
                                             fictionet_proto_asn1.asn1.Tag.SEQUENCE
                                           x509.Put.new x509.Kind.TbsCertificate
@@ -19879,12 +19894,11 @@ def x509.TbsCertList.emitter
   (self : x509.TbsCertList) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -19893,12 +19907,12 @@ def x509.TbsCertList.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.version)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.version)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -19907,12 +19921,12 @@ def x509.TbsCertList.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.signature)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.signature)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -19921,12 +19935,12 @@ def x509.TbsCertList.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.issuer)
-              let parts3 := to_slice_mut_back2 s6
-              let (s7, to_slice_mut_back3) ← lift (Array.to_slice_mut parts3)
+              let s5 := get_mut_back2 (some self.issuer)
+              let parts3 := to_slice_mut_back2 s5
+              let (s6, to_slice_mut_back3) ← lift (Array.to_slice_mut parts3)
               let (o6, get_mut_back3) ←
                 core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                  fictionet_codec.parse.Span) s7 val2
+                  fictionet_codec.parse.Span) s6 val2
               match o6 with
               | none => ok (core.result.Result.Err x509.Error.Limit)
               | some _ =>
@@ -19935,14 +19949,14 @@ def x509.TbsCertList.emitter
                 let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
                 match cf3 with
                 | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  let s8 := get_mut_back3 (some self.this_update)
-                  let parts4 := to_slice_mut_back3 s8
-                  let (s9, to_slice_mut_back4) ←
+                  let s7 := get_mut_back3 (some self.this_update)
+                  let parts4 := to_slice_mut_back3 s7
+                  let (s8, to_slice_mut_back4) ←
                     lift (Array.to_slice_mut parts4)
                   let (o8, get_mut_back4) ←
                     core.slice.Slice.get_mut
                       (core.slice.index.SliceIndexUsizeSlice
-                      fictionet_codec.parse.Span) s9 val3
+                      fictionet_codec.parse.Span) s8 val3
                   match o8 with
                   | none => ok (core.result.Result.Err x509.Error.Limit)
                   | some _ =>
@@ -19951,14 +19965,14 @@ def x509.TbsCertList.emitter
                     let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
                     match cf4 with
                     | core.ops.control_flow.ControlFlow.Continue val4 =>
-                      let s10 := get_mut_back4 (some self.next_update)
-                      let parts5 := to_slice_mut_back4 s10
-                      let (s11, to_slice_mut_back5) ←
+                      let s9 := get_mut_back4 (some self.next_update)
+                      let parts5 := to_slice_mut_back4 s9
+                      let (s10, to_slice_mut_back5) ←
                         lift (Array.to_slice_mut parts5)
                       let (o10, get_mut_back5) ←
                         core.slice.Slice.get_mut
                           (core.slice.index.SliceIndexUsizeSlice
-                          fictionet_codec.parse.Span) s11 val4
+                          fictionet_codec.parse.Span) s10 val4
                       match o10 with
                       | none => ok (core.result.Result.Err x509.Error.Limit)
                       | some _ =>
@@ -19969,14 +19983,14 @@ def x509.TbsCertList.emitter
                           core.result.Result.Insts.CoreOpsTry.branch r5
                         match cf5 with
                         | core.ops.control_flow.ControlFlow.Continue val5 =>
-                          let s12 := get_mut_back5 (some self.revoked)
-                          let parts6 := to_slice_mut_back5 s12
-                          let (s13, to_slice_mut_back6) ←
+                          let s11 := get_mut_back5 (some self.revoked)
+                          let parts6 := to_slice_mut_back5 s11
+                          let (s12, to_slice_mut_back6) ←
                             lift (Array.to_slice_mut parts6)
                           let (o12, get_mut_back6) ←
                             core.slice.Slice.get_mut
                               (core.slice.index.SliceIndexUsizeSlice
-                              fictionet_codec.parse.Span) s13 val5
+                              fictionet_codec.parse.Span) s12 val5
                           match o12 with
                           | none =>
                             ok (core.result.Result.Err x509.Error.Limit)
@@ -19989,8 +20003,8 @@ def x509.TbsCertList.emitter
                             match cf6 with
                             | core.ops.control_flow.ControlFlow.Continue val6
                               =>
-                              let s14 := get_mut_back6 (some self.extensions)
-                              let parts7 := to_slice_mut_back6 s14
+                              let s13 := get_mut_back6 (some self.extensions)
+                              let parts7 := to_slice_mut_back6 s13
                               let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
                               x509.Put.new x509.Kind.TbsCertList t source
                                 parts7 val6
@@ -20233,12 +20247,11 @@ def x509.RevokedCertificate.emitter
   (self : x509.RevokedCertificate) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -20247,12 +20260,12 @@ def x509.RevokedCertificate.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.serial)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.serial)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -20261,12 +20274,12 @@ def x509.RevokedCertificate.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.revocation_date)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.revocation_date)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -20275,8 +20288,8 @@ def x509.RevokedCertificate.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.extensions)
-              let parts3 := to_slice_mut_back2 s6
+              let s5 := get_mut_back2 (some self.extensions)
+              let parts3 := to_slice_mut_back2 s5
               let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
               x509.Put.new x509.Kind.RevokedCertificate t source parts3 val2
             | core.ops.control_flow.ControlFlow.Break residual =>
@@ -20481,12 +20494,11 @@ def x509.AlgorithmIdentifier.emitter
   (self : x509.AlgorithmIdentifier) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -20495,12 +20507,12 @@ def x509.AlgorithmIdentifier.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.oid)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.oid)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -20509,8 +20521,8 @@ def x509.AlgorithmIdentifier.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.parameters)
-          let parts2 := to_slice_mut_back1 s4
+          let s3 := get_mut_back1 (some self.parameters)
+          let parts2 := to_slice_mut_back1 s3
           let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
           x509.Put.new x509.Kind.AlgorithmIdentifier t source parts2 val1
         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -20709,12 +20721,11 @@ def x509.PublicKeyInfo.emitter
   (self : x509.PublicKeyInfo) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -20723,12 +20734,12 @@ def x509.PublicKeyInfo.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.algorithm)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.algorithm)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -20737,8 +20748,8 @@ def x509.PublicKeyInfo.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.key)
-          let parts2 := to_slice_mut_back1 s4
+          let s3 := get_mut_back1 (some self.key)
+          let parts2 := to_slice_mut_back1 s3
           let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
           x509.Put.new x509.Kind.PublicKeyInfo t source parts2 val1
         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -20913,12 +20924,11 @@ def x509.Name.emitter
   (self : x509.Name) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -20927,8 +20937,8 @@ def x509.Name.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.rdns)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.rdns)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
       x509.Put.new x509.Kind.Name t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -21100,12 +21110,11 @@ def x509.Rdn.emitter
   (self : x509.Rdn) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -21114,8 +21123,8 @@ def x509.Rdn.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.attributes)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.attributes)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SET
       x509.Put.new x509.Kind.Rdn t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -21306,12 +21315,11 @@ def x509.Attribute.emitter
   (self : x509.Attribute) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -21320,12 +21328,12 @@ def x509.Attribute.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.oid)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.oid)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -21334,8 +21342,8 @@ def x509.Attribute.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.value)
-          let parts2 := to_slice_mut_back1 s4
+          let s3 := get_mut_back1 (some self.value)
+          let parts2 := to_slice_mut_back1 s3
           let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
           x509.Put.new x509.Kind.Attribute t source parts2 val1
         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -21531,12 +21539,11 @@ def x509.Validity.emitter
   (self : x509.Validity) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -21545,12 +21552,12 @@ def x509.Validity.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.not_before)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.not_before)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -21559,8 +21566,8 @@ def x509.Validity.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.not_after)
-          let parts2 := to_slice_mut_back1 s4
+          let s3 := get_mut_back1 (some self.not_after)
+          let parts2 := to_slice_mut_back1 s3
           let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
           x509.Put.new x509.Kind.Validity t source parts2 val1
         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -21773,12 +21780,11 @@ def x509.Extension.emitter
   (self : x509.Extension) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -21787,12 +21793,12 @@ def x509.Extension.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.oid)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.oid)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -21801,12 +21807,12 @@ def x509.Extension.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.critical)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.critical)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -21815,8 +21821,8 @@ def x509.Extension.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.value)
-              let parts3 := to_slice_mut_back2 s6
+              let s5 := get_mut_back2 (some self.value)
+              let parts3 := to_slice_mut_back2 s5
               let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
               x509.Put.new x509.Kind.Extension t source parts3 val2
             | core.ops.control_flow.ControlFlow.Break residual =>
@@ -21998,12 +22004,11 @@ def x509.Extensions.emitter
   (self : x509.Extensions) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -22012,8 +22017,8 @@ def x509.Extensions.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.extensions)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.extensions)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
       x509.Put.new x509.Kind.Extensions t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -22211,12 +22216,11 @@ def x509.BasicConstraints.emitter
   (self : x509.BasicConstraints) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -22225,12 +22229,12 @@ def x509.BasicConstraints.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.ca)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.ca)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -22239,8 +22243,8 @@ def x509.BasicConstraints.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.path_len)
-          let parts2 := to_slice_mut_back1 s4
+          let s3 := get_mut_back1 (some self.path_len)
+          let parts2 := to_slice_mut_back1 s3
           let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
           x509.Put.new x509.Kind.BasicConstraints t source parts2 val1
         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -22416,12 +22420,11 @@ def x509.KeyUsage.emitter
   (self : x509.KeyUsage) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -22430,8 +22433,8 @@ def x509.KeyUsage.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.bits)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.bits)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.BIT_STRING
       x509.Put.new x509.Kind.KeyUsage t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -22606,12 +22609,11 @@ def x509.ReasonFlags.emitter
   (self : x509.ReasonFlags) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -22620,8 +22622,8 @@ def x509.ReasonFlags.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.bits)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.bits)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.BIT_STRING
       x509.Put.new x509.Kind.ReasonFlags t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -22802,12 +22804,11 @@ def x509.ExtendedKeyUsage.emitter
   (self : x509.ExtendedKeyUsage) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -22816,8 +22817,8 @@ def x509.ExtendedKeyUsage.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.purposes)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.purposes)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
       x509.Put.new x509.Kind.ExtendedKeyUsage t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -22997,12 +22998,11 @@ def x509.SubjectAltName.emitter
   (self : x509.SubjectAltName) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -23011,8 +23011,8 @@ def x509.SubjectAltName.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.names)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.names)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
       x509.Put.new x509.Kind.SubjectAltName t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -23190,12 +23190,11 @@ def x509.IssuerAltName.emitter
   (self : x509.IssuerAltName) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -23204,8 +23203,8 @@ def x509.IssuerAltName.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.names)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.names)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
       x509.Put.new x509.Kind.IssuerAltName t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -23386,12 +23385,11 @@ def x509.SubjectKeyIdentifier.emitter
   (self : x509.SubjectKeyIdentifier) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -23400,8 +23398,8 @@ def x509.SubjectKeyIdentifier.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.key)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.key)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.OCTET_STRING
       x509.Put.new x509.Kind.SubjectKeyIdentifier t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -23625,12 +23623,11 @@ def x509.AuthorityKeyIdentifier.emitter
   (self : x509.AuthorityKeyIdentifier) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -23639,12 +23636,12 @@ def x509.AuthorityKeyIdentifier.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.key)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.key)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -23653,12 +23650,12 @@ def x509.AuthorityKeyIdentifier.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.issuer)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.issuer)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -23667,8 +23664,8 @@ def x509.AuthorityKeyIdentifier.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.serial)
-              let parts3 := to_slice_mut_back2 s6
+              let s5 := get_mut_back2 (some self.serial)
+              let parts3 := to_slice_mut_back2 s5
               let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
               x509.Put.new x509.Kind.AuthorityKeyIdentifier t source parts3
                 val2
@@ -23894,12 +23891,11 @@ def x509.DistributionPoint.emitter
   (self : x509.DistributionPoint) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -23908,12 +23904,12 @@ def x509.DistributionPoint.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.name)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.name)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -23922,12 +23918,12 @@ def x509.DistributionPoint.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.reasons)
-          let parts2 := to_slice_mut_back1 s4
-          let (s5, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
+          let s3 := get_mut_back1 (some self.reasons)
+          let parts2 := to_slice_mut_back1 s3
+          let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut parts2)
           let (o4, get_mut_back2) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s5 val1
+              fictionet_codec.parse.Span) s4 val1
           match o4 with
           | none => ok (core.result.Result.Err x509.Error.Limit)
           | some _ =>
@@ -23936,8 +23932,8 @@ def x509.DistributionPoint.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let s6 := get_mut_back2 (some self.issuer)
-              let parts3 := to_slice_mut_back2 s6
+              let s5 := get_mut_back2 (some self.issuer)
+              let parts3 := to_slice_mut_back2 s5
               let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
               x509.Put.new x509.Kind.DistributionPoint t source parts3 val2
             | core.ops.control_flow.ControlFlow.Break residual =>
@@ -24127,12 +24123,11 @@ def x509.CrlDistributionPoints.emitter
   (self : x509.CrlDistributionPoints) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -24141,8 +24136,8 @@ def x509.CrlDistributionPoints.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.points)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.points)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
       x509.Put.new x509.Kind.CrlDistributionPoints t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -24342,12 +24337,11 @@ def x509.AccessDescription.emitter
   (self : x509.AccessDescription) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -24356,12 +24350,12 @@ def x509.AccessDescription.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.method)
-      let parts1 := to_slice_mut_back s2
-      let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
+      let s1 := get_mut_back (some self.method)
+      let parts1 := to_slice_mut_back s1
+      let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut parts1)
       let (o2, get_mut_back1) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s3 val
+          fictionet_codec.parse.Span) s2 val
       match o2 with
       | none => ok (core.result.Result.Err x509.Error.Limit)
       | some _ =>
@@ -24370,8 +24364,8 @@ def x509.AccessDescription.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s4 := get_mut_back1 (some self.location)
-          let parts2 := to_slice_mut_back1 s4
+          let s3 := get_mut_back1 (some self.location)
+          let parts2 := to_slice_mut_back1 s3
           let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
           x509.Put.new x509.Kind.AccessDescription t source parts2 val1
         | core.ops.control_flow.ControlFlow.Break residual =>
@@ -24556,12 +24550,11 @@ def x509.AuthorityInfoAccess.emitter
   (self : x509.AuthorityInfoAccess) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -24570,8 +24563,8 @@ def x509.AuthorityInfoAccess.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.descriptions)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.descriptions)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
       x509.Put.new x509.Kind.AuthorityInfoAccess t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -24745,12 +24738,11 @@ def x509.CrlNumber.emitter
   (self : x509.CrlNumber) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -24759,8 +24751,8 @@ def x509.CrlNumber.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.number)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.number)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.INTEGER
       x509.Put.new x509.Kind.CrlNumber t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -24934,12 +24926,11 @@ def x509.CrlReason.emitter
   (self : x509.CrlReason) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
   let (o, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      fictionet_codec.parse.Span) s1 0#usize
+      fictionet_codec.parse.Span) s 0#usize
   match o with
   | none => ok (core.result.Result.Err x509.Error.Limit)
   | some _ =>
@@ -24948,8 +24939,8 @@ def x509.CrlReason.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s2 := get_mut_back (some self.reason)
-      let parts1 := to_slice_mut_back s2
+      let s1 := get_mut_back (some self.reason)
+      let parts1 := to_slice_mut_back s1
       let t ← fictionet_proto_asn1.asn1.Tag.ENUMERATED
       x509.Put.new x509.Kind.CrlReason t source parts1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -25477,15 +25468,14 @@ def x509.Value.emitter
   (self : x509.Value) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, first_mut_back) ← core.slice.Slice.first_mut s1
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let (o, first_mut_back) ← core.slice.Slice.first_mut s
   match o with
   | none => ok (core.result.Result.Err x509.Error.Shape)
   | some _ =>
-    let s2 := first_mut_back (some self.contents)
-    let parts1 := to_slice_mut_back s2
+    let s1 := first_mut_back (some self.contents)
+    let parts1 := to_slice_mut_back s1
     x509.Put.new x509.Kind.Value self.tag source parts1 1#usize
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Time}::parser]:
@@ -25565,15 +25555,14 @@ def x509.Time.emitter
   (self : x509.Time) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, first_mut_back) ← core.slice.Slice.first_mut s1
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let (o, first_mut_back) ← core.slice.Slice.first_mut s
   match o with
   | none => ok (core.result.Result.Err x509.Error.Shape)
   | some _ =>
-    let s2 := first_mut_back (some self.contents)
-    let parts1 := to_slice_mut_back s2
+    let s1 := first_mut_back (some self.contents)
+    let parts1 := to_slice_mut_back s1
     x509.Put.new x509.Kind.Time self.tag source parts1 1#usize
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::GeneralName}::parser]:
@@ -25654,15 +25643,14 @@ def x509.GeneralName.emitter
   (self : x509.GeneralName) (source : Slice Std.U8) :
   Result (core.result.Result x509.Put x509.Error)
   := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let parts := Array.repeat 10#usize s
-  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, first_mut_back) ← core.slice.Slice.first_mut s1
+  let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
+  let (o, first_mut_back) ← core.slice.Slice.first_mut s
   match o with
   | none => ok (core.result.Result.Err x509.Error.Shape)
   | some _ =>
-    let s2 := first_mut_back (some self.contents)
-    let parts1 := to_slice_mut_back s2
+    let s1 := first_mut_back (some self.contents)
+    let parts1 := to_slice_mut_back s1
     x509.Put.new x509.Kind.GeneralName self.tag source parts1 1#usize
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::Frame}]
@@ -26849,8 +26837,7 @@ structure x509.PemBlocks where
     Source: 'protocols/x509/src/x509.rs', lines 2201:4-2222:5
     Visibility: public -/
 def x509.PemBlocks.new : Result x509.PemBlocks := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let a := Array.repeat 2#usize s
+  let a := Array.repeat 2#usize fictionet_codec.parse.Span.EMPTY
   ok
     {
       state := 0#u8,
