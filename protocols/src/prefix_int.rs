@@ -186,7 +186,10 @@ impl PutInteger {
     }
     fn write(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
+        while written < out.len() {
+            let Some(slot) = out.get_mut(written) else {
+                break;
+            };
             let Some(byte) = self.next() else {
                 break;
             };

@@ -120,10 +120,11 @@ impl Decode {
         if self.bits != 0 || self.out.is_some() {
             return Err(Error::Padding);
         }
-        let ones = 1u32
-            .checked_shl(u32::from(self.len))
-            .map(|n| n.wrapping_sub(1));
-        if self.len >= 8 || Some(self.code) != ones {
+        if self.len >= 8 {
+            return Err(Error::Padding);
+        }
+        let ones = (1u32 << self.len).wrapping_sub(1);
+        if self.code != ones {
             return Err(Error::Padding);
         }
         self.ended = true;
@@ -208,11 +209,16 @@ impl<'a> Encode<'a> {
 impl Emit for Encode<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
+        while written < out.len() {
+            let Some(slot) = out.get_mut(written) else {
+                break;
+            };
             while self.bits < 8 {
-                let Some((&byte, rest)) = self.rest.split_first() else {
+                if self.rest.is_empty() {
                     break;
-                };
+                }
+                let byte = self.rest[0];
+                let rest = &self.rest[1..];
                 let index = usize::from(byte);
                 let (Some(&code), Some(&length)) = (HUFFMAN.codes.get(index), LENGTHS.get(index))
                 else {
