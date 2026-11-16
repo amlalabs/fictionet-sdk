@@ -1,7 +1,9 @@
 import Driver
+import Library
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_codec
+open Library
 
 namespace CodecInputProofs
 
@@ -131,11 +133,6 @@ theorem wide_loop_spec (hC : ∀ b, CI.has b = ok (pc b)) (window : Array U8 64#
       simp [this, cnt_nil]
 
 end Scan
-
-/-- A program that meets a specification returns a value that meets it. -/
-theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
 
 section Count
 
@@ -462,16 +459,6 @@ theorem token_scan_spec
 
 #print axioms token_scan_spec
 
-theorem usize_sat_add_val (a b : Usize) :
-    (core.num.Usize.saturating_add a b).val = min Usize.max (a.val + b.val) := by
-  change (min (UScalar.max .Usize) (a.val + b.val)) % 2 ^ UScalarTy.Usize.numBits = _
-  rw [Nat.mod_eq_of_lt]
-  · rw [UScalar.max_USize_eq]
-  · have := Nat.min_le_left (UScalar.max .Usize) (a.val + b.val)
-    have := Nat.two_pow_pos UScalarTy.Usize.numBits
-    simp only [UScalar.max] at *
-    omega
-
 theorem usize_sat_sub_val (a b : Usize) :
     (core.num.Usize.saturating_sub a b).val = a.val - b.val := by
   change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.Usize.numBits = _
@@ -508,6 +495,16 @@ theorem usize_add_one (n : Usize) (h : n.val + 1 ≤ Usize.max) :
   | some m =>
     rw [he] at hs
     exact ⟨m, rfl, by simpa using hs.2.1⟩
+
+/-- Setting a place to `some b` sets it to `b`. -/
+theorem set_opt_some {α : Type} (l : List α) (i : Nat) (b : α) :
+    l.set_opt i (some b) = l.set i b := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons x l ih =>
+    cases i with
+    | zero => simp [List.set_opt]
+    | succ i => simp [List.set_opt, ih]
 
 theorem tail_feed (s : layout.Tail) (l : List U8) (hg : s.given = false)
     (hb : s.len.val + l.length ≤ Usize.max) :

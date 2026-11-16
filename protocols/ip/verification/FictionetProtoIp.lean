@@ -26,7 +26,7 @@ noncomputable section
 namespace fictionet_proto_ip
 
 /-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
-    Source: '/rustc/library/core/src/array/equality.rs', lines 5:0-7:28
+    Source: '/rustc/library/core/src/array/equality.rs'
     Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
 def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
@@ -36,7 +36,7 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
 }
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -45,7 +45,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -54,7 +54,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 821:4-821:44
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
@@ -63,7 +63,7 @@ axiom core.convert.TryFromTUNever.Blanket.try_from
   U → Result (core.result.Result T Never)
 
 /-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 814:0-816:23
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
 @[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
 def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
@@ -72,7 +72,7 @@ def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -80,7 +80,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -89,7 +89,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -100,7 +100,7 @@ axiom U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>"]
@@ -110,7 +110,7 @@ def U32.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -121,7 +121,7 @@ axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
@@ -131,7 +131,7 @@ def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -141,7 +141,7 @@ axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
   Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
@@ -151,7 +151,7 @@ def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
 }
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -162,21 +162,21 @@ axiom U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::marker::PhantomData]
-    Source: '/rustc/library/core/src/marker.rs', lines 811:0-811:39
+    Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
 /-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u32}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
 /-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shr"]
@@ -184,7 +184,7 @@ axiom core.num.U64.checked_shr
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::num::{u64}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shl"]
@@ -192,7 +192,7 @@ axiom core.num.U64.checked_shl
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
@@ -202,7 +202,7 @@ axiom core.option.Option.and_then
   Option T → F → Result (Option U)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -211,7 +211,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -221,7 +221,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -231,7 +231,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
@@ -239,14 +239,14 @@ axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
 /-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 157:4-157:43
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first"]
 axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 
 /-- [core::slice::{[T]}::split_last]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 242:4-242:56
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_last]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_last"]
@@ -254,7 +254,7 @@ axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
 /-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 329:4-329:70
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first_chunk]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first_chunk"]
@@ -262,7 +262,7 @@ axiom core.slice.Slice.first_chunk
   {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -271,7 +271,7 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
 @[rust_fun
   "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
@@ -283,7 +283,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
   fictionet_codec.parse.Fed.Last.constructor args
 
 /-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
@@ -294,7 +294,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
 }
 
 /-- [fictionet_proto_ip::icmp::Family]
-    Source: 'protocols/ip/src/icmp.rs', lines 17:0-20:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.Family where
@@ -302,28 +302,28 @@ inductive icmp.Family where
 | V6 : icmp.Family
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Family}::clone]:
-    Source: 'protocols/ip/src/icmp.rs', lines 16:9-16:14
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Family.Insts.CoreCloneClone.clone
   (self : icmp.Family) : Result icmp.Family := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs', lines 16:9-16:14 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Family.Insts.CoreCloneClone : core.clone.Clone icmp.Family := {
   clone := icmp.Family.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs', lines 16:16-16:20 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Family.Insts.CoreMarkerCopy : core.marker.Copy icmp.Family := {
   cloneInst := icmp.Family.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Family}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs', lines 16:22-16:27
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Family.Insts.CoreFmtDebug.fmt
   (self : icmp.Family) (f : core.fmt.Formatter) :
@@ -334,21 +334,21 @@ def icmp.Family.Insts.CoreFmtDebug.fmt
   | icmp.Family.V6 => core.fmt.Formatter.write_str f (toStr "V6")
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs', lines 16:22-16:27 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Family.Insts.CoreFmtDebug : core.fmt.Debug icmp.Family := {
   fmt := icmp.Family.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs', lines 16:29-16:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Family.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Family := {
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Family> for fictionet_proto_ip::icmp::Family}::eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 16:29-16:38
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Family.Insts.CoreCmpPartialEqFamily.eq
   (self : icmp.Family) (other : icmp.Family) : Result Bool := do
@@ -357,7 +357,7 @@ def icmp.Family.Insts.CoreCmpPartialEqFamily.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Family> for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs', lines 16:29-16:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Family.Insts.CoreCmpPartialEqFamily : core.cmp.PartialEq icmp.Family
   icmp.Family := {
@@ -365,7 +365,7 @@ def icmp.Family.Insts.CoreCmpPartialEqFamily : core.cmp.PartialEq icmp.Family
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs', lines 16:40-16:42 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 impl_def icmp.Family.Insts.CoreCmpEq : core.cmp.Eq icmp.Family := {
   partialEqInst := icmp.Family.Insts.CoreCmpPartialEqFamily
@@ -374,35 +374,35 @@ impl_def icmp.Family.Insts.CoreCmpEq : core.cmp.Eq icmp.Family := {
 }
 
 /-- [fictionet_proto_ip::icmp::Echo]
-    Source: 'protocols/ip/src/icmp.rs', lines 24:0-27:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Echo where
   identifier : Std.U16
   sequence : Std.U16
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Echo}::clone]:
-    Source: 'protocols/ip/src/icmp.rs', lines 23:9-23:14
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Echo.Insts.CoreCloneClone.clone
   (self : icmp.Echo) : Result icmp.Echo := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs', lines 23:9-23:14 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Echo.Insts.CoreCloneClone : core.clone.Clone icmp.Echo := {
   clone := icmp.Echo.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs', lines 23:16-23:20 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Echo.Insts.CoreMarkerCopy : core.marker.Copy icmp.Echo := {
   cloneInst := icmp.Echo.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Echo}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs', lines 23:22-23:27
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Echo.Insts.CoreFmtDebug.fmt
   (self : icmp.Echo) (f : core.fmt.Formatter) :
@@ -414,21 +414,21 @@ def icmp.Echo.Insts.CoreFmtDebug.fmt
     "identifier") dyn (toStr "sequence") dyn1
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs', lines 23:22-23:27 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Echo.Insts.CoreFmtDebug : core.fmt.Debug icmp.Echo := {
   fmt := icmp.Echo.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs', lines 23:29-23:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Echo.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Echo := {
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Echo> for fictionet_proto_ip::icmp::Echo}::eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 23:29-23:38
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Echo.Insts.CoreCmpPartialEqEcho.eq
   (self : icmp.Echo) (other : icmp.Echo) : Result Bool := do
@@ -437,7 +437,7 @@ def icmp.Echo.Insts.CoreCmpPartialEqEcho.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Echo> for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs', lines 23:29-23:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Echo.Insts.CoreCmpPartialEqEcho : core.cmp.PartialEq icmp.Echo
   icmp.Echo := {
@@ -445,14 +445,14 @@ def icmp.Echo.Insts.CoreCmpPartialEqEcho : core.cmp.PartialEq icmp.Echo
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Echo}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 23:40-23:42
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Echo.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.Echo) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs', lines 23:40-23:42 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Echo.Insts.CoreCmpEq : core.cmp.Eq icmp.Echo := {
   partialEqInst := icmp.Echo.Insts.CoreCmpPartialEqEcho
@@ -460,7 +460,7 @@ def icmp.Echo.Insts.CoreCmpEq : core.cmp.Eq icmp.Echo := {
 }
 
 /-- [fictionet_proto_ip::icmp::Timestamp]
-    Source: 'protocols/ip/src/icmp.rs', lines 31:0-36:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Timestamp where
   echo : icmp.Echo
@@ -469,28 +469,28 @@ structure icmp.Timestamp where
   transmit : Std.U32
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Timestamp}::clone]:
-    Source: 'protocols/ip/src/icmp.rs', lines 30:9-30:14
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Timestamp.Insts.CoreCloneClone.clone
   (self : icmp.Timestamp) : Result icmp.Timestamp := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs', lines 30:9-30:14 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Timestamp.Insts.CoreCloneClone : core.clone.Clone icmp.Timestamp := {
   clone := icmp.Timestamp.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs', lines 30:16-30:20 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Timestamp.Insts.CoreMarkerCopy : core.marker.Copy icmp.Timestamp := {
   cloneInst := icmp.Timestamp.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Timestamp}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs', lines 30:22-30:27
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Timestamp.Insts.CoreFmtDebug.fmt
   (self : icmp.Timestamp) (f : core.fmt.Formatter) :
@@ -505,21 +505,21 @@ def icmp.Timestamp.Insts.CoreFmtDebug.fmt
     "transmit") dyn3
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs', lines 30:22-30:27 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Timestamp.Insts.CoreFmtDebug : core.fmt.Debug icmp.Timestamp := {
   fmt := icmp.Timestamp.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs', lines 30:29-30:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Timestamp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Timestamp := {
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Timestamp> for fictionet_proto_ip::icmp::Timestamp}::eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 30:29-30:38
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp.eq
   (self : icmp.Timestamp) (other : icmp.Timestamp) : Result Bool := do
@@ -534,7 +534,7 @@ def icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Timestamp> for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs', lines 30:29-30:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp : core.cmp.PartialEq
   icmp.Timestamp icmp.Timestamp := {
@@ -542,14 +542,14 @@ def icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Timestamp}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 30:40-30:42
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Timestamp.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.Timestamp) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs', lines 30:40-30:42 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Timestamp.Insts.CoreCmpEq : core.cmp.Eq icmp.Timestamp := {
   partialEqInst := icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp
@@ -557,7 +557,7 @@ def icmp.Timestamp.Insts.CoreCmpEq : core.cmp.Eq icmp.Timestamp := {
 }
 
 /-- [fictionet_proto_ip::icmp::Message]
-    Source: 'protocols/ip/src/icmp.rs', lines 39:0-57:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.Message where
@@ -580,28 +580,28 @@ inductive icmp.Message where
 | V6EchoReply : icmp.Echo → icmp.Message
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Message}::clone]:
-    Source: 'protocols/ip/src/icmp.rs', lines 38:9-38:14
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Message.Insts.CoreCloneClone.clone
   (self : icmp.Message) : Result icmp.Message := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs', lines 38:9-38:14 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Message.Insts.CoreCloneClone : core.clone.Clone icmp.Message := {
   clone := icmp.Message.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs', lines 38:16-38:20 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Message.Insts.CoreMarkerCopy : core.marker.Copy icmp.Message := {
   cloneInst := icmp.Message.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Message}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs', lines 38:22-38:27
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Message.Insts.CoreFmtDebug.fmt
   (self : icmp.Message) (f : core.fmt.Formatter) :
@@ -691,21 +691,21 @@ def icmp.Message.Insts.CoreFmtDebug.fmt
       __self_01
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs', lines 38:22-38:27 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Message.Insts.CoreFmtDebug : core.fmt.Debug icmp.Message := {
   fmt := icmp.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs', lines 38:29-38:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Message := {
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Message> for fictionet_proto_ip::icmp::Message}::eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 38:29-38:38
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
   (self : icmp.Message) (other : icmp.Message) : Result Bool := do
@@ -1046,7 +1046,7 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Message> for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs', lines 38:29-38:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
   icmp.Message icmp.Message := {
@@ -1054,14 +1054,14 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Message}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 38:40-38:42
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Message.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.Message) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs', lines 38:40-38:42 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Message.Insts.CoreCmpEq : core.cmp.Eq icmp.Message := {
   partialEqInst := icmp.Message.Insts.CoreCmpPartialEqMessage
@@ -1069,7 +1069,7 @@ def icmp.Message.Insts.CoreCmpEq : core.cmp.Eq icmp.Message := {
 }
 
 /-- [fictionet_proto_ip::icmp::Error]
-    Source: 'protocols/ip/src/icmp.rs', lines 60:0-65:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.Error where
@@ -1079,28 +1079,28 @@ inductive icmp.Error where
 | Length : icmp.Error
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Error}::clone]:
-    Source: 'protocols/ip/src/icmp.rs', lines 59:9-59:14
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Error.Insts.CoreCloneClone.clone
   (self : icmp.Error) : Result icmp.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 59:9-59:14 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Error.Insts.CoreCloneClone : core.clone.Clone icmp.Error := {
   clone := icmp.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 59:16-59:20 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Error.Insts.CoreMarkerCopy : core.marker.Copy icmp.Error := {
   cloneInst := icmp.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Error}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs', lines 59:22-59:27
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Error.Insts.CoreFmtDebug.fmt
   (self : icmp.Error) (f : core.fmt.Formatter) :
@@ -1113,21 +1113,21 @@ def icmp.Error.Insts.CoreFmtDebug.fmt
   | icmp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 59:22-59:27 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Error.Insts.CoreFmtDebug : core.fmt.Debug icmp.Error := {
   fmt := icmp.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 59:29-59:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Error := {
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::Error}::eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 59:29-59:38
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Error.Insts.CoreCmpPartialEqError.eq
   (self : icmp.Error) (other : icmp.Error) : Result Bool := do
@@ -1136,7 +1136,7 @@ def icmp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 59:29-59:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq icmp.Error
   icmp.Error := {
@@ -1144,7 +1144,7 @@ def icmp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq icmp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 59:40-59:42 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 impl_def icmp.Error.Insts.CoreCmpEq : core.cmp.Eq icmp.Error := {
   partialEqInst := icmp.Error.Insts.CoreCmpPartialEqError
@@ -1153,7 +1153,7 @@ impl_def icmp.Error.Insts.CoreCmpEq : core.cmp.Eq icmp.Error := {
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::fmt::Display for fictionet_proto_ip::icmp::Error}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs', lines 68:4-70:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Error.Insts.CoreFmtDisplay.fmt
   (self : icmp.Error) (f : core.fmt.Formatter) :
@@ -1171,14 +1171,14 @@ def icmp.Error.Insts.CoreFmtDisplay.fmt
   core.fmt.Formatter.write_fmt f a1
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Display for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 67:0-71:1 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Error.Insts.CoreFmtDisplay : core.fmt.Display icmp.Error := {
   fmt := icmp.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::error::Error for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs', lines 73:0-73:36 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Error.Insts.CoreErrorError : core.error.Error icmp.Error := {
   fmtDebugInst := icmp.Error.Insts.CoreFmtDebug
@@ -1186,35 +1186,35 @@ def icmp.Error.Insts.CoreErrorError : core.error.Error icmp.Error := {
 }
 
 /-- [fictionet_proto_ip::icmp::Header]
-    Source: 'protocols/ip/src/icmp.rs', lines 76:0-79:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Header where
   checksum : Std.U16
   message : icmp.Message
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Header}::clone]:
-    Source: 'protocols/ip/src/icmp.rs', lines 75:9-75:14
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.Insts.CoreCloneClone.clone
   (self : icmp.Header) : Result icmp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs', lines 75:9-75:14 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Header.Insts.CoreCloneClone : core.clone.Clone icmp.Header := {
   clone := icmp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs', lines 75:16-75:20 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Header.Insts.CoreMarkerCopy : core.marker.Copy icmp.Header := {
   cloneInst := icmp.Header.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Header}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs', lines 75:22-75:27
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.Insts.CoreFmtDebug.fmt
   (self : icmp.Header) (f : core.fmt.Formatter) :
@@ -1228,21 +1228,21 @@ def icmp.Header.Insts.CoreFmtDebug.fmt
     "checksum") dyn (toStr "message") dyn1
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs', lines 75:22-75:27 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Header.Insts.CoreFmtDebug : core.fmt.Debug icmp.Header := {
   fmt := icmp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs', lines 75:29-75:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Header := {
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Header> for fictionet_proto_ip::icmp::Header}::eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 75:29-75:38
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : icmp.Header) (other : icmp.Header) : Result Bool := do
@@ -1251,7 +1251,7 @@ def icmp.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Header> for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs', lines 75:29-75:38 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq icmp.Header
   icmp.Header := {
@@ -1259,14 +1259,14 @@ def icmp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq icmp.Header
 }
 
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/icmp.rs', lines 75:40-75:42
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs', lines 75:40-75:42 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.Header.Insts.CoreCmpEq : core.cmp.Eq icmp.Header := {
   partialEqInst := icmp.Header.Insts.CoreCmpPartialEqHeader
@@ -1274,7 +1274,7 @@ def icmp.Header.Insts.CoreCmpEq : core.cmp.Eq icmp.Header := {
 }
 
 /-- [fictionet_proto_ip::icmp::ReadHeader]
-    Source: 'protocols/ip/src/icmp.rs', lines 202:0-215:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.ReadHeader where
   family : icmp.Family
@@ -1292,7 +1292,7 @@ structure icmp.ReadHeader where
     icmp.Error)
 
 /-- [fictionet_proto_ip::icmp::{fictionet_proto_ip::icmp::Header}::parser]:
-    Source: 'protocols/ip/src/icmp.rs', lines 82:4-97:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.parser (family : icmp.Family) : Result icmp.ReadHeader := do
   ok
@@ -1312,7 +1312,7 @@ def icmp.Header.parser (family : icmp.Family) : Result icmp.ReadHeader := do
     }
 
 /-- [fictionet_proto_ip::icmp::PutHeader]
-    Source: 'protocols/ip/src/icmp.rs', lines 565:0-569:1
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.PutHeader where
   bytes : Array Std.U8 20#usize
@@ -1320,7 +1320,7 @@ structure icmp.PutHeader where
   «at» : Std.Usize
 
 /-- [fictionet_proto_ip::icmp::check_code]:
-    Source: 'protocols/ip/src/icmp.rs', lines 183:0-200:1 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 def icmp.check_code
   (family : icmp.Family) (kind : Std.U8) (code : Std.U8) :
   Result (core.result.Result Unit icmp.Error)
@@ -1388,7 +1388,7 @@ def icmp.check_code
     | _ => ok (core.result.Result.Err icmp.Error.Type)
 
 /-- [fictionet_proto_ip::icmp::{fictionet_proto_ip::icmp::Header}::emitter]:
-    Source: 'protocols/ip/src/icmp.rs', lines 99:4-180:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.emitter
   (self : icmp.Header) :
@@ -1530,7 +1530,7 @@ def icmp.Header.emitter
       icmp.PutHeader (core.convert.FromSame icmp.Error) residual
 
 /-- [fictionet_proto_ip::icmp::{fictionet_proto_ip::icmp::ReadHeader}::advance_byte]:
-    Source: 'protocols/ip/src/icmp.rs', lines 217:4-286:5 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 def icmp.ReadHeader.advance_byte
   (self : icmp.ReadHeader) (byte : Std.U8) :
   Result ((core.result.Result Unit icmp.Error) × icmp.ReadHeader)
@@ -14063,7 +14063,7 @@ def icmp.ReadHeader.advance_byte
             else ok (core.result.Result.Err icmp.Error.Length, self)
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::icmp::ReadHeader}::full]:
-    Source: 'protocols/ip/src/icmp.rs', lines 289:4-291:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.full
   (self : icmp.ReadHeader) : Result Bool := do
@@ -14072,7 +14072,7 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::icmp::ReadHeader}::byte]:
-    Source: 'protocols/ip/src/icmp.rs', lines 293:4-301:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
   (self : icmp.ReadHeader) (byte : Std.U8) : Result icmp.ReadHeader := do
@@ -14089,7 +14089,7 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::icmp::ReadHeader}]
-    Source: 'protocols/ip/src/icmp.rs', lines 288:0-302:1 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.ReadHeader.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise icmp.ReadHeader := {
@@ -14099,7 +14099,7 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_core::SM<u8> for fictionet_proto_ip::icmp::ReadHeader}::step]:
-    Source: 'protocols/ip/src/icmp.rs', lines 304:4-306:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.ReadHeader.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -14110,7 +14110,7 @@ def icmp.ReadHeader.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl fictionet_core::SM<u8> for fictionet_proto_ip::icmp::ReadHeader}]
-    Source: 'protocols/ip/src/icmp.rs', lines 303:0-307:1 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.ReadHeader.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   icmp.ReadHeader Std.U8 := {
@@ -14120,7 +14120,7 @@ def icmp.ReadHeader.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::icmp::Header>, fictionet_proto_ip::icmp::Error>> for fictionet_proto_ip::icmp::ReadHeader}::next]:
-    Source: 'protocols/ip/src/icmp.rs', lines 309:4-311:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
   (self : icmp.ReadHeader) :
@@ -14131,7 +14131,7 @@ def icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::icmp::Header>, fictionet_proto_ip::icmp::Error>> for fictionet_proto_ip::icmp::ReadHeader}]
-    Source: 'protocols/ip/src/icmp.rs', lines 308:0-312:1 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError :
   fictionet_core.Source icmp.ReadHeader (core.result.Result
@@ -14144,7 +14144,7 @@ def icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError :
 }
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::icmp::Header, fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::ReadHeader}::show]:
-    Source: 'protocols/ip/src/icmp.rs', lines 326:4-563:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -14399,14 +14399,14 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
   fictionet_codecviewViewInst.close view3
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::icmp::Header, fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::ReadHeader}::reset]:
-    Source: 'protocols/ip/src/icmp.rs', lines 323:4-325:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.reset
   (self : icmp.ReadHeader) : Result icmp.ReadHeader := do
   icmp.Header.parser self.family
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::icmp::Header, fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::ReadHeader}::end]:
-    Source: 'protocols/ip/src/icmp.rs', lines 316:4-322:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
   (self : icmp.ReadHeader) :
@@ -14420,7 +14420,7 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
     else ok (core.result.Result.Err icmp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::icmp::Header, fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::ReadHeader}]
-    Source: 'protocols/ip/src/icmp.rs', lines 313:0-564:1 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse icmp.ReadHeader icmp.Header icmp.Error := {
@@ -14436,7 +14436,7 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError :
 }
 
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::icmp::PutHeader}::emit]:
-    Source: 'protocols/ip/src/icmp.rs', lines 572:4-580:5
+    Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   (self : icmp.PutHeader) (out : Slice Std.U8) :
@@ -14467,7 +14467,7 @@ def icmp.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   ok ((count, «end» = self.length), { self with «at» := «end» }, out1)
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::icmp::PutHeader}]
-    Source: 'protocols/ip/src/icmp.rs', lines 571:0-581:1 -/
+    Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
 def icmp.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   icmp.PutHeader := {
@@ -14475,57 +14475,57 @@ def icmp.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_ip::ip::protocol::HOP_BY_HOP]
-    Source: 'protocols/ip/src/ip.rs', lines 19:4-19:33
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.HOP_BY_HOP : Std.U8 := 0#u8
 
 /-- [fictionet_proto_ip::ip::protocol::ICMP]
-    Source: 'protocols/ip/src/ip.rs', lines 20:4-20:27
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.ICMP : Std.U8 := 1#u8
 
 /-- [fictionet_proto_ip::ip::protocol::TCP]
-    Source: 'protocols/ip/src/ip.rs', lines 21:4-21:26
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.TCP : Std.U8 := 6#u8
 
 /-- [fictionet_proto_ip::ip::protocol::UDP]
-    Source: 'protocols/ip/src/ip.rs', lines 22:4-22:27
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.UDP : Std.U8 := 17#u8
 
 /-- [fictionet_proto_ip::ip::protocol::ROUTING]
-    Source: 'protocols/ip/src/ip.rs', lines 23:4-23:31
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.ROUTING : Std.U8 := 43#u8
 
 /-- [fictionet_proto_ip::ip::protocol::FRAGMENT]
-    Source: 'protocols/ip/src/ip.rs', lines 24:4-24:32
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.FRAGMENT : Std.U8 := 44#u8
 
 /-- [fictionet_proto_ip::ip::protocol::AUTH]
-    Source: 'protocols/ip/src/ip.rs', lines 25:4-25:28
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.AUTH : Std.U8 := 51#u8
 
 /-- [fictionet_proto_ip::ip::protocol::ICMPV6]
-    Source: 'protocols/ip/src/ip.rs', lines 26:4-26:30
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.ICMPV6 : Std.U8 := 58#u8
 
 /-- [fictionet_proto_ip::ip::protocol::NONE]
-    Source: 'protocols/ip/src/ip.rs', lines 27:4-27:28
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.NONE : Std.U8 := 59#u8
 
 /-- [fictionet_proto_ip::ip::protocol::DEST_OPTIONS]
-    Source: 'protocols/ip/src/ip.rs', lines 28:4-28:36
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.DEST_OPTIONS : Std.U8 := 60#u8
 
 /-- [fictionet_proto_ip::ip::Error]
-    Source: 'protocols/ip/src/ip.rs', lines 32:0-41:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ip.Error where
@@ -14539,28 +14539,28 @@ inductive ip.Error where
 | Span : ip.Error
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Error}::clone]:
-    Source: 'protocols/ip/src/ip.rs', lines 31:9-31:14
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Error.Insts.CoreCloneClone.clone
   (self : ip.Error) : Result ip.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 31:9-31:14 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Error.Insts.CoreCloneClone : core.clone.Clone ip.Error := {
   clone := ip.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 31:16-31:20 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Error.Insts.CoreMarkerCopy : core.marker.Copy ip.Error := {
   cloneInst := ip.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Error}::fmt]:
-    Source: 'protocols/ip/src/ip.rs', lines 31:22-31:27
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Error.Insts.CoreFmtDebug.fmt
   (self : ip.Error) (f : core.fmt.Formatter) :
@@ -14577,21 +14577,21 @@ def ip.Error.Insts.CoreFmtDebug.fmt
   | ip.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 31:22-31:27 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Error.Insts.CoreFmtDebug : core.fmt.Debug ip.Error := {
   fmt := ip.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 31:29-31:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Error := {
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::Error}::eq]:
-    Source: 'protocols/ip/src/ip.rs', lines 31:29-31:38
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Error.Insts.CoreCmpPartialEqError.eq
   (self : ip.Error) (other : ip.Error) : Result Bool := do
@@ -14600,7 +14600,7 @@ def ip.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 31:29-31:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ip.Error ip.Error
   := {
@@ -14608,7 +14608,7 @@ def ip.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ip.Error ip.Error
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 31:40-31:42 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 impl_def ip.Error.Insts.CoreCmpEq : core.cmp.Eq ip.Error := {
   partialEqInst := ip.Error.Insts.CoreCmpPartialEqError
@@ -14617,7 +14617,7 @@ impl_def ip.Error.Insts.CoreCmpEq : core.cmp.Eq ip.Error := {
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::fmt::Display for fictionet_proto_ip::ip::Error}::fmt]:
-    Source: 'protocols/ip/src/ip.rs', lines 44:4-46:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Error.Insts.CoreFmtDisplay.fmt
   (self : ip.Error) (f : core.fmt.Formatter) :
@@ -14635,14 +14635,14 @@ def ip.Error.Insts.CoreFmtDisplay.fmt
   core.fmt.Formatter.write_fmt f a1
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Display for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 43:0-47:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Error.Insts.CoreFmtDisplay : core.fmt.Display ip.Error := {
   fmt := ip.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::error::Error for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs', lines 49:0-49:36 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Error.Insts.CoreErrorError : core.error.Error ip.Error := {
   fmtDebugInst := ip.Error.Insts.CoreFmtDebug
@@ -14650,7 +14650,7 @@ def ip.Error.Insts.CoreErrorError : core.error.Error ip.Error := {
 }
 
 /-- [fictionet_proto_ip::ip::Ipv4]
-    Source: 'protocols/ip/src/ip.rs', lines 55:0-67:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.Ipv4 where
   traffic_class : Std.U8
@@ -14666,27 +14666,27 @@ structure ip.Ipv4 where
   options : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv4}::clone]:
-    Source: 'protocols/ip/src/ip.rs', lines 54:9-54:14
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv4.Insts.CoreCloneClone.clone (self : ip.Ipv4) : Result ip.Ipv4 := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 54:9-54:14 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv4.Insts.CoreCloneClone : core.clone.Clone ip.Ipv4 := {
   clone := ip.Ipv4.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 54:16-54:20 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv4.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv4 := {
   cloneInst := ip.Ipv4.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv4}::fmt]:
-    Source: 'protocols/ip/src/ip.rs', lines 54:22-54:27
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv4.Insts.CoreFmtDebug.fmt
   (self : ip.Ipv4) (f : core.fmt.Formatter) :
@@ -14724,21 +14724,21 @@ def ip.Ipv4.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Ipv4") s values
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 54:22-54:27 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv4.Insts.CoreFmtDebug : core.fmt.Debug ip.Ipv4 := {
   fmt := ip.Ipv4.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 54:29-54:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv4.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Ipv4 := {
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv4> for fictionet_proto_ip::ip::Ipv4}::eq]:
-    Source: 'protocols/ip/src/ip.rs', lines 54:29-54:38
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv4.Insts.CoreCmpPartialEqIpv4.eq
   (self : ip.Ipv4) (other : ip.Ipv4) : Result Bool := do
@@ -14782,7 +14782,7 @@ def ip.Ipv4.Insts.CoreCmpPartialEqIpv4.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv4> for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 54:29-54:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv4.Insts.CoreCmpPartialEqIpv4 : core.cmp.PartialEq ip.Ipv4 ip.Ipv4
   := {
@@ -14790,14 +14790,14 @@ def ip.Ipv4.Insts.CoreCmpPartialEqIpv4 : core.cmp.PartialEq ip.Ipv4 ip.Ipv4
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv4}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/ip.rs', lines 54:40-54:42
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv4.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ip.Ipv4) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 54:40-54:42 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv4.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv4 := {
   partialEqInst := ip.Ipv4.Insts.CoreCmpPartialEqIpv4
@@ -14805,7 +14805,7 @@ def ip.Ipv4.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv4 := {
 }
 
 /-- [fictionet_proto_ip::ip::ReadIpv4]
-    Source: 'protocols/ip/src/ip.rs', lines 69:0-80:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.ReadIpv4 where
   value : ip.Ipv4
@@ -14821,7 +14821,7 @@ structure ip.ReadIpv4 where
     ip.Error)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadIpv4}::new]:
-    Source: 'protocols/ip/src/ip.rs', lines 82:4-107:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.new : Result ip.ReadIpv4 := do
   let a := Array.repeat 4#usize 0#u8
@@ -14855,12 +14855,12 @@ def ip.ReadIpv4.new : Result ip.ReadIpv4 := do
     }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadIpv4}::advance_byte::{closure}]
-    Source: 'protocols/ip/src/ip.rs', lines 160:34-160:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadIpv4.advance_byte.closure := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadIpv4}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadIpv4}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 160:34-160:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.ReadIpv4.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : ip.ReadIpv4.advance_byte.closure) (tupled_args : Std.Usize) :
@@ -14869,7 +14869,7 @@ def
   ok (Usize.checked_sub tupled_args 1#usize)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadIpv4}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadIpv4}::advance_byte::{closure}}]
-    Source: 'protocols/ip/src/ip.rs', lines 160:34-160:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.ReadIpv4.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
@@ -14880,7 +14880,7 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadIpv4}::advance_byte]:
-    Source: 'protocols/ip/src/ip.rs', lines 108:4-193:5 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def ip.ReadIpv4.advance_byte
   (self : ip.ReadIpv4) (byte : Std.U8) :
   Result ((core.result.Result Unit ip.Error) × ip.ReadIpv4)
@@ -36775,13 +36775,13 @@ def ip.ReadIpv4.advance_byte
                         })
 
 /-- [fictionet_proto_ip::ip::{impl core::default::Default for fictionet_proto_ip::ip::ReadIpv4}::default]:
-    Source: 'protocols/ip/src/ip.rs', lines 196:4-198:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.CoreDefaultDefault.default : Result ip.ReadIpv4 := do
   ip.ReadIpv4.new
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::default::Default for fictionet_proto_ip::ip::ReadIpv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 195:0-199:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadIpv4.Insts.CoreDefaultDefault : core.default.Default ip.ReadIpv4
   := {
@@ -36789,7 +36789,7 @@ def ip.ReadIpv4.Insts.CoreDefaultDefault : core.default.Default ip.ReadIpv4
 }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadIpv4}::full]:
-    Source: 'protocols/ip/src/ip.rs', lines 201:4-203:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.full
   (self : ip.ReadIpv4) : Result Bool := do
@@ -36798,7 +36798,7 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadIpv4}::byte]:
-    Source: 'protocols/ip/src/ip.rs', lines 205:4-213:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte
   (self : ip.ReadIpv4) (byte : Std.U8) : Result ip.ReadIpv4 := do
@@ -36815,7 +36815,7 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadIpv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 200:0-214:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadIpv4.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ip.ReadIpv4 := {
@@ -36825,7 +36825,7 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_core::SM<u8> for fictionet_proto_ip::ip::ReadIpv4}::step]:
-    Source: 'protocols/ip/src/ip.rs', lines 216:4-218:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -36836,7 +36836,7 @@ def ip.ReadIpv4.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_core::SM<u8> for fictionet_proto_ip::ip::ReadIpv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 215:0-219:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadIpv4.Insts.Fictionet_coreSMU8 : fictionet_core.SM ip.ReadIpv4 Std.U8
   := {
@@ -36846,7 +36846,7 @@ def ip.ReadIpv4.Insts.Fictionet_coreSMU8 : fictionet_core.SM ip.ReadIpv4 Std.U8
 }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::ip::Ipv4>, fictionet_proto_ip::ip::Error>> for fictionet_proto_ip::ip::ReadIpv4}::next]:
-    Source: 'protocols/ip/src/ip.rs', lines 221:4-223:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next
   (self : ip.ReadIpv4) :
@@ -36857,7 +36857,7 @@ def ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::ip::Ipv4>, fictionet_proto_ip::ip::Error>> for fictionet_proto_ip::ip::ReadIpv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 220:0-224:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error :
   fictionet_core.Source ip.ReadIpv4 (core.result.Result
@@ -36870,7 +36870,7 @@ def ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error :
 }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv4, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadIpv4}::show]:
-    Source: 'protocols/ip/src/ip.rs', lines 238:4-304:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -36961,14 +36961,14 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.show
   fictionet_codecviewViewInst.close view12
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv4, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadIpv4}::reset]:
-    Source: 'protocols/ip/src/ip.rs', lines 235:4-237:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.reset
   (self : ip.ReadIpv4) : Result ip.ReadIpv4 := do
   ip.ReadIpv4.new
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv4, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadIpv4}::end]:
-    Source: 'protocols/ip/src/ip.rs', lines 228:4-234:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.end
   (self : ip.ReadIpv4) :
@@ -36982,7 +36982,7 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.end
     else ok (core.result.Result.Err ip.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv4, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadIpv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 225:0-305:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error :
   fictionet_codec.parse.Parse ip.ReadIpv4 ip.Ipv4 ip.Error := {
@@ -36998,7 +36998,7 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error :
 }
 
 /-- [fictionet_proto_ip::ip::check_v4_options]: loop 0:
-    Source: 'protocols/ip/src/ip.rs', lines 310:4-341:5 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[rust_loop]
 def ip.check_v4_options_loop
   (bytes : Slice Std.U8) («at» : Std.Usize) (left : Std.Usize)
@@ -37052,7 +37052,7 @@ def ip.check_v4_options_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ip::check_v4_options]:
-    Source: 'protocols/ip/src/ip.rs', lines 306:0-347:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def ip.check_v4_options
   (bytes : Slice Std.U8) : Result (core.result.Result Unit ip.Error) := do
   let (left, state) ← ip.check_v4_options_loop bytes 0#usize 0#usize 0#u8
@@ -37067,7 +37067,7 @@ def ip.check_v4_options
       else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_ip::ip::PutIpv4]
-    Source: 'protocols/ip/src/ip.rs', lines 350:0-354:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.PutIpv4 where
   bytes : Array Std.U8 60#usize
@@ -37075,12 +37075,12 @@ structure ip.PutIpv4 where
   «at» : Std.Usize
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{closure}]
-    Source: 'protocols/ip/src/ip.rs', lines 373:55-373:72 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutIpv4.new.closure := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{closure}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 373:55-373:72 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.PutIpv4.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : ip.PutIpv4.new.closure) (tupled_args : core.num.error.TryFromIntError) :
@@ -37089,7 +37089,7 @@ def
   ok ip.Error.Length
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{closure}}]
-    Source: 'protocols/ip/src/ip.rs', lines 373:55-373:72 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutIpv4.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
   : core.ops.function.FnOnce ip.PutIpv4.new.closure
@@ -37099,7 +37099,7 @@ def ip.PutIpv4.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new]:
-    Source: 'protocols/ip/src/ip.rs', lines 357:4-396:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.PutIpv4.new
   (header : ip.Ipv4) (backing : Slice Std.U8) :
@@ -37275,7 +37275,7 @@ def ip.PutIpv4.new
       ip.PutIpv4 (core.convert.FromSame ip.Error) residual
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::ip::PutIpv4}::emit]:
-    Source: 'protocols/ip/src/ip.rs', lines 400:4-408:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.PutIpv4.Insts.Fictionet_codecEmitEmit.emit
   (self : ip.PutIpv4) (out : Slice Std.U8) :
@@ -37306,7 +37306,7 @@ def ip.PutIpv4.Insts.Fictionet_codecEmitEmit.emit
   ok ((count, «end» = self.length), { self with «at» := «end» }, out1)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::ip::PutIpv4}]
-    Source: 'protocols/ip/src/ip.rs', lines 399:0-409:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutIpv4.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ip.PutIpv4 := {
@@ -37314,7 +37314,7 @@ def ip.PutIpv4.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_ip::ip::Ipv6Prefix]
-    Source: 'codec/src/layout.rs', lines 1960:8-1962:9; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.Ipv6Prefix where
   version : Std.U32
@@ -37322,7 +37322,7 @@ structure ip.Ipv6Prefix where
   flow_label : Std.U32
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1981:12-1985:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.Ipv6Prefix.CODEC.Parser where
   number : fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U32 4#usize
@@ -37331,28 +37331,28 @@ structure ip.Ipv6Prefix.CODEC.Parser where
   given : Bool
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv6Prefix}::clone]:
-    Source: 'codec/src/layout.rs', lines 1959:17-1959:22; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6Prefix.Insts.CoreCloneClone.clone
   (self : ip.Ipv6Prefix) : Result ip.Ipv6Prefix := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs', lines 1959:17-1959:22; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.Insts.CoreCloneClone : core.clone.Clone ip.Ipv6Prefix := {
   clone := ip.Ipv6Prefix.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs', lines 1959:24-1959:28; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv6Prefix := {
   cloneInst := ip.Ipv6Prefix.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6Prefix}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1959:30-1959:35; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6Prefix.Insts.CoreFmtDebug.fmt
   (self : ip.Ipv6Prefix) (f : core.fmt.Formatter) :
@@ -37365,21 +37365,21 @@ def ip.Ipv6Prefix.Insts.CoreFmtDebug.fmt
     "version") dyn (toStr "traffic_class") dyn1 (toStr "flow_label") dyn2
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs', lines 1959:30-1959:35; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.Insts.CoreFmtDebug : core.fmt.Debug ip.Ipv6Prefix := {
   fmt := ip.Ipv6Prefix.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Ipv6Prefix := {
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv6Prefix> for fictionet_proto_ip::ip::Ipv6Prefix}::eq]:
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6Prefix.Insts.CoreCmpPartialEqIpv6Prefix.eq
   (self : ip.Ipv6Prefix) (other : ip.Ipv6Prefix) : Result Bool := do
@@ -37391,7 +37391,7 @@ def ip.Ipv6Prefix.Insts.CoreCmpPartialEqIpv6Prefix.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv6Prefix> for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.Insts.CoreCmpPartialEqIpv6Prefix : core.cmp.PartialEq
   ip.Ipv6Prefix ip.Ipv6Prefix := {
@@ -37399,14 +37399,14 @@ def ip.Ipv6Prefix.Insts.CoreCmpPartialEqIpv6Prefix : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv6Prefix}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1959:48-1959:50; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6Prefix.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ip.Ipv6Prefix) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs', lines 1959:48-1959:50; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv6Prefix := {
   partialEqInst := ip.Ipv6Prefix.Insts.CoreCmpPartialEqIpv6Prefix
@@ -37414,19 +37414,19 @@ def ip.Ipv6Prefix.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv6Prefix := {
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 2014:16-2014:53; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : ip.Ipv6Prefix.CODEC.Parser) : Result Bool := do
   ok self.given
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::BITS]
-    Source: 'codec/src/layout.rs', lines 1971:12-1971:43; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[global_simps, irreducible]
 def ip.Ipv6Prefix.CODEC.BITS : Std.U32 := core.num.U32.BITS
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::split]:
-    Source: 'codec/src/layout.rs', lines 1988:16-1997:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 def ip.Ipv6Prefix.CODEC.Parser.split
   (number : Std.U32) :
   Result (core.result.Result ip.Ipv6Prefix fictionet_codec.error.Flaw)
@@ -37450,7 +37450,7 @@ def ip.Ipv6Prefix.CODEC.Parser.split
   else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1998:16-2011:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 def ip.Ipv6Prefix.CODEC.Parser.advance_byte
   (self : ip.Ipv6Prefix.CODEC.Parser) (byte : Std.U8) :
   Result ip.Ipv6Prefix.CODEC.Parser
@@ -37512,7 +37512,7 @@ def ip.Ipv6Prefix.CODEC.Parser.advance_byte
         }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 2016:16-2019:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : ip.Ipv6Prefix.CODEC.Parser) (byte : Std.U8) :
@@ -37525,7 +37525,7 @@ def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   else ip.Ipv6Prefix.CODEC.Parser.advance_byte self byte
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2013:12-2020:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ip.Ipv6Prefix.CODEC.Parser := {
@@ -37535,7 +37535,7 @@ def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 2023:16-2027:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -37548,7 +37548,7 @@ def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2022:12-2028:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   ip.Ipv6Prefix.CODEC.Parser Std.U8 := {
@@ -37558,7 +37558,7 @@ def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::ip::Ipv6Prefix>, fictionet_codec::error::Flaw>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 2030:16-2030:92; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_coreSourceResultFedIpv6PrefixFlaw.next
@@ -37570,7 +37570,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::ip::Ipv6Prefix>, fictionet_codec::error::Flaw>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2029:12-2031:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_coreSourceResultFedIpv6PrefixFlaw
@@ -37585,7 +37585,7 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 2098:12-2121:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 def ip.Ipv6Prefix.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : ip.Ipv6Prefix) («name» : fictionet_codec.view.Name)
@@ -37617,7 +37617,7 @@ def ip.Ipv6Prefix.CODEC.show_fields
   fictionet_codecviewViewInst.close output4
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 2042:16-2044:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseParseIpv6PrefixFlaw.show
@@ -37631,7 +37631,7 @@ def
     (fictionet_codec.view.Name.Is (toStr "Ipv6Prefix")) place.fed s output
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 2041:16-2041:97; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseParseIpv6PrefixFlaw.reset
@@ -37645,7 +37645,7 @@ def
   ok { number := u, out := none, given := false }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 2035:16-2040:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseParseIpv6PrefixFlaw.end
@@ -37670,7 +37670,7 @@ def
     ok (core.result.Result.Err f1, { self with number := u })
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2032:12-2045:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseParseIpv6PrefixFlaw :
   fictionet_codec.parse.Parse ip.Ipv6Prefix.CODEC.Parser ip.Ipv6Prefix
@@ -37690,7 +37690,7 @@ def ip.Ipv6Prefix.CODEC.Parser.Insts.Fictionet_codecParseParseIpv6PrefixFlaw :
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 2052:16-2052:62; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -37699,7 +37699,7 @@ def
   { version := 0#u32, traffic_class := 0#u32, flow_label := 0#u32 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::show]:
-    Source: 'codec/src/layout.rs', lines 2089:16-2091:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.show
@@ -37712,7 +37712,7 @@ def
     «at» bytes output
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::shifted]:
-    Source: 'codec/src/layout.rs', lines 2082:16-2084:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.shifted
@@ -37722,14 +37722,14 @@ def
   ok (core.result.Result.Ok value)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 2094:12-2096:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 def ip.Ipv6Prefix.CODEC.wire_size
   (_value : ip.Ipv6Prefix) : Result Std.Usize := do
   let i ← ip.Ipv6Prefix.CODEC.BITS / 8#u32
   ok (UScalar.cast .Usize i)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::size]:
-    Source: 'codec/src/layout.rs', lines 2080:16-2080:68; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.size
@@ -37737,7 +37737,7 @@ def
   ip.Ipv6Prefix.CODEC.wire_size value
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::emitter]:
-    Source: 'codec/src/layout.rs', lines 2059:16-2078:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.emitter
@@ -37800,7 +37800,7 @@ def
         else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::parser]:
-    Source: 'codec/src/layout.rs', lines 2054:16-2056:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.parser
@@ -37811,7 +37811,7 @@ def
   ok { number := u, out := none, given := false }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs', lines 2047:12-2092:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw
@@ -37847,11 +37847,11 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1965:21-2124:10; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[global_simps, irreducible] def ip.Ipv6Prefix.CODEC : Unit := ()
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::_]
-    Source: 'codec/src/layout.rs', lines 1972:12-1979:14; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[global_simps, irreducible]
 def ip.Ipv6Prefix.CODEC._ : Result Unit := do
   massert (4#i32 >= 1#i32)
@@ -37863,7 +37863,7 @@ def ip.Ipv6Prefix.CODEC._ : Result Unit := do
   massert (sum2 = ip.Ipv6Prefix.CODEC.BITS)
 
 /-- [fictionet_proto_ip::ip::Ipv6]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.Ipv6 where
   «prefix» : ip.Ipv6Prefix
@@ -37874,7 +37874,7 @@ structure ip.Ipv6 where
   destination : Array Std.U8 16#usize
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[discriminant isize]
 inductive ip.Ipv6.CODEC.At where
 | «prefix» : ip.Ipv6.CODEC.At
@@ -37885,7 +37885,7 @@ inductive ip.Ipv6.CODEC.At where
 | destination : ip.Ipv6.CODEC.At
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.Ipv6.CODEC.Seen where
   «prefix» : ip.Ipv6Prefix
@@ -37896,7 +37896,7 @@ structure ip.Ipv6.CODEC.Seen where
   destination : Array Std.U8 16#usize
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[reducible]
 def ip.Ipv6.CODEC.Parts :=
@@ -37907,27 +37907,27 @@ def ip.Ipv6.CODEC.Parts :=
   16#usize) × ((fictionet_codec.parse.ReadArray 16#usize) × Unit))))))
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv6}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.CoreCloneClone.clone (self : ip.Ipv6) : Result ip.Ipv6 := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.Insts.CoreCloneClone : core.clone.Clone ip.Ipv6 := {
   clone := ip.Ipv6.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv6 := {
   cloneInst := ip.Ipv6.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.CoreFmtDebug.fmt
   (self : ip.Ipv6) (f : core.fmt.Formatter) :
@@ -37953,21 +37953,21 @@ def ip.Ipv6.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Ipv6") s values
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.Insts.CoreFmtDebug : core.fmt.Debug ip.Ipv6 := {
   fmt := ip.Ipv6.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Ipv6 := {
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv6> for fictionet_proto_ip::ip::Ipv6}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.CoreCmpPartialEqIpv6.eq
   (self : ip.Ipv6) (other : ip.Ipv6) : Result Bool := do
@@ -37995,7 +37995,7 @@ def ip.Ipv6.Insts.CoreCmpPartialEqIpv6.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv6> for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.Insts.CoreCmpPartialEqIpv6 : core.cmp.PartialEq ip.Ipv6 ip.Ipv6
   := {
@@ -38003,14 +38003,14 @@ def ip.Ipv6.Insts.CoreCmpPartialEqIpv6 : core.cmp.PartialEq ip.Ipv6 ip.Ipv6
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv6}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ip.Ipv6) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv6 := {
   partialEqInst := ip.Ipv6.Insts.CoreCmpPartialEqIpv6
@@ -38018,14 +38018,14 @@ def ip.Ipv6.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv6 := {
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl core::clone::Clone for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : ip.Ipv6.CODEC.Seen) : Result ip.Ipv6.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl core::clone::Clone for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   ip.Ipv6.CODEC.Seen := {
@@ -38033,7 +38033,7 @@ def ip.Ipv6.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl core::marker::Copy for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   ip.Ipv6.CODEC.Seen := {
@@ -38041,7 +38041,7 @@ def ip.Ipv6.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : ip.Ipv6.CODEC.Parts) : Result ip.Ipv6.CODEC.Parts := do
@@ -38089,7 +38089,7 @@ def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : ip.Ipv6.CODEC.Parts) («at» : Std.Usize) (bytes : Slice Std.U8)
@@ -38140,7 +38140,7 @@ def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : ip.Ipv6.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -38190,7 +38190,7 @@ def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : ip.Ipv6.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -38236,7 +38236,7 @@ def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     «at»
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts ip.Ipv6.CODEC.Parts := {
@@ -38247,7 +38247,7 @@ def ip.Ipv6.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts> for fictionet_proto_ip::ip::Ipv6}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
@@ -38271,7 +38271,7 @@ def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts> for fictionet_proto_ip::ip::Ipv6}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
@@ -38296,7 +38296,7 @@ def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
   ok (i14 ||| i16)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts> for fictionet_proto_ip::ip::Ipv6}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
@@ -38312,7 +38312,7 @@ def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts> for fictionet_proto_ip::ip::Ipv6}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
   (seen : ip.Ipv6.CODEC.Seen) : Result ip.Ipv6 := do
@@ -38327,7 +38327,7 @@ def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
     }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts> for fictionet_proto_ip::ip::Ipv6}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
   (this : fictionet_codec.layout.Record ip.Ipv6 fictionet_codec.error.Flaw
@@ -38526,7 +38526,7 @@ def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
             else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts> for fictionet_proto_ip::ip::Ipv6}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   : Result ip.Ipv6.CODEC.Parts := do
@@ -38543,7 +38543,7 @@ def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   ok (p, (u, (u1, (u1, (ra, (ra, ()))))))
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts> for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
   fictionet_codec.layout.Fields ip.Ipv6 fictionet_codec.error.Flaw
@@ -38562,7 +38562,7 @@ def ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_ip::ip::Ipv6Prefix, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts, (fictionet_proto_ip::ip::Ipv6Prefix, (u16, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ()))))))> for fictionet_proto_ip::ip::Ipv6}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -38575,7 +38575,7 @@ def
       ])
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_ip::ip::Ipv6Prefix, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts, (fictionet_proto_ip::ip::Ipv6Prefix, (u16, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ()))))))> for fictionet_proto_ip::ip::Ipv6}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -38584,7 +38584,7 @@ def
   toStr "Ipv6"
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_ip::ip::Ipv6Prefix, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts, (fictionet_proto_ip::ip::Ipv6Prefix, (u16, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ()))))))> for fictionet_proto_ip::ip::Ipv6}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -38610,7 +38610,7 @@ def
   ok (i14 ||| i16)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_ip::ip::Ipv6Prefix, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts, (fictionet_proto_ip::ip::Ipv6Prefix, (u16, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ()))))))> for fictionet_proto_ip::ip::Ipv6}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutWritesPairIpv6PrefixPairIntU16BePairU8PairU8PairArrayU816PairArrayU816TupleFlawSeenPartsPairIpv6PrefixPairU16PairU8PairU8PairArrayU816PairArrayU816Tuple.values
@@ -38622,7 +38622,7 @@ def
     (value.hop_limit, (value.source, (value.destination, ()))))))
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_ip::ip::Ipv6Prefix, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts, (fictionet_proto_ip::ip::Ipv6Prefix, (u16, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ()))))))> for fictionet_proto_ip::ip::Ipv6}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutWritesPairIpv6PrefixPairIntU16BePairU8PairU8PairArrayU816PairArrayU816TupleFlawSeenPartsPairIpv6PrefixPairU16PairU8PairU8PairArrayU816PairArrayU816Tuple.from_values
@@ -38637,7 +38637,7 @@ def
     { «prefix», payload_length, next_header, hop_limit, source, destination }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_ip::ip::Ipv6Prefix, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts, (fictionet_proto_ip::ip::Ipv6Prefix, (u16, (u8, (u8, ([u8; 16usize], ([u8; 16usize], ()))))))> for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutWritesPairIpv6PrefixPairIntU16BePairU8PairU8PairArrayU816PairArrayU816TupleFlawSeenPartsPairIpv6PrefixPairU16PairU8PairU8PairArrayU816PairArrayU816Tuple
@@ -38675,7 +38675,7 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -38700,7 +38700,7 @@ def
   }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.show
@@ -38714,7 +38714,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.shifted
@@ -38726,7 +38726,7 @@ def
     value «by»
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.size
@@ -38736,7 +38736,7 @@ def
     value
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.emitter
@@ -38779,7 +38779,7 @@ def
     (source, (destination, ())))))) bytes
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.parser
@@ -38791,7 +38791,7 @@ def
     ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw
@@ -38849,11 +38849,11 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/ip/src/ip.rs', lines 420:0-431:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[global_simps, irreducible] def ip.Ipv6.CODEC : Unit := ()
 
 /-- [fictionet_proto_ip::ip::ExtensionKind]
-    Source: 'protocols/ip/src/ip.rs', lines 435:0-441:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ip.ExtensionKind where
@@ -38864,14 +38864,14 @@ inductive ip.ExtensionKind where
 | Authentication : ip.ExtensionKind
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::ExtensionKind}::clone]:
-    Source: 'protocols/ip/src/ip.rs', lines 434:9-434:14
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ExtensionKind.Insts.CoreCloneClone.clone
   (self : ip.ExtensionKind) : Result ip.ExtensionKind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs', lines 434:9-434:14 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ExtensionKind.Insts.CoreCloneClone : core.clone.Clone ip.ExtensionKind
   := {
@@ -38879,7 +38879,7 @@ def ip.ExtensionKind.Insts.CoreCloneClone : core.clone.Clone ip.ExtensionKind
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs', lines 434:16-434:20 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ExtensionKind.Insts.CoreMarkerCopy : core.marker.Copy ip.ExtensionKind
   := {
@@ -38887,7 +38887,7 @@ def ip.ExtensionKind.Insts.CoreMarkerCopy : core.marker.Copy ip.ExtensionKind
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::ExtensionKind}::fmt]:
-    Source: 'protocols/ip/src/ip.rs', lines 434:22-434:27
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ExtensionKind.Insts.CoreFmtDebug.fmt
   (self : ip.ExtensionKind) (f : core.fmt.Formatter) :
@@ -38906,21 +38906,21 @@ def ip.ExtensionKind.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.write_str f (toStr "Authentication")
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs', lines 434:22-434:27 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ExtensionKind.Insts.CoreFmtDebug : core.fmt.Debug ip.ExtensionKind := {
   fmt := ip.ExtensionKind.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs', lines 434:29-434:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ExtensionKind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.ExtensionKind := {
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::ExtensionKind> for fictionet_proto_ip::ip::ExtensionKind}::eq]:
-    Source: 'protocols/ip/src/ip.rs', lines 434:29-434:38
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind.eq
   (self : ip.ExtensionKind) (other : ip.ExtensionKind) : Result Bool := do
@@ -38929,7 +38929,7 @@ def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::ExtensionKind> for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs', lines 434:29-434:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind : core.cmp.PartialEq
   ip.ExtensionKind ip.ExtensionKind := {
@@ -38937,7 +38937,7 @@ def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs', lines 434:40-434:42 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 impl_def ip.ExtensionKind.Insts.CoreCmpEq : core.cmp.Eq ip.ExtensionKind := {
   partialEqInst := ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind
@@ -38946,7 +38946,7 @@ impl_def ip.ExtensionKind.Insts.CoreCmpEq : core.cmp.Eq ip.ExtensionKind := {
 }
 
 /-- [fictionet_proto_ip::ip::Extension]
-    Source: 'protocols/ip/src/ip.rs', lines 447:0-474:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ip.Extension where
@@ -38967,28 +38967,28 @@ inductive ip.Extension where
   ip.Extension
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Extension}::clone]:
-    Source: 'protocols/ip/src/ip.rs', lines 446:9-446:14
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Extension.Insts.CoreCloneClone.clone
   (self : ip.Extension) : Result ip.Extension := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs', lines 446:9-446:14 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Extension.Insts.CoreCloneClone : core.clone.Clone ip.Extension := {
   clone := ip.Extension.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs', lines 446:16-446:20 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Extension.Insts.CoreMarkerCopy : core.marker.Copy ip.Extension := {
   cloneInst := ip.Extension.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Extension}::fmt]:
-    Source: 'protocols/ip/src/ip.rs', lines 446:22-446:27
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Extension.Insts.CoreFmtDebug.fmt
   (self : ip.Extension) (f : core.fmt.Formatter) :
@@ -39040,21 +39040,21 @@ def ip.Extension.Insts.CoreFmtDebug.fmt
       "sequence") __self_21 (toStr "icv") __self_31
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs', lines 446:22-446:27 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Extension.Insts.CoreFmtDebug : core.fmt.Debug ip.Extension := {
   fmt := ip.Extension.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs', lines 446:29-446:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Extension.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Extension := {
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Extension> for fictionet_proto_ip::ip::Extension}::eq]:
-    Source: 'protocols/ip/src/ip.rs', lines 446:29-446:38
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Extension.Insts.CoreCmpPartialEqExtension.eq
   (self : ip.Extension) (other : ip.Extension) : Result Bool := do
@@ -39153,7 +39153,7 @@ def ip.Extension.Insts.CoreCmpPartialEqExtension.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Extension> for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs', lines 446:29-446:38 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Extension.Insts.CoreCmpPartialEqExtension : core.cmp.PartialEq
   ip.Extension ip.Extension := {
@@ -39161,14 +39161,14 @@ def ip.Extension.Insts.CoreCmpPartialEqExtension : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Extension}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/ip.rs', lines 446:40-446:42
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Extension.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ip.Extension) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs', lines 446:40-446:42 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.Extension.Insts.CoreCmpEq : core.cmp.Eq ip.Extension := {
   partialEqInst := ip.Extension.Insts.CoreCmpPartialEqExtension
@@ -39176,7 +39176,7 @@ def ip.Extension.Insts.CoreCmpEq : core.cmp.Eq ip.Extension := {
 }
 
 /-- [fictionet_proto_ip::ip::ReadExtension]
-    Source: 'protocols/ip/src/ip.rs', lines 476:0-486:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.ReadExtension where
   kind : ip.ExtensionKind
@@ -39191,7 +39191,7 @@ structure ip.ReadExtension where
     ip.Error)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::new]:
-    Source: 'protocols/ip/src/ip.rs', lines 488:4-528:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.new
   (kind : ip.ExtensionKind) (family : icmp.Family) :
@@ -39279,12 +39279,12 @@ def ip.ReadExtension.new
       }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure#2}]
-    Source: 'protocols/ip/src/ip.rs', lines 565:38-565:58 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadExtension.advance_byte.closure_2 := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure#2}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 565:38-565:58 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.ReadExtension.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : ip.ReadExtension.advance_byte.closure_2) (tupled_args : Std.Usize) :
@@ -39293,7 +39293,7 @@ def
   ok (Usize.checked_sub tupled_args 1#usize)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure#2}}]
-    Source: 'protocols/ip/src/ip.rs', lines 565:38-565:58 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.ReadExtension.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
@@ -39304,12 +39304,12 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure#1}]
-    Source: 'protocols/ip/src/ip.rs', lines 553:30-553:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadExtension.advance_byte.closure_1 := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure#1}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 553:30-553:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.ReadExtension.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : ip.ReadExtension.advance_byte.closure_1) (tupled_args : Std.Usize) :
@@ -39318,7 +39318,7 @@ def
   ok (Usize.checked_mul tupled_args 8#usize)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure#1}}]
-    Source: 'protocols/ip/src/ip.rs', lines 553:30-553:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.ReadExtension.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
@@ -39329,12 +39329,12 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure}]
-    Source: 'protocols/ip/src/ip.rs', lines 548:34-548:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadExtension.advance_byte.closure := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 548:34-548:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.ReadExtension.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : ip.ReadExtension.advance_byte.closure) (tupled_args : Std.Usize) :
@@ -39343,7 +39343,7 @@ def
   ok (Usize.checked_mul tupled_args 4#usize)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte::{closure}}]
-    Source: 'protocols/ip/src/ip.rs', lines 548:34-548:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.ReadExtension.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
@@ -39354,7 +39354,7 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::advance_byte]:
-    Source: 'protocols/ip/src/ip.rs', lines 529:4-624:5 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def ip.ReadExtension.advance_byte
   (self : ip.ReadExtension) (byte : Std.U8) :
   Result ((core.result.Result Unit ip.Error) × ip.ReadExtension)
@@ -41175,7 +41175,7 @@ def ip.ReadExtension.advance_byte
             { self with value := (ip.Extension.Authentication i i1 i2 icv) })
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadExtension}::full]:
-    Source: 'protocols/ip/src/ip.rs', lines 627:4-629:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.full
   (self : ip.ReadExtension) : Result Bool := do
@@ -41184,7 +41184,7 @@ def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadExtension}::byte]:
-    Source: 'protocols/ip/src/ip.rs', lines 631:4-639:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.byte
   (self : ip.ReadExtension) (byte : Std.U8) : Result ip.ReadExtension := do
@@ -41201,7 +41201,7 @@ def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadExtension}::run]:
-    Source: 'protocols/ip/src/ip.rs', lines 641:4-681:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.run
   (self : ip.ReadExtension) (bytes : Slice Std.U8) :
@@ -41278,7 +41278,7 @@ def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, { self with kind := ek })
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadExtension}]
-    Source: 'protocols/ip/src/ip.rs', lines 626:0-682:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadExtension.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ip.ReadExtension := {
@@ -41288,7 +41288,7 @@ def ip.ReadExtension.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_core::SM<u8> for fictionet_proto_ip::ip::ReadExtension}::step]:
-    Source: 'protocols/ip/src/ip.rs', lines 684:4-686:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -41300,7 +41300,7 @@ def ip.ReadExtension.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_core::SM<u8> for fictionet_proto_ip::ip::ReadExtension}]
-    Source: 'protocols/ip/src/ip.rs', lines 683:0-687:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadExtension.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   ip.ReadExtension Std.U8 := {
@@ -41310,7 +41310,7 @@ def ip.ReadExtension.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::ip::Extension>, fictionet_proto_ip::ip::Error>> for fictionet_proto_ip::ip::ReadExtension}::next]:
-    Source: 'protocols/ip/src/ip.rs', lines 689:4-691:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_coreSourceResultFedExtensionError.next
   (self : ip.ReadExtension) :
@@ -41321,7 +41321,7 @@ def ip.ReadExtension.Insts.Fictionet_coreSourceResultFedExtensionError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::ip::Extension>, fictionet_proto_ip::ip::Error>> for fictionet_proto_ip::ip::ReadExtension}]
-    Source: 'protocols/ip/src/ip.rs', lines 688:0-692:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadExtension.Insts.Fictionet_coreSourceResultFedExtensionError :
   fictionet_core.Source ip.ReadExtension (core.result.Result
@@ -41335,7 +41335,7 @@ def ip.ReadExtension.Insts.Fictionet_coreSourceResultFedExtensionError :
 }
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Extension, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadExtension}::show]:
-    Source: 'protocols/ip/src/ip.rs', lines 706:4-792:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -41443,14 +41443,14 @@ def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.show
     fictionet_codecviewViewInst.close view5
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Extension, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadExtension}::reset]:
-    Source: 'protocols/ip/src/ip.rs', lines 703:4-705:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.reset
   (self : ip.ReadExtension) : Result ip.ReadExtension := do
   ip.ReadExtension.new self.kind self.family
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Extension, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadExtension}::end]:
-    Source: 'protocols/ip/src/ip.rs', lines 696:4-702:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.end
   (self : ip.ReadExtension) :
@@ -41464,7 +41464,7 @@ def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.end
     else ok (core.result.Result.Err ip.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Extension, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadExtension}]
-    Source: 'protocols/ip/src/ip.rs', lines 693:0-793:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError :
   fictionet_codec.parse.Parse ip.ReadExtension ip.Extension ip.Error := {
@@ -41480,7 +41480,7 @@ def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError :
 }
 
 /-- [fictionet_proto_ip::ip::PutExtension]
-    Source: 'protocols/ip/src/ip.rs', lines 794:0-799:1
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.PutExtension where
   fixed : Array Std.U8 12#usize
@@ -41489,7 +41489,7 @@ structure ip.PutExtension where
   data : fictionet_codec.emit.PutBytes
 
 /-- [fictionet_proto_ip::ip::check_padding]: loop 0:
-    Source: 'protocols/ip/src/ip.rs', lines 807:4-823:5 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[rust_loop]
 def ip.check_padding_loop
   (data : Slice Std.U8) (tag : Std.U8) (left : Std.Usize) (need_length : Bool)
@@ -41537,7 +41537,7 @@ def ip.check_padding_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ip::check_padding]:
-    Source: 'protocols/ip/src/ip.rs', lines 801:0-829:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def ip.check_padding
   (data : Slice Std.U8) : Result (core.result.Result Unit ip.Error) := do
   let reserved ← ip.check_padding_loop data 0#u8 0#usize false false 0#usize
@@ -41546,12 +41546,12 @@ def ip.check_padding
   else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#3}]
-    Source: 'protocols/ip/src/ip.rs', lines 921:30-921:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutExtension.new.closure_3 := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#3}<'a, '_1>}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 921:30-921:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.PutExtension.new.closure_3.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
   (c : ip.PutExtension.new.closure_3) (tupled_args : Std.Usize) :
@@ -41562,7 +41562,7 @@ def
   core.result.Result.ok r
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#3}<'a, '_1>}]
-    Source: 'protocols/ip/src/ip.rs', lines 921:30-921:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutExtension.new.closure_3.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
   : core.ops.function.FnOnce ip.PutExtension.new.closure_3 Std.Usize (Option
@@ -41572,12 +41572,12 @@ def ip.PutExtension.new.closure_3.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#2}]
-    Source: 'protocols/ip/src/ip.rs', lines 920:30-920:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutExtension.new.closure_2 := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#2}<'a, '_1>}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 920:30-920:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.PutExtension.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : ip.PutExtension.new.closure_2) (tupled_args : Std.Usize) :
@@ -41586,7 +41586,7 @@ def
   ok (Usize.checked_sub tupled_args 1#usize)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#2}<'a, '_1>}]
-    Source: 'protocols/ip/src/ip.rs', lines 920:30-920:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.PutExtension.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
@@ -41597,12 +41597,12 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#1}]
-    Source: 'protocols/ip/src/ip.rs', lines 911:30-911:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutExtension.new.closure_1 := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#1}<'a, '_1>}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 911:30-911:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.PutExtension.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
   (c : ip.PutExtension.new.closure_1) (tupled_args : Std.Usize) :
@@ -41613,7 +41613,7 @@ def
   core.result.Result.ok r
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#1}<'a, '_1>}]
-    Source: 'protocols/ip/src/ip.rs', lines 911:30-911:54 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutExtension.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
   : core.ops.function.FnOnce ip.PutExtension.new.closure_1 Std.Usize (Option
@@ -41623,12 +41623,12 @@ def ip.PutExtension.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure}]
-    Source: 'protocols/ip/src/ip.rs', lines 910:30-910:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutExtension.new.closure := Unit
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure}<'a, '_1>}::call_once]:
-    Source: 'protocols/ip/src/ip.rs', lines 910:30-910:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 def
   ip.PutExtension.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : ip.PutExtension.new.closure) (tupled_args : Std.Usize) :
@@ -41637,7 +41637,7 @@ def
   ok (Usize.checked_sub tupled_args 2#usize)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure}<'a, '_1>}]
-    Source: 'protocols/ip/src/ip.rs', lines 910:30-910:50 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def
   ip.PutExtension.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
@@ -41648,7 +41648,7 @@ def
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new]:
-    Source: 'protocols/ip/src/ip.rs', lines 832:4-950:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.PutExtension.new
   (header : ip.Extension) (backing : Slice Std.U8) (family : icmp.Family) :
@@ -42882,7 +42882,7 @@ def ip.PutExtension.new
         ip.PutExtension (core.convert.FromSame ip.Error) residual
 
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::ip::PutExtension<'_0>}::emit]:
-    Source: 'protocols/ip/src/ip.rs', lines 954:4-966:5
+    Source: 'protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.PutExtension.Insts.Fictionet_codecEmitEmit.emit
   (self : ip.PutExtension) (out : Slice Std.U8) :
@@ -42922,7 +42922,7 @@ def ip.PutExtension.Insts.Fictionet_codecEmitEmit.emit
     ok ((i2, done1), { self with «at» := «end», data := pb }, out2)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::ip::PutExtension<'_0>}]
-    Source: 'protocols/ip/src/ip.rs', lines 953:0-967:1 -/
+    Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
 def ip.PutExtension.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ip.PutExtension := {

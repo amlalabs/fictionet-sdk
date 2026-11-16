@@ -1,10 +1,14 @@
-import FictionetCodec
+module
+
+public import FictionetCodec
 
 /-! The translated driver refines the bytewise specification on ordered
 sources. The specification is independent of input cuts. -/
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_codec
+
+@[expose] public section
 
 namespace CodecInputProofs
 
