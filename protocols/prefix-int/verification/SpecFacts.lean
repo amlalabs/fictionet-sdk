@@ -1,14 +1,18 @@
-import Spec
+module
+
+public import Spec
 
 /-! # Facts about the spec alone
 
 Lemmas about the definitions in `spec/Spec.lean` (RFC 7541 Section 5.1) that
-the refinement proofs in `Refines.lean` use. This file imports the spec and
+the refinement proofs in `Refines/` use. This file imports the spec and
 nothing from the translation, so it is checked once and never again when the
 Rust changes.
 -/
 
 open PrefixInt
+
+@[expose] public section
 
 namespace PrefixIntFacts
 
