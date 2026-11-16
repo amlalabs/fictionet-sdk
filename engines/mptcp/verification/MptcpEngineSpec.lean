@@ -95,7 +95,7 @@ domain contains the v1 forms; the decoder also accepts v0 forms.
 The codec handles wire lengths, reserved bits, option placement and decoding
 errors; an ignored MP_CAPABLE is absent from the decoded option list.
 
-Subflows conform to engines/tcp/verification/Spec.lean. The adapter delivers
+Subflows conform to engines/tcp/verification/TcpEngineSpec.lean. The adapter delivers
 only TCP-validated packets, retaining MPTCP options before duplicate ACK
 accounting. `Segment` projects the needed `TcpSpec.Segment` fields using
 lifted relative sequence positions and scaled windows. Transmit outputs
