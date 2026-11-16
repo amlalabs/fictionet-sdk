@@ -1,12 +1,14 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Error, Read, Write};
+use std::io::{self, BufRead, BufReader, Error, ErrorKind, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
+use std::time::UNIX_EPOCH;
 
 fn main() -> ExitCode {
     match run() {
@@ -37,10 +39,12 @@ fn run() -> io::Result<()> {
         .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
     let mut crates = translations(root)?;
     let mut check = false;
+    let mut force = false;
     let mut chosen = Vec::new();
     for argument in arguments {
         match argument.to_str() {
             Some("--check") if !check => check = true,
+            Some("--force") if !force => force = true,
             Some("--help" | "-h") => return help(),
             Some(name) if crates.iter().any(|known| known.name == name) => {
                 chosen.push(name.to_owned())
@@ -62,7 +66,7 @@ fn run() -> io::Result<()> {
     fs::create_dir_all(&target)?;
     let temporary = target.join(format!("aeneas-{}", std::process::id()));
     fs::create_dir(&temporary)?;
-    let result = translate(root, &target, &temporary, check, &crates);
+    let result = translate(root, &target, &temporary, check, force, &crates);
     let cleanup = fs::remove_dir_all(&temporary);
     result.and(cleanup)
 }
@@ -70,11 +74,17 @@ fn run() -> io::Result<()> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "cargo xtask aeneas [--check] [core] [codec] [proto-<name>]...\n\
+        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>]...\n\
         Translate fictionet-core, fictionet-codec and every crate under protocols/ whole,\n\
         each once, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
+        --force  Run Aeneas for every crate, even an unchanged one.\n\
+        Charon always runs. Aeneas is skipped, and its last module used, when the LLBC\n\
+        is byte for byte the one it last translated and the Aeneas executable (path,\n\
+        size, modification time), its arguments, and the modules of the crates this one\n\
+        uses are the same too. Each successful Aeneas run is kept for this in\n\
+        $CARGO_TARGET_DIR/aeneas-cache/<crate>/.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
         CHARON defaults to /home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon\n\
@@ -246,11 +256,154 @@ fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     }
 }
 
+/// What one invocation translates with, shared by the crates' runs.
+struct Run<'a> {
+    root: &'a Path,
+    target: &'a Path,
+    charon: PathBuf,
+    aeneas: PathBuf,
+    force: bool,
+    /// The crates this invocation translates.
+    crates: &'a [Translation],
+    /// The module each finished crate's run gave, or `None` for a crate
+    /// that failed, so a crate can wait for the crates it uses.
+    finished: Mutex<HashMap<String, Option<Vec<u8>>>>,
+    changed: Condvar,
+}
+
+impl Run<'_> {
+    fn finish(&self, name: &str, module: Option<Vec<u8>>) {
+        self.finished
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(name.to_owned(), module);
+        self.changed.notify_all();
+    }
+
+    /// The module of a crate this one uses: from its run in this invocation
+    /// once that finishes, otherwise from its last Aeneas run. `None` if
+    /// there is none to be had.
+    fn used_module(&self, used: &str) -> io::Result<Option<Vec<u8>>> {
+        if !self.crates.iter().any(|known| known.name == used) {
+            return optional(fs::read(self.cache(used).join(module(used))));
+        }
+        let mut finished = self.finished.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            if let Some(module) = finished.get(used) {
+                return Ok(module.clone());
+            }
+            finished = self
+                .changed
+                .wait(finished)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    fn cache(&self, name: &str) -> PathBuf {
+        self.target.join("aeneas-cache").join(name)
+    }
+}
+
+/// A missing file reads as `None`.
+fn optional(read: io::Result<Vec<u8>>) -> io::Result<Option<Vec<u8>>> {
+    match read {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Everything besides the LLBC that decides what Aeneas writes for a crate.
+#[derive(Debug, PartialEq)]
+struct Inputs {
+    /// The Aeneas executable's path, size and modification time, then its
+    /// arguments without the scratch directory, one per line.
+    command: String,
+    /// The module of each crate this one uses, `None` when it is unknown
+    /// because that crate's translation failed.
+    uses: Vec<(String, Option<Vec<u8>>)>,
+}
+
+/// Whether Aeneas, given the same LLBC, would write the same module again:
+/// every input is the same, and none is unknown.
+fn unchanged(stored: &Inputs, new: &Inputs) -> bool {
+    stored == new && new.uses.iter().all(|(_, module)| module.is_some())
+}
+
+/// A crate's last successful Aeneas run, kept in
+/// `$CARGO_TARGET_DIR/aeneas-cache/<crate>/`.
+struct Cached {
+    llbc: Vec<u8>,
+    module: Vec<u8>,
+    inputs: Inputs,
+}
+
+const INPUTS: &str = "inputs";
+
+impl Cached {
+    /// `None` if the cache is missing or incomplete.
+    fn load(folder: &Path, translation: &Translation) -> io::Result<Option<Self>> {
+        // The inputs file is written last, so with it the rest is there.
+        let Some(command) = optional(fs::read(folder.join(INPUTS)))? else {
+            return Ok(None);
+        };
+        let name = &translation.name;
+        let Some(llbc) = optional(fs::read(folder.join(format!("{}.llbc", identifier(name)))))?
+        else {
+            return Ok(None);
+        };
+        let Some(module) = optional(fs::read(folder.join(module(name))))? else {
+            return Ok(None);
+        };
+        let mut uses = Vec::new();
+        for used in &translation.uses {
+            let Some(found) = optional(fs::read(folder.join("uses").join(self::module(used))))?
+            else {
+                return Ok(None);
+            };
+            uses.push((used.clone(), Some(found)));
+        }
+        let command = String::from_utf8(command).map_err(Error::other)?;
+        Ok(Some(Self {
+            llbc,
+            module,
+            inputs: Inputs { command, uses },
+        }))
+    }
+
+    /// Replaces the cache with this run, unless an input is unknown.
+    fn store(
+        folder: &Path,
+        name: &str,
+        llbc: &[u8],
+        module: &[u8],
+        inputs: &Inputs,
+    ) -> io::Result<()> {
+        match fs::remove_dir_all(folder) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        if !inputs.uses.iter().all(|(_, module)| module.is_some()) {
+            return Ok(());
+        }
+        fs::create_dir_all(folder.join("uses"))?;
+        fs::write(folder.join(format!("{}.llbc", identifier(name))), llbc)?;
+        fs::write(folder.join(self::module(name)), module)?;
+        for (used, found) in &inputs.uses {
+            if let Some(found) = found {
+                fs::write(folder.join("uses").join(self::module(used)), found)?;
+            }
+        }
+        fs::write(folder.join(INPUTS), &inputs.command)
+    }
+}
+
 fn translate(
     root: &Path,
     target: &Path,
     temporary: &Path,
     check: bool,
+    force: bool,
     crates: &[Translation],
 ) -> io::Result<()> {
     let charon = env::var_os("CHARON").map_or_else(
@@ -266,28 +419,44 @@ fn translate(
     } else {
         aeneas
     };
-    // No run reads another's output, so the crates translate side by side.
+    let run = Run {
+        root,
+        target,
+        charon,
+        aeneas,
+        force,
+        crates,
+        finished: Mutex::new(HashMap::new()),
+        changed: Condvar::new(),
+    };
+    // The crates translate side by side. Only the decision to skip Aeneas
+    // waits for the crates a crate uses, so each is started after them:
+    // every crate it uses has fewer uses of its own.
+    let mut order: Vec<&Translation> = crates.iter().collect();
+    order.sort_by_key(|translation| translation.uses.len());
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
     thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                while let Some(translation) = crates.get(next.fetch_add(1, Ordering::Relaxed)) {
+                while let Some(translation) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let name = &translation.name;
-                    let result = translate_crate(
-                        root,
-                        target,
-                        &temporary.join(name),
-                        translation,
-                        &charon,
-                        &aeneas,
-                        check,
-                    );
+                    let result = translate_crate(&run, &temporary.join(name), translation);
+                    run.finish(name, result.as_ref().ok().map(|(module, _)| module.clone()));
+                    let result = result.and_then(|(module, skipped)| {
+                        deliver(root, translation, module, check).map(|()| skipped)
+                    });
                     let _ = match result {
-                        Ok(()) => writeln!(
+                        Ok(skipped) => writeln!(
                             io::stdout().lock(),
                             "fictionet-{name}: {}",
-                            if check { "up to date" } else { "generated" }
+                            if skipped {
+                                "unchanged, Aeneas skipped"
+                            } else if check {
+                                "up to date"
+                            } else {
+                                "generated"
+                            }
                         ),
                         Err(error) => {
                             failed.store(true, Ordering::Relaxed);
@@ -305,20 +474,46 @@ fn translate(
     }
 }
 
-fn translate_crate(
+/// Writes the crate's module to its checked-in copy, or with `check`
+/// compares the two.
+fn deliver(
     root: &Path,
-    target: &Path,
-    output: &Path,
     translation: &Translation,
-    charon: &Path,
-    aeneas: &Path,
+    generated: Vec<u8>,
     check: bool,
 ) -> io::Result<()> {
+    let checked_in = root
+        .join(&translation.folder)
+        .join("verification")
+        .join(module(&translation.name));
+    if check {
+        if generated != fs::read(&checked_in)? {
+            return Err(Error::other(format!(
+                "{} differs; run cargo xtask aeneas",
+                checked_in.display()
+            )));
+        }
+        Ok(())
+    } else {
+        fs::write(checked_in, generated)
+    }
+}
+
+/// The crate's Lean module, and whether Aeneas was skipped for it.
+fn translate_crate(
+    run: &Run,
+    output: &Path,
+    translation: &Translation,
+) -> io::Result<(Vec<u8>, bool)> {
     let Translation { name, folder, uses } = translation;
-    let module = module(name);
+    let root = run.root;
     fs::create_dir(output)?;
-    let llbc = output.join(format!("{}.llbc", identifier(name)));
-    let mut extract = scoped(charon);
+    // The LLBC records the path Charon wrote it to, so the path stays the
+    // same from run to run for the LLBC to be compared with the cached one.
+    let llbc = run.target.join("aeneas-llbc");
+    fs::create_dir_all(&llbc)?;
+    let llbc = llbc.join(format!("{}.llbc", identifier(name)));
+    let mut extract = scoped(&run.charon);
     extract
         .current_dir(root.join(folder))
         .env("TMPDIR", output)
@@ -341,45 +536,87 @@ fn translate_crate(
         extract.args(["--include", &identifier(used)]);
     }
     extract.args(["--", "--lib"]);
-    execute(&mut extract, &target.join(format!("{name}-charon.log")))
+    execute(&mut extract, &run.target.join(format!("{name}-charon.log")))
         .map_err(|error| Error::other(format!("Charon failed: {error}")))?;
-    let mut generate = scoped(aeneas);
+    let options = [
+        "-backend",
+        "lean",
+        "-no-progress-bar",
+        "-warnings-as-errors",
+        "-abort-on-error",
+        "-max-recdepth",
+        "8192",
+    ];
+    let mut crates = Vec::new();
+    for used in uses {
+        crates.extend(["-external-crate".to_owned(), identifier(used)]);
+    }
+    if name != "core" {
+        crates.push("-loops-to-rec".to_owned());
+    }
+    // The arguments as the cache records them: without the scratch directory.
+    let metadata = fs::metadata(&run.aeneas)?;
+    let modified = metadata
+        .modified()?
+        .duration_since(UNIX_EPOCH)
+        .map_err(Error::other)?
+        .as_nanos();
+    let mut command = format!("{}\n{}\n{modified}\n", run.aeneas.display(), metadata.len());
+    for argument in options {
+        command.extend([argument, "\n"]);
+    }
+    command.extend([llbc.to_string_lossy().as_ref(), "\n"]);
+    for argument in &crates {
+        command.extend([argument.as_str(), "\n"]);
+    }
+    let inputs = || -> io::Result<Inputs> {
+        let mut found = Vec::new();
+        for used in uses {
+            found.push((used.clone(), run.used_module(used)?));
+        }
+        Ok(Inputs {
+            command: command.clone(),
+            uses: found,
+        })
+    };
+    let cache = run.cache(name);
+    let extracted = fs::read(&llbc)?;
+    let cached = if run.force {
+        None
+    } else {
+        Cached::load(&cache, translation)?
+    };
+    // Finding the inputs waits for the crates this one uses, so it is done
+    // only once the LLBC matches.
+    let mut known = None;
+    if let Some(cached) = cached.filter(|cached| cached.llbc == extracted) {
+        let new = inputs()?;
+        if unchanged(&cached.inputs, &new) {
+            return Ok((cached.module, true));
+        }
+        known = Some(new);
+    }
+    let mut generate = scoped(&run.aeneas);
     generate
         .current_dir(root)
         .env("TMPDIR", output)
-        .args([
-            "-backend",
-            "lean",
-            "-no-progress-bar",
-            "-warnings-as-errors",
-            "-abort-on-error",
-            "-max-recdepth",
-            "8192",
-            "-dest",
-        ])
+        .args(options)
+        .arg("-dest")
         .arg(output)
-        .arg(&llbc);
-    for used in uses {
-        generate.args(["-external-crate", &identifier(used)]);
-    }
-    if name != "core" {
-        generate.arg("-loops-to-rec");
-    }
-    execute(&mut generate, &target.join(format!("{name}-aeneas.log")))
-        .map_err(|error| Error::other(format!("Aeneas failed: {error}")))?;
-    let checked_in = root.join(folder).join("verification").join(&module);
-    let generated = fs::read(output.join(module))?;
-    if check {
-        if generated != fs::read(&checked_in)? {
-            return Err(Error::other(format!(
-                "{} differs; run cargo xtask aeneas",
-                checked_in.display()
-            )));
-        }
-    } else {
-        fs::write(checked_in, generated)?;
-    }
-    Ok(())
+        .arg(&llbc)
+        .args(&crates);
+    execute(
+        &mut generate,
+        &run.target.join(format!("{name}-aeneas.log")),
+    )
+    .map_err(|error| Error::other(format!("Aeneas failed: {error}")))?;
+    let generated = fs::read(output.join(module(name)))?;
+    let inputs = match known {
+        Some(known) => known,
+        None => inputs()?,
+    };
+    Cached::store(&cache, name, &extracted, &generated, &inputs)?;
+    Ok((generated, false))
 }
 
 #[cfg(test)]
@@ -428,6 +665,46 @@ mod tests {
             fictionet-proto-asn1 = { path = \"../asn1\" }\n\n\
             [dev-dependencies]\nfictionet-proto-keys = { path = \"../keys\" }\n";
         assert_eq!(dependencies(manifest), ["codec", "proto-asn1"]);
+    }
+
+    #[test]
+    fn aeneas_is_skipped_only_when_every_input_matches() {
+        let inputs = |command: &str, uses: &[(&str, Option<&[u8]>)]| Inputs {
+            command: command.to_owned(),
+            uses: uses
+                .iter()
+                .map(|(name, module)| ((*name).to_owned(), module.map(<[u8]>::to_vec)))
+                .collect(),
+        };
+        let command = "/bin/aeneas\n1024\n7\n-backend\nlean\n";
+        let codec: &[u8] = b"def codec := 1";
+        let stored = inputs(command, &[("codec", Some(codec))]);
+        assert!(unchanged(
+            &stored,
+            &inputs(command, &[("codec", Some(codec))])
+        ));
+        // The executable was rebuilt.
+        let rebuilt = "/bin/aeneas\n1024\n8\n-backend\nlean\n";
+        assert!(!unchanged(
+            &stored,
+            &inputs(rebuilt, &[("codec", Some(codec))])
+        ));
+        // An argument changed.
+        let other = "/bin/aeneas\n1024\n7\n-backend\nlean\n-loops-to-rec\n";
+        assert!(!unchanged(
+            &stored,
+            &inputs(other, &[("codec", Some(codec))])
+        ));
+        // A crate it uses translated differently, or failed.
+        let changed: &[u8] = b"def codec := 2";
+        assert!(!unchanged(
+            &stored,
+            &inputs(command, &[("codec", Some(changed))])
+        ));
+        assert!(!unchanged(&stored, &inputs(command, &[("codec", None)])));
+        // It uses another crate.
+        let more = [("codec", Some(codec)), ("proto-asn1", Some(codec))];
+        assert!(!unchanged(&stored, &inputs(command, &more)));
     }
 
     #[test]
