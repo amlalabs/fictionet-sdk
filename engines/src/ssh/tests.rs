@@ -1183,7 +1183,7 @@ fn unknown_global<R: Random>(server: &mut TestServer<R, 2>, peer: &mut Peer) -> 
     )
 }
 
-fn forward(token: u64, port: u32) -> Result<Command<Vec<u8>>, Error> {
+fn forward(token: u64, port: u16) -> Result<Command<Vec<u8>>, Error> {
     Ok(Command::Forward {
         token,
         address: piece(b"localhost")?,
@@ -1198,7 +1198,7 @@ fn bind<R: Random>(
     peer: &mut Peer,
     cancel: bool,
     port: u32,
-    bound: u32,
+    bound: u16,
 ) -> Result<channel::Message, Error> {
     global(server, peer, cancel, b"localhost", port)?;
     let Event::Global { pending, request } = event(server)? else {
@@ -1361,7 +1361,7 @@ fn global_replies_keep_request_order_and_unanswered_requests_fail() -> Result<()
 fn answer_global<R: Random>(
     server: &mut TestServer<R, 2>,
     pending: u64,
-    port: u32,
+    port: u16,
 ) -> Result<(), Error> {
     command(
         server,
@@ -1421,6 +1421,37 @@ fn a_global_request_without_a_reply_holds_back_no_refusal() -> Result<(), Error>
         message(&mut server, &mut peer)?.2,
         channel::Message::RequestFailure(_)
     ));
+    Ok(())
+}
+
+#[test]
+fn binds_use_16_bit_ports_and_port_zero_binds_an_unprivileged_one() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    // A port beyond 16 bits is refused without a decision.
+    global(&mut server, &mut peer, false, b"localhost", 70000)?;
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::RequestFailure(_)
+    ));
+    assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
+    // A port-0 bind reported on a privileged port binds nothing.
+    assert!(matches!(
+        bind(&mut server, &mut peer, false, 0, 80)?,
+        channel::Message::RequestFailure(_)
+    ));
+    command(&mut server, forward(1, 80)?)?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused {
+            token: 1,
+            reason: PROHIBITED
+        }
+    ));
+    let channel::Message::RequestSuccess(success) = bind(&mut server, &mut peer, false, 0, 1024)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(success.data.len() == 4);
     Ok(())
 }
 
