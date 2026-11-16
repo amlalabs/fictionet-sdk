@@ -82,15 +82,15 @@ fn signal_name(bytes: &[u8]) -> bool {
         if *byte < 0x21 || *byte > 0x7e || *byte == b',' {
             return false;
         }
-        if *byte == b'@' {
-            if extension || offset == 0 {
-                return false;
-            }
-            extension = true;
-            domain = false;
-        } else if extension {
-            domain = true;
+        // No branch on the flags kept across iterations: an '@' first or
+        // after another is invalid, an '@' starts the domain, and any other
+        // byte after the '@' is part of it.
+        let at = *byte == b'@';
+        if at & (extension | (offset == 0)) {
+            return false;
         }
+        domain = !at & (domain | extension);
+        extension |= at;
         offset = offset.saturating_add(1);
     }
     let mut found = extension && domain;
