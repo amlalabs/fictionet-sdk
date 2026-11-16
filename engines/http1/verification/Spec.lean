@@ -64,8 +64,9 @@ application (RFC 9110 3.3, 7.3, 7.6, 9.3.6; RFC 9111).
   handling has no wire effect. Per-message grammar is intentionally not
   duplicated in this engine (RFC 9112 2-7; RFC 9110 2.2, 5, 6.5, 7.2, 7.6.1, 7.8, 8.6, 10.1.1, 10.1.4, 15).
 
-The boundary is not permission to pass arbitrary framing flags: BodyKind
-must be the protocol Framing result for the actual head and oldest method.
+The boundary is not permission to pass arbitrary framing flags: incoming
+BodyKind must be the protocol Framing result for the actual head and oldest
+method. Outgoing BodyKind describes the codec's validated SendBody plan.
 For example, invalid Content-Length cannot become a length, requests cannot
 be close-delimited, HEAD/1xx/204/304 have no body, and CONNECT switches only
 at the successful response boundary. RFC 9112 6.3 precedence is the codec's
@@ -253,7 +254,7 @@ def connectSuccess (request : Request) (status : Nat) : Bool :=
 /-- RFC 9112 6.3 items 1-2: the framing result supplied by the codec for
 a successful CONNECT, including the no-HTTP-body case of 204. -/
 def TunnelKind (status : Nat) (kind : BodyKind) : Prop :=
-  if status = 204 then kind = .none else kind = .tunnel
+  200 ≤ status ∧ status < 300 ∧ kind = .tunnel
 
 /-- RFC 9112 6.3: these kinds have no ordinary content. -/
 def emptyBody : BodyKind → Bool
@@ -714,7 +715,10 @@ final response to a request it already answered. -/
 def failBody (s : State) (rd : Receiving) (reason : Error) (status : Nat) : State :=
   if s.server then
     let s := update s rd.exchange.number (fun e =>
-      { e with mustClose := true, continueDue := false, error := some (reason, status) })
+      { e with
+        mustClose := true
+        continueDue := false
+        error := if e.error.isSome then e.error else some (reason, status) })
     emit { s with read := .discard, stopRequests := true } [] [.error rd.exchange.number reason]
   else
     let diagnosed := if reason = .incomplete then [] else [.error rd.exchange.number reason]
@@ -780,6 +784,11 @@ def tick (s : State) (elapsed : Nat) : State :=
 /-- RFC 9112 9.5: the optional configured idle timeout has expired. -/
 def TimedOut (cfg : Config) (s : State) : Prop :=
   ∃ duration, cfg.idleTimeout = some duration ∧ s.lastActivity + duration ≤ s.now
+
+/-- RFC 9112 3.2, 6.3: discretionary local closure cannot cancel a known
+mandatory error response. A real transport failure is a distinct event. -/
+def MayCloseLocally (s : State) : Prop :=
+  s.server = false ∨ ∀ e ∈ s.pending, e.error = none
 
 /-- RFC 9112 6.1, 6.3, 9.2-9.3.2 and RFC 9110 10.1.1: every request,
 including an automatic retry, passes the same connection-history guards.
@@ -874,6 +883,8 @@ inductive Input where
   | extra (data : Bytes)
   | eof (clean leftover : Bool)
   | deliveredAll
+  /-- An actual unrecoverable transport failure, not a local policy choice. -/
+  | transportFailed
   | tick (elapsed : Nat)
   | app (command : Command)
   | drive
@@ -989,6 +1000,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
         { failBody s rd .incomplete 400 with read := .ended, peerEnded := true }
   | serverBodyEofWithoutError (s : State) (rd : Receiving) (clean leftover : Bool) :
       s.server = true → s.read = .body rd →
+      (∀ e ∈ s.pending, e.number = rd.exchange.number → e.error = none) →
       Move cfg facts s (.eof clean leftover)
         (emit { s with read := .ended, peerEnded := true, stopRequests := true, pending := s.pending.filter (fun e => e.number != rd.exchange.number) }
           [] [.error rd.exchange.number .incomplete])
@@ -1101,6 +1113,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       (r : Response) (drain : Bool) :
       s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
       e.request.version.atLeast11 = true → informational r.status = true → r.status ≠ 101 →
+      (option r.headers "close" = true → MayCloseLocally s) →
       Move cfg facts s (.app (.response r .none drain))
         (let base := update s e.number (fun x =>
            { x with sent100 := x.sent100 || r.status == 100, continueDue := x.continueDue && r.status != 100 })
@@ -1121,6 +1134,8 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
       informational r.status = false → kind ≠ .tunnel → kind ≠ .switched →
       connectSuccess e.request r.status = false →
+      ((closesResponse e r kind = true ∨ (drain = false ∧ e.received = false)) →
+        MayCloseLocally s) →
       Move cfg facts s (.app (.response r kind drain))
         (let e := if !drain && !e.received then { e with mustClose := true } else e
          let base := if s.read = .paused && e.request.method = bytes "CONNECT" then
@@ -1133,6 +1148,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       (r : Response) (drain : Bool) :
       s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
       UpgradeAllowed facts e r →
+      MayCloseLocally s →
       Move cfg facts s (.app (.response r .switched drain))
         (handOver (emit { s with pending := rest } [.writeResponse r .switched])
           (.upgrade (members r.headers "upgrade") e.request))
@@ -1141,6 +1157,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
       e.request.method = bytes "CONNECT" → 200 ≤ r.status → r.status < 300 →
       TunnelKind r.status kind →
+      MayCloseLocally s →
       Move cfg facts s (.app (.response r kind drain))
         (handOver (emit { s with pending := rest } [.writeResponse r kind]) (.tunnel e.request))
 
@@ -1157,11 +1174,12 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.server = true → s.write = .body w → closeDelimited w.kind = true →
       Move cfg facts s (.app (.finish [])) (finishClosure (halfClose s))
 
-  /- RFC 9112 9.5: closure is always allowed, but graceful closure does
-     not wait for an application to manufacture the remainder of a body. -/
-  | applicationClose (s : State) :
+  /- RFC 9112 9.5: discretionary closure does not wait for an application
+     to manufacture more content. It cannot erase an already-triggered
+     required error response (RFC 9112 3.2, 6.3). -/
+  | applicationClose (s : State) : MayCloseLocally s →
       Move cfg facts s (.app .close) (finishClosure (halfClose (abandonResponse s)))
-  | timeout (s : State) : TimedOut cfg s →
+  | timeout (s : State) : TimedOut cfg s → MayCloseLocally s →
       s.write ≠ .ended →
       Move cfg facts s .drive (finishClosure (halfClose (abandonResponse s)))
   | time (s : State) (elapsed : Nat) :
@@ -1174,6 +1192,9 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       Move cfg facts s .drive (finishClosure (halfClose s))
   | finishTransport (s : State) : s.write = .ended →
       Move cfg facts s .deliveredAll (close s)
+  | transportFailed (s : State) :
+      Move cfg facts s .transportFailed
+        (close { abandonResponse s with read := .ended, transport := [] })
 
   /- RFC 9112 3.2, 6.3: an engine-generated empty error response honors
      HEAD and has a known zero content length; redirect keeps its true Location. -/
@@ -1426,7 +1447,7 @@ example : effectiveStatus (fun _ => false) 471 = 400 ∧
 message body and still switches the connection to tunnel behavior. -/
 example :
     connectSuccess { getRequest with method := bytes "CONNECT" } 204 = true ∧
-      TunnelKind 204 .none := by
+      TunnelKind 204 .tunnel := by
   simp +decide [TunnelKind]
 
 /-- RFC 9112 9.5: ceasing a body cancels pending content writes while
@@ -1454,5 +1475,14 @@ example :
     let next := sendContent s w (bytes "abc")
     next.write = .ended ∧ next.transport = [.data (bytes "abc"), .finish [], .halfClose] := by
   decide
+
+/-- RFC 9112 3.2: once invalid Host has been diagnosed, a discretionary
+local close cannot erase its required 400 response. -/
+example :
+    let s := { initial true with pending :=
+      [rejectedExchange (initial true) (bytes "GET") .badHost 400] }
+    ¬ MayCloseLocally s := by
+  dsimp only
+  simp +decide [MayCloseLocally]
 
 end HttpSpec

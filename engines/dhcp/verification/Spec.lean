@@ -1,0 +1,1570 @@
+namespace DhcpEngineSpec
+
+/-! # DHCP engine behavior
+
+RFC 2131 sections 2 through 4, RFC 2132 sections 2 through 9, and the
+client-identifier correction in RFC 6842 section 3.
+
+INTERFACE
+
+The engine owns one interface's client and a server's address database.
+Independent client instances are required on independent interfaces (2131
+3.6). Inputs are semantic DHCP messages, elapsed milliseconds, commands,
+and replies to address probes. Outputs are FIFO queues of semantic sends,
+configuration changes, address probes, announcements, persistence writes,
+and administrative notices. A send is an obligation to the lower layer;
+draining it does not constitute another transmission or restart a timer.
+Clients consume OFFER, ACK and NAK, and produce DISCOVER, REQUEST,
+DECLINE, RELEASE and INFORM. Servers consume those five client message
+types and produce OFFER, ACK and NAK. Inputs also include durable-storage
+completion. A blocked server input remains with the caller for retry;
+it has not been consumed while a persistent write is outstanding.
+
+`Message` is the projection of protocol `Dhcp.Message`: message type from
+`msgType`, `serverId` from option 54, `requestedIp` from 50, `leaseTime`
+from 51, `renewalTime` from 58, `rebindingTime` from 59, `clientId` from
+the unaltered option 61, `prl` from 55, `maximumSize` from 57, `vendorClass`
+from 60, and the remaining options from `opts`. `IPv4`, `Bytes`, `Duration`,
+hardware address, transaction identifier and seconds use the protocol's
+types. `parameters` contains validated, decoded configuration options, not
+control options. Missing option values remain missing, not zero values.
+Padding, option concatenation, overload, cookie, length/value validation,
+text terminators, boot-name decoding and message serialization belong to
+the protocol layer. BOOTP relay operation belongs to its lower relay layer;
+the server's relay destination behavior is specified here.
+
+The lower layer supplies the actual receiving subnet and server knowledge
+of reachable local addresses. It delivers valid protocol projections,
+permits source address zero before configuration, supports IP and hardware
+broadcast, and can send directly to an unconfigured client's hardware
+address. Probe replies name the outstanding address and report actual
+results, rather than a caller-supplied acceptance switch. Client checks use
+its own hardware address and sender IP zero; server checks are ICMP checks.
+The entropy adapter supplies independent uniform words and exact uniform
+bounded draws, using rejection sampling when necessary. The spec consumes
+them through one shared index and does not invent or reduce random words.
+
+The upper layer implements `Configuration`: RFC 2132 options retain their
+defined meanings for the IP, link, transport, name-service, boot and
+application consumers. Ordered address lists retain preference order.
+The extensions-path option causes a TFTP fetch and interpretation of the
+BOOTP extension file, ignoring an extensions-path option inside that file
+(2132 3.20). Vendor data is only interpreted by matching vendor code.
+Configuration removal stops all use of the removed address immediately;
+an expired lease cannot remain in use while an output waits to be drained.
+Server persistence writes are committed before the corresponding ACK is
+sent. Restart imports committed bindings, never uncommitted offers.
+The storage consumer sends `stored` only after the entire issued snapshot
+is durable; issuing or draining `persist` is insufficient. Clock origins
+for persisted expirations survive server restarts. Host-default tables are
+the defaults actually prescribed by RFC 1122 and RFC 1123 for recognized
+parameters, supplied by the surrounding host configuration model. They
+are fixed for the run, rather than selectable omissions in each response.
+
+SHOULD recommendations are the ordinary transitions: startup jitter,
+exponential retry, renewal schedule, conflict checks, announcements,
+offer preference, offer holding and notifications. The backoff may be
+adapted to the internetwork through a strategy with `BackoffSound`.
+Administrative alternatives are explicit configuration data: registered
+clients, subnet assignments, address overrides, probe disabling, lease
+policy, and renewal authority. They do not suppress mandatory silence,
+conflict handling, lease expiry, identifier matching, or commit ordering.
+Permitted MAY choices are relation constructors with concrete premises.
+-/
+
+/-- RFC 2131 section 2 and protocol `Dhcp.Bytes`. -/
+abbrev Bytes := List UInt8
+
+/-- RFC 2131 section 2 and protocol `Dhcp.IPv4`. -/
+abbrev IPv4 := UInt32
+
+/-- RFC 2131 section 3.3; finite values are protocol seconds. -/
+inductive Duration where
+  | seconds (n : Nat)
+  | infinity
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 3.3: `none` denotes an infinite local deadline. -/
+def deadline (origin : Nat) : Duration → Option Nat
+  | .seconds n => some (origin + 1000 * n)
+  | .infinity => none
+
+/-- RFC 2131 sections 3.3 and 4.4.5, using a millisecond clock. -/
+def reached (now : Nat) (target : Option Nat) : Bool :=
+  target.any (fun t => t ≤ now)
+
+/-- RFC 2131 section 3.3: infinity is greater than every finite duration. -/
+def Duration.le : Duration → Duration → Prop
+  | _, .infinity => True
+  | .infinity, .seconds _ => False
+  | .seconds a, .seconds b => a ≤ b
+
+/-- RFC 2131 section 3.3: lease policy comparison is decidable. -/
+instance (a b : Duration) : Decidable (a.le b) := by
+  cases a <;> cases b <;> simp [Duration.le] <;> infer_instance
+
+/-- RFC 2132 section 8.7 and protocol `Dhcp.NodeType`. -/
+inductive NodeType where
+  | b | p | m | h
+  deriving DecidableEq, Repr
+
+/-- RFC 2132 sections 3 through 9: decoded configuration data. Constructors
+match the corresponding protocol `Value` projections. -/
+inductive Value where
+  | addr (a : IPv4)
+  | addrs (as : List IPv4)
+  | addrPairs (pairs : List (IPv4 × IPv4))
+  | i32 (n : Int)
+  | u32 (n : UInt32)
+  | u16 (n : UInt16)
+  | u8 (n : UInt8)
+  | flag (on : Bool)
+  | text (s : Bytes)
+  | opaque (s : Bytes)
+  | u16s (ns : List UInt16)
+  | nodeType (n : NodeType)
+  deriving DecidableEq, Repr
+
+/-- RFC 2132 sections 3 through 9: a validated decoded option and its code. -/
+structure Parameter where
+  code : UInt8
+  value : Value
+  deriving DecidableEq, Repr
+
+/-- RFC 2132 sections 3 through 9: control options are separate fields. -/
+def configurationCode (c : UInt8) : Bool :=
+  c != 0 && c != 255 &&
+  !(List.range 12 |>.map (fun n => UInt8.ofNat (50 + n))).contains c
+
+/-- RFC 2132 sections 2, 3.14 through 3.20, 8.1, 8.8, 8.11, 9.4 and 9.5:
+text has already had trailing NUL octets removed by the protocol layer. -/
+structure Configuration where
+  address : IPv4
+  parameters : List Parameter
+  bootServer : IPv4
+  serverName : Bytes
+  bootFile : Bytes
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 3, message-type option in RFC 2132 section 9.6. -/
+inductive MessageType where
+  | discover | offer | request | decline | ack | nak | release | inform
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 Tables 1, 3, 4, 5 and RFC 2132 sections 9.1 through 9.14.
+The codec supplies or constructs omitted constant wire fields. -/
+structure Message where
+  msgType : MessageType
+  htype : UInt8
+  hwAddr : Bytes
+  xid : UInt32
+  secs : UInt16 := 0
+  broadcast : Bool := false
+  ciaddr : IPv4 := 0
+  yiaddr : IPv4 := 0
+  siaddr : IPv4 := 0
+  giaddr : IPv4 := 0
+  serverId : Option IPv4 := none
+  requestedIp : Option IPv4 := none
+  leaseTime : Option Duration := none
+  renewalTime : Option Duration := none
+  rebindingTime : Option Duration := none
+  clientId : Option Bytes := none
+  prl : Option (List UInt8) := none
+  maximumSize : Option UInt16 := none
+  vendorClass : Option Bytes := none
+  parameters : List Parameter := []
+  serverName : Bytes := []
+  bootFile : Bytes := []
+  diagnostic : Option Bytes := none
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.1; names match the protocol `Dest` projection.
+The omitted protocol `ipHeaderLength` is 20 for these option-free IP sends.
+`linkDst` allows delivery to an as-yet unconfigured host without ARP. -/
+structure Dest where
+  srcIp : Option IPv4
+  dstIp : IPv4
+  dstPort : Nat
+  linkBroadcast : Bool := false
+  linkDst : Option Bytes := none
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.1: a semantic message and its transport instruction. -/
+structure Send where
+  message : Message
+  dest : Dest
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.2 and RFC 2132 section 9.14: identifiers are opaque. -/
+inductive ClientKey where
+  | clientId (id : Bytes)
+  | hw (htype : UInt8) (address : Bytes)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.2: option 61 takes precedence over hardware identity. -/
+def clientKey (m : Message) : ClientKey :=
+  match m.clientId with
+  | some id => .clientId id
+  | none => .hw m.htype m.hwAddr
+
+/-- RFC 2131 section 4.1: configurable randomized exponential strategy.
+Input is an exact uniform bounded draw, not an arbitrary delay instruction. -/
+abbrev Backoff := Nat → Fin 2001 → Nat
+
+/-- RFC 2131 section 4.1: an exponential center, optionally capped.
+The cap recommendation is independent of the exponential-backoff MUST. -/
+def backoffTarget (base numerator denominator : Nat) (cap : Option Nat) (attempt : Nat) : Nat :=
+  let center := base * numerator ^ attempt / denominator ^ attempt
+  cap.map (min center) |>.getD center
+
+/-- RFC 2131 section 4.1: the numerator of a strategy's mean delay for
+uniform bounded draws. Keeping the finite sum avoids floating point and
+does not require executing the enumeration in an implementation. -/
+def backoffMass (strategy : Backoff) (attempt : Nat) : Nat :=
+  ((List.finRange 2001).map (strategy attempt)).sum
+
+/-- RFC 2131 section 4.1 MUST: growth to a cap, positive jittered delays,
+with genuine dependence on independent random input at every retry. -/
+def BackoffSound (strategy : Backoff) : Prop :=
+  ∃ (base : Nat) (cap : Option Nat) (numerator denominator radius : Nat),
+    0 < base ∧ (∀ limit, cap = some limit → base < limit) ∧
+    0 < denominator ∧ denominator < numerator ∧ radius < base ∧
+    (∀ k w, 0 < strategy k w ∧
+      let center := backoffTarget base numerator denominator cap k
+      center ≤ strategy k w + radius ∧ strategy k w ≤ center + radius) ∧
+    (∀ k, backoffTarget base numerator denominator cap k <
+      backoffTarget base numerator denominator cap (k + 1) →
+      backoffMass strategy k < backoffMass strategy (k + 1)) ∧
+    (∀ k, ∃ a b, strategy k a ≠ strategy k b)
+
+/-- RFC 2131 section 4.1 recommended 4, 8, 16, 32, 64 second delays with
+uniform millisecond jitter between minus and plus one second. -/
+def recommendedBackoff (attempt : Nat) (draw : Fin 2001) : Nat :=
+  min (4000 * 2 ^ attempt) 64000 - 1000 + draw.val
+
+/-- RFC 2131 section 4.1 SHOULD: double the selected internetwork interval
+up to 64 seconds, with at most one second of jitter. The initial four-second
+Ethernet example is the configuration default, not a universal network fact. -/
+def BackoffRecommended (initial : Nat) (strategy : Backoff) : Prop :=
+  0 < initial ∧ initial < 64000 ∧
+  ∀ attempt word,
+    let center := min (initial * 2 ^ attempt) 64000
+    center ≤ strategy attempt word + 1000 ∧ strategy attempt word ≤ center + 1000
+
+/-- RFC 2131 section 4.1: retransmissions MAY reuse or replace the xid;
+fresh transactions MAY use sequential identifiers after the random first. -/
+inductive XidPolicy where
+  | random | sequential | reuse
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.5, 4.1, 4.2, 4.4.1: fixed interface configuration. -/
+structure ClientConfig where
+  htype : UInt8
+  hwAddr : Bytes
+  clientId : Option Bytes
+  prl : Option (List UInt8)
+  vendorClass : Option Bytes
+  requestedIp : Option IPv4
+  requestedLease : Option Duration
+  knownServer : Option IPv4
+  maximumSize : UInt16
+  canReceiveUnconfiguredUnicast : Bool
+  defaults : List Parameter
+  recognizedVendors : List Bytes
+  acceptableServers : Option (List IPv4)
+  requiredOfferParameters : List UInt8
+  minimumOfferLease : Duration
+  collectMilliseconds : Nat
+  requestAttempts : Nat
+  rebootFallback : Bool
+  transactionIdentifiers : XidPolicy := .random
+  retransmissionIdentifiers : XidPolicy := .reuse
+  initialRetryMilliseconds : Nat := 4000
+  retry : Backoff := recommendedBackoff
+
+/-- RFC 2131 sections 4.1 and 4.4.1; RFC 2132 sections 9.10 and 9.14.
+Retry count and offer collection time are implementation policy; immediate
+first-offer selection and hardware-less identifier clients remain possible. -/
+def ClientConfig.Sound (c : ClientConfig) : Prop :=
+  c.hwAddr.length ≤ 16 ∧ (c.hwAddr = [] → c.clientId.isSome = true) ∧
+  (c.hwAddr = [] → c.canReceiveUnconfiguredUnicast = false) ∧
+  576 ≤ c.maximumSize.toNat ∧ 0 < c.requestAttempts ∧ BackoffSound c.retry ∧
+  BackoffRecommended c.initialRetryMilliseconds c.retry ∧
+  c.transactionIdentifiers ≠ .reuse ∧
+  (∀ id, c.clientId = some id → 2 ≤ id.length) ∧
+  (∀ p ∈ c.defaults, configurationCode p.code = true)
+
+/-- RFC 2131 section 4.4 and Figure 5; checking is represented separately. -/
+inductive Phase where
+  | init | initReboot | selecting | requesting | bound | renewing | rebinding
+  | rebooting | informing | informed | stopped
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.3 and 4.4.5: absolute local lease bookkeeping. -/
+structure Lease where
+  configuration : Configuration
+  server : IPv4
+  origin : Nat
+  t1 : Option Nat
+  t2 : Option Nat
+  expires : Option Nat
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.4.5: finite default T1 and T2 use millisecond
+precision; an infinite lease without explicit timers has infinite timers. -/
+def relativeTimer (lease : Duration) (explicit : Option Duration)
+    (numerator denominator : Nat) : Option Nat :=
+  match explicit, lease with
+  | some (.seconds n), _ => some (1000 * n)
+  | some .infinity, _ => none
+  | none, .seconds n => some (1000 * n * numerator / denominator)
+  | none, .infinity => none
+
+/-- RFC 2131 section 4.4.5: strict timer ordering, including infinity. -/
+def before (a b : Option Nat) : Bool :=
+  match a, b with
+  | some x, some y => x < y
+  | some _, none => true
+  | none, none => false
+  | none, some _ => false
+
+/-- RFC 2131 sections 3.3, 4.4.1, 4.4.2, 4.4.5: build only coherent leases.
+`origin` is the first send of this outstanding REQUEST, not ACK receipt. -/
+def leaseFrom (origin : Nat) (m : Message) : Option Lease := do
+  let duration ← m.leaseTime
+  let server ← m.serverId
+  let rel1 := relativeTimer duration m.renewalTime 1 2
+  let rel2 := relativeTimer duration m.rebindingTime 7 8
+  let relEnd := deadline 0 duration
+  let ordered := before rel1 rel2 && before rel2 relEnd
+  let infinite := duration == .infinity && rel1.isNone && rel2.isNone
+  if m.yiaddr = 0 || !(ordered || infinite) then none
+  else return {
+    configuration := ⟨m.yiaddr, m.parameters, m.siaddr, m.serverName, m.bootFile⟩
+    server, origin, t1 := rel1.map (origin + ·), t2 := rel2.map (origin + ·)
+    expires := relEnd.map (origin + ·) }
+
+/-- RFC 2131 sections 3.1, 4.4.1: pending final configuration check. -/
+structure Candidate where
+  lease : Lease
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.1, 3.2, 4.4.3, 4.4.5, and 4.4.6. -/
+inductive ClientNotice where
+  | initialized (configuration : Configuration)
+  | stopAddress (address : IPv4)
+  | failedAndRestarting
+  | defaultsForInform (configuration : Configuration)
+  | addressChanged (oldAddress newAddress : IPv4)
+  | vendorUnavailable
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.1 and 4.4.1: address probes explicitly request the
+ARP sender IP zero and client's own hardware address; announcement is ARP. -/
+inductive ClientOutput where
+  | send (s : Send)
+  | checkAddress (address : IPv4) (senderIp : IPv4) (senderHardware : Bytes)
+  | announceAddress (address : IPv4) (senderHardware : Bytes)
+  | notice (n : ClientNotice)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 Figure 5, sections 3.3, 4.1 and 4.4: one interface's state.
+`entropyIndex` is advanced for every draw, not controlled by the caller. -/
+structure ClientState where
+  now : Nat := 0
+  phase : Phase := .stopped
+  xid : UInt32 := 0
+  lastXid : Option UInt32 := none
+  entropyIndex : Nat := 0
+  startedAt : Nat := 0
+  requestAt : Nat := 0
+  discoverSecs : UInt16 := 0
+  discoverDestination : IPv4 := 0xffffffff
+  knownTried : Bool := false
+  tries : Nat := 0
+  nextAt : Option Nat := none
+  chooseAt : Option Nat := none
+  offers : List Message := []
+  chosen : Option Message := none
+  lease : Option Lease := none
+  remembered : Option Lease := none
+  candidate : Option Candidate := none
+  informAddress : Option IPv4 := none
+  previousAddress : Option IPv4 := none
+  forbiddenRemembered : List IPv4 := []
+  outputs : List ClientOutput := []
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 4.1 and 4.4.1: the environment supplies independent
+uniform words and exact uniform draws from inclusive bounded ranges. The
+adapter performs rejection sampling without exposing bias to the engine.
+Both kinds of draw consume the same monotonically advancing index. -/
+structure Entropy where
+  word : Nat → UInt32
+  bounded : (index upperBound : Nat) → Fin (upperBound + 1)
+
+/-- RFC 2131 section 4.1: transaction and server entropy remains a word draw. -/
+instance : CoeFun Entropy (fun _ => Nat → UInt32) where
+  coe := Entropy.word
+
+/-- RFC 2131 section 4.1, Table 5: elapsed seconds saturate at 65535. -/
+def elapsedSeconds (s : ClientState) : UInt16 :=
+  UInt16.ofNat (min ((s.now - s.startedAt) / 1000) 65535)
+
+/-- RFC 2131 sections 3.5 and 4.4.4, Tables 4 and 5. Internal send kinds
+project to protocol ClientSend: discover → discover destination;
+select → requestSelecting offer discoverSecs discoverDestination (tries > 1);
+reboot → requestInitReboot address; renew → requestRenewing address server;
+rebind → requestRebinding address; inform → inform address;
+decline → decline address server; release → release address server. -/
+inductive ClientSend where
+  | discover
+  | select (offer : Message)
+  | reboot (address : IPv4)
+  | renew (lease : Lease)
+  | rebind (lease : Lease)
+  | inform (address : IPv4)
+  | decline (lease : Lease)
+  | release (lease : Lease)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.1, 3.2, 4.1, 4.4, Tables 4 and 5: exact semantic
+messages. Consistent client identity and PRL follow from fixed config. -/
+def clientMessage (c : ClientConfig) (s : ClientState) (kind : ClientSend) : Message :=
+  let base : Message := {
+    msgType := .request, htype := c.htype, hwAddr := c.hwAddr, xid := s.xid
+    secs := elapsedSeconds s, broadcast := !c.canReceiveUnconfiguredUnicast || c.hwAddr.isEmpty
+    clientId := c.clientId, prl := c.prl, maximumSize := some c.maximumSize
+    vendorClass := c.vendorClass }
+  match kind with
+  | .discover => { base with msgType := .discover, requestedIp := c.requestedIp, leaseTime := c.requestedLease }
+  | .select o => { base with xid := if s.tries == 1 then o.xid else s.xid, secs := s.discoverSecs, serverId := o.serverId, requestedIp := some o.yiaddr, leaseTime := c.requestedLease }
+  | .reboot a => { base with requestedIp := some a, leaseTime := c.requestedLease }
+  | .renew l | .rebind l =>
+      { base with ciaddr := l.configuration.address, broadcast := false, leaseTime := c.requestedLease }
+  | .inform a => { base with msgType := .inform, ciaddr := a, broadcast := false, prl := c.prl.map (fun ps => ps.filter (fun p => p != 51 && p != 58 && p != 59)) }
+  | .decline l =>
+      { base with msgType := .decline, secs := 0, broadcast := false, serverId := some l.server, requestedIp := some l.configuration.address, prl := none, maximumSize := none, vendorClass := none, diagnostic := some [65, 100, 100, 114, 101, 115, 115, 32, 105, 110, 32, 117, 115, 101] }
+  | .release l =>
+      { base with msgType := .release, secs := 0, broadcast := false, ciaddr := l.configuration.address, serverId := some l.server, prl := none, maximumSize := none, vendorClass := none, diagnostic := some [82, 101, 108, 101, 97, 115, 101, 100] }
+
+/-- RFC 2131 sections 3.1, 4.1, 4.4.4: known server fallback is recorded in
+state; SELECTING requests preserve the DISCOVER's destination and seconds. -/
+def clientDestination (c : ClientConfig) (s : ClientState) (kind : ClientSend) : Dest :=
+  let known := if s.knownTried then 0xffffffff else c.knownServer.getD 0xffffffff
+  let pair : IPv4 × IPv4 := match kind with
+    | .discover => (0, known)
+    | .select _ => (0, if s.tries > 1 && s.knownTried then 0xffffffff else s.discoverDestination)
+    | .reboot _ => (0, known)
+    | .renew l | .release l => (l.configuration.address, l.server)
+    | .rebind l => (l.configuration.address, 0xffffffff)
+    | .inform a => (a, known)
+    | .decline _ => (0, 0xffffffff)
+  { srcIp := some pair.1, dstIp := pair.2, dstPort := 67, linkBroadcast := pair.2 == 0xffffffff }
+
+/-- RFC 2131 section 4.1: sending appends one immutable transport request. -/
+def emitClient (c : ClientConfig) (s : ClientState) (kind : ClientSend) : ClientState :=
+  { s with outputs := s.outputs ++
+      [.send ⟨clientMessage c s kind, clientDestination c s kind⟩] }
+
+/-- RFC 2131 section 4.1: exponential retry is sampled when scheduling. -/
+def scheduleRetry (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState :=
+  { s with nextAt := some (s.now + c.retry (s.tries - 1) (r.bounded s.entropyIndex 2000)), entropyIndex := s.entropyIndex + 1 }
+
+/-- RFC 2131 section 4.4.5: retry halfway to T2 or expiry, at least 60s. -/
+def scheduleRenewal (s : ClientState) (target : Option Nat) : ClientState :=
+  { s with nextAt := target.map (fun t => s.now + max ((t - s.now) / 2) 60000) }
+
+/-- RFC 2131 sections 4.1, 4.4.1 and RFC 6842 section 3: a missing reply
+identifier permits legacy servers; a present different identifier is dropped. -/
+def replyMatches (c : ClientConfig) (s : ClientState) (m : Message) : Bool :=
+  m.xid == s.xid &&
+  (match m.clientId with
+   | none => m.htype == c.htype && m.hwAddr == c.hwAddr
+   | some id => c.clientId == some id)
+
+/-- RFC 2131 sections 3.5, 4.4.1; RFC 2132 sections 8.4 and 9.13:
+defaults fill absent parameters, unknown vendor information is ignored. -/
+def configured (c : ClientConfig) (m : Message) : Configuration :=
+  let vendor := m.vendorClass.orElse (fun _ => c.vendorClass)
+  let ps := m.parameters.filter (fun p =>
+    configurationCode p.code &&
+    (p.code != 43 || (vendor.any (c.recognizedVendors.contains ·))))
+  let defaults := c.defaults.filter (fun p => !(ps.any (fun q => q.code == p.code)))
+  ⟨m.yiaddr, ps ++ defaults, m.siaddr, m.serverName, m.bootFile⟩
+
+/-- RFC 2132 sections 8.4 and 9.13: missing or unrecognized vendor-specific
+data does not prevent ordinary network configuration. -/
+def vendorNotices (c : ClientConfig) (m : Message) : List ClientOutput :=
+  let vendor := m.vendorClass.orElse (fun _ => c.vendorClass)
+  if c.vendorClass.isSome &&
+      !(m.parameters.any (fun p => p.code == 43) &&
+        vendor.any c.recognizedVendors.contains) then [.notice .vendorUnavailable]
+  else []
+
+/-- RFC 2131 sections 3.1, 3.2, 3.7, 4.4.5: stop use and restart, retaining
+the previous address solely for notification, never as usable configuration. -/
+def restartClient (r : Entropy) (s : ClientState) (delay : Nat := 0) : ClientState :=
+  { s with phase := .init, nextAt := some (s.now + delay + 1000 +
+      (r.bounded s.entropyIndex 9000).val), entropyIndex := s.entropyIndex + 1, lease := none, candidate := none, remembered := none, chosen := none, offers := [], chooseAt := none, tries := 0, knownTried := false, startedAt := s.now, informAddress := none }
+
+/-- RFC 2131 Figure 5 and section 4.4.5: expiration wins over all retries,
+and T2 wins over T1 if a tick spans both. Candidate leases also expire. -/
+inductive TimerKind where
+  | expire | candidateExpire | rebind | renew | choose | start | retry | giveUp
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.1, 3.2 and 4.4: enabled timer with explicit priority. -/
+def timerKind (c : ClientConfig) (s : ClientState) : Option TimerKind :=
+  if s.lease.any (fun l => reached s.now l.expires) then some .expire
+  else if s.candidate.any (fun x => reached s.now x.lease.expires) then some .candidateExpire
+  else if (s.phase == .bound || s.phase == .renewing) &&
+      s.lease.any (fun l => reached s.now l.t2) then some .rebind
+  else if s.phase == .bound && s.lease.any (fun l => reached s.now l.t1) then some .renew
+  else if s.phase == .informing && s.startedAt + 60000 ≤ s.now then some .giveUp
+  else if s.candidate.isSome then none
+  else if s.phase == .selecting && !s.offers.isEmpty && reached s.now s.chooseAt then some .choose
+  else if reached s.now s.nextAt then
+    if s.phase == .init || s.phase == .initReboot then some .start
+    else if (s.phase == .requesting || s.phase == .rebooting) &&
+        c.requestAttempts ≤ s.tries then some .giveUp
+    else if s.phase == .informing && (4 ≤ s.tries || s.startedAt + 60000 ≤ s.now)
+      then some .giveUp
+    else if s.phase == .selecting || s.phase == .requesting || s.phase == .rebooting ||
+        s.phase == .renewing || s.phase == .rebinding || s.phase == .informing then some .retry
+    else none
+  else none
+
+/-- RFC 2131 sections 4.1 and 4.4.1: new transaction consumes entropy. -/
+def newTransaction (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState :=
+  let xid := if c.transactionIdentifiers == .sequential then
+      s.lastXid.map (· + 1) |>.getD (r s.entropyIndex) else r s.entropyIndex
+  { s with xid, lastXid := some xid, entropyIndex := s.entropyIndex + 1, requestAt := s.now, tries := 1 }
+
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: restart on lease expiry. -/
+def expireClient (r : Entropy) (s : ClientState) (l : Lease) : ClientState :=
+  restartClient r { s with previousAddress := some l.configuration.address, outputs := s.outputs ++ [.notice (.stopAddress l.configuration.address)] }
+
+/-- RFC 2131 sections 4.4.1 and 4.4.2: initial message, including known-server
+MAY; the first unanswered unicast retry changes to limited broadcast. -/
+def startClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState :=
+  let n := newTransaction c r { s with startedAt := s.now, offers := [], chooseAt := none }
+  match s.phase, s.remembered with
+  | .initReboot, some l =>
+      scheduleRetry c r (emitClient c { n with phase := .rebooting } (.reboot l.configuration.address))
+  | _, _ =>
+      let n := { n with phase := .selecting, remembered := none, discoverSecs := 0, discoverDestination := c.knownServer.getD 0xffffffff }
+      scheduleRetry c r (emitClient c n .discover)
+
+/-- RFC 2131 sections 3.1 and 4.4.1: choose only an offer actually received.
+The offer-selection strategy is intentionally a MAY choice. -/
+def chooseOffer (c : ClientConfig) (r : Entropy) (s : ClientState) (o : Message) : ClientState :=
+  scheduleRetry c r (emitClient c
+    { s with phase := .requesting, chosen := some o, xid := o.xid, requestAt := s.now, tries := 1, chooseAt := none } (.select o))
+
+/-- RFC 2131 sections 4.2 and 4.4.1: offer acceptance reflects concrete
+server, lease-duration and required-parameter preferences. -/
+def acceptableOffer (c : ClientConfig) (m : Message) : Bool :=
+  (match c.acceptableServers with
+   | none => true
+   | some servers => m.serverId.any servers.contains) &&
+  (m.leaseTime.any (fun d => decide (c.minimumOfferLease.le d))) &&
+  c.requiredOfferParameters.all (fun code => m.parameters.any (fun p => p.code == code))
+
+/-- RFC 2131 section 4.4.5: renew/rebind records the first send of the new
+transaction; retransmissions retain that origin and transaction identifier. -/
+def beginRenewal (c : ClientConfig) (r : Entropy) (s : ClientState)
+    (l : Lease) (rebinding : Bool) : ClientState :=
+  let n := newTransaction c r { s with phase := if rebinding then .rebinding else .renewing }
+  scheduleRenewal (emitClient c n (if rebinding then .rebind l else .renew l))
+    (if rebinding then l.expires else l.t2)
+
+/-- RFC 2131 sections 4.1, 4.4.4 and 4.4.5: retry preserves request origin,
+identity and selection. A changed DISCOVER updates its matching xid/seconds. -/
+def retryClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState :=
+  let xid := match c.retransmissionIdentifiers with
+    | .reuse => s.xid
+    | .random => r s.entropyIndex
+    | .sequential => s.xid + 1
+  let n := { s with
+    xid, lastXid := some xid, tries := s.tries + 1, knownTried := true
+    requestAt := if c.retransmissionIdentifiers == .reuse then s.requestAt else s.now
+    entropyIndex := s.entropyIndex + if c.retransmissionIdentifiers == .random then 1 else 0 }
+  match s.phase, s.chosen, s.remembered, s.lease, s.informAddress with
+  | .selecting, _, _, _, _ =>
+      let n := { n with discoverSecs := elapsedSeconds n, discoverDestination := 0xffffffff }
+      scheduleRetry c r (emitClient c n .discover)
+  | .requesting, some o, _, _, _ => scheduleRetry c r (emitClient c n (.select o))
+  | .rebooting, _, some l, _, _ =>
+      scheduleRetry c r (emitClient c n (.reboot l.configuration.address))
+  | .renewing, _, _, some l, _ => scheduleRenewal (emitClient c n (.renew l)) l.t2
+  | .rebinding, _, _, some l, _ => scheduleRenewal (emitClient c n (.rebind l)) l.expires
+  | .informing, _, _, _, some a => scheduleRetry c r (emitClient c n (.inform a))
+  | _, _, _, _, _ => { n with nextAt := none }
+
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.3: failure is bounded; the remembered
+lease MAY be used only for its original unexpired lifetime, never after NAK. -/
+def giveUpClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState :=
+  if s.phase == .informing then
+    { s with phase := .informed, nextAt := none, outputs := s.outputs ++ [.notice (.defaultsForInform
+        ⟨s.informAddress.getD 0, c.defaults, 0, [], []⟩)] }
+  else match s.phase, s.remembered with
+  | .rebooting, some l =>
+      if c.rebootFallback && !(reached s.now l.expires) &&
+          !s.forbiddenRemembered.contains l.configuration.address then
+        { s with phase := .bound, lease := some l, nextAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
+      else restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
+  | _, _ => restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
+
+/-- RFC 2131 Figure 5: the only internal transitions at a due timer.
+Expiry and conflict obligations cannot be declined by a policy argument. -/
+inductive ClientTimer (c : ClientConfig) (r : Entropy) : ClientState → ClientState → Prop where
+  | expire (s : ClientState) (l : Lease) :
+      timerKind c s = some .expire → s.lease = some l →
+      ClientTimer c r s (expireClient r s l)
+  | candidateExpire (s : ClientState) : timerKind c s = some .candidateExpire →
+      ClientTimer c r s (restartClient r s)
+  | renew (s : ClientState) (l : Lease) :
+      timerKind c s = some .renew → s.lease = some l →
+      ClientTimer c r s (beginRenewal c r s l false)
+  | rebind (s : ClientState) (l : Lease) :
+      timerKind c s = some .rebind → s.lease = some l →
+      ClientTimer c r s (beginRenewal c r s l true)
+  | choose (s : ClientState) (o : Message) : timerKind c s = some .choose →
+      o ∈ s.offers → o.serverId.isSome = true → acceptableOffer c o = true →
+      ClientTimer c r s (chooseOffer c r s o)
+  | rejectOffers (s : ClientState) : timerKind c s = some .choose →
+      (∀ o ∈ s.offers, acceptableOffer c o = false) →
+      ClientTimer c r s (retryClient c r { s with offers := [], chooseAt := none })
+  | start (s : ClientState) : timerKind c s = some .start →
+      ClientTimer c r s (startClient c r s)
+  | retry (s : ClientState) : timerKind c s = some .retry →
+      ClientTimer c r s (retryClient c r s)
+  | giveUp (s : ClientState) : timerKind c s = some .giveUp →
+      ClientTimer c r s (giveUpClient c r s)
+
+/-- RFC 2131 section 4.4: a clock instant is quiescent only after every
+mandatory timer action. In particular no ACK can race a due expiry. -/
+inductive ClientPump (c : ClientConfig) (r : Entropy) : ClientState → ClientState → Prop where
+  | done (s : ClientState) : timerKind c s = none → ClientPump c r s s
+  | step {s t u : ClientState} : ClientTimer c r s t → ClientPump c r t u → ClientPump c r s u
+
+/-- RFC 2131 sections 3.3 and 4.4.5: every elapsed millisecond is processed
+chronologically, including ticks spanning T1, T2, retries and lease expiry. -/
+inductive ClientAdvance (c : ClientConfig) (r : Entropy) : Nat → ClientState → ClientState → Prop where
+  | zero {s t : ClientState} : ClientPump c r s t → ClientAdvance c r 0 s t
+  | succ {n : Nat} {s t u : ClientState} : ClientPump c r s t →
+      ClientAdvance c r n { t with now := t.now + 1 } u → ClientAdvance c r (n + 1) s u
+
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: validate an ACK against the
+outstanding operation; REQUESTING cannot silently accept a different offer. -/
+def ackFor (s : ClientState) (m : Message) : Bool :=
+  m.msgType == .ack &&
+  (match s.phase with
+   | .requesting => s.chosen.any (fun o => o.serverId == m.serverId && o.yiaddr == m.yiaddr)
+   | .rebooting => s.remembered.any (fun l => l.configuration.address == m.yiaddr)
+   | .renewing => s.lease.any (fun l => l.server == m.serverId && l.configuration.address == m.yiaddr)
+   | .rebinding => s.lease.any (fun l => l.configuration.address == m.yiaddr)
+   | _ => false)
+
+/-- RFC 2131 Figure 5 and RFC 6842 section 3: only matching ACK/NAK replies
+can affect a transaction; BOUND ignores all three server message types. -/
+def actionable (c : ClientConfig) (s : ClientState) (m : Message) : Bool :=
+  replyMatches c s m &&
+  (if s.phase == .selecting then m.msgType == .offer && m.serverId.isSome && m.yiaddr != 0
+   else if s.phase == .informing then m.msgType == .ack
+   else if s.candidate.isSome then m.msgType == .nak
+   else if s.phase == .requesting || s.phase == .rebooting ||
+       s.phase == .renewing || s.phase == .rebinding then
+     m.msgType == .nak || (ackFor s m && (leaseFrom s.requestAt m).isSome)
+   else false)
+
+/-- RFC 2131 section 4.4.1: store valid offers and start the configured
+collection window at the first offer. Arrival never postpones the window. -/
+def collectOffer (c : ClientConfig) (s : ClientState) (m : Message) : ClientState :=
+  { s with offers := s.offers ++ [m], chooseAt := some (s.chooseAt.getD (s.now + c.collectMilliseconds)) }
+
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: NAK immediately withdraws use,
+and a reboot NAK permanently invalidates that remembered address. -/
+def nakClient (r : Entropy) (s : ClientState) : ClientState :=
+  let stopped := s.lease.toList.map (fun l => ClientOutput.notice (.stopAddress l.configuration.address))
+  let forbidden := if s.phase == .rebooting then
+      s.remembered.toList.map (·.configuration.address) else []
+  restartClient r { s with forbiddenRemembered := forbidden ++ s.forbiddenRemembered, previousAddress := s.lease.map (·.configuration.address), outputs := s.outputs ++ stopped }
+
+/-- RFC 2131 section 4.4.5: fuzz missing default timer values using fresh
+entropy, with a radius bounded by the strict timer gaps. Explicit server
+timer values are already choices of the server and remain unchanged. -/
+def fuzzLease (m : Message) (r : Entropy) (index : Nat) (l : Lease) : Lease :=
+  match l.t1, l.t2, l.expires with
+  | some t1, some t2, some ends =>
+      let radius := min (t2 - t1) (ends - t2) / 4
+      let fuzz := if radius == 0 then 0 else (r.bounded index (radius - 1)).val
+      { l with
+        t1 := some (t1 + if m.renewalTime.isNone then fuzz else 0)
+        t2 := some (t2 + if m.rebindingTime.isNone then fuzz else 0) }
+  | _, _, _ => l
+
+/-- RFC 2131 sections 3.1 and 4.4.1: initial ACK waits for a final probe;
+renewals retain the existing address and apply the ACK parameters immediately. -/
+def acceptAck (c : ClientConfig) (r : Entropy) (s : ClientState) (m : Message) (l : Lease) : ClientState :=
+  if reached s.now l.expires then
+    match s.lease with
+    | some old => expireClient r s old
+    | none => restartClient r s
+  else
+    let l := fuzzLease m r s.entropyIndex { l with configuration := configured c m }
+    let s := { s with
+      entropyIndex := s.entropyIndex + 1
+      outputs := s.outputs ++ vendorNotices c m }
+    if s.phase == .requesting || s.phase == .rebooting then
+      { s with candidate := some ⟨l⟩, nextAt := none, outputs := s.outputs ++ [.checkAddress l.configuration.address 0 c.hwAddr] }
+    else { s with phase := .bound, lease := some l, candidate := none, nextAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
+
+/-- RFC 2131 section 4.4.3: INFORM applies configuration to the existing
+external address and never manufactures a lease from the ACK. -/
+def informAck (c : ClientConfig) (s : ClientState) (m : Message) : ClientState :=
+  { s with phase := .informed, nextAt := none, outputs := s.outputs ++ vendorNotices c m ++ [.notice (.initialized
+      { configured c m with address := s.informAddress.getD 0 })] }
+
+/-- RFC 2131 sections 3.1 and 4.4.1: actual probe outcomes. -/
+inductive ProbeResult where
+  | clear | inUse
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.1: a clear checked address becomes
+usable; announce it and report replacement of a previously expired address. -/
+def bindClient (c : ClientConfig) (s : ClientState) (l : Lease) : ClientState :=
+  let changed := match s.previousAddress with
+    | some old => if old != l.configuration.address then
+        [ClientOutput.notice (.addressChanged old l.configuration.address)] else []
+    | none => []
+  { s with phase := .bound, lease := some l, remembered := none, candidate := none, nextAt := none, chosen := none, offers := [], chooseAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration), .announceAddress l.configuration.address c.hwAddr] ++ changed }
+
+/-- RFC 2131 sections 3.1 and 4.4.1: DECLINE is mandatory after conflict,
+then at least ten seconds plus startup jitter precede another DISCOVER. -/
+def declineClient (c : ClientConfig) (r : Entropy) (s : ClientState) (l : Lease) : ClientState :=
+  restartClient r (emitClient c s (.decline l)) 10000
+
+/-- RFC 2131 sections 3.1, 3.2, 3.7, 4.4.3, 4.4.6: upper-layer commands. -/
+inductive ClientCommand where
+  | boot (remembered : Option Lease)
+  | networkChanged
+  | inform (address : IPv4)
+  | renewEarly
+  | release
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.2, 3.7: reboot verification reuses only the supplied
+saved lease, with the same client identity configured for the interface. -/
+def bootClient (r : Entropy) (s : ClientState) (saved : Option Lease) : ClientState :=
+  let s := restartClient r { s with lastXid := none }
+  match saved with
+  | some l => if s.forbiddenRemembered.contains l.configuration.address then s
+      else { s with phase := .initReboot, remembered := some l, nextAt := some s.now }
+  | none => s
+
+/-- RFC 2131 section 4.4.3: start an INFORM transaction for an external
+address, with the same randomized retransmission strategy as discovery. -/
+def startInform (c : ClientConfig) (r : Entropy) (s : ClientState) (a : IPv4) : ClientState :=
+  let n := newTransaction c r { s with phase := .informing, informAddress := some a, startedAt := s.now, knownTried := false }
+  scheduleRetry c r (emitClient c n (.inform a))
+
+/-- RFC 2131 sections 3.1 and 4.4.6: release stops use immediately and is
+unicast to the server identifier, retaining only historical notification data. -/
+def releaseClient (c : ClientConfig) (s : ClientState) (l : Lease) : ClientState :=
+  let n := emitClient c s (.release l)
+  { n with phase := .stopped, lease := none, remembered := none, candidate := none, nextAt := none, outputs := n.outputs ++ [.notice (.stopAddress l.configuration.address)] }
+
+/-- RFC 2131 sections 4.1 and 4.4: accepted inputs after due timers run.
+Every output in these transitions is constructed by the preceding functions. -/
+inductive ClientInputStep (c : ClientConfig) (r : Entropy) :
+    ClientState → Message → ClientState → Prop where
+  | discard (s : ClientState) (m : Message) : actionable c s m = false → ClientInputStep c r s m s
+  | offer (s : ClientState) (m : Message) : actionable c s m = true →
+      s.phase = .selecting → ClientInputStep c r s m (collectOffer c s m)
+  | inform (s : ClientState) (m : Message) : actionable c s m = true →
+      s.phase = .informing → ClientInputStep c r s m (informAck c s m)
+  | nak (s : ClientState) (m : Message) : actionable c s m = true →
+      s.phase ≠ .selecting → s.phase ≠ .informing → m.msgType = .nak →
+      ClientInputStep c r s m (nakClient r s)
+  | ack (s : ClientState) (m : Message) (l : Lease) : actionable c s m = true →
+      s.phase ≠ .selecting → s.phase ≠ .informing → m.msgType = .ack →
+      leaseFrom s.requestAt m = some l → ClientInputStep c r s m (acceptAck c r s m l)
+
+/-- RFC 2131 sections 4.1 and 4.4: queues are drained independently. -/
+inductive ClientAction where
+  | tick (elapsedMilliseconds : Nat)
+  | receive (m : Message)
+  | probe (address : IPv4) (result : ProbeResult)
+  | command (command : ClientCommand)
+  | drain
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.4: each drain returns the oldest output or none. -/
+inductive ClientObservation where
+  | consumed
+  | output (o : Option ClientOutput)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.1 through 3.7 and 4.4: complete client transition.
+An input at a deadline first processes that deadline, so expired leases
+cannot be revived by receiving an ACK in front of a delayed tick. -/
+inductive ClientOperation (c : ClientConfig) (r : Entropy) :
+    ClientState → ClientAction → ClientObservation → ClientState → Prop where
+  | tick {s t : ClientState} {ms : Nat} : ClientAdvance c r ms s t →
+      ClientOperation c r s (.tick ms) .consumed t
+  | receive {s t u : ClientState} {m : Message} : ClientPump c r s t →
+      ClientInputStep c r t m u → ClientOperation c r s (.receive m) .consumed u
+  | clear {s t : ClientState} {a : IPv4} {x : Candidate} : ClientPump c r s t →
+      t.candidate = some x → x.lease.configuration.address = a →
+      ClientOperation c r s (.probe a .clear) .consumed (bindClient c t x.lease)
+  | conflict {s t : ClientState} {a : IPv4} {x : Candidate} : ClientPump c r s t →
+      t.candidate = some x → x.lease.configuration.address = a →
+      ClientOperation c r s (.probe a .inUse) .consumed (declineClient c r t x.lease)
+  | staleProbe {s t : ClientState} {a : IPv4} {result : ProbeResult} : ClientPump c r s t →
+      (∀ x, t.candidate = some x → x.lease.configuration.address ≠ a) →
+      ClientOperation c r s (.probe a result) .consumed t
+  | boot {s t : ClientState} {saved : Option Lease} : ClientPump c r s t →
+      t.phase = .stopped → ClientOperation c r s (.command (.boot saved)) .consumed (bootClient r t saved)
+  | changed {s t : ClientState} : ClientPump c r s t →
+      ClientOperation c r s (.command .networkChanged) .consumed
+        (bootClient r { t with lease := none, outputs := t.outputs ++ (t.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) }
+          t.lease)
+  | inform {s t : ClientState} {a : IPv4} : ClientPump c r s t →
+      t.phase = .stopped → a ≠ 0 →
+      ClientOperation c r s (.command (.inform a)) .consumed (startInform c r t a)
+  | early {s t : ClientState} {l : Lease} : ClientPump c r s t →
+      t.phase = .bound → t.lease = some l →
+      ClientOperation c r s (.command .renewEarly) .consumed (beginRenewal c r t l false)
+  | release {s t : ClientState} {l : Lease} : ClientPump c r s t → t.lease = some l →
+      ClientOperation c r s (.command .release) .consumed (releaseClient c t l)
+  | drainEmpty (s : ClientState) : s.outputs = [] →
+      ClientOperation c r s .drain (.output none) s
+  | drain (s : ClientState) (o : ClientOutput) (rest : List ClientOutput) : s.outputs = o :: rest →
+      ClientOperation c r s .drain (.output (some o)) { s with outputs := rest }
+
+/-- RFC 2131 sections 3.3 and 4.4.5: every public operation finishes all
+newly enabled timers before its result is observable. This covers delayed
+ACKs and remembered leases whose T1 or T2 has already passed. -/
+inductive ClientTransition (c : ClientConfig) (r : Entropy) :
+    ClientState → ClientAction → ClientObservation → ClientState → Prop where
+  | step {s t u : ClientState} {action : ClientAction} {observation : ClientObservation} :
+      ClientOperation c r s action observation t → ClientPump c r t u →
+      ClientTransition c r s action observation u
+
+/-- RFC 2131 sections 3 and 4: accepted finite executions begin empty,
+use valid interface configuration, and follow every timer and input rule.
+The entropy source is fixed for the whole execution. -/
+inductive ClientRun (c : ClientConfig) (r : Entropy) :
+    List ClientAction → List ClientObservation → ClientState → Prop where
+  | nil : c.Sound → ClientRun c r [] [] {}
+  | append {actions : List ClientAction} {observations : List ClientObservation}
+      {s t : ClientState} {a : ClientAction} {o : ClientObservation} :
+      ClientRun c r actions observations s → ClientTransition c r s a o t →
+      ClientRun c r (actions ++ [a]) (observations ++ [o]) t
+
+/-- RFC 2131 sections 4.1 and 4.4: a total implementation must take an
+allowed transition for every enabled action at every reachable state, for
+every entropy source. It cannot satisfy correctness by supplying an empty
+set of possible executions. Invalid commands need not be accepted. -/
+def ClientCorrect (c : ClientConfig)
+    (step : Entropy → ClientState → ClientAction → ClientObservation × ClientState) : Prop :=
+  c.Sound ∧ ∀ r actions observations state,
+    ClientRun c r actions observations state →
+    ∀ action, (∃ observation nextState, ClientTransition c r state action observation nextState) →
+      ClientTransition c r state action (step r state action).1 (step r state action).2
+
+/-! ## Server allocation and persistent state -/
+
+/-- RFC 2131 sections 4.2 and 4.3.1: administrative allocation domain.
+`network` and `mask` describe the subnet, not an arbitrary validity verdict. -/
+structure Pool where
+  network : IPv4
+  mask : IPv4
+  addresses : List IPv4
+  defaultLease : Duration
+  maximumLease : Duration
+  renewalTime : Option Duration := none
+  rebindingTime : Option Duration := none
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.3.1: subnet comparison uses the configured mask. -/
+def onSubnet (p : Pool) (a : IPv4) : Bool := a &&& p.mask == p.network &&& p.mask
+
+/-- RFC 2131 sections 3.1, 3.3, 4.3.1, 4.3.4: expired and released records
+are retained for address and initialization-parameter preference. -/
+structure Binding where
+  key : ClientKey
+  address : IPv4
+  pool : Nat
+  committedAt : Nat
+  expires : Option Nat
+  active : Bool
+  parameters : List Parameter
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.3.1: offers are provisional, never committed leases. -/
+structure Offer where
+  key : ClientKey
+  address : IPv4
+  pool : Nat
+  heldUntil : Nat
+  message : Message
+  reserves : Bool
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 3.1: ICMP checks precede an offer of a new address. -/
+structure PendingOffer where
+  request : Message
+  interfaceAddress : IPv4
+  directUnicastPossible : Bool
+  pool : Nat
+  address : IPv4
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 3.1, 4.3.1, 4.3.3 and 4.3.4. Persistence is an
+observable ordering obligation, not an unconstrained mutable database input. -/
+inductive ServerOutput where
+  | send (s : Send)
+  | persist (bindings : List Binding) (unavailable : List IPv4)
+  | checkAddress (address : IPv4)
+  | conflict (address : IPv4)
+  | noAddress (key : ClientKey)
+  | released (key : ClientKey) (address : IPv4)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 3.1: ACK waits for completion of the durable write,
+not merely delivery of the write request to the storage consumer. -/
+inductive StoragePhase where
+  | ready | queued | waiting
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 4 and 4.3: server state separates persistent bindings
+and unavailable addresses from volatile offers and outstanding checks. -/
+structure ServerState where
+  now : Nat := 0
+  entropyIndex : Nat := 0
+  bindings : List Binding := []
+  unavailable : List IPv4 := []
+  offers : List Offer := []
+  checks : List PendingOffer := []
+  outputs : List ServerOutput := []
+  storage : StoragePhase := .ready
+  afterStored : List ServerOutput := []
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 4.1 through 4.3.1: explicit administrative inputs.
+`relayPools` permits an intentionally different subnet from the relay's own
+subnet. Unknown vendor classes simply have no matching class parameters. -/
+structure ServerConfig where
+  addresses : List IPv4
+  pools : List Pool
+  interfacePools : List (IPv4 × Nat)
+  relayPools : List (IPv4 × Nat)
+  reachableIdentifiers : List (Nat × List IPv4)
+  registeredClients : Option (List ClientKey)
+  addressOverrides : List (ClientKey × IPv4)
+  probesDisabled : List Nat
+  renewalAuthority : List Nat
+  offerMilliseconds : Nat
+  holdOffers : Bool := true
+  honorRequestedLease : Bool := true
+  clientLeaseDurations : List (ClientKey × Duration) := []
+  explicitDefaults : List Parameter
+  hostDefaults : List Parameter
+  clientParameters : List (ClientKey × List Parameter)
+  classParameters : List (Bytes × List Parameter)
+  subnetParameters : List (Nat × List Parameter)
+  bootServer : IPv4 := 0
+  serverName : Bytes := []
+  bootFile : Bytes := []
+
+/-- RFC 2131 sections 4.1, 4.2 and 4.3.1: configured identifiers are own,
+known-reachable addresses, and pool addresses really belong to their subnet. -/
+def ServerConfig.Sound (c : ServerConfig) : Prop :=
+  0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
+  (∀ p ∈ c.pools, ∀ a ∈ p.addresses, a ≠ 0 ∧ onSubnet p a = true) ∧
+  (∀ p ∈ c.pools, p.defaultLease.le p.maximumLease ∧
+    (∀ n, p.defaultLease = .seconds n → 0 < n) ∧
+    (∀ n, p.maximumLease = .seconds n → 0 < n)) ∧
+  (∀ entry ∈ c.clientLeaseDurations, ∀ n, entry.2 = .seconds n → 0 < n) ∧
+  (∀ entry ∈ c.interfacePools ++ c.relayPools, entry.2 < c.pools.length) ∧
+  (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
+    ∀ a ∈ entry.2, a ∈ c.addresses) ∧
+  (∀ i, i < c.pools.length → ∃ as, (i, as) ∈ c.reachableIdentifiers) ∧
+  (∀ p ∈ c.explicitDefaults ++ c.hostDefaults, configurationCode p.code = true)
+
+/-- RFC 2131 sections 4.1 and 4.3.1: lower-layer packet context. The actual
+receiving interface address determines a direct client's subnet. -/
+structure Received where
+  message : Message
+  interfaceAddress : IPv4
+  /-- RFC 2131 section 4.1: actual lower-layer hardware-unicast capability. -/
+  directUnicastPossible : Bool := true
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.3.1: direct interface or explicitly configured relay
+assignment determines allocation domain; relay address need not share it. -/
+def receivePool (c : ServerConfig) (r : Received) : Option Nat :=
+  let table := if r.message.giaddr == 0 then c.interfacePools else c.relayPools
+  let address := if r.message.giaddr == 0 then r.interfaceAddress else r.message.giaddr
+  (table.find? (fun x => x.1 == address)).map (·.2)
+
+/-- RFC 2131 section 4.2 administrative filtering is explicitly configured
+registration data, and only suppresses DISCOVER and REQUEST replies. -/
+def registered (c : ServerConfig) (m : Message) : Bool :=
+  match c.registeredClients with
+  | none => true
+  | some clients => clients.contains (clientKey m)
+
+/-- RFC 2131 sections 3.3 and 4.3.1: expired leases cease allocation but
+remain remembered, and timed-out provisional holds are removed. -/
+def serverTick (s : ServerState) (milliseconds : Nat) : ServerState :=
+  let now := s.now + milliseconds
+  { s with now, bindings := s.bindings.map (fun b =>
+      if reached now b.expires then { b with active := false } else b), offers := s.offers.filter (fun o => now < o.heldUntil) }
+
+/-- RFC 2131 section 4.2: identify a client's stored binding by exact key. -/
+def bindingFor (s : ServerState) (key : ClientKey) : Option Binding :=
+  s.bindings.find? (fun b => b.key == key)
+
+/-- RFC 2131 sections 3.1 and 4.3.1: quarantined, committed elsewhere and
+provisionally offered addresses cannot be allocated to another client. -/
+def available (s : ServerState) (key : ClientKey) (a : IPv4) : Bool :=
+  !s.unavailable.contains a &&
+  !(s.bindings.any (fun b => b.active && b.address == a && b.key != key)) &&
+  !(s.offers.any (fun o => o.reserves && s.now < o.heldUntil && o.address == a && o.key != key)) &&
+  !(s.checks.any (fun o => o.address == a && clientKey o.request != key))
+
+/-- RFC 2131 section 4.3.1: current, previous, requested, then pool address.
+An administrator's explicit assignment is the documented MAY override. -/
+def offerAddresses (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat) : List IPv4 :=
+  match c.pools[pool]? with
+  | none => []
+  | some p =>
+    let key := clientKey m
+    let usable := fun a => p.addresses.contains a && available s key a
+    let overrides := (c.addressOverrides.filter (fun x => x.1 == key)).map (·.2)
+    let remembered := ((bindingFor s key).filter (fun b => b.pool == pool)).toList.map (·.address)
+    let old := remembered.filter usable
+    let wanted := m.requestedIp.toList.filter usable
+    if !overrides.isEmpty then overrides.filter usable
+    else if !old.isEmpty then old
+    else if !wanted.isEmpty then wanted
+    else p.addresses.filter usable
+
+/-- RFC 2131 section 3.3: remaining advertised duration never extends an
+existing expiration simply because the client sent another DISCOVER. -/
+def remaining (now : Nat) (expires : Option Nat) : Duration :=
+  match expires with
+  | none => .infinity
+  | some t => .seconds ((t - now) / 1000)
+
+/-- RFC 2131 sections 4.2 and 4.3.1: the local lease policy may honor a
+requested duration or substitute the client's configured duration/default. -/
+def policyDuration (c : ServerConfig) (m : Message) (p : Pool) : Duration :=
+  match (c.clientLeaseDurations.find? (fun x => x.1 == clientKey m)).map (·.2) with
+  | some configured => configured
+  | none => match m.leaseTime with
+    | none => p.defaultLease
+    | some wanted => if !c.honorRequestedLease || wanted = .seconds 0 then p.defaultLease
+        else if wanted.le p.maximumLease then wanted else p.maximumLease
+
+/-- RFC 2131 section 4.3.1: default, current remaining, or administratively
+bounded requested lease. Only DISCOVER needs an explicit extension request. -/
+def offerDuration (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat) : Duration :=
+  match c.pools[pool]? with
+  | none => .seconds 0
+  | some p => match m.leaseTime with
+    | some _ => policyDuration c m p
+    | none => match bindingFor s (clientKey m) with
+      | some b => if b.active then remaining s.now b.expires else policyDuration c m p
+      | none => policyDuration c m p
+
+/-- RFC 2131 section 4.3.1: append new option values without overriding an
+earlier rule, preserving the stipulated rule order. -/
+def firstParameters (prior next : List Parameter) : List Parameter :=
+  next.foldl (fun ps p => if ps.any (fun q => q.code == p.code) then ps else ps ++ [p]) prior
+
+/-- RFC 2131 section 4.3.1: parameters from a matching administrative entry. -/
+def lookupParameters {α : Type} [BEq α] (table : List (α × List Parameter))
+    (key : α) : List Parameter := (table.find? (fun x => x.1 == key)).map (·.2) |>.getD []
+
+/-- RFC 2131 section 4.3.1 and RFC 2132 sections 8.4 and 9.13:
+requested defaults first, then existing nondefault values, client, exact
+class, subnet. A requested option with neither explicit nor Host Requirements
+default MUST NOT be supplied by a later rule. Unknown vendor input is ignored. -/
+def selectParameters (c : ServerConfig) (existing : List Parameter)
+    (m : Message) (pool : Nat) : List Parameter :=
+  let requested := m.prl.getD []
+  let requestedValues := requested.filterMap (fun code =>
+    (c.explicitDefaults.find? (fun p => p.code == code)).orElse
+      (fun _ => c.hostDefaults.find? (fun p => p.code == code)))
+  let existing := existing.filter (fun p =>
+    !(c.hostDefaults.any (fun d => d == p)))
+  let classValues := m.vendorClass.toList.flatMap (lookupParameters c.classParameters)
+  let ps := [existing, lookupParameters c.clientParameters (clientKey m), classValues, lookupParameters c.subnetParameters pool].foldl firstParameters []
+  let unrequested := ps.filter (fun p => !requested.contains p.code)
+  (firstParameters (firstParameters [] requestedValues) unrequested).filter (fun p => configurationCode p.code)
+
+/-- RFC 2132 sections 3 through 9: encoded payload length of a validated
+configuration value; framing and overload remain protocol-layer work. -/
+def valueLength : Value → Nat
+  | .addr _ | .i32 _ | .u32 _ => 4
+  | .addrs as => 4 * as.length
+  | .addrPairs ps => 8 * ps.length
+  | .u16 _ => 2
+  | .u8 _ | .flag _ | .nodeType _ => 1
+  | .text s => max 1 s.length
+  | .opaque s => s.length
+  | .u16s ns => 2 * ns.length
+
+/-- RFC 2131 section 4.1 and RFC 2132 section 9: projected option lengths,
+including mandatory behavioral control options, without encoding bytes. -/
+def optionLengths (m : Message) : List (UInt8 × Nat) :=
+  [(53, 1)] ++ m.serverId.toList.map (fun _ => (54, 4)) ++
+  m.leaseTime.toList.map (fun _ => (51, 4)) ++
+  m.renewalTime.toList.map (fun _ => (58, 4)) ++
+  m.rebindingTime.toList.map (fun _ => (59, 4)) ++
+  m.clientId.toList.map (fun b => (61, b.length)) ++
+  m.vendorClass.toList.map (fun b => (60, b.length)) ++
+  m.diagnostic.toList.map (fun b => (56, b.length)) ++
+  m.parameters.map (fun p => (p.code, valueLength p.value))
+
+/-- RFC 2131 section 4.1: option placement witnesses physical capacity,
+including optional overloaded file and sname fields. Each pair is an option
+fragment's code and payload length; protocol concatenation preserves its value. -/
+structure Placement where
+  options : List (UInt8 × Nat)
+  file : List (UInt8 × Nat)
+  sname : List (UInt8 × Nat)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.1: TLV size, excluding one end marker per field. -/
+def fieldLength (fragments : List (UInt8 × Nat)) : Nat :=
+  (fragments.map (fun x => 2 + x.2)).sum
+
+/-- RFC 2131 section 4.1 and RFC 2132 section 9.10: complete capacity test,
+not a caller's free `fits` bit. A witness must place exactly all options,
+respect fragment limits and overload capacities, and fit the IP-size limit.
+The codec must realize such a placement with conforming byte encodings. -/
+def Fits (m : Message) (maximumIpSize : Nat) : Prop :=
+  ∃ p : Placement, let all := p.options ++ p.file ++ p.sname
+    (∀ x ∈ all, x.2 ≤ 255 ∧ (optionLengths m).any (fun y => y.1 == x.1) = true) ∧
+    (∀ o ∈ optionLengths m, ((all.filter (fun x => x.1 == o.1)).map Prod.snd).sum = o.2) ∧
+    (∀ o ∈ optionLengths m, all.any (fun x => x.1 == o.1) = true) ∧
+    (p.file = [] ∨ (m.bootFile = [] ∧ fieldLength p.file + 1 ≤ 128)) ∧
+    (p.sname = [] ∨ (m.serverName = [] ∧ fieldLength p.sname + 1 ≤ 64)) ∧
+    28 + 240 + fieldLength p.options + 1 +
+      (if p.file.isEmpty && p.sname.isEmpty then 0 else 3) ≤ maximumIpSize
+
+/-- RFC 2131 section 4.3.1: a candidate packing contains only selected
+values, no duplicates, and keeps the client's requested order whenever it
+can be encoded (the supplied order is always realizable by the codec). -/
+def Subselection (wanted chosen : List Parameter) : Prop :=
+  chosen.Sublist wanted
+
+/-- RFC 2131 section 4.3.1 and RFC 2132 section 9.8: maximize requested
+parameters, then remaining required parameters. Optional diagnostics may be
+dropped rather than crowding required parameters out. -/
+def Packed (wanted : List Parameter) (request base reply : Message) : Prop :=
+  reply = { base with parameters := reply.parameters, diagnostic := reply.diagnostic, serverName := reply.serverName, bootFile := reply.bootFile } ∧
+  (reply.serverName = base.serverName ∨ reply.serverName = []) ∧
+  (reply.bootFile = base.bootFile ∨ reply.bootFile = []) ∧
+  Subselection wanted reply.parameters ∧
+  (reply.diagnostic = base.diagnostic ∨ reply.diagnostic = none) ∧
+  Fits reply (request.maximumSize.map UInt16.toNat |>.getD 576) ∧
+  ∀ other : Message, other = { base with parameters := other.parameters, diagnostic := other.diagnostic, serverName := other.serverName, bootFile := other.bootFile } →
+    (other.serverName = base.serverName ∨ other.serverName = []) →
+    (other.bootFile = base.bootFile ∨ other.bootFile = []) →
+    Subselection wanted other.parameters →
+    (other.diagnostic = base.diagnostic ∨ other.diagnostic = none) →
+    Fits other (request.maximumSize.map UInt16.toNat |>.getD 576) →
+    let count := fun ps => (ps.filter (fun p => (request.prl.getD []).contains p.code)).length
+    count other.parameters ≤ count reply.parameters ∧
+    (count other.parameters = count reply.parameters → other.parameters.length ≤ reply.parameters.length)
+
+/-- RFC 2132 sections 3.3 and 9.8: subnet mask precedes router option;
+requested parameters otherwise retain their requested order. -/
+def optionOrder (ps : List Parameter) : List Parameter :=
+  if ps.any (fun p => p.code == 3) then
+    ps.filter (fun p => p.code == 1) ++ ps.filter (fun p => p.code != 1)
+  else ps
+
+/-- RFC 2131 section 4.1: select only an own reachable server identifier.
+The receiving interface is preferred if it is among those known reachable. -/
+def serverIdentifiers (c : ServerConfig) (pool : Nat) (r : Received) : List IPv4 :=
+  let as := (c.reachableIdentifiers.find? (fun x => x.1 == pool)).map (·.2) |>.getD []
+  if as.contains r.interfaceAddress then [r.interfaceAddress] else as
+
+/-- RFC 2131 section 4.4.5: server timer defaults in seconds, with a small
+entropy-driven fuzz for sufficiently long finite leases, preserving order. -/
+def serverTimers (duration : Duration) (configuredT1 configuredT2 : Option Duration)
+    (word : UInt32) : Option Duration × Option Duration :=
+  match duration with
+  | .infinity => (configuredT1, configuredT2)
+  | .seconds n =>
+    let fuzz := if n < 16 then 0 else word.toNat % (max (n / 16) 1)
+    if n < 3 then (none, none)
+    else
+      let preferred := (configuredT1.getD (.seconds (n / 2 + fuzz)),
+        configuredT2.getD (.seconds (7 * n / 8 + fuzz)))
+      let first := relativeTimer duration (some preferred.1) 1 2
+      let second := relativeTimer duration (some preferred.2) 7 8
+      if before first second && before second (deadline 0 duration) then
+        (some preferred.1, some preferred.2)
+      else (some (.seconds (n / 2 + fuzz)), some (.seconds (7 * n / 8 + fuzz)))
+
+/-- RFC 2131 Table 3, sections 3.4, 4.3.5, RFC 6842 section 3:
+reply constants, copied transaction, hardware and relay identity. -/
+def replyBase (c : ServerConfig) (request : Message) (kind : MessageType)
+    (server : IPv4) : Message :=
+  { msgType := kind, htype := request.htype, hwAddr := request.hwAddr, xid := request.xid, broadcast := request.broadcast, giaddr := request.giaddr, ciaddr := if kind == .ack && request.msgType == .request then request.ciaddr else 0, serverId := some server, clientId := request.clientId, siaddr := if kind == .nak then 0 else c.bootServer, serverName := if kind == .nak then [] else c.serverName, bootFile := if kind == .nak then [] else c.bootFile, diagnostic := some (if kind == .nak then [78, 65, 75] else [79, 75]) }
+
+/-- RFC 2131 section 4.1 and 4.3.2: exact relay, broadcast and direct
+hardware delivery. A local NAK is always limited broadcast. INFORM uses
+the section 4.3.5 direct-ciaddr reading; relay delivery is an allowed alternative. -/
+def serverDestination (request reply : Message) : Dest :=
+  if request.msgType == .inform then
+    ⟨reply.serverId, request.ciaddr, 68, false, none⟩
+  else if request.giaddr != 0 then ⟨reply.serverId, request.giaddr, 67, false, none⟩
+  else if reply.msgType == .nak then ⟨reply.serverId, 0xffffffff, 68, true, none⟩
+  else if request.ciaddr != 0 then ⟨reply.serverId, request.ciaddr, 68, false, none⟩
+  else if request.broadcast then ⟨reply.serverId, 0xffffffff, 68, true, none⟩
+  else ⟨reply.serverId, reply.yiaddr, 68, false, some request.hwAddr⟩
+
+/-- RFC 2131 section 4.1: conforming server responses use a reachable own
+identifier and a permitted transport route; unicast failure permits broadcast. -/
+def ReplyRoute (request reply : Message) (directUnicastPossible : Bool) (dest : Dest) : Prop :=
+  (dest = serverDestination request reply ∧
+    (request.giaddr = 0 → request.ciaddr = 0 → request.broadcast = false →
+      reply.msgType ≠ .nak → request.msgType ≠ .inform → directUnicastPossible = true)) ∨
+  (directUnicastPossible = false ∧ request.giaddr = 0 ∧ request.ciaddr = 0 ∧
+    request.broadcast = false ∧ reply.msgType ≠ .nak ∧ request.msgType ≠ .inform ∧
+    dest = ⟨reply.serverId, 0xffffffff, 68, true, none⟩) ∨
+  (request.msgType = .inform ∧ request.giaddr ≠ 0 ∧
+    dest = ⟨reply.serverId, request.giaddr, 67, false, none⟩)
+
+/-- RFC 2131 sections 3.1 and 4.3.1: emit an offer and hold its address
+without committing a lease, using the configured hold timeout. -/
+def recordOffer (c : ServerConfig) (s : ServerState) (request reply : Message)
+    (pool : Nat) (dest : Dest) : ServerState :=
+  { s with entropyIndex := s.entropyIndex + 1, offers := { key := clientKey request, address := reply.yiaddr, pool, heldUntil := s.now + c.offerMilliseconds, message := reply, reserves := c.holdOffers } ::
+      s.offers.filter (fun o => o.key != clientKey request), checks := s.checks.filter (fun x => clientKey x.request != clientKey request), outputs := s.outputs ++ [.send ⟨reply, dest⟩] }
+
+/-- RFC 2131 sections 3.1 and 4.3.2: commit persists before ACK; local
+database duration may be longer than the advertised lease to tolerate drift. -/
+def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
+    (committedDuration : Duration) (dest : Dest) : ServerState :=
+  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, active := true, parameters := reply.parameters }
+  let bindings := b :: s.bindings.filter (fun old => old.key != b.key)
+  { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
+
+/-- RFC 2131 sections 3.1 and 4.3.3: conflicts quarantine the address and
+terminate all offers and leases using it. The mark is persisted. -/
+def quarantine (s : ServerState) (address : IPv4) : ServerState :=
+  let unavailable := (address :: s.unavailable).eraseDups
+  let bindings := s.bindings.map (fun b => if b.address == address then { b with active := false } else b)
+  { s with unavailable, bindings, offers := s.offers.filter (fun o => o.address != address), checks := s.checks.filter (fun o => o.address != address), storage := .queued, afterStored := [.conflict address], outputs := s.outputs ++ [.persist bindings unavailable] }
+
+/-- RFC 2131 section 4.3.4: release changes only the matching lease; keep
+initialization parameters for later address preference. -/
+def serverRelease (s : ServerState) (m : Message) : ServerState :=
+  let bindings := s.bindings.map (fun b =>
+    if b.key == clientKey m && b.address == m.ciaddr then { b with active := false } else b)
+  { s with bindings, offers := s.offers.filter (fun o => o.key != clientKey m), checks := s.checks.filter (fun o => clientKey o.request != clientKey m), storage := .queued, afterStored := [.released (clientKey m) m.ciaddr], outputs := s.outputs ++ [.persist bindings s.unavailable] }
+
+/-- RFC 2131 section 4.3.2, Table 4: classify valid REQUEST behavior using
+the semantic fields, never a caller-provided phase label. -/
+inductive RequestKind where
+  | selecting (server : IPv4) (address : IPv4)
+  | rebooting (address : IPv4)
+  | extending (address : IPv4)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4.3.2: invalid combinations cannot modify a lease. -/
+def requestKind (m : Message) : Option RequestKind :=
+  if m.msgType != .request then none else
+  match m.serverId, m.requestedIp with
+  | some server, some a => if m.ciaddr == 0 then some (.selecting server a) else none
+  | none, some a => if m.ciaddr == 0 then some (.rebooting a) else none
+  | none, none => if m.ciaddr != 0 then some (.extending m.ciaddr) else none
+  | _, _ => none
+
+/-- RFC 2131 section 4.3.2: own address aliases all identify the server;
+selection of a different server withdraws this server's provisional offer. -/
+def selectedOther (c : ServerConfig) (m : Message) : Bool :=
+  match requestKind m with
+  | some (.selecting server _) => !c.addresses.contains server
+  | _ => false
+
+/-- RFC 2131 sections 3.1, 3.2 and 4.3.2: positive ACK eligibility.
+Unknown correct-network INIT-REBOOT is not eligible, and no administrative
+registration or lease policy can turn it into an allocation request. -/
+def mayAcknowledge (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat) : Bool :=
+  match c.pools[pool]?, requestKind m with
+  | some p, some (.selecting server a) =>
+      c.addresses.contains server && p.addresses.contains a && available s (clientKey m) a
+  | some p, some (.rebooting a) =>
+      onSubnet p a && available s (clientKey m) a &&
+      (bindingFor s (clientKey m)).any (fun b => b.pool == pool && b.address == a)
+  | some p, some (.extending a) =>
+      let existing := (bindingFor s (clientKey m)).any (fun b =>
+        b.active && b.address == a && b.pool == pool)
+      onSubnet p a && available s (clientKey m) a &&
+        ((c.renewalAuthority.contains pool && p.addresses.contains a) || existing)
+  | _, _ => false
+
+/-- RFC 2131 sections 3.2 and 4.3.2: negative response requires coherent
+information; a client unknown on its correct subnet MUST remain silent. -/
+def shouldNak (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat) : Bool :=
+  match c.pools[pool]?, requestKind m with
+  | some _, some (.selecting server _) => c.addresses.contains server && !mayAcknowledge c s m pool
+  | some p, some (.rebooting a) =>
+      !onSubnet p a || ((bindingFor s (clientKey m)).any (fun b =>
+        (b.active || c.renewalAuthority.contains b.pool) && !mayAcknowledge c s m pool))
+  | some p, some (.extending a) =>
+      c.renewalAuthority.contains pool && (!onSubnet p a ||
+        (bindingFor s (clientKey m)).any (fun b => b.address != a))
+  | _, _ => false
+
+/-- RFC 2131 sections 4.3.1 and 4.4.5: a lease reply advertises coherent
+timers, selected parameters and an offered or requested address. -/
+def LeaseReply (c : ServerConfig) (s : ServerState) (r : Received) (pool : Nat)
+    (address : IPv4) (kind : MessageType) (duration : Duration)
+    (word : UInt32) (reply : Message) : Prop :=
+  ∃ server ∈ serverIdentifiers c pool r,
+    let times := serverTimers duration ((c.pools[pool]?).bind (·.renewalTime))
+      ((c.pools[pool]?).bind (·.rebindingTime)) word
+    let base := { replyBase c r.message kind server with yiaddr := address, leaseTime := some duration, renewalTime := times.1, rebindingTime := times.2 }
+    let existing := (bindingFor s (clientKey r.message)).map (·.parameters) |>.getD []
+    let wanted := optionOrder (selectParameters c existing r.message pool)
+    Packed wanted r.message base reply ∧ (leaseFrom s.now reply).isSome = true
+
+/-- RFC 2131 sections 4.3.1 and 4.3.2: address requested by each state. -/
+def requestAddress (m : Message) : IPv4 :=
+  match requestKind m with
+  | some (.selecting _ a) | some (.rebooting a) | some (.extending a) => a
+  | none => 0
+
+/-- RFC 2131 sections 3.3, 4.3.1 and 4.3.2: extension lease choice obeys
+configured policy; no-extension MAY retains the existing expiration. -/
+def AckDuration (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat)
+    (advertised committed : Duration) : Prop :=
+  advertised.le committed ∧
+  (∀ a, requestKind m = some (.extending a) → pool ∉ c.renewalAuthority →
+    ∃ b, bindingFor s (clientKey m) = some b ∧ b.active = true ∧
+      b.address = a ∧ committed = remaining s.now b.expires) ∧
+  ((match c.pools[pool]? with
+    | some p => committed = policyDuration c m p
+    | none => False) ∨
+    (∃ b, bindingFor s (clientKey m) = some b ∧ b.active = true ∧
+      committed = remaining s.now b.expires))
+
+/-- RFC 2131 section 4.3.2: a NAK has no configuration/lease options;
+reboot NAKs through a relay explicitly set the broadcast bit. -/
+def nakMessage (c : ServerConfig) (request : Message) (server : IPv4) : Message :=
+  let m := replyBase c request .nak server
+  match requestKind request with
+  | some (.rebooting _) => { m with broadcast := if request.giaddr != 0 then true else request.broadcast }
+  | _ => m
+
+/-- RFC 2131 sections 3.4, 4.3.5: INFORM selection intentionally has no
+database argument. Consistency uses subnet data, never a lease lookup. -/
+def InformReply (c : ServerConfig) (r : Received) (pool : Nat) (reply : Message) : Prop :=
+  ∃ server ∈ serverIdentifiers c pool r, let base := replyBase c r.message .ack server
+    Packed (optionOrder (selectParameters c [] r.message pool)) r.message base reply
+
+/-- RFC 2131 sections 3.1 and 4.3.2: a selected ACK cannot contradict
+configuration in the offer it accepts. Timers and lease duration are
+renegotiated control options, rather than ordinary configuration values. -/
+def ConsistentOffer (s : ServerState) (request reply : Message) : Prop :=
+  ∀ o ∈ s.offers, o.key = clientKey request →
+    request.serverId = o.message.serverId → request.requestedIp = some o.address →
+    ∀ p ∈ reply.parameters, ∀ prior ∈ o.message.parameters,   p.code = prior.code → p.value = prior.value
+
+/-- RFC 2131 sections 4.2 through 4.3.5: every inbound message has one of
+these responses. DECLINE and RELEASE do not wait for another packet/ACK. -/
+inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState → Received → ServerState → Prop where
+  | administrative (s : ServerState) (r : Received) :
+      (r.message.msgType = .discover ∨ r.message.msgType = .request) →
+      registered c r.message = false → ServerReceive c entropy s r s
+  | unknownSubnet (s : ServerState) (r : Received) : receivePool c r = none →
+      (r.message.msgType = .discover ∨ r.message.msgType = .request ∨ r.message.msgType = .inform) →
+      ServerReceive c entropy s r s
+  | discoverEmpty (s : ServerState) (r : Received) (pool : Nat) :
+      r.message.msgType = .discover → registered c r.message = true →
+      receivePool c r = some pool → offerAddresses c s r.message pool = [] →
+      ServerReceive c entropy s r { s with outputs := s.outputs ++ [.noAddress (clientKey r.message)] }
+  | discoverShortLease (s : ServerState) (r : Received) (pool : Nat) :
+      r.message.msgType = .discover → receivePool c r = some pool →
+      offerDuration c s r.message pool = .seconds 0 → ServerReceive c entropy s r s
+  | discoverProbe (s : ServerState) (r : Received) (pool : Nat) (a : IPv4) :
+      r.message.msgType = .discover → registered c r.message = true → receivePool c r = some pool →
+      a ∈ offerAddresses c s r.message pool → pool ∉ c.probesDisabled →
+      ¬ ((bindingFor s (clientKey r.message)).any (fun b => b.active && b.address == a) = true) →
+      ServerReceive c entropy s r { s with checks := ⟨r.message, r.interfaceAddress, r.directUnicastPossible, pool, a⟩ :: s.checks, outputs := s.outputs ++ [.checkAddress a] }
+  | discoverOffer (s : ServerState) (r : Received) (pool : Nat) (a : IPv4)
+      (word : UInt32) (reply : Message) (dest : Dest) :
+      word = entropy s.entropyIndex →
+      r.message.msgType = .discover → registered c r.message = true → receivePool c r = some pool →
+      a ∈ offerAddresses c s r.message pool →
+      (pool ∈ c.probesDisabled ∨
+        (bindingFor s (clientKey r.message)).any (fun b => b.active && b.address == a) = true) →
+      LeaseReply c s r pool a .offer (offerDuration c s r.message pool) word reply →
+      ReplyRoute r.message reply r.directUnicastPossible dest → ServerReceive c entropy s r (recordOffer c s r.message reply pool dest)
+  | otherServer (s : ServerState) (r : Received) : selectedOther c r.message = true →
+      ServerReceive c entropy s r { s with offers := s.offers.filter (fun o => o.key != clientKey r.message), checks := s.checks.filter (fun x => clientKey x.request != clientKey r.message) }
+  | acknowledge (s : ServerState) (r : Received) (pool : Nat)
+      (advertised committed : Duration) (word : UInt32) (reply : Message) (dest : Dest) :
+      word = entropy s.entropyIndex →
+      r.message.msgType = .request → registered c r.message = true → receivePool c r = some pool →
+      mayAcknowledge c s r.message pool = true → AckDuration c s r.message pool advertised committed →
+      LeaseReply c s r pool (requestAddress r.message) .ack advertised word reply →
+      ConsistentOffer s r.message reply →
+      ReplyRoute r.message reply r.directUnicastPossible dest →
+      ServerReceive c entropy s r (commitBinding s r.message reply pool committed dest)
+  | negative (s : ServerState) (r : Received) (pool : Nat) (server : IPv4) :
+      r.message.msgType = .request → registered c r.message = true → receivePool c r = some pool →
+      shouldNak c s r.message pool = true → server ∈ serverIdentifiers c pool r →
+      Fits (nakMessage c r.message server) (r.message.maximumSize.map UInt16.toNat |>.getD 576) →
+      ServerReceive c entropy s r { s with outputs := s.outputs ++ [.send
+        ⟨nakMessage c r.message server, serverDestination r.message (nakMessage c r.message server)⟩] }
+  | requestSilent (s : ServerState) (r : Received) (pool : Nat) :
+      r.message.msgType = .request → receivePool c r = some pool →
+      mayAcknowledge c s r.message pool = false → shouldNak c s r.message pool = false →
+      selectedOther c r.message = false → ServerReceive c entropy s r s
+  | requestShortLease (s : ServerState) (r : Received) (pool : Nat) (b : Binding) :
+      r.message.msgType = .request → receivePool c r = some pool →
+      requestKind r.message = some (.extending b.address) → pool ∉ c.renewalAuthority →
+      bindingFor s (clientKey r.message) = some b → remaining s.now b.expires = .seconds 0 →
+      ServerReceive c entropy s r s
+  | decline (s : ServerState) (r : Received) (a server : IPv4) :
+      r.message.msgType = .decline → r.message.serverId = some server → server ∈ c.addresses →
+      r.message.requestedIp = some a → ServerReceive c entropy s r (quarantine s a)
+  | release (s : ServerState) (r : Received) (server : IPv4) :
+      r.message.msgType = .release → r.message.serverId = some server → server ∈ c.addresses →
+      ServerReceive c entropy s r (serverRelease s r.message)
+  | notAddressed (s : ServerState) (r : Received) (server : IPv4) :
+      (r.message.msgType = .decline ∨ r.message.msgType = .release) →
+      r.message.serverId = some server → server ∉ c.addresses → ServerReceive c entropy s r s
+  | inform (s : ServerState) (r : Received) (pool : Nat) (p : Pool) (reply : Message) (dest : Dest) :
+      r.message.msgType = .inform → receivePool c r = some pool → c.pools[pool]? = some p →
+      r.message.ciaddr ≠ 0 → onSubnet p r.message.ciaddr = true →
+      InformReply c r pool reply → ReplyRoute r.message reply r.directUnicastPossible dest →
+      ServerReceive c entropy s r { s with outputs := s.outputs ++ [.send ⟨reply, dest⟩] }
+  | inconsistentInform (s : ServerState) (r : Received) (pool : Nat) (p : Pool) :
+      r.message.msgType = .inform → receivePool c r = some pool → c.pools[pool]? = some p →
+      (r.message.ciaddr = 0 ∨ onSubnet p r.message.ciaddr = false) → ServerReceive c entropy s r s
+  | serverMessage (s : ServerState) (r : Received) :
+      (r.message.msgType = .offer ∨ r.message.msgType = .ack ∨ r.message.msgType = .nak) →
+      ServerReceive c entropy s r s
+
+/-- RFC 2131 section 3.1: a successful server probe may produce an offer
+only if its candidate remains available. An in-use result marks it
+unavailable; a subsequent DISCOVER chooses among the remaining addresses. -/
+inductive ServerProbe (c : ServerConfig) (entropy : Entropy) :
+    ServerState → IPv4 → ProbeResult → ServerState → Prop where
+  | conflict (s : ServerState) (a : IPv4) :
+      (∃ pending ∈ s.checks, pending.address = a) →
+      ServerProbe c entropy s a .inUse (quarantine s a)
+  | clear (s : ServerState) (a : IPv4) (pending : PendingOffer)
+      (word : UInt32) (reply : Message) (dest : Dest) :
+      word = entropy s.entropyIndex →
+      pending ∈ s.checks → pending.address = a → available s (clientKey pending.request) a = true →
+      receivePool c ⟨pending.request, pending.interfaceAddress, pending.directUnicastPossible⟩ = some pending.pool →
+      LeaseReply c s ⟨pending.request, pending.interfaceAddress, pending.directUnicastPossible⟩ pending.pool a .offer
+        (offerDuration c s pending.request pending.pool) word reply →
+      ReplyRoute pending.request reply pending.directUnicastPossible dest →
+      ServerProbe c entropy s a .clear (recordOffer c s pending.request reply pending.pool dest)
+  | stale (s : ServerState) (a : IPv4) (result : ProbeResult) :
+      (∀ pending ∈ s.checks, pending.address ≠ a) → ServerProbe c entropy s a result s
+  | allocated (s : ServerState) (a : IPv4) (pending : PendingOffer) :
+      pending ∈ s.checks → pending.address = a → available s (clientKey pending.request) a = false →
+      ServerProbe c entropy s a .clear { s with checks := s.checks.filter (fun x => x.address != a) }
+
+/-- RFC 2131 sections 3.1, 3.3 and 4: server inputs and independent drain. -/
+inductive ServerAction where
+  | tick (elapsedMilliseconds : Nat)
+  | receive (r : Received)
+  | probe (address : IPv4) (result : ProbeResult)
+  | stored
+  | drain
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4: no output may appear except the queue's oldest item. -/
+inductive ServerObservation where
+  | consumed
+  | blocked
+  | output (o : Option ServerOutput)
+  deriving DecidableEq, Repr
+
+/-- RFC 2131 section 4: lifetime normalization precedes each message; queued
+ACKs commit their bindings before they reach the network send consumer. -/
+inductive ServerTransition (c : ServerConfig) (entropy : Entropy) :
+    ServerState → ServerAction → ServerObservation → ServerState → Prop where
+  | tick (s : ServerState) (ms : Nat) :
+      ServerTransition c entropy s (.tick ms) .consumed (serverTick s ms)
+  | receive {s t : ServerState} {r : Received} : ServerReceive c entropy (serverTick s 0) r t →
+      s.storage = .ready →
+      ServerTransition c entropy s (.receive r) .consumed t
+  | probe {s t : ServerState} {a : IPv4} {result : ProbeResult} :
+      s.storage = .ready → ServerProbe c entropy (serverTick s 0) a result t →
+      ServerTransition c entropy s (.probe a result) .consumed t
+  | busyReceive (s : ServerState) (r : Received) : s.storage ≠ .ready →
+      ServerTransition c entropy s (.receive r) .blocked s
+  | busyProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : s.storage ≠ .ready →
+      ServerTransition c entropy s (.probe a result) .blocked s
+  | stored (s : ServerState) : s.storage = .waiting →
+      ServerTransition c entropy s .stored .consumed
+        { s with storage := .ready, outputs := s.outputs ++ s.afterStored, afterStored := [] }
+  | drainEmpty (s : ServerState) : s.outputs = [] → ServerTransition c entropy s .drain (.output none) s
+  | drain (s : ServerState) (o : ServerOutput) (rest : List ServerOutput) : s.outputs = o :: rest →
+      (∀ bs unavailable, o ≠ .persist bs unavailable) →
+      ServerTransition c entropy s .drain (.output (some o)) { s with outputs := rest }
+  | drainStore (s : ServerState) (bs : List Binding) (unavailable : List IPv4)
+      (rest : List ServerOutput) : s.outputs = .persist bs unavailable :: rest →
+      s.storage = .queued → ServerTransition c entropy s .drain
+        (.output (some (.persist bs unavailable))) { s with outputs := rest, storage := .waiting }
+
+/-- RFC 2131 sections 3.3 and 4: storage restores absolute expiration
+times on the same persistent clock. A restart never resets lease age. -/
+def serverInitial (now : Nat) (committed : List Binding) (unavailable : List IPv4) : ServerState :=
+  serverTick { now, bindings := committed, unavailable } 0
+
+/-- RFC 2131 sections 3.1 and 4.2: restored records have unique opaque
+client keys and do not allocate one live address to different clients. -/
+def DatabaseSound (now : Nat) (committed : List Binding) (unavailable : List IPv4) : Prop :=
+  (committed.map (·.key)).Nodup ∧
+  ∀ b ∈ committed, b.active = true → reached now b.expires = false →
+    b.address ∉ unavailable ∧ ∀ other ∈ committed, other.active = true →
+      reached now other.expires = false → other.address = b.address → other.key = b.key
+
+/-- RFC 2131 sections 3 and 4: accepted executions start with an actual
+committed database, retain the clock epoch, and consume one entropy source. -/
+inductive ServerRun (c : ServerConfig) (entropy : Entropy) (now : Nat)
+    (committed : List Binding) (unavailable : List IPv4) :
+    List ServerAction → List ServerObservation → ServerState → Prop where
+  | nil : c.Sound → DatabaseSound now committed unavailable →
+      ServerRun c entropy now committed unavailable [] [] (serverInitial now committed unavailable)
+  | append {actions : List ServerAction} {observations : List ServerObservation}
+      {s t : ServerState} {a : ServerAction} {o : ServerObservation} :
+      ServerRun c entropy now committed unavailable actions observations s →
+      ServerTransition c entropy s a o t →
+      ServerRun c entropy now committed unavailable (actions ++ [a]) (observations ++ [o]) t
+
+/-- RFC 2131 section 4: an implementation responds to every enabled input
+at every reachable state, for every entropy source. It cannot satisfy the
+contract by selecting no traces or declining an enabled call. -/
+def ServerCorrect (c : ServerConfig) (now : Nat) (committed : List Binding)
+    (unavailable : List IPv4)
+    (step : Entropy → ServerState → ServerAction → ServerObservation × ServerState) : Prop :=
+  c.Sound ∧ DatabaseSound now committed unavailable ∧
+  ∀ entropy actions observations s a,
+    ServerRun c entropy now committed unavailable actions observations s →
+    (∃ o t, ServerTransition c entropy s a o t) →
+    ServerTransition c entropy s a (step entropy s a).1 (step entropy s a).2
+
+end DhcpEngineSpec
