@@ -21,17 +21,12 @@ pub(super) fn append(out: &mut Vec<u8>, bytes: &[u8], capacity: usize) -> Result
 fn emit_chunk<E: Emit>(emitter: &mut E, out: &mut Vec<u8>, capacity: usize) -> Result<bool, u64> {
     let mut bytes = [0; 128];
     let (used, done) = emitter.emit(&mut bytes);
-    let result = match bytes.get(..used) {
-        Some(bytes) => append(out, bytes, capacity),
-        None => Err(code::INTERNAL_ERROR),
-    };
+    let chunk = bytes.get(..used).ok_or(code::INTERNAL_ERROR)?;
+    let result = append(out, chunk, capacity);
     if used == 0 && !done {
         return Err(code::INTERNAL_ERROR);
     }
-    match result {
-        Ok(()) => Ok(done),
-        Err(error) => Err(error),
-    }
+    result.map(|()| done)
 }
 
 pub(super) fn emit<E: Emit>(mut emitter: E, out: &mut Vec<u8>, capacity: usize) -> Result<(), u64> {
