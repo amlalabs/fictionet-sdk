@@ -142,7 +142,7 @@ impl ReadEde {
 
 impl Bytewise for ReadEde {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {

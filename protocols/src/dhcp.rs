@@ -336,7 +336,7 @@ impl ReadMessage {
 
 impl Bytewise for ReadMessage {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -358,6 +358,7 @@ impl Bytewise for ReadMessage {
         let available = if (44..236).contains(&self.have) {
             236usize.saturating_sub(self.have)
         } else if self.have >= MIN_MESSAGE
+            && !self.options.ended
             && !self.options.length_next
             && self.options.code != opt::MESSAGE_TYPE
         {

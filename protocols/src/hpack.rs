@@ -223,7 +223,7 @@ impl Default for LiteralParser {
 }
 impl Bytewise for LiteralParser {
     fn full(&self) -> bool {
-        (self.state == TextState::Given) || self.out.is_some()
+        self.state == TextState::Given || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -540,9 +540,6 @@ impl Bytewise for Representations {
         if let Err(error) = self.advance_byte(byte) {
             self.state = State::Given;
             self.out = Some(Err(error));
-        }
-        if self.out.is_some() {
-            return;
         }
     }
 }

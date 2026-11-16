@@ -30,7 +30,7 @@ fn share(first: Option<u8>, length: usize) -> bool {
 
 impl Bytewise for ReadShare {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {

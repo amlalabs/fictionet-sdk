@@ -92,12 +92,10 @@ impl Bytewise for Integer {
             Ok(None) => {}
             Ok(Some(value)) => {
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.given = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }

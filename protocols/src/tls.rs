@@ -169,6 +169,7 @@ impl<T: Layout<Error = Error>> Bytewise for List24<T> {
         };
         let count = self.entries.run(bytes);
         if count != 0 {
+            self.started = true;
             self.left = Some(left.saturating_sub(count));
             let result = match self.entries.next() {
                 Some(Err(error)) => Err(error),
@@ -360,9 +361,7 @@ mod change_cipher_spec {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {
-                return;
-            }
+            if self.full() {}
 
             self.out = Some(if byte == 1 {
                 Ok(Fed::Last(ChangeCipherSpec { value: byte }))
@@ -575,6 +574,7 @@ impl Bytewise for ReadExtensions {
         };
         let count = self.entry.run(bytes);
         if count != 0 {
+            self.started = true;
             self.taken = self.taken.saturating_add(count);
             self.left = Some(left.saturating_sub(count));
             let result = self.entry_result().and_then(|()| {
@@ -1004,9 +1004,7 @@ mod key_update {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {
-                return;
-            }
+            if self.full() {}
 
             self.out = Some(if byte <= 1 {
                 Ok(Fed::Last(KeyUpdate {
@@ -1148,9 +1146,7 @@ mod max_fragment_length {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {
-                return;
-            }
+            if self.full() {}
 
             self.out = Some(if byte >= 1 && byte <= 4 {
                 Ok(Fed::Last(MaxFragmentLength { code: byte }))
@@ -1376,9 +1372,7 @@ mod heartbeat_mode {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {
-                return;
-            }
+            if self.full() {}
 
             self.out = Some(if byte == 1 || byte == 2 {
                 Ok(Fed::Last(HeartbeatMode { mode: byte }))
@@ -1498,9 +1492,7 @@ mod padding_byte {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {
-                return;
-            }
+            if self.full() {}
 
             self.out = Some(if byte == 0 {
                 Ok(Fed::Last(PaddingByte { zero: byte }))

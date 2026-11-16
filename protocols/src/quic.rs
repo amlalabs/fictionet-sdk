@@ -9,9 +9,9 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{SM, Source, Time};
 #[cfg(test)]
 use fictionet_core::FromIter;
+use fictionet_core::{SM, Source, Time};
 
 pub const PORT: u16 = 443;
 pub const VERSION_1: u32 = 0x0000_0001;
@@ -195,9 +195,7 @@ mod varint {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {
-                return;
-            }
+            if self.full() {}
 
             match self.advance_byte(byte) {
                 Ok(None) => {}
@@ -384,7 +382,7 @@ impl ReadOctets {
 
 impl Bytewise for ReadOctets {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -397,12 +395,10 @@ impl Bytewise for ReadOctets {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -606,7 +602,7 @@ impl ReadAck {
 
 impl Bytewise for ReadAck {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -619,12 +615,10 @@ impl Bytewise for ReadAck {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -881,12 +875,10 @@ impl Bytewise for ReadPacketNumber {
             Ok(Some(value)) => {
                 self.have = self.len;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.have = self.len;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -1299,7 +1291,7 @@ impl ReadPacket {
 
 impl Bytewise for ReadPacket {
     fn full(&self) -> bool {
-        (self.at == PacketAt::Done) || self.out.is_some()
+        self.at == PacketAt::Done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -1312,12 +1304,10 @@ impl Bytewise for ReadPacket {
             Ok(Some(value)) => {
                 self.at = PacketAt::Done;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.at = PacketAt::Done;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -1676,7 +1666,7 @@ impl ReadPreferredAddress {
 
 impl Bytewise for ReadPreferredAddress {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -1689,12 +1679,10 @@ impl Bytewise for ReadPreferredAddress {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
@@ -1980,7 +1968,7 @@ impl ReadTransportParameter {
 
 impl Bytewise for ReadTransportParameter {
     fn full(&self) -> bool {
-        (self.done) || self.out.is_some()
+        self.done || self.out.is_some()
     }
 
     fn byte(&mut self, byte: u8) {
@@ -1993,12 +1981,10 @@ impl Bytewise for ReadTransportParameter {
             Ok(Some(value)) => {
                 self.done = true;
                 self.out = Some(Ok(Fed::Last(value)));
-                return;
             }
             Err(error) => {
                 self.done = true;
                 self.out = Some(Err(error));
-                return;
             }
         }
     }
