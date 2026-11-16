@@ -219,10 +219,10 @@ def Settles (s s' : DRP) : Prop :=
   settleD s false = ok (.Ok (), s') ∨
     ∃ e s1, settleD s false = ok (.Err e, s1) ∧ s' = { s1 with «at» := none, out := some (.Err e) }
 
-theorem full_tag (lawH : Lawful (TagL).parseBytewiseInst (layoutParser TagL).full (layoutParser TagL).byte) (k : Usize)
-    (h : parse.Uint parse.Be U32 4#usize) :
+theorem full_tag {h0 : parse.Uint parse.Be U32 4#usize} (lawH : (layoutParser TagL).LawfulFrom h0) (k : Usize)
+    (h : parse.Uint parse.Be U32 4#usize) (hr : (layoutParser TagL).Reach h0 h) :
     drParser.bytes.full (tagState k h) = ok ((layoutParser TagL).full h) := by
-  have := lawH.full_eq h
+  have := lawH.full_eq h hr
   simp only [layoutParser] at this ⊢
   simp [drParser, Parser.ofParse,
     ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full, tagState,
@@ -244,8 +244,8 @@ theorem settle_tag_err (k : Usize) (h h2 : parse.Uint parse.Be U32 4#usize) (x :
 
 /-- One byte while the tag's parser wants more: the tag's parser takes it,
 and the parser settles. -/
-theorem byte_tag (lawH : Lawful (TagL).parseBytewiseInst (layoutParser TagL).full (layoutParser TagL).byte) (k : Usize)
-    (h : parse.Uint parse.Be U32 4#usize) (hf : (layoutParser TagL).full h = false) (hk : k.val < Usize.max)
+theorem byte_tag {h0 : parse.Uint parse.Be U32 4#usize} (lawH : (layoutParser TagL).LawfulFrom h0) (k : Usize)
+    (h : parse.Uint parse.Be U32 4#usize) (hr : (layoutParser TagL).Reach h0 h) (hf : (layoutParser TagL).full h = false) (hk : k.val < Usize.max)
     (b : U8) :
     ∃ k' : Usize, k'.val = k.val + 1 ∧ ∀ s', Settles (tagState k' ((layoutParser TagL).byte h b)) s' →
       drParser.bytes.byte (tagState k h) b = ok s' := by
@@ -253,10 +253,10 @@ theorem byte_tag (lawH : Lawful (TagL).parseBytewiseInst (layoutParser TagL).ful
   refine ⟨k', hkv, fun s' hs => ?_⟩
   have hfull : ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       (tagState k h) = ok false := by
-    have := full_tag lawH k h
+    have := full_tag lawH k h hr
     rw [hf] at this
     exact this
-  have hbyte := lawH.byte_eq h b
+  have hbyte := lawH.byte_eq h hr b
   have hadv : ssh.DisconnectReason.CODEC.Parser.advance_byte (tagState k h) b =
       settleD (tagState k' ((layoutParser TagL).byte h b)) false := by
     simp only [layoutParser] at hbyte
@@ -296,12 +296,12 @@ theorem byte_done (s : DRP) (ho : s.out.isSome) (b : U8) : drParser.bytes.byte s
     ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full,
     core.option.Option.is_some, ho]
 
-theorem run_tag (lawH : Lawful (TagL).parseBytewiseInst (layoutParser TagL).full (layoutParser TagL).byte) (k : Usize)
-    (h : parse.Uint parse.Be U32 4#usize) (hf : (layoutParser TagL).full h = false) (r : Slice U8) :
+theorem run_tag {h0 : parse.Uint parse.Be U32 4#usize} (lawH : (layoutParser TagL).LawfulFrom h0) (k : Usize)
+    (h : parse.Uint parse.Be U32 4#usize) (hr : (layoutParser TagL).Reach h0 h) (hf : (layoutParser TagL).full h = false) (r : Slice U8) :
     drParser.bytes.run (tagState k h) r = ok (0#usize, tagState k h) := by
   have hfull : ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       (tagState k h) = ok false := by
-    have := full_tag lawH k h
+    have := full_tag lawH k h hr
     rw [hf] at this
     exact this
   show ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run (tagState k h) r = _
@@ -355,7 +355,7 @@ theorem tag_not_more (l : Bytes) (v : U32) (n : Nat) (rest : Verdict U32 parse.U
 
 section Reading
 
-variable {h0 : parse.Uint parse.Be U32 4#usize} (hR : (layoutParser TagL).Reads h0 tagReads)
+variable {h0 : parse.Uint parse.Be U32 4#usize} (hR : (layoutParser TagL).ReadsFrom h0 tagReads)
 include hR
 
 /-- Reading the tag: the tag's parser has taken `p` and wants more, and
@@ -366,8 +366,15 @@ structure Tagging (p : Bytes) (k : Usize) (h : parse.Uint parse.Be U32 4#usize) 
   count : k.val = p.length
 
 omit hR in
+theorem Tagging.reach {p : Bytes} {k : Usize} {h : parse.Uint parse.Be U32 4#usize}
+    (ht : Tagging (h0 := h0) p k h) : (layoutParser TagL).Reach h0 h := by
+  have := (layoutParser TagL).feed_reach (s := h0) Parser.Reach.start p
+  rw [ht.feed] at this
+  exact this
+
+omit hR in
 theorem Tagging.short {p : Bytes} {k : Usize} {h : parse.Uint parse.Be U32 4#usize}
-    (hR : (layoutParser TagL).Reads h0 tagReads) (ht : Tagging (h0 := h0) p k h) :
+    (hR : (layoutParser TagL).ReadsFrom h0 tagReads) (ht : Tagging (h0 := h0) p k h) :
     p.length < 4 := by
   have hm := hR.meets p
   by_cases hp : 4 ≤ p.length
@@ -395,11 +402,11 @@ theorem byte_open {p : Bytes} {k : Usize} {h : parse.Uint parse.Be U32 4#usize}
     ∃ k', drParser.bytes.byte (tagState k h) b = ok (tagState k' ((layoutParser TagL).byte h b)) ∧
       Tagging (h0 := h0) (p ++ [b]) k' ((layoutParser TagL).byte h b) := by
   have hl := ht.short hR
-  obtain ⟨k', hk', hstep⟩ := byte_tag hR.lawful k h ht.open_ (by have := ht.count; scalar_tac) b
+  obtain ⟨k', hk', hstep⟩ := byte_tag hR.lawful k h ht.reach ht.open_ (by have := ht.count; scalar_tac) b
   have hfeed : (layoutParser TagL).feed h0 (p ++ [b]) = ((layoutParser TagL).byte h b, []) := by
     rw [Parser.feed_append_eq _ p [b] ht.feed]
     simp [Parser.feed, CodecInputProofs.feed, ht.open_]
-  have hn := next_open TagL hR.reads_from (p ++ [b]) _ hfeed hw
+  have hn := next_open TagL hR (p ++ [b]) _ hfeed hw
   refine ⟨k', hstep _ (Or.inl (settle_tag_none k' _ hn)), hfeed, hw, ?_⟩
   simp [hk', ht.count]
 
@@ -415,7 +422,7 @@ theorem byte_full {p : Bytes} {k : Usize} {h : parse.Uint parse.Be U32 4#usize}
         s'.out = some (.Err (uintFlaw x))) ∧
       ((∃ t h2, (layoutParser TagL).next ((layoutParser TagL).byte h b) = ok (some (.Ok (.Last t)), h2)) ∨
         (∃ x h2, (layoutParser TagL).next ((layoutParser TagL).byte h b) = ok (some (.Err x), h2))) := by
-  obtain ⟨k', _, hstep⟩ := byte_tag hR.lawful k h ht.open_
+  obtain ⟨k', _, hstep⟩ := byte_tag hR.lawful k h ht.reach ht.open_
     (by have := ht.short hR; have := ht.count; scalar_tac) b
   have hfeed : (layoutParser TagL).feed h0 (p ++ [b]) = ((layoutParser TagL).byte h b, []) := by
     rw [Parser.feed_append_eq _ p [b] ht.feed]
@@ -487,7 +494,7 @@ theorem feed_tag (q : Bytes) : ∀ (p : Bytes) (k : Usize) (h : parse.Uint parse
   | cons b q ih =>
     intro p k h ht
     have hfD : drParser.full (tagState k h) = false :=
-      fullMeaning_of_eq _ _ _ ((full_tag hR.lawful k h).trans (by rw [ht.open_]))
+      fullMeaning_of_eq _ _ _ ((full_tag hR.lawful k h ht.reach).trans (by rw [ht.open_]))
     have hHf : (layoutParser TagL).feed h (b :: q) =
         (layoutParser TagL).feed ((layoutParser TagL).byte h b) q := by
       simp [Parser.feed, CodecInputProofs.feed, ht.open_]
@@ -614,7 +621,7 @@ theorem disconnect_reason_reads (s : DRP) (hs : ssh.DisconnectReason.Insts.Ficti
     rw [← hs]
     rfl
   subst hs0
-  have hR : (layoutParser TagL).Reads h0 tagReads := u32_be_reads h0 hh0
+  have hR : (layoutParser TagL).ReadsFrom h0 tagReads := u32_be_reads h0 hh0
   have hstart : Tagging (h0 := h0) [] 0#usize h0 := by
     have hm := hR.meets []
     have hv : tagReads [] = .short .nothing := by simp [tagReads, uintReads]
@@ -646,7 +653,7 @@ theorem disconnect_reason_reads (s : DRP) (hs : ssh.DisconnectReason.Insts.Ficti
     · intro t t' v ht hn
       exfalso
       rcases ht with ⟨p, k, h, rfl, hT⟩ | ⟨hout, hmore⟩
-      · rw [next_tag k h (next_open TagL hR.reads_from p h hT.feed hT.open_)] at hn
+      · rw [next_tag k h (next_open TagL hR p h hT.feed hT.open_)] at hn
         simp at hn
       · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp hout
         rw [next_done t o ho] at hn
@@ -655,8 +662,8 @@ theorem disconnect_reason_reads (s : DRP) (hs : ssh.DisconnectReason.Insts.Ficti
     · intro t ht
       rcases ht with ⟨p, k, h, rfl, hT⟩ | ⟨hout, _⟩
       · change _ = ok (fullMeaning drParser.bytes (tagState k h))
-        rw [fullMeaning_of_eq _ _ _ (full_tag hR.lawful k h)]
-        exact full_tag hR.lawful k h
+        rw [fullMeaning_of_eq _ _ _ (full_tag hR.lawful k h hT.reach)]
+        exact full_tag hR.lawful k h hT.reach
       · change _ = ok (fullMeaning drParser.bytes t)
         rw [fullMeaning_of_eq _ _ _ (full_done_eq t hout)]
         exact full_done_eq t hout
@@ -667,7 +674,7 @@ theorem disconnect_reason_reads (s : DRP) (hs : ssh.DisconnectReason.Insts.Ficti
       exact hb
     · intro t ht hf r
       rcases ht with ⟨p, k, h, rfl, hT⟩ | ⟨hout, _⟩
-      · exact ⟨0#usize, tagState k h, run_tag hR.lawful k h hT.open_ r, by simp,
+      · exact ⟨0#usize, tagState k h, run_tag hR.lawful k h hT.reach hT.open_ r, by simp,
           by simp [Parser.feed, CodecInputProofs.feed]⟩
       · rw [full_done t hout] at hf
         cases hf
@@ -694,9 +701,9 @@ theorem disconnect_reason_reads (s : DRP) (hs : ssh.DisconnectReason.Insts.Ficti
       obtain ⟨h1, hf, hfull, hnext, hends⟩ := hm
       obtain ⟨hfeed, -⟩ := feed_tag hR l [] 0#usize h0 hstart
       rw [hf] at hfeed
-      obtain ⟨k', hD, _⟩ := hfeed hfull
+      obtain ⟨k', hD, hT1⟩ := hfeed hfull
       rw [reads_short l e hv]
-      refine ⟨tagState k' h1, hD, fullMeaning_of_eq _ _ _ ((full_tag hR.lawful k' h1).trans
+      refine ⟨tagState k' h1, hD, fullMeaning_of_eq _ _ _ ((full_tag hR.lawful k' h1 hT1.reach).trans
         (by rw [hfull])), next_tag k' h1 hnext, ?_⟩
       have hnv : (tagReads l).NoEndValue := uint_no_end_value 4#usize beNat 4294967295 (uintOf .U32) l
       rw [hv] at hnv
