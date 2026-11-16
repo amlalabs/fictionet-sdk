@@ -45,7 +45,9 @@ discards input is not a conversion and cannot establish refinement.
 `Implementation` exposes total observations as `Option`: `none` represents
 failure, including panic or divergence in a translated implementation.
 `Conforms` at the end requires `some` with the specified result on every
-input, including malformed inputs. Conversion from a translation must only
+input, including malformed inputs, for the implementation's selected
+`Choices`. Optional RFC features are policy selections, not a requirement to
+implement every selectable policy. Conversion from a translation must only
 convert bytes, lists, options and booleans. No Rust implementation or proof
 over a translation is supplied by this spec package.
 
@@ -560,6 +562,15 @@ theorem exact_dnsId_example :
 answer is false. Invalid inputs must not be represented as evaluation failure.
 Returned names and bytes are converted values, never a second implementation. -/
 
+/-- RFC 5280 section 4.2.1.6; RFC 6125 sections 6.4.3 and 6.4.4;
+RFC 3986 section 6.2.2.2: the policy selected by a configured implementation.
+The closing proof identifies these choices with the actual configuration. -/
+structure Choices where
+  wildcard : WildcardPolicy
+  certificateWildcard : Bool
+  commonNameFallback : Bool
+  regNameComparison : RegNameComparison
+
 /-- Representation boundary for the RFC rules in the MUST table. The views
 only project stored octets, label boundaries and fields from actual translated
 arguments. The implementation proof supplies these conversions explicitly. -/
@@ -586,20 +597,20 @@ structure Implementation (input : Inputs) where
   absoluteHostName : input.Octets → Option Bool
   sniHostName : input.Octets → Option Bool
   sniListValid : input.ServerNames → Option Bool
-  certificateDnsName : Bool → DnsIdentity → SanEncoding → input.Octets → Option Bool
-  dnsIdMatch : WildcardPolicy → input.Octets → input.Octets → Option Bool
-  commonNameMatch : WildcardPolicy → Bool → Bool → input.Octets → input.Octets → Option Bool
+  certificateDnsName : DnsIdentity → SanEncoding → input.Octets → Option Bool
+  dnsIdMatch : input.Octets → input.Octets → Option Bool
+  commonNameMatch : Bool → input.Octets → input.Octets → Option Bool
   regName : input.Octets → Option Bool
   uriHost : input.Octets → Option Bool
   httpHost : input.Octets → Option Bool
   httpUriHost : input.Octets → Option Bool
-  sameRegName : RegNameComparison → input.Octets → input.Octets → Option Bool
+  sameRegName : input.Octets → input.Octets → Option Bool
 
 /-- Every obligation is unconditional in its input. No validity or soundness
 hypothesis hides protocol logic in conversion. Relational predicates require
 both acceptance and rejection; a function that always rejects cannot conform.
 RFC sources and scope for every field are given by the MUST table above. -/
-structure Conforms (input : Inputs) (impl : Implementation input) : Prop where
+structure Conforms (input : Inputs) (choices : Choices) (impl : Implementation input) : Prop where
   labelSyntax : ∀ l, impl.labelValid l = some (labelValid (input.octets l))
   nameSyntax : ∀ n, impl.nameValid n = some (nameValid (input.names n))
   directEncoding : ∀ n, impl.uncompressed n = some (uncompressed (input.names n))
@@ -613,20 +624,21 @@ structure Conforms (input : Inputs) (impl : Implementation input) : Prop where
   absoluteNameSyntax : ∀ s, impl.absoluteHostName s = some (absoluteHostName (input.octets s))
   sniSyntax : ∀ s, impl.sniHostName s = some (sniHostName (input.octets s))
   sniListSyntax : ∀ ns, impl.sniListValid ns = some (sniListValid (input.serverNames ns))
-  certificateSyntax : ∀ choice identity encoding s,
-    ∃ answer, impl.certificateDnsName choice identity encoding s = some answer ∧
-      (answer = true ↔ certificateDnsName choice identity encoding (input.octets s))
-  certificateMatching : ∀ p presented reference,
-    ∃ answer, impl.dnsIdMatch p presented reference = some answer ∧
-      (answer = true ↔ dnsIdMatch p (input.octets presented) (input.octets reference))
-  commonNameFallback : ∀ p allow san cn reference,
-    ∃ answer, impl.commonNameMatch p allow san cn reference = some answer ∧
-      (answer = true ↔ commonNameMatch p allow san (input.octets cn) (input.octets reference))
+  certificateSyntax : ∀ identity encoding s,
+    ∃ answer, impl.certificateDnsName identity encoding s = some answer ∧
+      (answer = true ↔ certificateDnsName choices.certificateWildcard identity encoding (input.octets s))
+  certificateMatching : ∀ presented reference,
+    ∃ answer, impl.dnsIdMatch presented reference = some answer ∧
+      (answer = true ↔ dnsIdMatch choices.wildcard (input.octets presented) (input.octets reference))
+  commonNameFallback : ∀ san cn reference,
+    ∃ answer, impl.commonNameMatch san cn reference = some answer ∧
+      (answer = true ↔ commonNameMatch choices.wildcard choices.commonNameFallback san
+        (input.octets cn) (input.octets reference))
   regNameSyntax : ∀ s, impl.regName s = some (regName (input.octets s))
   uriHostSyntax : ∀ s, impl.uriHost s = some (uriHost (input.octets s))
   hostFieldSyntax : ∀ s, impl.httpHost s = some (httpHost (input.octets s))
   httpUriSyntax : ∀ s, impl.httpUriHost s = some (httpUriHost (input.octets s))
-  regNameComparison : ∀ choice a b,
-    impl.sameRegName choice a b = some (sameRegName choice (input.octets a) (input.octets b))
+  regNameComparison : ∀ a b,
+    impl.sameRegName a b = some (sameRegName choices.regNameComparison (input.octets a) (input.octets b))
 
 end DomainNames
