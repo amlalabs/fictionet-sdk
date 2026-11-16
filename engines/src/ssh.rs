@@ -2294,7 +2294,8 @@ where
     R: Random,
 {
     fn room(&self) -> bool {
-        true
+        // A refusal made here waits for the application to take it.
+        self.refused.is_none()
     }
     fn take(&mut self, _now: Time, command: Command<B>) {
         if self.state != State::Closed
