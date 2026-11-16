@@ -1,0 +1,25 @@
+[package]
+name = "fictionet-proto-keys"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Public and private key encodings on the wire for Fictionet: parsers and encoders with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[dependencies]
+fictionet-codec = { path = "../../codec" }
+fictionet-core = { path = "../../core" }
+fictionet-proto-asn1 = { path = "../asn1" }
+fictionet-proto-x509 = { path = "../x509" }
+
+[dev-dependencies]
+der = { version = "0.7.10", features = ["alloc", "oid"] }
+octets = "0.3.7"
+pkcs1 = { version = "0.7.5", features = ["alloc"] }
+pkcs8 = "0.10.2"
+sec1 = "0.7.3"
