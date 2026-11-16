@@ -58,6 +58,7 @@ requirements currently stated here are indexed too; moving them is separate work
 | 9112 9.8 | Clients send a closure alert before closing; servers attempt a closure-alert exchange. | `TlsTraceOk` |
 | 9110 2.2 | Do not generate elements that violate their grammar or syntax reserved for another role. | `RequestSendOk`, `ResponseSendOk`, `KnownFieldsGrammar` |
 | 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | GAP: `Limits` bounds reception, but neither `RequestSendOk` nor `ResponseSendOk` relates generated lengths to those limits across messages. |
+| 9110 2.4 | Interpret received elements, including extensions, by their defined semantics, unless experience or configuration establishes that the sender implements them incorrectly. | Default framing and control interpretation: `Framing`, `ReadBody`, `hasExpect100`, `persists`, `StatusTreatment`, `ServerAllowedUnder`, `ClientAllowedUnder`, `ClientTraceOk`, `ServerTraceOk`. GAP: arbitrary extension semantics are not modeled; `understood` only classifies transfer codings. No sender-specific workaround relation is modeled; the permitted exception does not exempt ordinary senders. |
 | 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | GAP: `ServerTraceOk` orders requests but carries no user agent identity or secured, agent-specific connection evidence. |
 | 9110 4.2.1, 4.2.2 | Do not generate or accept http or https targets with empty hosts. | `AbsUri.httpHostOk`, `RequestSendOk`, `ReconstructedTarget` |
 | 9110 4.2.4 | Do not generate userinfo in http or https request targets. | `RequestSendOk` |
@@ -3527,6 +3528,49 @@ private theorem quoted_plain (s : Bytes) (h : s.all isQdtext = true) :
   | cons x xs ih =>
     simp only [List.all_cons, Bool.and_eq_true] at h
     exact QuotedBody.qdtext h.1 (ih h.2)
+
+private theorem quoted_list_pair (a b : Bytes)
+    (ha : a.all isQdtext = true) (hb : b.all isQdtext = true) :
+    let qa := [bDQUOTE] ++ a ++ [bDQUOTE]
+    let qb := [bDQUOTE] ++ b ++ [bDQUOTE]
+    RecipientList quotedString (qa ++ [bComma, bSP] ++ qb) [qa, qb] ∧
+      Each2 QuotedString [qa, qb] [a, b] := by
+  let qa := [bDQUOTE] ++ a ++ [bDQUOTE]
+  let qb := [bDQUOTE] ++ b ++ [bDQUOTE]
+  change RecipientList quotedString (qa ++ [bComma, bSP] ++ qb) [qa, qb] ∧
+    Each2 QuotedString [qa, qb] [a, b]
+  have hqa := quoted_plain a ha
+  have hqb := quoted_plain b hb
+  refine ⟨⟨qa, [bComma, bSP] ++ qb, some qa, [qb], by simp [List.append_assoc],
+    Or.inr ⟨by simp [qa], ⟨a, hqa⟩, rfl⟩, ?_, rfl⟩,
+    Each2.cons hqa (Each2.cons hqb Each2.nil)⟩
+  simpa [qb] using RecipientListTail.cons (p := quotedString)
+    (w1 := []) (w2 := [bSP]) (x := [bDQUOTE] ++ b ++ [bDQUOTE]) (rest := [])
+    (e := some ([bDQUOTE] ++ b ++ [bDQUOTE]))
+    ⟨0, rfl⟩ (star_oneOf _ _ (by decide))
+    (Or.inr ⟨by simp, ⟨b, hqb⟩, rfl⟩) RecipientListTail.nil
+
+/-- RFC 9110 5.5: Example-URIs has two quoted members; the first URI's
+comma stays inside its decoded value. -/
+example :
+    RecipientList quotedString
+      (str "\"http://example.com/a.html,foo\", \"http://without-a-comma.example.com/\"")
+      [str "\"http://example.com/a.html,foo\"", str "\"http://without-a-comma.example.com/\""] ∧
+    Each2 QuotedString
+      [str "\"http://example.com/a.html,foo\"", str "\"http://without-a-comma.example.com/\""]
+      [str "http://example.com/a.html,foo", str "http://without-a-comma.example.com/"] := by
+  exact quoted_list_pair (str "http://example.com/a.html,foo")
+    (str "http://without-a-comma.example.com/") (by decide) (by decide)
+
+/-- RFC 9110 5.5: Example-Dates has two quoted members, preserving each
+date's embedded comma in its decoded value. -/
+example :
+    RecipientList quotedString (str "\"Sat, 04 May 1996\", \"Wed, 14 Sep 2005\"")
+      [str "\"Sat, 04 May 1996\"", str "\"Wed, 14 Sep 2005\""] ∧
+    Each2 QuotedString [str "\"Sat, 04 May 1996\"", str "\"Wed, 14 Sep 2005\""]
+      [str "Sat, 04 May 1996", str "Wed, 14 Sep 2005"] := by
+  exact quoted_list_pair (str "Sat, 04 May 1996") (str "Wed, 14 Sep 2005")
+    (by decide) (by decide)
 
 private theorem media_with_parameter (ty sub name raw : Bytes)
     (space : Bytes) (ht : token ty) (hs : token sub) (hn : token name)
