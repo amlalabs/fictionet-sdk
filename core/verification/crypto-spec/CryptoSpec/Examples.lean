@@ -1,15 +1,16 @@
 import CryptoSpec.Tls13
 import CryptoSpec.Quic
 import CryptoSpec.Ssh
-import CryptoSpec.Montgomery
+import CryptoSpec.KeyAgreement
+import CryptoSpec.Ed25519
+import CryptoSpec.ChaChaPoly
 
 /-! # The RFC examples, evaluated
 
-Every example the RFCs print for a function this package defines, checked
-when the file builds (`#guard` evaluates the definition). Examples for the
-primitives this package leaves as parameters (AEAD, AES, ChaCha20, Ed25519)
-are obligations in `CryptoSpec.Obligations`. After them, inputs the
-definitions must refuse. -/
+Every example the RFCs and NIST publications print for a function this
+package defines, checked when the file builds (`#guard` evaluates the
+definition). After them, inputs the definitions must refuse. The
+1,000,000-iteration vectors of RFC 7748 5.2 are not run. -/
 
 namespace CryptoSpec
 
@@ -340,6 +341,249 @@ def bob448 : Bytes := hex ("1c306a7ac2a0e2e0990b294470cba339e6453772b075811d8fad
 #guard (x448Group true).agree alice448 (x448 bob448 x448Base) ==
   some (hex ("07fff4181ac6cc95ec1c16a94a0f74d12da232ce40a77552281d282b" ++
     "b60c0b56fd2464c335543936521c24403085d59a449a5037514a879d"))
+
+
+/-! ## AES (FIPS 197 5.1.1 example, Appendix C.1 and C.3) -/
+
+#guard subByte 0x53 == 0xed
+#guard subByte 0x00 == 0x63
+#guard aesCipher (hex "000102030405060708090a0b0c0d0e0f") (hex "00112233445566778899aabbccddeeff") ==
+  hex "69c4e0d86a7b0430d8cdb78070b4c55a"
+#guard aesCipher (hex "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    (hex "00112233445566778899aabbccddeeff") ==
+  hex "8ea2b7ca516745bfeafc49904b496089"
+
+/-! ## AES-GCM (the GCM specification's test cases, McGrew and Viega, with
+the 96-bit IV RFC 5116 5.1 and 5.2 fix) -/
+
+def gcmKey15 : Bytes := hex "feffe9928665731c6d6a8f9467308308"
+def gcmIv15 : Bytes := hex "cafebabefacedbaddecaf888"
+def gcmPlain16 : Bytes := hex ("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72" ++
+  "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39")
+def gcmAad16 : Bytes := hex "feedfacedeadbeeffeedfacedeadbeefabaddad2"
+
+-- Test case 2: AES-128, one zero block.
+#guard aes128GcmRef.encrypt (zeros 16) (zeros 12) (zeros 16) [] ==
+  some (hex "0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf")
+-- Test case 4: AES-128 with associated data and a partial last block.
+#guard aes128GcmRef.encrypt gcmKey15 gcmIv15 gcmPlain16 gcmAad16 ==
+  some (hex ("42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e" ++
+    "21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091" ++ "5bc94fbc3221a5db94fae95ae7121a47"))
+-- Test case 13: AES-256, empty plaintext.
+#guard aes256GcmRef.encrypt (zeros 32) (zeros 12) [] [] == some (hex "530f8afbc74536b9a963b4f1c4cb738b")
+-- Test case 14: AES-256, one zero block.
+#guard aes256GcmRef.encrypt (zeros 32) (zeros 12) (zeros 16) [] ==
+  some (hex "cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919")
+-- Test case 15: AES-256, four blocks.
+#guard aes256GcmRef.encrypt (gcmKey15 ++ gcmKey15) gcmIv15 (gcmPlain16 ++ hex "1aafd255") [] ==
+  some (hex ("522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa" ++
+    "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662898015ad" ++
+    "b094dac5d93471bdec1a502270e3cc6c"))
+-- Test case 16: AES-256 with associated data and a partial last block.
+def gcmCipher16 : Bytes := hex ("522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa" ++
+  "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662" ++ "76fc6ece0f4e1768cddf8853bb2d551b")
+#guard aes256GcmRef.encrypt (gcmKey15 ++ gcmKey15) gcmIv15 gcmPlain16 gcmAad16 == some gcmCipher16
+#guard aes256GcmRef.decrypt (gcmKey15 ++ gcmKey15) gcmIv15 gcmCipher16 gcmAad16 == some gcmPlain16
+-- RFC 5116 2.2: a changed tag, ciphertext or associated data is FAIL.
+#guard aes256GcmRef.decrypt (gcmKey15 ++ gcmKey15) gcmIv15 (gcmCipher16.dropLast ++ [byte 0x1a]) gcmAad16 ==
+  none
+#guard aes256GcmRef.decrypt (gcmKey15 ++ gcmKey15) gcmIv15 (byte 0x53 :: gcmCipher16.tail) gcmAad16 == none
+#guard aes256GcmRef.decrypt (gcmKey15 ++ gcmKey15) gcmIv15 gcmCipher16 gcmAad16.tail == none
+
+-- RFC 9001 A.4 and RFC 9369 A.4: the Retry Integrity Tags, AEAD_AES_128_GCM of
+-- the empty plaintext with the Retry Pseudo-Packet as associated data.
+#guard aes128GcmRef.encrypt (retryKey .v1) (retryNonce .v1) []
+    (hex "088394c8f03e515708ff000000010008f067a5502a4262b5746f6b656e") ==
+  some (hex "04a265ba2eff4d829058fb3f0f2496ba")
+#guard aes128GcmRef.encrypt (retryKey .v2) (retryNonce .v2) []
+    (hex "088394c8f03e515708cf6b3343cf0008f067a5502a4262b5746f6b656e") ==
+  some (hex "c8646ce8bfe33952d955543665dcc7b6")
+-- RFC 9001 A.2: the AES header protection mask of the client Initial.
+#guard hpMask aes128 aes256 chacha20 .aes128 (hex "9f50449e04a0e810283a1e9933adedd2")
+    (hex "d1b1c98dd7689fb8ec11d242b123dc9b") == hex "437b9aec36"
+
+/-! ## AES-CCM (RFC 3610 8; NIST SP 800-38C Appendix C) -/
+
+-- RFC 3610 packet vector 1: M = 8, L = 2, 8 octets of header as associated data.
+#guard ccmSeal aes128 8 (hex "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf") (hex "00000003020100a0a1a2a3a4a5")
+    (hex "08090a0b0c0d0e0f101112131415161718191a1b1c1d1e") (hex "0001020304050607") ==
+  hex "588c979a61c663d2f066d0c2c0f989806d5f6b61dac38417e8d12cfdf926e0"
+-- RFC 3610 packet vector 7: M = 10.
+#guard ccmSeal aes128 10 (hex "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf") (hex "00000009080706a0a1a2a3a4a5")
+    (hex "08090a0b0c0d0e0f101112131415161718191a1b1c1d1e") (hex "0001020304050607") ==
+  hex "0135d1b2c95f41d5d1d4fec185d166b8094e999dfed96c048c56602c97acbb7490"
+-- SP 800-38C C.1 (Tlen = 32, Nlen = 56) and C.2 (Tlen = 48, Nlen = 64).
+#guard ccmSeal aes128 4 (hex "404142434445464748494a4b4c4d4e4f") (hex "10111213141516")
+    (hex "20212223") (hex "0001020304050607") == hex "7162015b4dac255d"
+#guard ccmSeal aes128 6 (hex "404142434445464748494a4b4c4d4e4f") (hex "1011121314151617")
+    (hex "202122232425262728292a2b2c2d2e2f") (hex "000102030405060708090a0b0c0d0e0f") ==
+  hex "d2a1f0e051ea5f62081a7792073d593d1fc64fbfaccd"
+-- SP 800-38C C.3 (Tlen = 64, Nlen = 96): the parameters of AEAD_AES_128_CCM_8.
+def ccmKey : Bytes := hex "404142434445464748494a4b4c4d4e4f"
+def ccmNonce3 : Bytes := hex "101112131415161718191a1b"
+def ccmAad3 : Bytes := hex "000102030405060708090a0b0c0d0e0f10111213"
+def ccmPlain3 : Bytes := hex "202122232425262728292a2b2c2d2e2f3031323334353637"
+def ccmCipher3 : Bytes := hex "e3b201a9f5b71a7a9b1ceaeccd97e70b6176aad9a4428aa5484392fbc1b09951"
+#guard aes128Ccm8Ref.encrypt ccmKey ccmNonce3 ccmPlain3 ccmAad3 == some ccmCipher3
+#guard aes128Ccm8Ref.decrypt ccmKey ccmNonce3 ccmCipher3 ccmAad3 == some ccmPlain3
+#guard aes128Ccm8Ref.decrypt ccmKey ccmNonce3 (ccmCipher3.dropLast ++ [byte 0x50]) ccmAad3 == none
+-- AEAD_AES_128_CCM is the same construction with M = 16 (RFC 5116 5.3): the
+-- encrypted message is the same (the counter blocks do not depend on M) and
+-- the tag has 16 octets.
+#guard (aes128CcmRef.encrypt ccmKey ccmNonce3 ccmPlain3 ccmAad3).map (·.take 24) == some (ccmCipher3.take 24)
+#guard (aes128CcmRef.encrypt ccmKey ccmNonce3 ccmPlain3 ccmAad3).map (·.length) == some (24 + 16)
+
+/-! ## ChaCha20 and Poly1305 (RFC 8439 2.3.2, 2.5.2, 2.6.2, 2.8.2) -/
+
+#guard chachaBlock (hex "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f") 1
+    (hex "000000090000004a00000000") ==
+  hex ("10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4e" ++
+    "d2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e")
+#guard poly1305 (hex "85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b")
+    (ascii "Cryptographic Forum Research Group") == hex "a8061dc1305136c6c22b8baf0c0127a9"
+#guard poly1305KeyGen (hex "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")
+    (hex "000000000001020304050607") ==
+  hex "8ad5a08b905f81cc815040274ab29471a833b637e3fd0da508dbb8e2fdd1a646"
+
+def chachaPolyExampleKey : Bytes :=
+  hex "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+def chachaPolyExampleNonce : Bytes := hex "070000004041424344454647"
+def chachaPolyExampleAad : Bytes := hex "50515253c0c1c2c3c4c5c6c7"
+def chachaPolyExamplePlaintext : Bytes := ascii ("Ladies and Gentlemen of the class of '99: " ++
+  "If I could offer you only one tip for the future, sunscreen would be it.")
+def chachaPolyExampleCiphertext : Bytes :=
+  hex ("d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6" ++
+    "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58" ++
+    "fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116" ++
+    "1ae10b594f09e26a7e902ecbd0600691")
+#guard chachaPolyRef.encrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExamplePlaintext
+    chachaPolyExampleAad == some chachaPolyExampleCiphertext
+#guard chachaPolyRef.decrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExampleCiphertext
+    chachaPolyExampleAad == some chachaPolyExamplePlaintext
+#guard chachaPolyRef.decrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExampleCiphertext
+    chachaPolyExampleAad.tail == none
+-- RFC 9001 A.5: the protected payload of the short header packet, and the
+-- ChaCha20 header protection mask.
+#guard chachaPolyRef.encrypt (hex "c6d98ff3441c3fe1b2182094f69caa2ed4b716b65488960a7a984979fb23e1c8")
+    (hex "e0459b3474bdd0e46d417eb0") (hex "01") (hex "4200bff4") ==
+  some (hex "655e5cd55c41f69080575d7999c25a5bfb")
+#guard hpMask aes128 aes256 chacha20 .chacha20
+    (hex "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4")
+    (hex "5e5cd55c41f69080575d7999c25a5bfb") == hex "aefefe7d03"
+
+/-! ## Ed25519 (RFC 8032 7.1, TEST 1 to TEST 3) -/
+
+#guard ed25519PublicKey ed25519Test1Priv == ed25519Test1Pub
+#guard ed25519Sign ed25519Test1Priv [] == ed25519Test1Sig
+#guard ed25519PublicKey ed25519Test2Priv == ed25519Test2Pub
+#guard ed25519Sign ed25519Test2Priv ed25519Test2Msg == ed25519Test2Sig
+#guard ed25519PublicKey ed25519Test3Priv == ed25519Test3Pub
+#guard ed25519Sign ed25519Test3Priv ed25519Test3Msg == ed25519Test3Sig
+#guard [true, false].all fun c =>
+  ed25519Verify c ed25519Test1Pub [] ed25519Test1Sig &&
+  ed25519Verify c ed25519Test2Pub ed25519Test2Msg ed25519Test2Sig &&
+  ed25519Verify c ed25519Test3Pub ed25519Test3Msg ed25519Test3Sig
+-- RFC 8032 5.1.7: a flipped bit, a changed message, and S + L are refused,
+-- with either group equation.
+#guard [true, false].all fun c =>
+  !ed25519Verify c ed25519Test1Pub [] ed25519Test1SigFlipped &&
+  !ed25519Verify c ed25519Test2Pub ed25519Test2MsgChanged ed25519Test2Sig &&
+  !ed25519Verify c ed25519Test1Pub [] ed25519Test1SigSPlusL
+-- S + L satisfies the group equation: only the range check of step 1 refuses it.
+#guard edEq (edMul 256 (leNat (ed25519Test1SigSPlusL.drop 32)) edBase)
+  (edMul 256 (leNat (ed25519Test1Sig.drop 32)) edBase)
+-- A signature under another key, and a public key that does not decode
+-- (y = p), are refused.
+#guard !ed25519Verify true ed25519Test2Pub [] ed25519Test1Sig
+#guard !ed25519Verify true (leBytes 32 p25519) [] ed25519Test1Sig
+
+/-! ## ECDH on the NIST curves (RFC 5903 8) -/
+
+-- RFC 5903 8.1: secp256r1.
+def ecdh256_i : Nat := 0xC88F01F510D9AC3F70A292DAA2316DE544E9AAB8AFE84049C62A9C57862D1433
+def ecdh256_gix : Nat := 0xDAD0B65394221CF9B051E1FECA5787D098DFE637FC90B9EF945D0C3772581180
+def ecdh256_giy : Nat := 0x5271A0461CDB8252D61F1C456FA3E59AB1F45B33ACCF5F58389E0577B8990BB3
+def ecdh256_r : Nat := 0xC6EF9C5D78AE012A011164ACB397CE2088685D8F06BF9BE0B283AB46476BEE53
+def ecdh256_grx : Nat := 0xD12DFB5289C8D4F81208B70270398C342296970A0BCCB74C736FC7554494BF63
+def ecdh256_gry : Nat := 0x56FBF3CA366CC23E8157854C13C58D6AAC23F046ADA30F8353E74F33039872AB
+def ecdh256_girx : Nat := 0xD6840F6B42F6EDAFD13116E0E12565202FEF8E9ECE7DCE03812464D04B9442DE
+def ecdh256_giry : Nat := 0x522BDE0AF0D8585B8DEF9C183B5AE38F50235206A8674ECB5D98EDB20EB153A2
+
+-- RFC 5903 8.2: secp384r1.
+def ecdh384_i : Nat := 0x099F3C7034D4A2C699884D73A375A67F7624EF7C6B3C0F160647B67414DCE655E35B538041E649EE3FAEF896783AB194
+def ecdh384_gix : Nat := 0x667842D7D180AC2CDE6F74F37551F55755C7645C20EF73E31634FE72B4C55EE6DE3AC808ACB4BDB4C88732AEE95F41AA
+def ecdh384_giy : Nat := 0x9482ED1FC0EEB9CAFC4984625CCFC23F65032149E0E144ADA024181535A0F38EEB9FCFF3C2C947DAE69B4C634573A81C
+def ecdh384_r : Nat := 0x41CB0779B4BDB85D47846725FBEC3C9430FAB46CC8DC5060855CC9BDA0AA2942E0308312916B8ED2960E4BD55A7448FC
+def ecdh384_grx : Nat := 0xE558DBEF53EECDE3D3FCCFC1AEA08A89A987475D12FD950D83CFA41732BC509D0D1AC43A0336DEF96FDA41D0774A3571
+def ecdh384_gry : Nat := 0xDCFBEC7AACF3196472169E838430367F66EEBE3C6E70C416DD5F0C68759DD1FFF83FA40142209DFF5EAAD96DB9E6386C
+def ecdh384_girx : Nat := 0x11187331C279962D93D604243FD592CB9D0A926F422E47187521287E7156C5C4D603135569B9E9D09CF5D4A270F59746
+def ecdh384_giry : Nat := 0xA2A9F38EF5CAFBE2347CF7EC24BDD5E624BC93BFA82771F40D1B65D06256A852C983135D4669F8792F2C1D55718AFBB4
+
+-- RFC 5903 8.3: secp521r1.
+def ecdh521_i : Nat := 0x0037ADE9319A89F4DABDB3EF411AACCCA5123C61ACAB57B5393DCE47608172A095AA85A30FE1C2952C6771D937BA9777F5957B2639BAB072462F68C27A57382D4A52
+def ecdh521_gix : Nat := 0x0015417E84DBF28C0AD3C278713349DC7DF153C897A1891BD98BAB4357C9ECBEE1E3BF42E00B8E380AEAE57C2D107564941885942AF5A7F4601723C4195D176CED3E
+def ecdh521_giy : Nat := 0x017CAE20B6641D2EEB695786D8C946146239D099E18E1D5A514C739D7CB4A10AD8A788015AC405D7799DC75E7B7D5B6CF2261A6A7F1507438BF01BEB6CA3926F9582
+def ecdh521_r : Nat := 0x0145BA99A847AF43793FDD0E872E7CDFA16BE30FDC780F97BCCC3F078380201E9C677D600B343757A3BDBF2A3163E4C2F869CCA7458AA4A4EFFC311F5CB151685EB9
+def ecdh521_grx : Nat := 0x00D0B3975AC4B799F5BEA16D5E13E9AF971D5E9B984C9F39728B5E5739735A219B97C356436ADC6E95BB0352F6BE64A6C2912D4EF2D0433CED2B6171640012D9460F
+def ecdh521_gry : Nat := 0x015C68226383956E3BD066E797B623C27CE0EAC2F551A10C2C724D9852077B87220B6536C5C408A1D2AEBB8E86D678AE49CB57091F4732296579AB44FCD17F0FC56A
+def ecdh521_girx : Nat := 0x01144C7D79AE6956BC8EDB8E7C787C4521CB086FA64407F97894E5E6B2D79B04D1427E73CA4BAA240A34786859810C06B3C715A3A8CC3151F2BEE417996D19F3DDEA
+def ecdh521_giry : Nat := 0x01B901E6B17DB2947AC017D853EF1C1674E5CFE59CDA18D078E05D1B5242ADAA9FFC3C63EA05EDB1E13CE5B3A8E50C3EB622E8DA1B38E0BDD1F88569D6C99BAFFA43
+
+-- The generators are on their curves.
+#guard secp256r1.OnCurve secp256r1.gx secp256r1.gy
+#guard secp384r1.OnCurve secp384r1.gx secp384r1.gy
+#guard secp521r1.OnCurve secp521r1.gx secp521r1.gy
+
+/-- An RFC 5903 section 8 example: the initiator's private key i and public
+key g^i, the responder's r and g^r, and the shared x-coordinate. -/
+def ecdhExample (g : NamedGroup) (c : NistCurve) (i gix giy r grx gry girx : Nat) : Bool :=
+  let iKey := beBytes c.coordLen i
+  let rKey := beBytes c.coordLen r
+  g.group.publicKey iKey == c.encode (some (gix, giy)) &&
+  g.group.publicKey rKey == c.encode (some (grx, gry)) &&
+  g.group.agree iKey (c.encode (some (grx, gry))) == some (beBytes c.coordLen girx) &&
+  g.group.agree rKey (c.encode (some (gix, giy))) == some (beBytes c.coordLen girx)
+
+#guard ecdhExample .secp256r1 secp256r1 ecdh256_i ecdh256_gix ecdh256_giy ecdh256_r ecdh256_grx ecdh256_gry
+  ecdh256_girx
+#guard ecdhExample .secp384r1 secp384r1 ecdh384_i ecdh384_gix ecdh384_giy ecdh384_r ecdh384_grx ecdh384_gry
+  ecdh384_girx
+#guard ecdhExample .secp521r1 secp521r1 ecdh521_i ecdh521_gix ecdh521_giy ecdh521_r ecdh521_grx ecdh521_gry
+  ecdh521_girx
+-- RFC 8446 4.2.8.2: a point off the curve, a coordinate of p or more, another
+-- legacy_form, and another length are refused.
+#guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
+  (secp256r1.encode (some (ecdh256_grx, ecdh256_gry + 1))) == none
+#guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
+  (secp256r1.encode (some (ecdh256_grx + secp256r1.p, ecdh256_gry))) == none
+#guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
+  (byte 3 :: (secp256r1.encode (some (ecdh256_grx, ecdh256_gry))).tail) == none
+#guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
+  ((secp256r1.encode (some (ecdh256_grx, ecdh256_gry))).dropLast) == none
+
+/-! ## Finite field groups (RFC 7919 A; RFC 8446 4.2.8.1, 7.4.1) -/
+
+/-- RFC 7919 A: p = 2^b - 2^(b-64) + {[2^(b-130) e] + X} * 2^64 - 1, so the
+top and bottom 64 bits of each prime are ones, and p has b bits. -/
+def ffdheShape (p b : Nat) : Bool :=
+  p % 2 ^ 64 == 2 ^ 64 - 1 && p / 2 ^ (b - 64) == 2 ^ 64 - 1 && ffdheLen p == b / 8
+
+#guard ffdheShape ffdhe2048P 2048
+#guard ffdheShape ffdhe3072P 3072
+#guard ffdheShape ffdhe4096P 4096
+#guard ffdheShape ffdhe6144P 6144
+#guard ffdheShape ffdhe8192P 8192
+-- RFC 8446 4.2.8.1: 1 < Y < p-1, padded to the size of p.
+#guard !ffdhePeerOk ffdhe2048P (beBytes 256 1)
+#guard !ffdhePeerOk ffdhe2048P (beBytes 256 (ffdhe2048P - 1))
+#guard ffdhePeerOk ffdhe2048P (beBytes 256 2)
+#guard ffdhePeerOk ffdhe2048P (beBytes 256 (ffdhe2048P - 2))
+#guard !ffdhePeerOk ffdhe2048P (beBytes 255 2)
+-- Both sides of an ffdhe2048 exchange get the same 256-octet Z.
+#guard NamedGroup.ffdhe2048.group.agree (beBytes 32 12345) (NamedGroup.ffdhe2048.group.publicKey (beBytes 32 678))
+  == NamedGroup.ffdhe2048.group.agree (beBytes 32 678) (NamedGroup.ffdhe2048.group.publicKey (beBytes 32 12345))
+#guard (NamedGroup.ffdhe2048.group.agree (beBytes 32 12345)
+  (NamedGroup.ffdhe2048.group.publicKey (beBytes 32 678))).map (·.length) == some 256
 
 /-! ## Inputs the definitions refuse -/
 
