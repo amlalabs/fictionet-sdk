@@ -1536,9 +1536,14 @@ mod tests {
             }
         }
         let mut rejected = false;
-        while parser.step(Time(0), &mut piece).is_some() {
-            if parser.next().is_some_and(|out| out.is_err()) {
-                rejected = true;
+        loop {
+            let progress = parser.step(Time(0), &mut piece).is_some();
+            let mut emitted = false;
+            while let Some(out) = parser.next() {
+                emitted = true;
+                rejected |= out.is_err();
+            }
+            if rejected || (!progress && !emitted) {
                 break;
             }
         }

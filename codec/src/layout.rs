@@ -1060,7 +1060,10 @@ macro_rules! layout {
             }
 
             impl $crate::parse::Bytewise for Parser {
-                fn full(&self) -> bool { self.at >= DONE || self.out.is_some() }
+                fn full(&self) -> bool {
+                    self.at >= DONE || self.out.is_some()
+                        $( || (self.at == At::$field as usize && self.parts.$field.full()) )+
+                }
 
                 fn byte(&mut self, byte: u8) {
                     if self.full() { return; }
@@ -1079,7 +1082,15 @@ macro_rules! layout {
                 }
             }
             impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
-                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> { self.out.take() }
+                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> {
+                    if self.out.is_none() {
+                        if let Err(error) = self.settle(false) {
+                            self.at = DONE;
+                            self.out = Some(Err(error));
+                        }
+                    }
+                    self.out.take()
+                }
             }
             impl Parse for Parser {
                 type Out = $name;
@@ -1657,7 +1668,13 @@ macro_rules! layout {
                 }
             }
             impl $crate::parse::Bytewise for Parser {
-                fn full(&self) -> bool { self.at >= DONE || self.out.is_some() }
+                fn full(&self) -> bool {
+                    self.at == DONE || self.out.is_some()
+                        || (self.at == At::Tag as usize && self.head.full())
+                        $( || (self.at == At::$choice as usize && self.parts.$choice.full()) )+
+                        $( || (self.at == At::$flagged as usize && self.parts.$flagged.full()) )?
+                        $( || (self.at == At::$other as usize && self.parts.$other.full()) )?
+                }
 
                 fn byte(&mut self, byte: u8) {
                     if self.full() { return; }
@@ -1676,7 +1693,15 @@ macro_rules! layout {
                 }
             }
             impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
-                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> { self.out.take() }
+                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> {
+                    if self.out.is_none() {
+                        if let Err(error) = self.settle(false) {
+                            self.at = DONE;
+                            self.out = Some(Err(error));
+                        }
+                    }
+                    self.out.take()
+                }
             }
             impl Parse for Parser {
                 type Out = $name;

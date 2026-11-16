@@ -810,7 +810,7 @@ mod tests {
         let mut parser = Certificate::parser();
         for _ in 0..2 {
             loop {
-                assert!(parser.step(Now(11), &mut piece).is_some());
+                parser.step(Now(11), &mut piece);
                 let left = piece.len();
                 assert!(parser.step(Now(11), &mut piece).is_none());
                 assert_eq!(piece.len(), left);
