@@ -1,3 +1,5 @@
+import Charsets.Repertoire
+
 /-!
 # DER for the types X.509 and private keys use
 
@@ -53,9 +55,6 @@ application protocols to specify the manner of any permitted use.
 
 ## Remaining character-standard precision requirements
 
-The UCS predicates reject surrogates and permanent noncharacters, but do
-not yet restrict graphic characters to the assigned repertoire of the
-dated ISO/IEC 10646:2003 reference (X.680 41.6, 41.7; ISO/IEC 10646 7 b)).
 The external identifier collections referenced by some ISO/IEC 6429 control
 parameters are not checked by `csiParameters`. Its decimal separator form
 does not specify other application-defined separator conventions (5.4.2 b)).
@@ -774,15 +773,6 @@ def OidContent (c : Bytes) (arcs : List Nat) : Prop :=
   ∃ g gs, c = (g :: gs).flatten ∧ (∀ x, x ∈ g :: gs → SubidGroup x) ∧
     arcs = firstArcs (base128Value g) ++ gs.map base128Value
 
-/-- ISO/IEC 10646 scalar values: code points up to 10FFFF, surrogates
-excluded (ISO/IEC 10646 clause 9 code space; Annex D for UTF-8). -/
-def IsScalar (ch : Nat) : Prop := ch ≤ 0x10FFFF ∧ ¬ (0xD800 ≤ ch ∧ ch ≤ 0xDFFF)
-
-/-- ISO/IEC 10646:2003 7 a) and 8 permanently reserve the last two code
-positions of every plane and FDD0 to FDEF. These are not coded characters. -/
-def IsNoncharacter (ch : Nat) : Prop :=
-  ch % 0x10000 = 0xFFFE ∨ ch % 0x10000 = 0xFFFF ∨ (0xFDD0 ≤ ch ∧ ch ≤ 0xFDEF)
-
 /-- The UTF-8 octets of a scalar value in the smallest number of octets
 (X.690 8.23.10; ISO/IEC 10646 Annex D, the same form as RFC 3629 3). -/
 def utf8Encode (ch : Nat) : List Nat :=
@@ -1052,13 +1042,13 @@ inductive UcsControlContent : List Nat → Prop where
   | fill {pre post} : UcsControlContent (pre ++ post) →
       UcsControlContent (pre ++ [0] ++ post)
 
-/-- PrintableString characters (X.680 41.4 Table 10). -/
-def IsPrintable (ch : Nat) : Prop :=
-  (0x41 ≤ ch ∧ ch ≤ 0x5A) ∨ (0x61 ≤ ch ∧ ch ≤ 0x7A) ∨ (0x30 ≤ ch ∧ ch ≤ 0x39) ∨
-  ch ∈ [0x20, 0x27, 0x28, 0x29, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x3A, 0x3D, 0x3F]
-
 /-- Contents of each restricted string type and the characters they carry.
-All are primitive in DER (X.690 10.2). -/
+All are primitive in DER (X.690 10.2). The repertoires are those of the
+`Charsets` package: the tables of X.680 41, and for the ISO/IEC 10646 types
+the code positions ISO/IEC 10646:2003 allocates (`Charsets.IsUcs`; X.680
+41.6, 41.7 and ISO/IEC 10646:2003 7 b)). An allocated position is a scalar
+value and is not one of the permanently reserved positions
+(`Charsets.IsUcs.scalar`). -/
 def StringContent : StringKind → Bytes → List Nat → Prop
   -- X.690 8.23.10: ISO/IEC 10646 Annex D in the fewest octets, with no
   -- announcers or escape sequences. Unlike 8.23.9, this clause does not
@@ -1067,34 +1057,34 @@ def StringContent : StringKind → Bytes → List Nat → Prop
   -- select the meaning or grammar of such control functions.
   | .utf8, c, chars =>
     c.map UInt8.toNat = chars.flatMap utf8Encode ∧
-    (∀ ch, ch ∈ chars → IsScalar ch ∧ ¬ IsNoncharacter ch) ∧ NoEscapeSequence chars
+    (∀ ch, ch ∈ chars → Charsets.IsUcs ch) ∧ NoEscapeSequence chars
   -- X.680 41.2 Table 9: digits and SPACE; X.690 8.23.4: coded as in
   -- VisibleString; Table 3: no escape sequences.
   | .numeric, c, chars =>
-    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → (0x30 ≤ ch ∧ ch ≤ 0x39) ∨ ch = 0x20
+    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → Charsets.IsNumeric ch
   -- X.680 41.4 Table 10; X.690 8.23.4; Table 3: no escape sequences.
   | .printable, c, chars =>
-    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → IsPrintable ch
+    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → Charsets.IsPrintable ch
   -- TeletexString values are not lists of numbers; see `TeletexContent`.
   | .teletex, _, _ => False
   -- X.680 41 Table 8: registrations 1 and 6, SPACE and DELETE, so 00 to 7F;
   -- X.690 Table 3: explicit escape sequences not allowed.
   | .ia5, c, chars =>
-    chars = c.map UInt8.toNat ∧ (∀ ch, ch ∈ chars → ch < 0x80) ∧ NoEscapeSequence chars
+    chars = c.map UInt8.toNat ∧ (∀ ch, ch ∈ chars → Charsets.IsIa5 ch) ∧ NoEscapeSequence chars
   -- X.680 41 Table 8: registration 6 and SPACE, so 20 to 7E; Table 3.
   | .visible, c, chars =>
-    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → 0x20 ≤ ch ∧ ch ≤ 0x7E
+    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → Charsets.IsVisible ch
   -- X.690 8.23.7: four-octet canonical form, no added signature, 8.23.9.
   -- FEFF, including at the start, is a character (ISO/IEC 10646:2003 H).
   | .universal, c, chars =>
     c.map UInt8.toNat =
       chars.flatMap (fun ch => [ch / 16777216, ch / 65536 % 256, ch / 256 % 256, ch % 256]) ∧
-    (∀ ch, ch ∈ chars → IsScalar ch ∧ ¬ IsNoncharacter ch) ∧
+    (∀ ch, ch ∈ chars → Charsets.IsUcs ch) ∧
     UcsControlContent chars
-  -- X.690 8.23.8: two-octet BMP form, no signature, 8.23.9.
+  -- X.690 8.23.8: two-octet BMP form, no signature, 8.23.9; X.680 41.15.
   | .bmp, c, chars =>
     c.map UInt8.toNat = chars.flatMap (fun ch => [ch / 256, ch % 256]) ∧
-    (∀ ch, ch ∈ chars → ch < 0x10000 ∧ IsScalar ch ∧ ¬ IsNoncharacter ch) ∧
+    (∀ ch, ch ∈ chars → Charsets.IsBmp ch) ∧
     UcsControlContent chars
 
 /-! ## TeletexString contents (X.690 8.23.5)

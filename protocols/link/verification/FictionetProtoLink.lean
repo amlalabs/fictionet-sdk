@@ -302,15 +302,6 @@ axiom core.option.Option.filter
   core.ops.function.FnOnce P T Bool) :
   Option T → P → Result (Option T)
 
-/-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
-axiom core.option.OptionShared0T.copied
-  {T : Type _} (markerCopyInst : core.marker.Copy T) :
-  Option T → Result (Option T)
-
 /-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
@@ -363,21 +354,6 @@ def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
   clone := core.result.Result.Insts.CoreCloneClone.clone cloneCloneInst
     cloneCloneInst1
 }
-
-/-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first"]
-axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
-
-/-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_chunk]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_chunk"]
-axiom core.slice.Slice.first_chunk
-  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
 
 /-- [fictionet_proto_link::arp::HARDWARE_ETHERNET]
     Source: 'protocols/link/src/arp.rs'

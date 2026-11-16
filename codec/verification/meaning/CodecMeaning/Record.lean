@@ -24,12 +24,6 @@ open fictionet_codec CodecInputProofs Library Wire
 
 namespace CodecMeaning
 
-/-- The parser of a layout, as a `Parser`. -/
-def layoutParser {T α ε P W LE : Type} (L : layout.Layout T α ε P W LE) : Parser P α LE where
-  bytes := L.parseBytewiseInst
-  next := L.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
-  stop := L.parseParseInst.end
-
 /-- One field of a struct: its wire type's layout, what its part reads,
 how the part's refusal becomes the struct's, what the field sets among the
 fields read so far, its rule (the refusal of the first rule that fails, or
@@ -92,6 +86,7 @@ def endWith (f : Field E S PT) (cut : E) (rest : S → Ending F E) (seen : S)
     | some e => .refuse e
     | none => rest (f.set seen v)
   | .refuse e => .refuse (f.into e)
+  | .refuseAfter e => .refuse (f.into e)
   | .nothing => if untouched then .nothing else .refuse cut
 
 /-- What ending the input gives once the fields `fs` are left, none of them
@@ -1121,6 +1116,7 @@ def LoopEnds (W : layout.Writes F Wi E S PT V) (fs : List (Field E S PT)) (value
   | .nothing => ∃ R1, layout.Record.settle_loop W.FieldsInst d R true true (.Ok ()) =
       ok (tup R1 (.Ok ())) ∧ R1.at.val ≠ fs.length ∧ R1.out = none ∧
       ∃ R2, (recordParser W).next R1 = ok (none, R2)
+  | .refuseAfter _ => False
 
 /-- Ending the input inside field `i`, whose part ends with `e`: the loop
 of `end` settles the field, then the fields after it on no bytes. -/
@@ -1142,13 +1138,16 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
   cases e with
   | refuse x =>
     simp only [endWith, LoopEnds]
-    rcases he with ⟨p1, hs⟩ | ⟨p1, p2, hs, hn⟩
-    · refine ⟨{ R with parts := f.put R.parts p1 }, loop_refused _ d R _ true _ (by omega) ?_⟩
-      rw [hset]
-      simp [settleAt, field_stop_err f hlaws _ p1 x _ _ hs]
-    · refine ⟨{ R with parts := f.put R.parts p2 }, loop_refused _ d R _ true _ (by omega) ?_⟩
-      rw [hset]
-      simp [settleAt, field_stop_next_err f hlaws _ p1 p2 x _ _ hs hn]
+    obtain ⟨p1, hs⟩ := he
+    refine ⟨{ R with parts := f.put R.parts p1 }, loop_refused _ d R _ true _ (by omega) ?_⟩
+    rw [hset]
+    simp [settleAt, field_stop_err f hlaws _ p1 x _ _ hs]
+  | refuseAfter x =>
+    simp only [endWith, LoopEnds]
+    obtain ⟨p1, p2, hs, hn⟩ := he
+    refine ⟨{ R with parts := f.put R.parts p2 }, loop_refused _ d R _ true _ (by omega) ?_⟩
+    rw [hset]
+    simp [settleAt, field_stop_next_err f hlaws _ p1 p2 x _ _ hs hn]
   | nothing =>
     obtain ⟨p1, p2, hs, hn⟩ := he
     by_cases hu : ((R.used = 0#usize) && (R.at = 0#usize)) = true
@@ -1254,6 +1253,7 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
         | value w =>
           rintro ⟨R1, hR1, hR1a, hR1v⟩
           exact ⟨R1, by rw [loop_moved _ d R _ true true (by omega) hs1]; exact hR1, hR1a, hR1v⟩
+        | refuseAfter x => exact fun hf => hf.elim
         | nothing =>
           rintro ⟨R1, hR1, hR1a, hR1o, hR1n⟩
           exact ⟨R1, by rw [loop_moved _ d R _ true true (by omega) hs1]; exact hR1, hR1a, hR1o,
@@ -1272,7 +1272,8 @@ theorem Shape.ends_of_loop (d : Usize) (hd : W.FieldsInst.DONE = ok d)
   cases en with
   | refuse x =>
     obtain ⟨R1, hl⟩ := hl
-    exact Or.inl ⟨R1, by rw [hstop]; exact settle_refused _ R R1 true d x hd (by omega) hl⟩
+    exact ⟨R1, by rw [hstop]; exact settle_refused _ R R1 true d x hd (by omega) hl⟩
+  | refuseAfter x => exact hl.elim
   | value v =>
     obtain ⟨R1, hl, ha1, hv⟩ := hl
     refine ⟨_, { R1 with out := none }, by
@@ -1686,5 +1687,100 @@ theorem record_reads (W : layout.Writes F Wi E S PT V) (fs : List (Field E S PT)
   simpa [recordReads, hu, hs] using this
 
 #print axioms record_reads
+
+/-! ## A struct's parts, place by place
+
+`layout!` writes a struct's parts as nested pairs, `(A, (B, ()))`. These
+give `full_at`, `byte_at` and `run_at` at place zero and one place further
+in, so a struct's `Shape` follows by rewriting once per place. -/
+
+section Places
+
+variable {A B O Er : Type} (PP : parse.Parse A O Er) (BP : parse.Bytewise A)
+  (PI : layout.Parts B)
+
+theorem usize_sub_one_zero (a : Usize) (h : a.val = 0) : Usize.checked_sub a 1#usize = none := by
+  have hs := Usize.checked_sub_bv_spec a 1#usize
+  cases he : Usize.checked_sub a 1#usize with
+  | none => rfl
+  | some b => rw [he] at hs; scalar_tac
+
+theorem usize_sub_one_succ (a : Usize) (k : Nat) (h : a.val = k + 1) :
+    ∃ b, Usize.checked_sub a 1#usize = some b ∧ b.val = k := by
+  have hs := Usize.checked_sub_bv_spec a 1#usize
+  cases he : Usize.checked_sub a 1#usize with
+  | none => rw [he] at hs; scalar_tac
+  | some b => rw [he] at hs; exact ⟨b, rfl, by scalar_tac⟩
+
+theorem pair_full_at_zero (pt : A × B) (a : Usize) (h : a.val = 0) :
+    Pair.Insts.Fictionet_codecLayoutParts.full_at PP BP PI pt a = BP.full pt.1 := by
+  obtain ⟨p, q⟩ := pt
+  simp [Pair.Insts.Fictionet_codecLayoutParts.full_at, lift, usize_sub_one_zero a h]
+
+theorem pair_full_at_succ (pt : A × B) (a : Usize) (k : Nat) (h : a.val = k + 1) :
+    ∃ b : Usize, b.val = k ∧
+      Pair.Insts.Fictionet_codecLayoutParts.full_at PP BP PI pt a = PI.full_at pt.2 b := by
+  obtain ⟨b, hb, hbv⟩ := usize_sub_one_succ a k h
+  obtain ⟨p, q⟩ := pt
+  exact ⟨b, hbv, by simp [Pair.Insts.Fictionet_codecLayoutParts.full_at, lift, hb]⟩
+
+theorem pair_byte_at_zero (pt : A × B) (a : Usize) (x : U8) (h : a.val = 0) :
+    Pair.Insts.Fictionet_codecLayoutParts.byte_at PP BP PI pt a x =
+      Std.bind (BP.byte pt.1 x) (fun p => ok (p, pt.2)) := by
+  obtain ⟨p, q⟩ := pt
+  simp [Pair.Insts.Fictionet_codecLayoutParts.byte_at, lift, usize_sub_one_zero a h]
+
+theorem pair_byte_at_succ (pt : A × B) (a : Usize) (x : U8) (k : Nat) (h : a.val = k + 1) :
+    ∃ b : Usize, b.val = k ∧
+      Pair.Insts.Fictionet_codecLayoutParts.byte_at PP BP PI pt a x =
+        Std.bind (PI.byte_at pt.2 b x) (fun q => ok (pt.1, q)) := by
+  obtain ⟨b, hb, hbv⟩ := usize_sub_one_succ a k h
+  obtain ⟨p, q⟩ := pt
+  exact ⟨b, hbv, by simp [Pair.Insts.Fictionet_codecLayoutParts.byte_at, lift, hb]⟩
+
+theorem pair_run_at_zero (pt : A × B) (a : Usize) (bytes : Slice U8) (used limit : Usize)
+    (h : a.val = 0) :
+    Pair.Insts.Fictionet_codecLayoutParts.run_at PP BP PI pt a bytes used limit =
+      Std.bind (layout.run_part BP pt.1 bytes used limit) (fun np => ok (np.1, (np.2, pt.2))) := by
+  obtain ⟨p, q⟩ := pt
+  simp only [Pair.Insts.Fictionet_codecLayoutParts.run_at, lift, usize_sub_one_zero a h, bind_ok]
+  congr 1
+
+theorem pair_run_at_succ (pt : A × B) (a : Usize) (bytes : Slice U8) (used limit : Usize)
+    (k : Nat) (h : a.val = k + 1) :
+    ∃ b : Usize, b.val = k ∧
+      Pair.Insts.Fictionet_codecLayoutParts.run_at PP BP PI pt a bytes used limit =
+        Std.bind (PI.run_at pt.2 b bytes used limit) (fun nq => ok (nq.1, (pt.1, nq.2))) := by
+  obtain ⟨b, hb, hbv⟩ := usize_sub_one_succ a k h
+  obtain ⟨p, q⟩ := pt
+  exact ⟨b, hbv, by
+    simp only [Pair.Insts.Fictionet_codecLayoutParts.run_at, lift, hb, bind_ok]
+    congr 1⟩
+
+/-- A struct's `run_at` takes its pair's result apart and puts it back. -/
+theorem bind_pair_ok {X Y : Type} (x : Result (X × Y)) :
+    (do let (i, p) ← x; ok (i, p)) = x := by
+  exact (congrArg (Std.bind x) (funext fun ip => by cases ip; rfl)).trans (Std.bind_pure x)
+
+/-- `COVERED` shifts zero bits: a struct with no `covers` has none. -/
+theorem zero_shl_u32 (y : U32) (hy : y.val < 64) : 0#u64 <<< y = ok 0#u64 := by
+  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.ShiftLeft_spec 0#u64 y _ hy rfl)
+  rw [hz]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  rw [hzv.1]
+  simp
+
+/-- `settle_field` tests the place against a cast of an `isize` literal. -/
+theorem at_place (a : Usize) (x : Isize) (n : Nat) (hx : x.val = n) (hn : n < 2 ^ 32) :
+    (a = IScalar.hcast .Usize x) ↔ a.val = n := by
+  rw [UScalar.eq_equiv, IScalar.hcast_val_eq, hx]
+  have hb : (n : Int) < 2 ^ UScalarTy.Usize.numBits := by
+    rcases System.Platform.numBits_eq with h | h <;>
+      simp [UScalarTy.numBits, h] <;> omega
+  rw [Int.emod_eq_of_lt (by omega) hb]
+  simp
+
+end Places
 
 end CodecMeaning

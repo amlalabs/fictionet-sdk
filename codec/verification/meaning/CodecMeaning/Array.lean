@@ -201,7 +201,7 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
         simp only [he, ↓reduceIte, Parser.Ends, arrayParser,
           parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end, ht.given, h0,
           Bool.false_eq_true]
-        exact Or.inl ⟨t, rfl⟩
+        exact ⟨t, rfl⟩
     · simp only [hl, ↓reduceIte] at hf
       obtain ⟨t, hft, hg, ho, hheld⟩ := hf
       have hlong : N.val ≤ l.length := by omega
@@ -216,4 +216,36 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
       simp [hheld]
 
 #print axioms array_reads
+
+/-- `arrayParser` is the parser of `ReadArray`'s `Parse` and `Bytewise`
+instances, as combinators take it. -/
+theorem array_of_parse : arrayParser N =
+    Parser.ofParse (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
+      (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) := rfl
+
+/-- Ending the input never completes a `ReadArray` value. -/
+theorem array_no_end_value (l : Bytes) : (arrayReads N l).NoEndValue := by
+  unfold arrayReads
+  split
+  · trivial
+  · split <;> trivial
+
+/-- `ReadArray`'s `end` changes nothing, so ending it again is fine. -/
+theorem array_ends_again : (arrayParser N).EndsAgain := by
+  intro s s2 h
+  simp only [arrayParser, parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end] at h ⊢
+  split at h
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    simp [*]
+  · split at h
+    · simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      simp [*]
+    · simp at h
+
+/-- `ReadArray`'s `reset` gives its start state. -/
+theorem array_reset (s : parse.ReadArray N) :
+    parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset s = parse.ReadArray.new N :=
+  rfl
 
