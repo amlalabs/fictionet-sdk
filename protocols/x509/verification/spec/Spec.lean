@@ -2473,6 +2473,67 @@ theorem NameMatching.valueMatch_symm (M : NameMatching) (o : Oid) (v w : Der)
     · simp only [hd, ↓reduceIte] at h ⊢
       exact M.otherSymm o v w h
 
+/-- A string value has one kind and one content. -/
+theorem Str.der_injective {s t : Str} (h : s.der = t.der) : s = t := by
+  obtain ⟨k, c⟩ := s
+  obtain ⟨k', c'⟩ := t
+  unfold Str.der tU at h
+  injection h with htag hcontent
+  injection htag with _ hnum
+  have hk : k = k' := by
+    cases k <;> cases k' <;> first | rfl | (simp [StrKind.tagNum] at hnum)
+  subst hk
+  subst hcontent
+  rfl
+
+/-- Only the DirectoryString kinds transcode. -/
+theorem NameMatching.transcode_kind (M : NameMatching) {s : Str} {a : List Nat}
+    (h : M.transcode s = some a) : s.kind.isDirectoryString := by
+  unfold NameMatching.transcode at h
+  cases hk : s.kind <;> simp only [hk, reduceCtorEq] at h <;>
+    simp only [StrKind.isDirectoryString]
+
+/-- Matching of attribute values is transitive. -/
+theorem NameMatching.valueMatch_trans (M : NameMatching) (o : Oid) (u v w : Der)
+    (huv : M.valueMatch o u v) (hvw : M.valueMatch o v w) : M.valueMatch o u w := by
+  unfold NameMatching.valueMatch at huv hvw ⊢
+  by_cases ho : o = oidDomainComponent ∨ o = oidEmailAddress
+  · simp only [ho, ↓reduceIte] at huv hvw ⊢
+    obtain ⟨a, b, hu, hv, hab⟩ := huv
+    obtain ⟨b', c, hv', hw, hbc⟩ := hvw
+    have hb : b = b' := by
+      have := Str.der_injective (hv.symm.trans hv')
+      injection this
+    subst hb
+    exact ⟨a, c, hu, hw, hab.trans hbc⟩
+  · simp only [ho, ↓reduceIte] at huv hvw ⊢
+    have strings : ∀ {x y : Der}, (∃ s t : Str, x = s.der ∧ y = t.der ∧ M.stringMatch s t) →
+        IsDirectoryStringValue x ∧ IsDirectoryStringValue y := by
+      rintro x y ⟨s, t, hx, hy, a, b, ha, hb, _⟩
+      exact ⟨⟨s, hx, M.transcode_kind ha⟩, ⟨t, hy, M.transcode_kind hb⟩⟩
+    by_cases hd : IsDirectoryStringValue u ∨ IsDirectoryStringValue v
+    · simp only [hd, ↓reduceIte] at huv
+      have hdv := (strings huv).2
+      have hdu := (strings huv).1
+      simp only [hdv, true_or, ↓reduceIte] at hvw
+      simp only [hdu, true_or, ↓reduceIte]
+      obtain ⟨s, t, hu, hv, a, b, ha, hb, hab⟩ := huv
+      obtain ⟨t', r, hv', hw, b', c, hb', hc, hbc⟩ := hvw
+      have ht : t = t' := Str.der_injective (hv.symm.trans hv')
+      subst ht
+      rw [hb] at hb'
+      cases hb'
+      exact ⟨s, r, hu, hw, a, c, ha, hc, hab.trans hbc⟩
+    · simp only [hd, ↓reduceIte] at huv
+      have hnu : ¬ IsDirectoryStringValue u := fun h => hd (.inl h)
+      have hnv : ¬ IsDirectoryStringValue v := fun h => hd (.inr h)
+      by_cases hdw : IsDirectoryStringValue w
+      · simp only [hdw, or_true, ↓reduceIte] at hvw
+        exact absurd (strings hvw).1 hnv
+      · simp only [hnv, hdw, or_self, ↓reduceIte] at hvw
+        simp only [hnu, hdw, or_self, ↓reduceIte]
+        exact M.otherTrans o u v w huv hvw
+
 /-- 7.1: "Two naming attributes match if the attribute types are the same
 and the values of the attributes are an exact match after processing with
 the string preparation algorithm." -/
