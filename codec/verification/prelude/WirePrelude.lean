@@ -178,6 +178,34 @@ theorem leBytes_leNat (l : Bytes) : leBytes l.length (leNat l) = l := by
     rw [byte_val]
     omega
 
+/-! ## One byte of a number -/
+
+/-- Byte `i` of a number written big-endian in `w` bytes holds the digit of
+`256 ^ (w - 1 - i)`. -/
+theorem beBytes_getElem? (w n i : Nat) (h : i < w) :
+    (beBytes w n)[i]? = some (byte (n / 256 ^ (w - 1 - i))) := by
+  induction w generalizing i with
+  | zero => omega
+  | succ w ih =>
+    cases i with
+    | zero => simp [beBytes]
+    | succ j =>
+      rw [beBytes, List.getElem?_cons_succ, ih j (by omega),
+        show w + 1 - 1 - (j + 1) = w - 1 - j by omega]
+
+/-- Byte `i` of a number written little-endian holds the digit of
+`256 ^ i`. -/
+theorem leBytes_getElem? (w n i : Nat) (h : i < w) :
+    (leBytes w n)[i]? = some (byte (n / 256 ^ i)) := by
+  induction w generalizing n i with
+  | zero => omega
+  | succ w ih =>
+    cases i with
+    | zero => simp [leBytes]
+    | succ j =>
+      rw [leBytes, List.getElem?_cons_succ, ih (n / 256) j (by omega), Nat.div_div_eq_div_mul,
+        pow_succ', Nat.mul_comm]
+
 /-! ## Spans -/
 
 /-- The bytes from position `start` up to, not including, position `stop`. -/
