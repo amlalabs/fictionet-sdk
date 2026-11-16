@@ -76,11 +76,11 @@ theorem drop_reason_eq (a b : DropReason) :
 
 theorem config_eq (a b : Config) :
     Decides (Config.Insts.CoreCmpPartialEqConfig.eq a b) (a = b) := by
-  rcases a with ⟨rb, lo, hi, ru, rc⟩
-  rcases b with ⟨rb', lo', hi', ru', rc'⟩
+  rcases a with ⟨rb, cap, lo, hi, ru, rc⟩
+  rcases b with ⟨rb', cap', lo', hi', ru', rc'⟩
   simp only [Decides, Config.Insts.CoreCmpPartialEqConfig.eq, Config.mk.injEq]
   by_cases h1 : lo = lo' <;> by_cases h2 : hi = hi' <;> by_cases h3 : ru = ru' <;>
-    by_cases h4 : rc = rc' <;> simp_all
+    by_cases h4 : rc = rc' <;> by_cases h5 : rb = rb' <;> simp_all
 
 end UdpDerived
 
