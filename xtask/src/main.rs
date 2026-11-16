@@ -119,7 +119,7 @@ fn help() -> io::Result<()> {
         $CARGO_TARGET_DIR/aeneas-cache/<crate>/.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
-        CHARON defaults to /home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon\n\
+        CHARON defaults to /home/souvik/tools/aeneas-xcrate/bin/charon\n\
         AENEAS defaults to /home/souvik/tools/aeneas-xcrate (installation directory or executable),\n\
         the build that has -external-crate.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
@@ -581,7 +581,7 @@ fn translate_in(
     crates: &[Translation],
 ) -> io::Result<()> {
     let charon = env::var_os("CHARON").map_or_else(
-        || PathBuf::from("/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon"),
+        || PathBuf::from("/home/souvik/tools/aeneas-xcrate/bin/charon"),
         PathBuf::from,
     );
     let aeneas = env::var_os("AENEAS").map_or_else(
