@@ -398,7 +398,9 @@ theorem lookup_refines {P B : Type} {N M : Usize} (ip : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) (a : UdpSpec.State)
     (hrel : BoundRel s.bindings a.bound) (address : Address) (p : U16) :
     ∃ r, Udp.lookup ip asRef s address p = ok r ∧
-      rowBinding s.bindings r = UdpSpec.lookup a (addr address) p.val := by
+      rowBinding s.bindings r = UdpSpec.lookup a (addr address) p.val ∧
+      ∀ i, r = some i → ∃ (hi : i.val < s.bindings.rows.val.length) (k : Binding),
+        TableProofs.keyOf s.bindings.rows.val[i.val] = some k := by
   have hexact : ∀ b : UdpSpec.Binding, (b.address == some (addr address) && b.port.val == p.val)
       = true ↔ b = binding ⟨some address, p⟩ := by
     intro b
@@ -424,11 +426,14 @@ theorem lookup_refines {P B : Type} {N M : Usize} (ip : Ip P)
   | some i =>
     obtain ⟨h, hk⟩ := hs1 i rfl
     have hm : binding ⟨some address, p⟩ ∈ a.bound := (hrel.1 _).mp ⟨i.val, h, hk⟩
-    refine ⟨some i, rfl, ?_⟩
-    rw [e1]
-    simp [hm]
+    refine ⟨some i, rfl, ?_, fun j hj => ?_⟩
+    · rw [e1]
+      simp [hm]
+    · cases hj; exact ⟨h, _, hk⟩
   | none =>
-    refine ⟨r2, hr2, ?_⟩
+    refine ⟨r2, hr2, ?_, fun j hj => ?_⟩
+    swap
+    · obtain ⟨h, hk⟩ := hs2 j hj; exact ⟨h, _, hk⟩
     rw [e2]
     have : binding ⟨some address, p⟩ ∉ a.bound := by
       intro hm
