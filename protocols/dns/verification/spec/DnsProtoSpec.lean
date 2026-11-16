@@ -59,7 +59,7 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 8659 4.1 | CAA tag has nonzero length and only ASCII letters/digits | `decodeExtension` |
 | 9460 2.2 | SVCB/HTTPS target is uncompressed; parameter envelopes fit and keys strictly increase | `decodeExtension`, `decodeRDataNames`, `svcParams` |
 | 8945 4.2 | TSIG algorithm name is uncompressed; MAC and other-data lengths delimit their fields | `decodeExtension`, `decodeRDataNames`, `expectEnd` |
-| 6891 5 | Do not generate deprecated binary labels | `readLabels`, `Encodes` |
+| 6891 5 | Never generate or pass binary labels: a received label with a reserved tag (0x40-0xBF) fails decoding, so no decoded message carries one on; an encoded message must decode | `readLabels` (receive and pass), `Encodes` (generate) |
 | 6891 6.1.1 | OPT only in additional, at most one, root owner; TSIG/SIG(0) last | `decodeRecord`, `plainRRs`, `optCount`, `decodeWith`, `SenderRules` |
 | 6891 6.1.1 | Query OPT requires response OPT; duplicate query OPT requires FORMERR | `ResponseTo`, `MustReplyFormErr`, `FormErrReply` |
 | 6891 6.1.1, 6.2.1 | Never cache, forward, load or store OPT as ordinary DNS data | `Storable`, `CacheEntry`, `OptNotForwarded`, `ZoneStructure` |
@@ -78,8 +78,8 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 7766 5 | Respond on the query transport and the same TCP connection | `ResponseTransportOk` |
 | 7766 6.2.1 | Never reuse an in-flight ID on a TCP connection | `MayIssueOnConnection` |
 | 7766 6.2.1.1 | Accept pipelined TCP queries | `deframe`, `PipelinedQueriesHandled` |
-| 7766 6.2.2 | Minimize concurrent connections to each server | `ConcurrentConnectionsMinimized` |
-| 7766 6.2.3 | Minimize established-session idle time to each server | `ClientIdleTimeMinimized` |
+| 7766 6.2.2 | Clients minimize concurrent connections to each server | Engine state rule in `DnsEngineSpec`: `ServiceOne.open` opens only when `hasConnection` and `hasOpening` are false |
+| 7766 6.2.3 | Clients minimize the idle time of established sessions to each server | Engine state rule in `DnsEngineSpec`: `Transition.tick` ends in `closeIdle`, which closes client sessions where `idleDue` holds; `Establishment` |
 | 7766 6.2.4 | Never send pending replies after session close/interruption | `SessionUnavailable`, `ResponseTransportOk` |
 | 7766 7 | Process out-of-order responses; match connection and ID, plus every question field if present | `ResponseMatches`, `MatchOnConnection`, `TcpResponseStep` |
 | 7766 8 | Never close solely because a TCP read is incomplete | `deframe`, `TcpCloseAllowed` |
@@ -2491,40 +2491,21 @@ server connection limit, so this is a capability, not unlimited acceptance. -/
 def TcpServerSchedulingRecommended (blocksOtherWork supportsMultiple : Bool) : Prop :=
   blocksOtherWork = false ∧ supportsMultiple = true
 
-/-- RFC 7766 6.2.2: the client's connection minimization obligation for one
-server and a fixed workload. `feasible` describes the connection counts
-achievable under the actual workload and operational constraints, including
-zone transfers and protocols layered on TCP. It must include every feasible
-alternative, not just the chosen count. Minimizing over that set expresses
-the operational objective without inventing a universal numeric limit.
-This boundary obligation is separate from the one-connection recommendation;
-the wire format alone cannot establish feasibility or optimality. -/
-def ConcurrentConnectionsMinimized (feasible : Nat → Prop) (chosen : Nat) : Prop :=
-  feasible chosen ∧ ∀ alternative, feasible alternative → chosen ≤ alternative
-
-/-- RFC 7766 6.2.3: the client's idle-time minimization obligation for one
-server's established session. `feasible` contains all achievable idle
-durations for the same workload, measured in the same clock units, respecting
-any negotiated timeout and operational constraints. The chosen duration is
-feasible and no feasible duration is shorter. This states the minimization
-objective; it does not turn the recommended immediate close into a MUST or
-choose a timeout that the RFC leaves to the deployment. -/
-def ClientIdleTimeMinimized (feasible : Nat → Prop) (chosen : Nat) : Prop :=
-  feasible chosen ∧ ∀ alternative, feasible alternative → chosen ≤ alternative
-
-example : ConcurrentConnectionsMinimized (fun n => 1 ≤ n) 1 ∧
-    ¬ ConcurrentConnectionsMinimized (fun n => 1 ≤ n) 2 := by
-  constructor
-  · exact ⟨by decide, fun _ h => h⟩
-  · intro h
-    exact (by decide : ¬ (2 ≤ 1)) (h.2 1 (by decide))
-
-example : ClientIdleTimeMinimized (fun ms => 5000 ≤ ms) 5000 ∧
-    ¬ ClientIdleTimeMinimized (fun ms => 5000 ≤ ms) 5001 := by
-  constructor
-  · exact ⟨by decide, fun _ h => h⟩
-  · intro h
-    exact (by decide : ¬ (5001 ≤ 5000)) (h.2 5000 (by decide))
+/- RFC 7766 6.2.2 and 6.2.3: "DNS clients MUST take care to minimize the
+number of concurrent TCP connections made to any individual server" and
+"MUST take care to minimise the idle time of established DNS-over-TCP
+sessions made to any individual server". The RFC gives neither a number nor
+an optimum, and both rules are about client connection state across
+messages, so the engine spec states them as transition rules
+(engines/dns/verification/DnsEngineSpec.lean). There, `ServiceOne.open`
+opens a connection to a server only when `hasConnection` and `hasOpening`
+are both false: no client connection to it and no pending open to it.
+Every `Transition.tick` ends in `closeIdle`, which closes each client
+session for which `idleDue` holds: no outstanding work and its idle timeout
+elapsed. That timeout is zero unless one was negotiated, and
+`Establishment` admits sessions only with none negotiated. The concrete
+recommended decisions are ConcurrentConnectionsRecommended,
+ConnectionReuseRecommended and ClientIdleCloseRecommended. -/
 
 /-- RFC 7766 6.2.4: "DNS clients SHOULD retry unanswered queries if the
 connection closes before receiving all outstanding responses." The
