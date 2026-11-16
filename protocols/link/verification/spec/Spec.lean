@@ -17,8 +17,11 @@ Sources:
   Ethernet form of the link-layer address option, multicast mapping).
 * RFC 4861 section 4 (Neighbor Discovery message and option formats), with
   the validity checks of sections 6.1, 7.1 and 8.1, the option rules of
-  section 9 and the field limits of section 6.2.1, which say which messages
-  are valid and what a sender must put in the fields.
+  section 9, the field limits of section 6.2.1, the flag rules of sections
+  7.2.4 and 7.2.6, the Redirect rules of sections 8.2 and 8.3 and the
+  link-local prefix rule of section 6.3.4, which say which messages are
+  valid, which options a receiver acts on and what a sender must put in the
+  fields.
 * RFC 4443 section 2.3 and RFC 8200 section 8.1 (the ICMPv6 checksum and
   pseudo-header), RFC 4291 sections 2.4, 2.5.2, 2.5.6 and 2.7.1 (the address
   kinds the ND checks name), RFC 8200 section 5 (the 1280-octet minimum MTU
@@ -99,8 +102,12 @@ byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
   state, such as section 6.3.4's MTU handling): these relate messages to a
   node's state over time, which is the job of the ND engine's spec. This
   file states every rule decidable on one message, its IP fields, and the
-  facts the checks name (the interface's assigned addresses, the host's
-  first hop for a destination, the solicitation being answered).
+  facts the checks name (the node's role, the interface's assigned
+  addresses and those under Duplicate Address Detection, the host's first
+  hop for a destination, the solicitation being answered, the packet that
+  triggered a Redirect and the target's link-layer address). That includes
+  section 6.3.4's rule that a host ignores an on-link Prefix Information
+  option for the link-local prefix.
 * Options defined in other RFCs (RDNSS, route information, nonce, SEND
   options): not in RFC 4861. They decode as unrecognized options and are
   ignored, as section 9 requires.
@@ -580,9 +587,11 @@ def IsRequest (st : Station) (pro : Nat) (target : Bytes) (p : Packet) : Prop :=
 /-- ARP on Ethernet: the frame type is ether_type$ADDRESS_RESOLUTION
 (0x0806, RFC 826 "Packet format"; RFC 7042 appendix B). A request "is
 broadcast to all stations"; a reply goes to the requester's hardware
-address. -/
-def EthFrameFor (src : Eth.Mac) (p : Packet) (toHw : Option Bytes) (r : Eth.Request) : Prop :=
-  r.src = src ∧ r.body = .typed Eth.etherTypeArp (bytes p)
+address. The frame's source is "48.bit: Ethernet address of sender"
+("Packet format"): the sending station's own hardware address, the same
+address generation and the reply put in ar$sha. -/
+def EthFrameFor (st : Station) (p : Packet) (toHw : Option Bytes) (r : Eth.Request) : Prop :=
+  r.src.toList = st.hw ∧ r.body = .typed Eth.etherTypeArp (bytes p)
   ∧ (match toHw with
      | none => r.dst = Eth.broadcast
      | some hw => r.dst.toList = hw)
@@ -924,6 +933,11 @@ inductive Error where
   /-- Redirect whose Target Address is neither link-local nor the ICMP
   Destination Address (8.1). -/
   | badRedirectTarget
+  /-- A router received a Redirect: "A router MUST NOT update its routing
+  tables upon receipt of a Redirect" (8.2). The validity checks of 8.1 are
+  stated for hosts only ("A host MUST silently discard ..."), so a router
+  acts on no Redirect and applies none of them. -/
+  | routerReceivedRedirect
 deriving DecidableEq, Repr
 
 /-- The node's role (6.1.1 treats hosts and routers differently). -/
@@ -944,9 +958,10 @@ def brokenIf (cond : Bool) (e : Error) : List Error := if cond then [e] else []
 /-- Does the option area contain an option of type `t`? -/
 def hasOption (os : List RawOption) (t : Nat) : Bool := os.any (·.type == t)
 
-/-- The validity checks every receiver applies to an ND message of kind `k`
-(6.1.1 for routers, 6.1.2, 7.1.1, 7.1.2, 8.1), without the two that depend
-on the receiver (a host receiving RS; Redirect's first-hop check). The
+/-- The validity checks of 6.1.1 (applied by routers), 6.1.2, 7.1.1, 7.1.2
+and 8.1 (applied by hosts) to an ND message of kind `k`, without Redirect's
+first-hop check, which needs the host's state. `broken` applies them only to
+the receivers each section names. The
 message-specific checks need the fixed part and are applied only when the
 message is long enough to have one, and the option checks only when the
 option area can be read. -/
@@ -987,14 +1002,18 @@ def commonBroken (k : Kind) (ip : IpFields) (icmp : Bytes) : List Error :=
   ++ brokenIf short .tooShort
   ++ optErrs ++ specific
 
-/-- Every rule a received message of kind `k` breaks, for receiver `rx`. -/
+/-- Every rule a received message of kind `k` breaks, for receiver `rx`.
+A host discards every Router Solicitation (6.1.1: "Hosts MUST silently
+discard any received Router Solicitation Messages"; the validity list that
+follows is for routers), and a router acts on no Redirect (8.2; the list of
+8.1 is for hosts). -/
 def broken (rx : Receiver) (k : Kind) (ip : IpFields) (icmp : Bytes) : List Error :=
-  brokenIf (rx.role == .host && k == .routerSolicitation) .hostReceivedRs
-  ++ commonBroken k ip icmp
+  if rx.role = .host ∧ k = .routerSolicitation then [.hostReceivedRs] else
+  if rx.role = .router ∧ k = .redirect then [.routerReceivedRedirect] else
+  commonBroken k ip icmp
   ++ (if icmp.length < k.fixedLen then [] else
       match bodyOf k icmp with
-      | .redirect _ dest =>
-        brokenIf (rx.role == .host && rx.firstHop dest != some ip.src) .notFirstHop
+      | .redirect _ dest => brokenIf (rx.firstHop dest != some ip.src) .notFirstHop
       | _ => [])
 
 /-- The decoded message, read from bytes that pass the length and option
@@ -1068,13 +1087,34 @@ def unusableOnEthernet : Option' → Bool
   | .targetLinkAddr a => (ethLinkAddr a).isNone
   | _ => false
 
+/-- A prefix inside the link-local prefix FE80::/10 (RFC 4291 section
+2.5.6): at least 10 bits long, with link-local leading bits. -/
+def PrefixInfo.isLinkLocal (p : PrefixInfo) : Bool :=
+  p.prefixLength ≥ 10 && Nd.isLinkLocal p.prefixAddr
+
+/-- Used options a host must not act on: "For each Prefix Information option
+with the on-link flag set, a host does the following: If the prefix is the
+link-local prefix, silently ignore the Prefix Information option" (6.3.4). -/
+def mustIgnore (rx : Receiver) : Option' → Bool
+  | .prefixInfo p => rx.role == .host && p.onLink && p.isLinkLocal
+  | _ => false
+
+/-- Used options a host may choose not to act on: "a host SHOULD ignore such
+a prefix option" (4.6.2), whatever its flags. Ignoring is allowed, not
+required, since it is a SHOULD. -/
+def mayIgnore (rx : Receiver) : Option' → Bool
+  | .prefixInfo p => rx.role == .host && p.isLinkLocal
+  | _ => false
+
 /-- The allowed outcomes for a received ND message on an Ethernet link. -/
 def Receives (rx : Receiver) (ip : IpFields) (icmp : Bytes) (out : Outcome) : Prop :=
   (¬ ∃ m, Valid rx ip icmp m) ∧ out = .discard
   ∨ ∃ m, Valid rx ip icmp m ∧
       let used := usedOptions m
       let bad := used.any unusableOnEthernet
-      (out = .accept m.body (used.filter (! unusableOnEthernet ·)))
+      (∃ ign : Option' → Bool, (∀ o, ign o = true → mayIgnore rx o = true)
+        ∧ out = .accept m.body
+            (used.filter fun o => !unusableOnEthernet o && !mustIgnore rx o && !ign o))
       ∨ (bad ∧ out = .discard)
 
 /-! ### Sending (sections 4.1 to 4.6, 6.2.1, 6.2.4, 9; RFC 2464 section 6) -/
@@ -1091,8 +1131,12 @@ structure Sender where
   it). 1500 on Ethernet. -/
   linkMtu : Nat
   /-- MaxRtrAdvInterval in seconds (6.2.1), used by the Router Lifetime
-  limit; it MUST be between 4 and 1800. -/
+  limit. `Encodes` requires the 6.2.1 range of 4 to 1800 for any RA. -/
   maxRtrAdvInterval : Nat
+  /-- Addresses for which Duplicate Address Detection is in progress on the
+  sending interface ([ADDRCONF], RFC 4862): the only case in which an NS may
+  come from the unspecified address (4.3). -/
+  dadInProgress : Ip6 → Prop
 
 /-- Why a message is sent; some rules depend on it. -/
 inductive Cause where
@@ -1101,8 +1145,10 @@ inductive Cause where
   /-- An NA answering a Neighbor Solicitation with these IP source,
   IP destination and Target Address. -/
   | answers (nsSrc nsDst nsTarget : Ip6)
-  /-- A Redirect triggered by this IPv6 packet. -/
-  | redirects (trigger : Bytes)
+  /-- A Redirect triggered by the IPv6 packet `trigger`, with the target's
+  link-layer address if the router knows it (8.2: "link-layer address of the
+  target, if known"). -/
+  | redirects (trigger : Bytes) (targetMac : Option Eth.Mac)
 
 /-- The framed option octets: type, Length, body. -/
 def RawOption.bytes (o : RawOption) : Bytes := UInt8.ofNat o.type :: UInt8.ofNat o.len :: o.body
@@ -1125,11 +1171,12 @@ prefix length zero, and a Preferred Lifetime not exceeding the Valid
 Lifetime (4.6.2; 6.2.1 AdvPreferredLifetime); Redirected Header has zero
 reserved octets (4.6.3); MTU has Length 1, zero Reserved, and a nonzero
 value (4.6.4; 6.2.1 AdvLinkMTU zero means no option is sent); on Ethernet a
-link-layer address option has Length 1 and carries the interface's MAC
-address (RFC 2464 section 6). -/
-def optionSenderOk (s : Sender) (o : RawOption) : Prop :=
+link-layer address option has Length 1 and carries a 48-bit address (RFC
+2464 section 6). Which address it carries depends on the message; see
+`linkAddrOk`. -/
+def optionSenderOk (o : RawOption) : Prop :=
   o.len ≥ 1 ∧ o.len < 256 ∧ o.body.length = 8 * o.len - 2 ∧
-  (o.type = optSourceLinkAddr ∨ o.type = optTargetLinkAddr → o.len = 1 ∧ o.body = s.mac.toList)
+  (o.type = optSourceLinkAddr ∨ o.type = optTargetLinkAddr → o.len = 1 ∧ o.body.length = 6)
   ∧ (o.type = optPrefixInfo →
       o.len = 4 ∧ byteAt o.body 0 ≤ 128 ∧ byteAt o.body 1 % 64 = 0
       ∧ (∀ i, 10 ≤ i → i < 14 → byteAt o.body i = 0)
@@ -1138,6 +1185,26 @@ def optionSenderOk (s : Sender) (o : RawOption) : Prop :=
   ∧ (o.type = optRedirectedHeader → ∀ i, i < 6 → byteAt o.body i = 0)
   ∧ (o.type = optMtu → o.len = 1 ∧ byteAt o.body 0 = 0 ∧ byteAt o.body 1 = 0
       ∧ be32At o.body 2 ≠ 0)
+
+/-- The address a link-layer address option carries. Source Link-Layer
+Address "contains the link-layer address of the sender of the packet"
+(4.6.1): the interface's MAC address (RFC 2464 section 6). Target
+Link-Layer Address "contains the link-layer address of the target" (4.6.1):
+in an NA that is "the sender of the advertisement" (4.4), and in a Redirect
+it is the target's address (4.5 "The link-layer address for the target";
+8.2 "link-layer address of the target, if known"), so it appears only when
+the router knows it. 4.6.1 defines no target for RS, RA or NS, where the
+option is ignored; there only its format is fixed. -/
+def linkAddrOk (s : Sender) (cause : Cause) (k : Kind) (o : RawOption) : Prop :=
+  (o.type = optSourceLinkAddr → o.body = s.mac.toList)
+  ∧ (o.type = optTargetLinkAddr →
+      match k with
+      | .neighborAdvertisement => o.body = s.mac.toList
+      | .redirect =>
+        match cause with
+        | .redirects _ (some m) => o.body = m.toList
+        | _ => False
+      | _ => True)
 
 /-- The ICMPv6 bytes and IP fields `s` may send for a message whose fixed
 part is `body` and whose options, in the chosen order, are `opts`. -/
@@ -1153,7 +1220,7 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
   ∧ icmp.drop k.fixedLen = opts.flatMap RawOption.bytes
   ∧ fixedReservedZero k icmp
   ∧ be16At icmp 2 = checksumFor ip icmp
-  ∧ (∀ o ∈ opts, optionSenderOk s o)
+  ∧ (∀ o ∈ opts, optionSenderOk o ∧ linkAddrOk s cause k o)
   -- Hop Limit 255 (4.1 to 4.5 IP fields).
   ∧ ip.hopLimit = 255
   -- "When adding options to an ND packet, a node MUST NOT exceed the link
@@ -1172,15 +1239,20 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- Source "MUST be the link-local address assigned to the interface"
       -- (4.2).
       ∧ isLinkLocal ip.src ∧ s.assigned ip.src
+      -- MaxRtrAdvInterval "MUST be no less than 4 seconds and no greater
+      -- than 1800 seconds" (6.2.1).
+      ∧ 4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 1800
       -- AdvDefaultLifetime "MUST be either zero or between
       -- MaxRtrAdvInterval and 9000 seconds" (6.2.1).
       ∧ (lifetime = 0 ∨ (s.maxRtrAdvInterval ≤ lifetime ∧ lifetime ≤ 9000))
       -- AdvReachableTime "MUST be no greater than 3,600,000" (6.2.1).
       ∧ (∀ r, reachable = some r → r ≤ 3600000)
     | .ns target =>
-      -- Source: an assigned address, or the unspecified address during
-      -- Duplicate Address Detection (4.3).
-      (s.assigned ip.src ∨ isUnspecified ip.src)
+      -- Source: an assigned address, or "(if Duplicate Address Detection is
+      -- in progress [ADDRCONF]) the unspecified address" (4.3). A DAD
+      -- solicitation's target is the address being checked (RFC 4862
+      -- section 5.4.2).
+      (s.assigned ip.src ∨ (isUnspecified ip.src ∧ s.dadInProgress target))
       -- Destination: the solicited-node address of the target, or the
       -- target (4.3).
       ∧ (ip.dst = solicitedNode target ∨ ip.dst = target)
@@ -1192,9 +1264,13 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- Otherwise, on a link layer with addresses, SLLA "MUST be included in
       -- multicast solicitations" (4.3).
       ∧ (isUnspecified ip.src = false → isMulticast ip.dst → has optSourceLinkAddr)
-    | .na _ solicited _ target =>
+    | .na router solicited _ target =>
       -- Source: an address assigned to the interface (4.4).
       s.assigned ip.src
+      -- "if the node is a router, it MUST set the Router flag to one;
+      -- otherwise, it MUST set the flag to zero" (7.2.4 for solicited, 7.2.6
+      -- for unsolicited advertisements).
+      ∧ (router = true ↔ s.role = .router)
       -- Target "MUST NOT be a multicast address" (4.4).
       ∧ isMulticast target = false
       -- S "MUST NOT be set in multicast advertisements or in unsolicited
@@ -1205,26 +1281,37 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
           -- Destination: the solicitation's source, or all-nodes if that
           -- was unspecified; Target: the solicitation's target (4.4).
           ip.dst = (if isUnspecified nsSrc then allNodes else nsSrc)
+          -- "If the source of the solicitation is the unspecified address,
+          -- the node MUST set the Solicited flag to zero ... Otherwise, the
+          -- node MUST set the Solicited flag to one" (7.2.4).
+          ∧ solicited = !isUnspecified nsSrc
           ∧ target = nsTarget
           -- TLLA "MUST be included on link layers that have addresses when
           -- responding to multicast solicitations" (4.4).
           ∧ (isMulticast nsDst → has optTargetLinkAddr)
         | _ => solicited = false
     | .redirect target dest =>
+      -- "A host MUST NOT send Redirect messages" (8.3).
+      s.role = .router
       -- Source "MUST be the link-local address assigned to the interface"
       -- (4.5).
-      isLinkLocal ip.src ∧ s.assigned ip.src
+      ∧ isLinkLocal ip.src ∧ s.assigned ip.src
       -- Target: the destination itself, or the router's link-local address
-      -- (4.5); destination not multicast (8.1).
+      -- (4.5, 8.2); destination not multicast (8.1, 8.2).
       ∧ (target = dest ∨ isLinkLocal target)
       ∧ isMulticast dest = false
       -- The whole redirect packet does not exceed the minimum IPv6 MTU,
       -- 1280 octets (4.5, 4.6.3, 9; RFC 8200 section 5).
       ∧ 40 + icmp.length ≤ 1280
       ∧ match cause with
-        | .redirects trigger =>
+        | .redirects trigger _ =>
           -- Destination: the source of the triggering packet (4.5).
           ip.dst = ip6At trigger 8
+          -- "In the Destination Address field: the destination address of
+          -- the invoking IP packet" (8.2). With `isMulticast dest = false`
+          -- above, this states 8.2's condition that the invoking packet's
+          -- destination "is not a multicast address".
+          ∧ dest = ip6At trigger 24
           -- The Redirected Header carries "as much as possible" of the
           -- triggering packet without exceeding 1280: a prefix of it, cut
           -- only where one more octet would push the padded option over
@@ -1235,7 +1322,8 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
                 ∧ o.len = (8 + n + 7) / 8
                 ∧ (n < trigger.length →
                     40 + icmp.length - 8 * o.len + 8 * ((8 + n + 1 + 7) / 8) > 1280)
-        | _ => True
+        -- A Redirect is sent only for a packet the router forwards (8.2).
+        | _ => False
 
 /-- A router SHOULD NOT send a prefix option for the
 link-local prefix (4.6.2). -/
@@ -1262,7 +1350,10 @@ def Recommended (cause : Cause) (anycastOrProxy : Bool) (body : Body)
     | .answers _ _ _ => override = !anycastOrProxy ∧ has optTargetLinkAddr
     | _ => override = true
   -- TLLA SHOULD be included if known (4.5).
-  | .redirect .. => has optTargetLinkAddr
+  | .redirect .. =>
+    match cause with
+    | .redirects _ (some _) => has optTargetLinkAddr
+    | _ => True
 
 /-! ### On Ethernet (RFC 2464 sections 3 and 7) -/
 
