@@ -85,24 +85,6 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
   as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
 }
 
-/-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
-axiom core.convert.TryFromTUNever.Blanket.try_from
-  {T : Type _} {U : Type _} (IntoInst : core.convert.Into U T) :
-  U → Result (core.result.Result T Never)
-
-/-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
-@[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
-def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
-  core.convert.Into U T) : core.convert.TryFrom T U Never := {
-  try_from := core.convert.TryFromTUNever.Blanket.try_from IntoInst
-}
-
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
     Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
@@ -118,47 +100,6 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
   T) (Slice T) := {
   as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
-}
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
-def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
-  Std.U64 core.num.error.TryFromIntError := {
-  try_from := U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U32
-    core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>"]
-def U32.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
-  Std.U32 Std.U64 core.num.error.TryFromIntError := {
-  try_from := U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
 }
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
@@ -234,13 +175,6 @@ axiom core.num.U8.is_ascii_alphabetic : Std.U8 → Result Bool
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
-/-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u32}::saturating_mul]
-    Visibility: public -/
-@[rust_fun "core::num::{u32}::saturating_mul"]
-axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
-
 /-- [core::num::{u64}::checked_shl]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shl]
@@ -255,14 +189,6 @@ axiom core.num.U64.checked_shl
     Visibility: public -/
 @[rust_fun "core::num::{u64}::saturating_mul"]
 axiom core.num.U64.saturating_mul : Std.U64 → Std.U64 → Result Std.U64
-
-/-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shr"]
-axiom core.num.U64.checked_shr
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::ops::bit::{impl core::ops::bit::BitAnd<u32, u32> for &'_0 u32}::bitand]:
     Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
@@ -440,15 +366,6 @@ axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
-
 /-- [core::slice::{[T]}::starts_with]:
     Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::starts_with]
@@ -457,29 +374,6 @@ axiom core.slice.Slice.split_at_checked
 axiom core.slice.Slice.starts_with
   {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
   Slice T → Slice T → Result Bool
-
-/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs'
-    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
-@[rust_fun
-  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
-  :
-  Result (fictionet_codec.parse.Fed T)
-  := do
-  fictionet_codec.parse.Fed.Last.constructor args
-
-/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs'
-    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
-  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
-  (fictionet_codec.parse.Fed T) := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-}
 
 /-- [fictionet_proto_ssh::ssh::authentication::Request]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
@@ -5295,12 +5189,10 @@ def ssh.Boolean.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -5316,12 +5208,10 @@ def ssh.Boolean.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -5337,12 +5227,10 @@ def ssh.Boolean.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -5354,12 +5242,10 @@ def ssh.Boolean.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Parts}]
@@ -7265,7 +7151,7 @@ def
       | ssh.authentication.Message.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | ssh.authentication.Message.CODEC.At.Request =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           ssh.authentication.Request.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -7307,10 +7193,18 @@ def ssh.authentication.Message.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit ssh.Error) ×
     ssh.authentication.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.authentication.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at
-      (some ssh.authentication.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.authentication.Message.CODEC.At.Tag => ok true
+        | ssh.authentication.Message.CODEC.At.Request => ok false
+        | ssh.authentication.Message.CODEC.At.Failure => ok false
+        | ssh.authentication.Message.CODEC.At.Success => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -7318,13 +7212,14 @@ def ssh.authentication.Message.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          ssh.authentication.Message.CODEC.Parser.place { self with head := u }
-            tag
+          ssh.authentication.Message.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -7338,11 +7233,11 @@ def ssh.authentication.Message.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::{fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
@@ -7529,31 +7424,39 @@ def ssh.authentication.Message.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit ssh.Error) ×
     ssh.authentication.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.authentication.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at
-      (some ssh.authentication.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.authentication.Message.CODEC.At.Tag => ok true
+        | ssh.authentication.Message.CODEC.At.Request => ok false
+        | ssh.authentication.Message.CODEC.At.Failure => ok false
+        | ssh.authentication.Message.CODEC.At.Success => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       ssh.authentication.Message.CODEC.Parser.settle
-        { self with base := val, head := u } false
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit ssh.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -7580,9 +7483,9 @@ def ssh.authentication.Message.CODEC.Parser.advance_byte
               fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte
                 self.parts.Success byte
             ok { self.parts with Success := ra }
-        ok (self.at, p1)
+        ok (o, p1)
     ssh.authentication.Message.CODEC.Parser.settle
-      { self with «at» := o, parts := p } false
+      { self with «at» := o1, parts := p } false
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
@@ -7751,9 +7654,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       ssh.authentication.Request.Insts.Fictionet_codecLayoutWritesPairUtf8PairServiceNamePairServiceNamePairToEndTupleErrorSeenPartsPairSpanPairSpanPairSpanPairSpanTuple
@@ -8254,39 +8155,31 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self
   ok p
 
@@ -8303,39 +8196,31 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
       bytes used limit
   ok (i, p)
@@ -8353,39 +8238,31 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
       byte
   ok p
@@ -8401,39 +8278,31 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parts}]
@@ -9153,24 +9022,20 @@ def ssh_connection.TcpIp.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self
   ok p
 
@@ -9189,24 +9054,20 @@ def ssh_connection.TcpIp.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
       bytes used limit
   ok (i, p)
@@ -9226,24 +9087,20 @@ def ssh_connection.TcpIp.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
       byte
   ok p
@@ -9261,24 +9118,20 @@ def ssh_connection.TcpIp.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
     ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::Parts}]
@@ -10164,12 +10017,10 @@ def ssh_connection.Forward.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -10188,12 +10039,10 @@ def ssh_connection.Forward.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -10213,12 +10062,10 @@ def ssh_connection.Forward.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -10235,12 +10082,10 @@ def ssh_connection.Forward.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Forward}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Forward}::CODEC::Parts}]
@@ -10788,12 +10633,10 @@ def ssh_connection.X11.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -10812,12 +10655,10 @@ def ssh_connection.X11.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -10837,12 +10678,10 @@ def ssh_connection.X11.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -10859,12 +10698,10 @@ def ssh_connection.X11.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::CODEC::Parts}]
@@ -11439,12 +11276,10 @@ def
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self
   ok p
 
@@ -11472,12 +11307,10 @@ def
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
       bytes used limit
   ok (i, p)
@@ -11506,12 +11339,10 @@ def
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
       byte
   ok p
@@ -11538,12 +11369,10 @@ def
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11Request}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11Request}::CODEC::Parts}]
@@ -12752,30 +12581,24 @@ def ssh_connection.OpenHead.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)) self
   ok p
 
@@ -12791,30 +12614,24 @@ def ssh_connection.OpenHead.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)) self «at»
       bytes used limit
   ok (i, p)
@@ -12832,30 +12649,24 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)) self «at» byte
   ok p
 
@@ -12870,30 +12681,24 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenHead}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenHead}::CODEC::Parts}]
@@ -17409,12 +17214,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -17431,12 +17234,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -17454,12 +17255,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -17474,12 +17273,10 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitStatus}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitStatus}::CODEC::Parts}]
@@ -18990,21 +18787,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -19021,21 +18814,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -19053,21 +18842,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -19082,21 +18867,17 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TerminalMode}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TerminalMode}::CODEC::Parts}]
@@ -31391,12 +31172,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseParseRequestError
       ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseBytewise
@@ -31416,12 +31195,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseParseRequestError
       ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseBytewise
@@ -31442,12 +31219,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseParseRequestError
       ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseBytewise
@@ -31465,12 +31240,10 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseParseRequestError
     ssh_connection.Request.CODEC.Reader.Insts.Fictionet_codecParseBytewise
@@ -32155,39 +31928,31 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -32208,39 +31973,31 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -32261,39 +32018,31 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -32313,39 +32062,31 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -33150,21 +32891,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -33187,21 +32924,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -33225,21 +32958,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -33261,21 +32990,17 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
     ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -33987,21 +33712,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -34018,21 +33739,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -34050,21 +33767,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -34079,21 +33792,17 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::WindowAdjust}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::WindowAdjust}::CODEC::Parts}]
@@ -34655,12 +34364,10 @@ def ssh_connection.Data.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -34679,12 +34386,10 @@ def ssh_connection.Data.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -34704,12 +34409,10 @@ def ssh_connection.Data.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -34726,12 +34429,10 @@ def ssh_connection.Data.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
     ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -35305,21 +35006,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -35339,21 +35036,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -35374,21 +35067,17 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
       ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -35406,21 +35095,17 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError
     ssh.ReadOctets.Insts.Fictionet_codecParseBytewise
@@ -36042,12 +35727,10 @@ def ssh_connection.Channel.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -36063,12 +35746,10 @@ def ssh_connection.Channel.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -36085,12 +35766,10 @@ def ssh_connection.Channel.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -36104,12 +35783,10 @@ def ssh_connection.Channel.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Channel}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Channel}::CODEC::Parts}]
@@ -37132,12 +36809,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -37154,12 +36829,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -37177,12 +36850,10 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -37197,12 +36868,10 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::CODEC::Parts}]
@@ -38233,7 +37902,7 @@ def ssh_connection.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | ssh_connection.Message.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | ssh_connection.Message.CODEC.At.GlobalRequest =>
         ssh_connection.Global.CODEC.Reader.Insts.Fictionet_codecParseBytewise.full
           self.parts.GlobalRequest
@@ -38351,10 +38020,29 @@ def ssh_connection.Message.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit ssh.Error) ×
     ssh_connection.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh_connection.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh_connection.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh_connection.Message.CODEC.At.Tag => ok true
+        | ssh_connection.Message.CODEC.At.GlobalRequest => ok false
+        | ssh_connection.Message.CODEC.At.RequestSuccess => ok false
+        | ssh_connection.Message.CODEC.At.RequestFailure => ok false
+        | ssh_connection.Message.CODEC.At.ChannelOpen => ok false
+        | ssh_connection.Message.CODEC.At.ChannelOpenConfirmation => ok false
+        | ssh_connection.Message.CODEC.At.ChannelOpenFailure => ok false
+        | ssh_connection.Message.CODEC.At.WindowAdjust => ok false
+        | ssh_connection.Message.CODEC.At.Data => ok false
+        | ssh_connection.Message.CODEC.At.ExtendedData => ok false
+        | ssh_connection.Message.CODEC.At.Eof => ok false
+        | ssh_connection.Message.CODEC.At.Close => ok false
+        | ssh_connection.Message.CODEC.At.ChannelRequest => ok false
+        | ssh_connection.Message.CODEC.At.ChannelSuccess => ok false
+        | ssh_connection.Message.CODEC.At.ChannelFailure => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -38362,12 +38050,14 @@ def ssh_connection.Message.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          ssh_connection.Message.CODEC.Parser.place { self with head := u } tag
+          ssh_connection.Message.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -38381,11 +38071,11 @@ def ssh_connection.Message.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::{fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
@@ -38898,31 +38588,50 @@ def ssh_connection.Message.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit ssh.Error) ×
     ssh_connection.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh_connection.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh_connection.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh_connection.Message.CODEC.At.Tag => ok true
+        | ssh_connection.Message.CODEC.At.GlobalRequest => ok false
+        | ssh_connection.Message.CODEC.At.RequestSuccess => ok false
+        | ssh_connection.Message.CODEC.At.RequestFailure => ok false
+        | ssh_connection.Message.CODEC.At.ChannelOpen => ok false
+        | ssh_connection.Message.CODEC.At.ChannelOpenConfirmation => ok false
+        | ssh_connection.Message.CODEC.At.ChannelOpenFailure => ok false
+        | ssh_connection.Message.CODEC.At.WindowAdjust => ok false
+        | ssh_connection.Message.CODEC.At.Data => ok false
+        | ssh_connection.Message.CODEC.At.ExtendedData => ok false
+        | ssh_connection.Message.CODEC.At.Eof => ok false
+        | ssh_connection.Message.CODEC.At.Close => ok false
+        | ssh_connection.Message.CODEC.At.ChannelRequest => ok false
+        | ssh_connection.Message.CODEC.At.ChannelSuccess => ok false
+        | ssh_connection.Message.CODEC.At.ChannelFailure => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       ssh_connection.Message.CODEC.Parser.settle
-        { self with base := val, head := u } false
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit ssh.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -39024,9 +38733,9 @@ def ssh_connection.Message.CODEC.Parser.advance_byte
                 ssh_connection.Channel.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
                 self.parts.ChannelFailure byte
             ok { self.parts with ChannelFailure := r }
-        ok (self.at, p1)
+        ok (o, p1)
     ssh_connection.Message.CODEC.Parser.settle
-      { self with «at» := o, parts := p } false
+      { self with «at» := o1, parts := p } false
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
@@ -39268,9 +38977,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     ssh_connection.Global.CODEC.Reader.Insts.Fictionet_codecParseParseGlobalError.reset
       self.parts.GlobalRequest
@@ -41503,7 +41210,7 @@ def ssh.exchange.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | ssh.exchange.Message.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | ssh.exchange.Message.CODEC.At.Init =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           ssh.exchange.Init.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -41539,10 +41246,17 @@ def ssh.exchange.Message.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit ssh.Error) ×
     ssh.exchange.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.exchange.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh.exchange.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.exchange.Message.CODEC.At.Tag => ok true
+        | ssh.exchange.Message.CODEC.At.Init => ok false
+        | ssh.exchange.Message.CODEC.At.Reply => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -41550,12 +41264,14 @@ def ssh.exchange.Message.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          ssh.exchange.Message.CODEC.Parser.place { self with head := u } tag
+          ssh.exchange.Message.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -41569,11 +41285,11 @@ def ssh.exchange.Message.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::{fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs' -/
@@ -41726,31 +41442,38 @@ def ssh.exchange.Message.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit ssh.Error) ×
     ssh.exchange.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.exchange.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh.exchange.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.exchange.Message.CODEC.At.Tag => ok true
+        | ssh.exchange.Message.CODEC.At.Init => ok false
+        | ssh.exchange.Message.CODEC.At.Reply => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       ssh.exchange.Message.CODEC.Parser.settle
-        { self with base := val, head := u } false
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit ssh.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -41771,9 +41494,9 @@ def ssh.exchange.Message.CODEC.Parser.advance_byte
                 ssh.exchange.Reply.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
                 self.parts.Reply byte
             ok { self.parts with Reply := r }
-        ok (self.at, p1)
+        ok (o, p1)
     ssh.exchange.Message.CODEC.Parser.settle
-      { self with «at» := o, parts := p } false
+      { self with «at» := o1, parts := p } false
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/exchange.rs'
@@ -41928,9 +41651,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       ssh.exchange.Init.Insts.Fictionet_codecLayoutWritesPairOctetsTupleErrorSeenPartsPairSpanTuple
@@ -42853,12 +42574,10 @@ def ssh_host.RsaKey.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
       7#usize)
@@ -42884,12 +42603,10 @@ def ssh_host.RsaKey.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
       7#usize)
@@ -42915,12 +42632,10 @@ def ssh_host.RsaKey.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
       7#usize)
@@ -42943,12 +42658,10 @@ def ssh_host.RsaKey.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
     7#usize)
@@ -43060,22 +42773,11 @@ def
       | none =>
         ok (core.result.Result.Ok false, { this with parts := (u1, p) })
       | some found =>
-        let r1 ←
-          Usize.Insts.CoreConvertTryFromU32TryFromIntError.try_from found
-        match r1 with
-        | core.result.Result.Ok left =>
-          let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-          ok (core.result.Result.Ok true,
-            {
-              this
-                with
-                «at» := i1,
-                base := this.used,
-                left,
-                seen := { this.seen with name_length := found },
-                parts := (u1, p)
-            })
-        | core.result.Result.Err _ =>
+        let i1 ←
+          fictionet_codec.U32.Insts.Fictionet_codecParseNumber.wide found
+        let o1 ← fictionet_codec.parse.count_of i1
+        match o1 with
+        | none =>
           let e ←
             core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
               fictionet_codec.error.Flaw.Long
@@ -43083,6 +42785,18 @@ def
             {
               this
                 with
+                seen := { this.seen with name_length := found },
+                parts := (u1, p)
+            })
+        | some left =>
+          let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i2,
+                base := this.used,
+                left,
                 seen := { this.seen with name_length := found },
                 parts := (u1, p)
             })
@@ -43444,9 +43158,17 @@ def
       ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) values i
       i1
-  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i2
-  match r with
-  | core.result.Result.Ok length =>
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let o ←
+    fictionet_codec.parse.narrow
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber i3
+  match o with
+  | none =>
+    let e ←
+      core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
+  | some length =>
     let (_, (algorithm, (e, (n, _)))) := values
     let b ←
       core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 algorithm
@@ -43455,11 +43177,11 @@ def
           ])
     if b
     then
-      let i3 ← fictionet_codec.parse.Span.len e
-      let i4 ← fictionet_codec.parse.Span.len n
-      let i5 ← lift (core.num.Usize.saturating_add i3 i4)
-      let i6 ← lift (core.num.Usize.saturating_add i5 19#usize)
-      if i6 <= ssh.MAX_PAYLOAD
+      let i4 ← fictionet_codec.parse.Span.len e
+      let i5 ← fictionet_codec.parse.Span.len n
+      let i6 ← lift (core.num.Usize.saturating_add i4 i5)
+      let i7 ← lift (core.num.Usize.saturating_add i6 19#usize)
+      if i7 <= ssh.MAX_PAYLOAD
       then
         fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
           ssh.Error.Insts.CoreConvertFromFlaw
@@ -43478,11 +43200,6 @@ def
           (length, (algorithm, (e, (n, ())))) bytes
       else ok (core.result.Result.Err ssh.Error.Length)
     else ok (core.result.Result.Err ssh.Error.Name)
-  | core.result.Result.Err _ =>
-    let e ←
-      core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaKey}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
@@ -43709,12 +43426,10 @@ def ssh_host.RsaSignature.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
       7#usize)
@@ -43737,12 +43452,10 @@ def ssh_host.RsaSignature.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
       7#usize)
@@ -43766,12 +43479,10 @@ def ssh_host.RsaSignature.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
       7#usize)
@@ -43792,12 +43503,10 @@ def ssh_host.RsaSignature.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
     7#usize)
@@ -43907,22 +43616,11 @@ def
       | none =>
         ok (core.result.Result.Ok false, { this with parts := (u1, p) })
       | some found =>
-        let r1 ←
-          Usize.Insts.CoreConvertTryFromU32TryFromIntError.try_from found
-        match r1 with
-        | core.result.Result.Ok left =>
-          let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-          ok (core.result.Result.Ok true,
-            {
-              this
-                with
-                «at» := i1,
-                base := this.used,
-                left,
-                seen := { this.seen with name_length := found },
-                parts := (u1, p)
-            })
-        | core.result.Result.Err _ =>
+        let i1 ←
+          fictionet_codec.U32.Insts.Fictionet_codecParseNumber.wide found
+        let o1 ← fictionet_codec.parse.count_of i1
+        match o1 with
+        | none =>
           let e ←
             core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
               fictionet_codec.error.Flaw.Long
@@ -43930,6 +43628,18 @@ def
             {
               this
                 with
+                seen := { this.seen with name_length := found },
+                parts := (u1, p)
+            })
+        | some left =>
+          let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i2,
+                base := this.used,
+                left,
                 seen := { this.seen with name_length := found },
                 parts := (u1, p)
             })
@@ -44250,9 +43960,17 @@ def
       7#usize) (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
       ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)) values i i1
-  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i2
-  match r with
-  | core.result.Result.Ok length =>
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let o ←
+    fictionet_codec.parse.narrow
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber i3
+  match o with
+  | none =>
+    let e ←
+      core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
+  | some length =>
     let (_, (algorithm, (signature, _))) := values
     let b ←
       core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 algorithm
@@ -44261,9 +43979,9 @@ def
           ])
     if b
     then
-      let i3 ← fictionet_codec.parse.Span.len signature
-      let i4 ← lift (core.num.Usize.saturating_add i3 15#usize)
-      if i4 <= ssh.MAX_PAYLOAD
+      let i4 ← fictionet_codec.parse.Span.len signature
+      let i5 ← lift (core.num.Usize.saturating_add i4 15#usize)
+      if i5 <= ssh.MAX_PAYLOAD
       then
         fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
           ssh.Error.Insts.CoreConvertFromFlaw
@@ -44279,11 +43997,6 @@ def
           (length, (algorithm, (signature, ()))) bytes
       else ok (core.result.Result.Err ssh.Error.Length)
     else ok (core.result.Result.Err ssh.Error.Name)
-  | core.result.Result.Err _ =>
-    let e ←
-      core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaSignature}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
@@ -46167,7 +45880,7 @@ def ssh_transport.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | ssh_transport.Message.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | ssh_transport.Message.CODEC.At.Init =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           ssh_transport.DhInit.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -46203,10 +45916,17 @@ def ssh_transport.Message.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit ssh.Error) ×
     ssh_transport.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh_transport.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh_transport.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh_transport.Message.CODEC.At.Tag => ok true
+        | ssh_transport.Message.CODEC.At.Init => ok false
+        | ssh_transport.Message.CODEC.At.Reply => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -46214,12 +45934,14 @@ def ssh_transport.Message.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          ssh_transport.Message.CODEC.Parser.place { self with head := u } tag
+          ssh_transport.Message.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -46233,11 +45955,11 @@ def ssh_transport.Message.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::{fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs' -/
@@ -46391,31 +46113,38 @@ def ssh_transport.Message.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit ssh.Error) ×
     ssh_transport.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh_transport.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh_transport.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh_transport.Message.CODEC.At.Tag => ok true
+        | ssh_transport.Message.CODEC.At.Init => ok false
+        | ssh_transport.Message.CODEC.At.Reply => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       ssh_transport.Message.CODEC.Parser.settle
-        { self with base := val, head := u } false
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit ssh.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -46436,9 +46165,9 @@ def ssh_transport.Message.CODEC.Parser.advance_byte
                 ssh_transport.DhReply.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
                 self.parts.Reply byte
             ok { self.parts with Reply := r }
-        ok (self.at, p1)
+        ok (o, p1)
     ssh_transport.Message.CODEC.Parser.settle
-      { self with «at» := o, parts := p } false
+      { self with «at» := o1, parts := p } false
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
@@ -46595,9 +46324,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       ssh_transport.DhInit.Insts.Fictionet_codecLayoutWritesPairShareTupleErrorSeenPartsPairSpanTuple
@@ -47750,12 +47477,10 @@ def ssh.Byte.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -47771,12 +47496,10 @@ def ssh.Byte.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -47792,12 +47515,10 @@ def ssh.Byte.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -47809,12 +47530,10 @@ def ssh.Byte.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Byte}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Byte}::CODEC::Parts}]
@@ -48301,12 +48020,10 @@ def ssh.Uint32.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -48322,12 +48039,10 @@ def ssh.Uint32.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -48343,12 +48058,10 @@ def ssh.Uint32.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -48360,12 +48073,10 @@ def ssh.Uint32.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint32}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint32}::CODEC::Parts}]
@@ -48818,14 +48529,10 @@ def ssh.Uint64.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       8#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      (core.convert.FromSame Std.U64))) core.marker.CopyU64
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U64)))
+      fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 8#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      (core.convert.FromSame Std.U64))))
+      fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -48841,14 +48548,10 @@ def ssh.Uint64.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       8#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      (core.convert.FromSame Std.U64))) core.marker.CopyU64
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U64)))
+      fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 8#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      (core.convert.FromSame Std.U64))))
+      fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -48864,14 +48567,10 @@ def ssh.Uint64.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       8#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      (core.convert.FromSame Std.U64))) core.marker.CopyU64
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U64)))
+      fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 8#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      (core.convert.FromSame Std.U64))))
+      fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -48883,14 +48582,10 @@ def ssh.Uint64.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     8#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    (core.convert.FromSame Std.U64))) core.marker.CopyU64
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U64)))
+    fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 8#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    (core.convert.FromSame Std.U64))))
+    fictionet_codec.U64.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parts}]
@@ -49909,7 +49604,7 @@ def ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | ssh.DisconnectReason.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U32.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U32.Insts.Fictionet_codecParseNumber self.head
       | ssh.DisconnectReason.CODEC.At.HostNotAllowedToConnect =>
         fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.full
           self.parts.HostNotAllowedToConnect
@@ -50019,10 +49714,30 @@ def ssh.DisconnectReason.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
     ssh.DisconnectReason.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.DisconnectReason.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh.DisconnectReason.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.DisconnectReason.CODEC.At.Tag => ok true
+        | ssh.DisconnectReason.CODEC.At.HostNotAllowedToConnect => ok false
+        | ssh.DisconnectReason.CODEC.At.ProtocolError => ok false
+        | ssh.DisconnectReason.CODEC.At.KeyExchangeFailed => ok false
+        | ssh.DisconnectReason.CODEC.At.MacError => ok false
+        | ssh.DisconnectReason.CODEC.At.CompressionError => ok false
+        | ssh.DisconnectReason.CODEC.At.ServiceNotAvailable => ok false
+        | ssh.DisconnectReason.CODEC.At.ProtocolVersionNotSupported => ok false
+        | ssh.DisconnectReason.CODEC.At.HostKeyNotVerifiable => ok false
+        | ssh.DisconnectReason.CODEC.At.ConnectionLost => ok false
+        | ssh.DisconnectReason.CODEC.At.ByApplication => ok false
+        | ssh.DisconnectReason.CODEC.At.TooManyConnections => ok false
+        | ssh.DisconnectReason.CODEC.At.AuthCancelledByUser => ok false
+        | ssh.DisconnectReason.CODEC.At.NoMoreAuthMethodsAvailable => ok false
+        | ssh.DisconnectReason.CODEC.At.IllegalUserName => ok false
+        | ssh.DisconnectReason.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -50031,12 +49746,14 @@ def ssh.DisconnectReason.CODEC.Parser.settle_tag
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian) self.head
         ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          ssh.DisconnectReason.CODEC.Parser.place { self with head := u } tag
+          ssh.DisconnectReason.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -50050,11 +49767,11 @@ def ssh.DisconnectReason.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let f ← lift (core.convert.FromSame.from failure)
-        ok (core.result.Result.Err f, { self with head := u })
+        ok (core.result.Result.Err f, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let f ← lift (core.convert.FromSame.from flaw)
-        ok (core.result.Result.Err f, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err f, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::{fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
@@ -50643,31 +50360,51 @@ def ssh.DisconnectReason.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
     ssh.DisconnectReason.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.DisconnectReason.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh.DisconnectReason.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.DisconnectReason.CODEC.At.Tag => ok true
+        | ssh.DisconnectReason.CODEC.At.HostNotAllowedToConnect => ok false
+        | ssh.DisconnectReason.CODEC.At.ProtocolError => ok false
+        | ssh.DisconnectReason.CODEC.At.KeyExchangeFailed => ok false
+        | ssh.DisconnectReason.CODEC.At.MacError => ok false
+        | ssh.DisconnectReason.CODEC.At.CompressionError => ok false
+        | ssh.DisconnectReason.CODEC.At.ServiceNotAvailable => ok false
+        | ssh.DisconnectReason.CODEC.At.ProtocolVersionNotSupported => ok false
+        | ssh.DisconnectReason.CODEC.At.HostKeyNotVerifiable => ok false
+        | ssh.DisconnectReason.CODEC.At.ConnectionLost => ok false
+        | ssh.DisconnectReason.CODEC.At.ByApplication => ok false
+        | ssh.DisconnectReason.CODEC.At.TooManyConnections => ok false
+        | ssh.DisconnectReason.CODEC.At.AuthCancelledByUser => ok false
+        | ssh.DisconnectReason.CODEC.At.NoMoreAuthMethodsAvailable => ok false
+        | ssh.DisconnectReason.CODEC.At.IllegalUserName => ok false
+        | ssh.DisconnectReason.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U32.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U32.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       ssh.DisconnectReason.CODEC.Parser.settle
-        { self with base := val, head := u } false
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame fictionet_codec.error.Flaw) residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -50764,9 +50501,9 @@ def ssh.DisconnectReason.CODEC.Parser.advance_byte
               fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte
                 self.parts.Other byte
             ok { self.parts with Other := ra }
-        ok (self.at, p1)
+        ok (o, p1)
     ssh.DisconnectReason.CODEC.Parser.settle
-      { self with «at» := o, parts := p } false
+      { self with «at» := o1, parts := p } false
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
@@ -51032,9 +50769,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)) self.head
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber self.head
   let ra ←
     fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
       self.parts.HostNotAllowedToConnect
@@ -53639,12 +53374,10 @@ def ssh.Unimplemented.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -53660,12 +53393,10 @@ def ssh.Unimplemented.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -53681,12 +53412,10 @@ def ssh.Unimplemented.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -53700,12 +53429,10 @@ def ssh.Unimplemented.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::CODEC::Parts}]
@@ -56069,12 +55796,10 @@ def ssh.KexInit.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)))))))))))) self
   ok p
 
@@ -56129,12 +55854,10 @@ def ssh.KexInit.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)))))))))))) self
       «at» bytes used limit
   ok (i, p)
@@ -56189,12 +55912,10 @@ def ssh.KexInit.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)))))))))))) self
       «at» byte
   ok p
@@ -56246,12 +55967,10 @@ def ssh.KexInit.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)))))))))))) self
     «at»
 
@@ -58384,7 +58103,7 @@ def ssh.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | ssh.Message.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | ssh.Message.CODEC.At.Disconnect =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           ssh.Disconnect.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -58458,10 +58177,24 @@ def ssh.Message.CODEC.Parser.settle_tag
   (self : ssh.Message.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit ssh.Error) × ssh.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.Message.CODEC.At.Tag => ok true
+        | ssh.Message.CODEC.At.Disconnect => ok false
+        | ssh.Message.CODEC.At.Ignore => ok false
+        | ssh.Message.CODEC.At.Unimplemented => ok false
+        | ssh.Message.CODEC.At.Debug => ok false
+        | ssh.Message.CODEC.At.ServiceRequest => ok false
+        | ssh.Message.CODEC.At.ServiceAccept => ok false
+        | ssh.Message.CODEC.At.KexInit => ok false
+        | ssh.Message.CODEC.At.NewKeys => ok false
+        | ssh.Message.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -58469,12 +58202,14 @@ def ssh.Message.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          ssh.Message.CODEC.Parser.place { self with head := u } tag
+          ssh.Message.CODEC.Parser.place { self with «at» := o, head := u }
+            tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -58488,11 +58223,11 @@ def ssh.Message.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← ssh.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::{fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
@@ -58835,31 +58570,45 @@ def ssh.Message.CODEC.Parser.advance_byte
   (self : ssh.Message.CODEC.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit ssh.Error) × ssh.Message.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      ssh.Message.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      ssh.Message.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | ssh.Message.CODEC.At.Tag => ok true
+        | ssh.Message.CODEC.At.Disconnect => ok false
+        | ssh.Message.CODEC.At.Ignore => ok false
+        | ssh.Message.CODEC.At.Unimplemented => ok false
+        | ssh.Message.CODEC.At.Debug => ok false
+        | ssh.Message.CODEC.At.ServiceRequest => ok false
+        | ssh.Message.CODEC.At.ServiceAccept => ok false
+        | ssh.Message.CODEC.At.KexInit => ok false
+        | ssh.Message.CODEC.At.NewKeys => ok false
+        | ssh.Message.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ssh.Message.CODEC.Parser.settle { self with base := val, head := u }
-        false
+      ssh.Message.CODEC.Parser.settle
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit ssh.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -58928,8 +58677,9 @@ def ssh.Message.CODEC.Parser.advance_byte
                 ssh.Unknown.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
                 self.parts.Other byte
             ok { self.parts with Other := r }
-        ok (self.at, p1)
-    ssh.Message.CODEC.Parser.settle { self with «at» := o, parts := p } false
+        ok (o, p1)
+    ssh.Message.CODEC.Parser.settle { self with «at» := o1, parts := p }
+      false
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
@@ -59122,9 +58872,7 @@ def ssh.Message.CODEC.Parser.Insts.Fictionet_codecParseParseMessageError.reset
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       ssh.Disconnect.Insts.Fictionet_codecLayoutWritesPairDisconnectReasonPairUtf8PairLanguageTupleErrorSeenPartsPairDisconnectReasonPairSpanPairSpanTuple
@@ -60020,21 +59768,17 @@ def ssh.PacketHead.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -60050,21 +59794,17 @@ def ssh.PacketHead.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -60080,21 +59820,17 @@ def ssh.PacketHead.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U32)))
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U32.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -60106,21 +59842,17 @@ def ssh.PacketHead.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU32
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U32)))
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U32.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::PacketHead}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::PacketHead}::CODEC::Parts}]

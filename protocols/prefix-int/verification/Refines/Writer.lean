@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoPrefixInt
+public import Library
 public import Spec
 public import SpecFacts
 public import Refines.Octets
@@ -10,6 +11,7 @@ public import Refines.Mask
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
+open Library
 open fictionet_proto_prefix_int
 open PrefixInt
 open PrefixIntFacts
@@ -85,15 +87,6 @@ theorem next_spec (e : prefix_int.PutInteger) :
         rw [Nat.mod_eq_of_lt (by omega : r.val % 2 ^ 7 < 256),
           Nat.or_two_pow_eq_add_of_lt hlt]
         rfl
-
-theorem take_set_succ (l : List U8) (w : Nat) (y : U8) (h : w < l.length) :
-    (l.set w y).take (w + 1) = l.take w ++ [y] := by
-  rw [List.set_eq_take_append_cons_drop]
-  simp only [h, ↓reduceIte]
-  rw [List.take_append]
-  have hl : (l.take w).length = w := List.length_take_of_le (Nat.le_of_lt h)
-  rw [hl, show w + 1 - w = 1 by omega, List.take_take]
-  simp
 
 theorem emit_loop_spec : ∀ (k : Nat) (e : prefix_int.PutInteger)
     (out : Slice U8) (written : Usize), written.val ≤ out.val.length →

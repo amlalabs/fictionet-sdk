@@ -43,24 +43,6 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
   as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
 }
 
-/-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
-axiom core.convert.TryFromTUNever.Blanket.try_from
-  {T : Type _} {U : Type _} (IntoInst : core.convert.Into U T) :
-  U → Result (core.result.Result T Never)
-
-/-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
-@[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
-def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
-  core.convert.Into U T) : core.convert.TryFrom T U Never := {
-  try_from := core.convert.TryFromTUNever.Blanket.try_from IntoInst
-}
-
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
     Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
@@ -88,27 +70,6 @@ axiom U8.Insts.CoreConvertTryFromU16TryFromIntError.try_from
   :
   Std.U16 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
 
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U16
-    core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
-def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
-  Std.U16 Std.U64 core.num.error.TryFromIntError := {
-  try_from := U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u16}::try_from]:
     Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u16, usize, core::num::error::TryFromIntError>}::try_from]
@@ -118,28 +79,6 @@ def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
 axiom U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
   :
   Std.Usize → Result (core.result.Result Std.U16
-    core.num.error.TryFromIntError)
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from"]
-axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
-  :
-  Std.Usize → Result (core.result.Result Std.U64
-    core.num.error.TryFromIntError)
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.Usize
     core.num.error.TryFromIntError)
 
 /-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
@@ -212,21 +151,6 @@ axiom U16.Insts.CoreHashHash.hash
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
-
-/-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u32}::saturating_mul]
-    Visibility: public -/
-@[rust_fun "core::num::{u32}::saturating_mul"]
-axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
-
-/-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shr"]
-axiom core.num.U64.checked_shr
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::ops::bit::{impl core::ops::bit::Not<bool> for &'_0 bool}::not]:
     Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
@@ -301,15 +225,6 @@ axiom core.result.Result.and_then
 axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
-
 /-- [core::str::error::Utf8Error]
     Source: '/rustc/library/core/src/str/error.rs'
     Name pattern: [core::str::error::Utf8Error]
@@ -324,29 +239,6 @@ axiom core.str.error.Utf8Error : Type
 @[rust_fun "core::str::converts::from_utf8"]
 axiom core.str.converts.from_utf8
   : Slice Std.U8 → Result (core.result.Result Str core.str.error.Utf8Error)
-
-/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs'
-    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
-@[rust_fun
-  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
-  :
-  Result (fictionet_codec.parse.Fed T)
-  := do
-  fictionet_codec.parse.Fed.Last.constructor args
-
-/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs'
-    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
-  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
-  (fictionet_codec.parse.Fed T) := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-}
 
 /-- [fictionet_proto_dns::dns_framing::Datagram]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/framing.rs'
@@ -1017,25 +909,23 @@ def
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self
   ok p
 
@@ -1053,25 +943,23 @@ def
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» bytes
       used limit
   ok (i, p)
@@ -1090,25 +978,23 @@ def
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at» byte
   ok p
 
@@ -1124,25 +1010,23 @@ def
     (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16))) (core.convert.IntoFrom
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (core.convert.IntoFrom
     fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-    (core.convert.IntoFrom core.convert.FromU64U16))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16))) (core.convert.IntoFrom
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (core.convert.IntoFrom
     fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-    (core.convert.IntoFrom core.convert.FromU64U16))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts self «at»
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Parts}]
@@ -1172,9 +1056,7 @@ def
       (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
         (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (core.convert.IntoFrom
-        core.convert.FromU64U16)
-        U16.Insts.CoreConvertTryFromU64TryFromIntError)
+        fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
 /-- [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Seen, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Parts> for fictionet_proto_dns::dns_framing::StreamMessage}::COVERED]
@@ -1231,11 +1113,10 @@ def
         (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
         (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (core.convert.IntoFrom core.convert.FromU64U16)
-        U16.Insts.CoreConvertTryFromU64TryFromIntError) (core.convert.FromSame
-        fictionet_codec.error.Flaw) (core.convert.FromSame
-        fictionet_codec.error.Flaw) c ending false ((this.used = 0#usize) &&
-        (this.at = 0#usize)) this.base
+        fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+        (core.convert.FromSame fictionet_codec.error.Flaw)
+        (core.convert.FromSame fictionet_codec.error.Flaw) c ending false
+        ((this.used = 0#usize) && (this.at = 0#usize)) this.base
     match r with
     | core.result.Result.Ok o =>
       match o with
@@ -1266,8 +1147,7 @@ def
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-      (core.convert.IntoFrom core.convert.FromU64U16)
-      U16.Insts.CoreConvertTryFromU64TryFromIntError
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber
   ok (c, ())
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Seen, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Parts> for fictionet_proto_dns::dns_framing::StreamMessage}]
@@ -1369,8 +1249,7 @@ def
     (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
     (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-    (core.convert.IntoFrom core.convert.FromU64U16)
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple
   from_values :=
     dns_framing.StreamMessage.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BeTupleFlawSeenPartsPairSpanTuple.from_values
@@ -1390,9 +1269,7 @@ def
       (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
         (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (core.convert.IntoFrom
-        core.convert.FromU64U16)
-        U16.Insts.CoreConvertTryFromU64TryFromIntError)
+        fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
 /-- [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_framing::StreamMessage, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_framing::StreamMessage, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Seen, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_framing::StreamMessage}::show]:
@@ -1450,8 +1327,7 @@ def
     (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
     (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-    (core.convert.IntoFrom core.convert.FromU64U16)
-    U16.Insts.CoreConvertTryFromU64TryFromIntError) (message, ()) bytes
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber) (message, ()) bytes
 
 /-- [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_framing::StreamMessage, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_framing::StreamMessage, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Seen, fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_framing::StreamMessage}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/framing.rs'
@@ -2120,57 +1996,45 @@ def dns_message.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))))) self
   ok p
 
@@ -2186,57 +2050,45 @@ def dns_message.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))))) self «at»
       bytes used limit
   ok (i, p)
@@ -2253,57 +2105,45 @@ def dns_message.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))))) self «at»
       byte
   ok p
@@ -2318,57 +2158,45 @@ def dns_message.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))))) self «at»
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts}]
@@ -8303,35 +8131,31 @@ def dns_options.EdnsOption.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -8347,35 +8171,31 @@ def dns_options.EdnsOption.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -8392,35 +8212,31 @@ def dns_options.EdnsOption.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16))) (core.convert.IntoFrom
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-      (core.convert.IntoFrom core.convert.FromU64U16))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -8434,35 +8250,31 @@ def dns_options.EdnsOption.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16))) (core.convert.IntoFrom
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (core.convert.IntoFrom
     fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-    (core.convert.IntoFrom core.convert.FromU64U16))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16))) (core.convert.IntoFrom
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (core.convert.IntoFrom
     fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU16
-    (core.convert.IntoFrom core.convert.FromU64U16))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Parts}]
@@ -8495,9 +8307,7 @@ def
       (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
         (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (core.convert.IntoFrom
-        core.convert.FromU64U16)
-        U16.Insts.CoreConvertTryFromU64TryFromIntError)
+        fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Parts> for fictionet_proto_dns::dns_options::EdnsOption}::COVERED]
@@ -8586,8 +8396,7 @@ def
           (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
           (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-          (core.convert.IntoFrom core.convert.FromU64U16)
-          U16.Insts.CoreConvertTryFromU64TryFromIntError)
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
           (core.convert.FromSame fictionet_codec.error.Flaw)
           (core.convert.FromSame fictionet_codec.error.Flaw) c ending false
           ((this.used = 0#usize) && (this.at = 0#usize)) this.base
@@ -8624,8 +8433,7 @@ def dns_options.EdnsOption.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-      (core.convert.IntoFrom core.convert.FromU64U16)
-      U16.Insts.CoreConvertTryFromU64TryFromIntError
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber
   ok (u, (c, ()))
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Parts> for fictionet_proto_dns::dns_options::EdnsOption}]
@@ -8733,8 +8541,7 @@ def
     (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
     (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-    (core.convert.IntoFrom core.convert.FromU64U16)
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
   from_values :=
     dns_options.EdnsOption.Insts.Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleFlawSeenPartsPairU16PairSpanTuple.from_values
@@ -8757,9 +8564,7 @@ def
       (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
         (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (core.convert.IntoFrom
-        core.convert.FromU64U16)
-        U16.Insts.CoreConvertTryFromU64TryFromIntError)
+        fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::EdnsOption, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::EdnsOption, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_options::EdnsOption}::show]:
@@ -8822,8 +8627,8 @@ def
     (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
     (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-    (core.convert.IntoFrom core.convert.FromU64U16)
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)) (code, (data, ())) bytes
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)) (code, (data, ()))
+    bytes
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::EdnsOption, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::EdnsOption, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdnsOption}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_options::EdnsOption}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'

@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoPrefixInt
+public import Library
 public import Driver
 public import Spec
 public import SpecFacts
@@ -12,6 +13,7 @@ public import Refines.Reader
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
+open Library
 open fictionet_proto_prefix_int
 open CodecInputProofs
 open PrefixInt

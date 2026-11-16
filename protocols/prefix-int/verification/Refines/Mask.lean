@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoPrefixInt
+public import Library
 public import Spec
 public import SpecFacts
 public import Refines.Octets
@@ -9,6 +10,7 @@ public import Refines.PrefixSize
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
+open Library
 open fictionet_proto_prefix_int
 open PrefixInt
 open PrefixIntFacts
