@@ -486,8 +486,14 @@ where
             .ok_or(Error::Limit)
     }
 
+    fn phase(&mut self, message: Message) -> Result<(), Error> {
+        let next = transition(self.state, message).ok_or(Error::State)?;
+        self.state = if message == Message::NewKeys { self.resume } else { next };
+        Ok(())
+    }
+
     fn fail(&mut self, error: Error) {
-        self.state = State::Closed;
+        let _ = self.phase(Message::Disconnect);
         self.reply = Reply::None;
         self.written = 0;
         self.sent = 0;
@@ -619,7 +625,7 @@ where
                         None => bytes.strip_suffix(b"\n").ok_or(Error::State)?,
                     };
                     self.client_len = put(&mut self.client, 0, text)?;
-                    self.state = transition(self.state, Message::Version).ok_or(Error::State)?;
+                    self.phase(Message::Version)?;
                     self.offer()?;
                     self.used = 0;
                 }
@@ -866,14 +872,16 @@ where
         match message {
             channel::Message::ChannelOpen(open) => {
                 let mut vacant = None;
+                let mut duplicate = false;
                 for (i, slot) in self.channels.iter().copied().enumerate() {
                     if slot.open && slot.peer == open.head.sender {
-                        return Err(Error::Channel);
+                        duplicate = true;
                     }
                     if !slot.open && vacant.is_none() {
                         vacant = Some(i);
                     }
                 }
+                if duplicate { return Err(Error::Channel); }
                 if let (channel::OpenKind::Session(_), Some(index)) = (open.request, vacant)
                     && open.head.max_packet > 0
                     && let Ok(id) = u32::try_from(self.next_channel)
@@ -1054,7 +1062,7 @@ where
                 80..=82 | 90..=100 => Message::Connection,
                 _ => Message::Ignore,
             };
-            let next = transition(self.state, kind).ok_or(Error::State)?;
+            transition(self.state, kind).ok_or(Error::State)?;
             match kind {
                 Message::Algorithms => {
                     let value =
@@ -1115,11 +1123,7 @@ where
                 }
                 Message::Version | Message::Authenticated => return Err(Error::State),
             }
-            self.state = if kind == Message::NewKeys {
-                self.resume
-            } else {
-                next
-            };
+            self.phase(kind)?;
         }
         self.sequence = self.sequence.wrapping_add(1);
         Ok(())
@@ -1276,7 +1280,7 @@ where
                 }
             }
             Command::Disconnect => {
-                self.state = State::Closed;
+                self.phase(Message::Disconnect)?;
                 self.reply = Reply::Disconnect;
                 self.pending = [Pending::EMPTY; N];
                 self.question_used = 0;
@@ -1353,8 +1357,7 @@ where
             Question::Password { .. } => {
                 if accepted && self.state == State::Authentication {
                     self.encode::<auth::Message>(&auth::Message::Success([]), &[])?;
-                    self.state =
-                        transition(self.state, Message::Authenticated).ok_or(Error::State)?;
+                    self.phase(Message::Authenticated)?;
                 } else {
                     self.encode::<auth::Message>(
                         &auth::Message::Failure(auth::Failure {
