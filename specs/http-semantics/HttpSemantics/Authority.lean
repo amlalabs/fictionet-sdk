@@ -128,7 +128,8 @@ def TargetAuthorityOmitted (v : Version) (original : Option Bytes) (fs : List Fi
 are generated from source control data, never invented from a competing Host.
 HTTP/3 direct authority use is SHOULD, and remains a choice. For HTTP/2, a Host
 that identifies the same normalized authority is not rejected merely for casing,
-percent encoding, IPv6 compression or default-port spelling. -/
+percent encoding, IPv6 compression or default-port spelling. The matching duty
+applies to direct client generation; intermediaries may retain a different Host. -/
 def RequestControlSent (v : Version) (otherMandatory : Bytes → Bool)
     (target : TargetControl) (fs : List Field) : Prop :=
   requestPseudo v otherMandatory fs = true ∧
@@ -150,7 +151,7 @@ def RequestControlSent (v : Version) (otherMandatory : Bytes → Bool)
     TargetAuthorityOmitted v target.authority fs ∧
     (evaluatedValues fs (ascii ":authority") = [] →
       evaluatedValues fs (ascii "host") = target.authority.toList)) ∧
-  (v = .http2 → ∀ a ∈ evaluatedValues fs (ascii ":authority"),
+  (v = .http2 → target.source = .direct → ∀ a ∈ evaluatedValues fs (ascii ":authority"),
     ∀ h ∈ evaluatedValues fs (ascii "host"), SameAuthority target.scheme a h)
 
 end HttpSemantics
