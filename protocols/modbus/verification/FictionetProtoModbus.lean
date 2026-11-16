@@ -20,9 +20,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_modbus
 
 /-- [core::marker::PhantomData]
@@ -31,22 +28,6 @@ namespace fictionet_proto_modbus
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
-
-/-- [core::ops::bit::{impl core::ops::bit::BitAnd<u8, u8> for &'_0 u8}::bitand]:
-    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
-    Name pattern: [core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand]
-    Visibility: public -/
-@[rust_fun "core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand"]
-axiom Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand
-  : Std.U8 → Std.U8 → Result Std.U8
-
-/-- [core::ops::bit::{impl core::ops::bit::BitOr<u8, u8> for &'_0 u8}::bitor]:
-    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
-    Name pattern: [core::ops::bit::{core::ops::bit::BitOr<&'0 u8, u8, u8>}::bitor]
-    Visibility: public -/
-@[rust_fun "core::ops::bit::{core::ops::bit::BitOr<&'0 u8, u8, u8>}::bitor"]
-axiom Shared0U8.Insts.CoreOpsBitBitOrU8U8.bitor
-  : Std.U8 → Std.U8 → Result Std.U8
 
 /-- [fictionet_proto_modbus::modbus::PORT]
     Source: 'protocols/modbus/src/modbus.rs'
@@ -7207,9 +7188,7 @@ def
         (modbus.Encapsulated.CODEC.Emitter.DeviceIdentification emitter))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.Encapsulated.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        modbus.Encapsulated.CODEC.FLAG
+    let i ← lift (tag &&& modbus.Encapsulated.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←
@@ -9113,8 +9092,7 @@ def
       ok (core.result.Result.Ok (modbus.Request.CODEC.Emitter.Encapsulated s))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.Request.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag modbus.Request.CODEC.FLAG
+    let i ← lift (tag &&& modbus.Request.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←
@@ -14579,9 +14557,7 @@ def
         (modbus.EncapsulatedReply.CODEC.Emitter.DeviceIdentification s))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.EncapsulatedReply.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        modbus.EncapsulatedReply.CODEC.FLAG
+    let i ← lift (tag &&& modbus.EncapsulatedReply.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←
@@ -16588,7 +16564,7 @@ def
       ok (core.result.Result.Ok (modbus.Response.CODEC.Emitter.Encapsulated s))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.Response.Exception tag value1 =>
-    let i ← Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag 128#u8
+    let i ← lift (tag &&& 128#u8)
     if i != 0#u8
     then
       let e ←
@@ -16596,7 +16572,7 @@ def
           fictionet_codec.error.Flaw.Tag
       ok (core.result.Result.Err e)
     else
-      let i1 ← Shared0U8.Insts.CoreOpsBitBitOrU8U8.bitor tag 128#u8
+      let i1 ← lift (tag ||| 128#u8)
       let r ←
         fictionet_codec.layout.tagged
           fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
@@ -16609,9 +16585,7 @@ def
           emitter))
       | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.Response.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        modbus.Response.CODEC.FLAG
+    let i ← lift (tag &&& modbus.Response.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←
