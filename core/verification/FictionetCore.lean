@@ -205,35 +205,6 @@ def Never.Insts.CoreErrorError : core.error.Error Never := {
   fmtDisplayInst := Never.Insts.CoreFmtDisplay
 }
 
-/-- [core::fmt::builders::DebugStruct]
-    Source: '/rustc/library/core/src/fmt/builders.rs'
-    Name pattern: [core::fmt::builders::DebugStruct]
-    Visibility: public -/
-@[rust_type "core::fmt::builders::DebugStruct" (mutRegions := #[0])]
-axiom core.fmt.builders.DebugStruct : Type
-
-/-- [core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive]:
-    Source: '/rustc/library/core/src/fmt/builders.rs'
-    Name pattern: [core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive]
-    Visibility: public -/
-@[rust_fun
-  "core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive"]
-axiom core.fmt.builders.DebugStruct.finish_non_exhaustive
-  :
-  core.fmt.builders.DebugStruct → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.builders.DebugStruct ×
-    (core.fmt.builders.DebugStruct → core.fmt.builders.DebugStruct))
-
-/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_struct]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_struct]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_struct"]
-axiom core.fmt.Formatter.debug_struct
-  :
-  core.fmt.Formatter → Str → Result (core.fmt.builders.DebugStruct ×
-    (core.fmt.builders.DebugStruct → core.fmt.Formatter))
-
 /-- [core::hash::impls::{impl core::hash::Hash for u8}::hash]:
     Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u8>}::hash]
@@ -999,29 +970,6 @@ def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
     rand_coreseedable_rngSeedableRngRArrayU832Inst
 }
 
-/-- [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}::fmt]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.CoreFmtDebug.fmt
-  {R : Type _} (self : entropy.Stream R) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let (ds, debug_struct_back) ←
-    core.fmt.Formatter.debug_struct f (toStr "Stream")
-  let (r, ds1, finish_non_exhaustive_back) ←
-    core.fmt.builders.DebugStruct.finish_non_exhaustive ds
-  let ds2 := finish_non_exhaustive_back ds1
-  let f1 := debug_struct_back ds2
-  ok (r, f1)
-
-/-- Trait implementation: [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
-  (entropy.Stream R) := {
-  fmt := entropy.Stream.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}::eq]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
@@ -1120,23 +1068,6 @@ def Time.Insts.CoreCloneClone : core.clone.Clone Time := {
 @[reducible]
 def Time.Insts.CoreMarkerCopy : core.marker.Copy Time := {
   cloneInst := Time.Insts.CoreCloneClone
-}
-
-/-- [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}::fmt]:
-    Source: 'core/src/lib.rs'
-    Visibility: public -/
-def Time.Insts.CoreFmtDebug.fmt
-  (self : Time) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
-
-/-- Trait implementation: [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}]
-    Source: 'core/src/lib.rs' -/
-@[reducible]
-def Time.Insts.CoreFmtDebug : core.fmt.Debug Time := {
-  fmt := Time.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::StructuralPartialEq for fictionet_core::Time}]
@@ -1316,28 +1247,6 @@ def piece.Piece.Insts.CoreCloneClone.clone
 def piece.Piece.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (piece.Piece B) := {
   clone := piece.Piece.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
-/-- [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}::fmt]:
-    Source: 'core/src/piece.rs'
-    Visibility: public -/
-def piece.Piece.Insts.CoreFmtDebug.fmt
-  {B : Type _} (corefmtDebugInst : core.fmt.Debug B) (self : piece.Piece B)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.bytes
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.start
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.end
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Piece") (toStr
-    "bytes") dyn (toStr "start") dyn1 (toStr "end") dyn2
-
-/-- Trait implementation: [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs' -/
-@[reducible]
-def piece.Piece.Insts.CoreFmtDebug {B : Type _} (corefmtDebugInst :
-  core.fmt.Debug B) : core.fmt.Debug (piece.Piece B) := {
-  fmt := piece.Piece.Insts.CoreFmtDebug.fmt corefmtDebugInst
 }
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::new]:

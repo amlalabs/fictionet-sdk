@@ -78,25 +78,6 @@ axiom U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from
   Std.U128 → Result (core.result.Result Std.U32
     core.num.error.TryFromIntError)
 
-/-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
-axiom Slice.Insts.CoreFmtDebug.fmt
-  {T : Type _} (DebugInst : core.fmt.Debug T) :
-  Slice T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<[@T]>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
-def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
-  core.fmt.Debug (Slice T) := {
-  fmt := Slice.Insts.CoreFmtDebug.fmt DebugInst
-}
-
 /-- [core::iter::sources::once::Once]
     Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::Once]
@@ -169,14 +150,6 @@ axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
-/-- [core::num::{u128}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u128}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u128}::checked_shr"]
-axiom core.num.U128.checked_shr
-  : Std.U128 → Std.U32 → Result (Option Std.U128)
-
 /-- [core::num::{usize}::checked_shr]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{usize}::checked_shr]
@@ -197,25 +170,6 @@ axiom core.ops.range.RangeInclusive.contains
   core.cmp.PartialOrd U Idx) :
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{core::option::Option<T>}::and_then]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
@@ -225,16 +179,6 @@ axiom core.option.Option.and_then
   {T : Type _} {U : Type _} {F : Type _} (opsfunctionFnOnceFTupleTOptionInst :
   core.ops.function.FnOnce F T (Option U)) :
   Option T → F → Result (Option U)
-
-/-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<@T>}::filter]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::filter"]
-axiom core.option.Option.filter
-  {T : Type _} {P : Type _} (opsfunctionFnOncePTupleSharedTBoolInst :
-  core.ops.function.FnOnce P T Bool) :
-  Option T → P → Result (Option T)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
     Source: '/rustc/library/core/src/option.rs'
@@ -294,28 +238,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
     Source: '/rustc/library/core/src/result.rs'
@@ -446,24 +368,6 @@ def asn1.Rules.Insts.CoreMarkerCopy : core.marker.Copy asn1.Rules := {
   cloneInst := asn1.Rules.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Rules}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Rules.Insts.CoreFmtDebug.fmt
-  (self : asn1.Rules) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | asn1.Rules.Ber => core.fmt.Formatter.write_str f (toStr "Ber")
-  | asn1.Rules.Der => core.fmt.Formatter.write_str f (toStr "Der")
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Rules}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Rules.Insts.CoreFmtDebug : core.fmt.Debug asn1.Rules := {
-  fmt := asn1.Rules.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Rules}]
     Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
@@ -545,45 +449,6 @@ def asn1.Error.Insts.CoreMarkerCopy : core.marker.Copy asn1.Error := {
   cloneInst := asn1.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Error}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Error.Insts.CoreFmtDebug.fmt
-  (self : asn1.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | asn1.Error.Truncated => core.fmt.Formatter.write_str f (toStr "Truncated")
-  | asn1.Error.TooLong => core.fmt.Formatter.write_str f (toStr "TooLong")
-  | asn1.Error.TooDeep => core.fmt.Formatter.write_str f (toStr "TooDeep")
-  | asn1.Error.Tag => core.fmt.Formatter.write_str f (toStr "Tag")
-  | asn1.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | asn1.Error.NonMinimalLength =>
-    core.fmt.Formatter.write_str f (toStr "NonMinimalLength")
-  | asn1.Error.Indefinite =>
-    core.fmt.Formatter.write_str f (toStr "Indefinite")
-  | asn1.Error.Eoc => core.fmt.Formatter.write_str f (toStr "Eoc")
-  | asn1.Error.Unexpected =>
-    core.fmt.Formatter.write_str f (toStr "Unexpected")
-  | asn1.Error.Primitive => core.fmt.Formatter.write_str f (toStr "Primitive")
-  | asn1.Error.Constructed =>
-    core.fmt.Formatter.write_str f (toStr "Constructed")
-  | asn1.Error.Boolean => core.fmt.Formatter.write_str f (toStr "Boolean")
-  | asn1.Error.Integer => core.fmt.Formatter.write_str f (toStr "Integer")
-  | asn1.Error.Null => core.fmt.Formatter.write_str f (toStr "Null")
-  | asn1.Error.Bits => core.fmt.Formatter.write_str f (toStr "Bits")
-  | asn1.Error.Oid => core.fmt.Formatter.write_str f (toStr "Oid")
-  | asn1.Error.Charset => core.fmt.Formatter.write_str f (toStr "Charset")
-  | asn1.Error.Time => core.fmt.Formatter.write_str f (toStr "Time")
-  | asn1.Error.SetOrder => core.fmt.Formatter.write_str f (toStr "SetOrder")
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Error.Insts.CoreFmtDebug : core.fmt.Debug asn1.Error := {
-  fmt := asn1.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Error}]
     Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
@@ -619,40 +484,6 @@ impl_def asn1.Error.Insts.CoreCmpEq : core.cmp.Eq asn1.Error := {
     asn1.Error.Insts.CoreCmpEq
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Display for fictionet_proto_asn1::asn1::Error}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Error.Insts.CoreFmtDisplay.fmt
-  (self : asn1.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let a ←
-    core.fmt.rt.Argument.new_debug (core.fmt.DebugShared
-      asn1.Error.Insts.CoreFmtDebug) self
-  let a1 ←
-    core.fmt.Arguments.new
-      (Array.make 20#usize [
-        17#u8, 109#u8, 97#u8, 108#u8, 102#u8, 111#u8, 114#u8, 109#u8, 101#u8,
-        100#u8, 32#u8, 65#u8, 83#u8, 78#u8, 46#u8, 49#u8, 58#u8, 32#u8, 192#u8,
-        0#u8
-        ]) (Array.make 1#usize [ a ])
-  core.fmt.Formatter.write_fmt f a1
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Display for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Error.Insts.CoreFmtDisplay : core.fmt.Display asn1.Error := {
-  fmt := asn1.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::error::Error for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Error.Insts.CoreErrorError : core.error.Error asn1.Error := {
-  fmtDebugInst := asn1.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := asn1.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_asn1::asn1::Class]
     Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
@@ -682,28 +513,6 @@ def asn1.Class.Insts.CoreCloneClone : core.clone.Clone asn1.Class := {
 @[reducible]
 def asn1.Class.Insts.CoreMarkerCopy : core.marker.Copy asn1.Class := {
   cloneInst := asn1.Class.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Class}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Class.Insts.CoreFmtDebug.fmt
-  (self : asn1.Class) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | asn1.Class.Universal => core.fmt.Formatter.write_str f (toStr "Universal")
-  | asn1.Class.Application =>
-    core.fmt.Formatter.write_str f (toStr "Application")
-  | asn1.Class.ContextSpecific =>
-    core.fmt.Formatter.write_str f (toStr "ContextSpecific")
-  | asn1.Class.Private => core.fmt.Formatter.write_str f (toStr "Private")
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Class.Insts.CoreFmtDebug : core.fmt.Debug asn1.Class := {
-  fmt := asn1.Class.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Class}]
@@ -807,26 +616,6 @@ def asn1.Tag.Insts.CoreCloneClone : core.clone.Clone asn1.Tag := {
 @[reducible]
 def asn1.Tag.Insts.CoreMarkerCopy : core.marker.Copy asn1.Tag := {
   cloneInst := asn1.Tag.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Tag}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Tag.Insts.CoreFmtDebug.fmt
-  (self : asn1.Tag) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ asn1.Class.Insts.CoreFmtDebug self.class
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.constructed
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.number
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Tag") (toStr "class")
-    dyn (toStr "constructed") dyn1 (toStr "number") dyn2
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Tag.Insts.CoreFmtDebug : core.fmt.Debug asn1.Tag := {
-  fmt := asn1.Tag.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Tag}]
@@ -1155,27 +944,6 @@ def asn1.Header.Insts.CoreCloneClone : core.clone.Clone asn1.Header := {
 @[reducible]
 def asn1.Header.Insts.CoreMarkerCopy : core.marker.Copy asn1.Header := {
   cloneInst := asn1.Header.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Header}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Header.Insts.CoreFmtDebug.fmt
-  (self : asn1.Header) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ asn1.Tag.Insts.CoreFmtDebug self.tag
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.ber.Extent.Insts.CoreFmtDebug) self.length
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Header") (toStr
-    "tag") dyn (toStr "length") dyn1
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Header.Insts.CoreFmtDebug : core.fmt.Debug asn1.Header := {
-  fmt := asn1.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Header}]
@@ -2451,45 +2219,6 @@ def asn1.GetHeader.Insts.CoreCloneClone : core.clone.Clone asn1.GetHeader := {
   clone := asn1.GetHeader.Insts.CoreCloneClone.clone
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::GetHeader}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.GetHeader.Insts.CoreFmtDebug.fmt
-  (self : asn1.GetHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ asn1.Rules.Insts.CoreFmtDebug self.rules
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.phase
-  let dyn2 := Dyn.mk _ asn1.Tag.Insts.CoreFmtDebug self.tag
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.ber.Base128.Insts.CoreFmtDebug self.number
-  let dyn4 :=
-    Dyn.mk _ fictionet_codec.ber.Length.Insts.CoreFmtDebug self.length
-  let dyn5 := Dyn.mk _ core.fmt.DebugUsize self.octets
-  let dyn6 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      asn1.Header.Insts.CoreFmtDebug) asn1.Error.Insts.CoreFmtDebug))) 
-      self.out
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "rules", toStr "phase", toStr "tag", toStr "number", toStr
-        "length", toStr "octets", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "GetHeader") s values
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.GetHeader.Insts.CoreFmtDebug : core.fmt.Debug asn1.GetHeader := {
-  fmt := asn1.GetHeader.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#2}]
     Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
@@ -3028,27 +2757,6 @@ def asn1.PutHeader.Insts.CoreCloneClone : core.clone.Clone asn1.PutHeader := {
   clone := asn1.PutHeader.Insts.CoreCloneClone.clone
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutHeader}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.PutHeader.Insts.CoreFmtDebug.fmt
-  (self : asn1.PutHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 16#usize core.fmt.DebugU8) self.bytes
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.len
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.at
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "PutHeader") (toStr
-    "bytes") dyn (toStr "len") dyn1 (toStr "at") dyn2
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutHeader}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.PutHeader.Insts.CoreFmtDebug : core.fmt.Debug asn1.PutHeader := {
-  fmt := asn1.PutHeader.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}::emit]: loop 0:
     Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
@@ -3147,43 +2855,6 @@ def asn1.Event.Insts.CoreCloneClone : core.clone.Clone asn1.Event := {
 @[reducible]
 def asn1.Event.Insts.CoreMarkerCopy : core.marker.Copy asn1.Event := {
   cloneInst := asn1.Event.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Event}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Event.Insts.CoreFmtDebug.fmt
-  (self : asn1.Event) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | asn1.Event.Header __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ asn1.Header.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "Header") (toStr
-      "header") __self_01 (toStr "span") __self_11 (toStr "depth") __self_21
-  | asn1.Event.Contents __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Contents") __self_01
-  | asn1.Event.End __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ asn1.Tag.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "End") (toStr "tag")
-      __self_01 (toStr "span") __self_11 (toStr "depth") __self_21
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Event.Insts.CoreFmtDebug : core.fmt.Debug asn1.Event := {
-  fmt := asn1.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Event}]
@@ -3307,58 +2978,6 @@ def asn1.Check.Insts.CoreCloneClone : core.clone.Clone asn1.Check := {
 @[reducible]
 def asn1.Check.Insts.CoreMarkerCopy : core.marker.Copy asn1.Check := {
   cloneInst := asn1.Check.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Check}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Check.Insts.CoreFmtDebug.fmt
-  (self : asn1.Check) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugUnit
-      asn1.Error.Insts.CoreFmtDebug) self.result
-  let dyn1 := Dyn.mk _ asn1.Tag.Insts.CoreFmtDebug self.tag
-  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.count
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.first
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.last
-  let dyn5 := Dyn.mk _ core.fmt.DebugU128 self.number
-  let dyn6 := Dyn.mk _ core.fmt.DebugBool self.continued
-  let dyn7 := Dyn.mk _ core.fmt.DebugU32 self.code
-  let dyn8 := Dyn.mk _ core.fmt.DebugU8 self.digits
-  let dyn9 := Dyn.mk _ core.fmt.DebugU32 self.minimum
-  let dyn10 := Dyn.mk _ core.fmt.DebugBool self.escape
-  let dyn11 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 6#usize core.fmt.DebugU32) self.calendar
-  let dyn12 := Dyn.mk _ core.fmt.DebugUsize self.time_digits
-  let dyn13 := Dyn.mk _ core.fmt.DebugU8 self.time_phase
-  let dyn14 := Dyn.mk _ core.fmt.DebugUsize self.fraction
-  let dyn15 := Dyn.mk _ core.fmt.DebugU32 self.offset
-  let dyn16 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.offset_digits
-  let values :=
-    Array.to_slice
-      (Array.make 17#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10,
-        dyn11, dyn12, dyn13, dyn14, dyn15, dyn16
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 17#usize [
-        toStr "result", toStr "tag", toStr "count", toStr "first", toStr
-        "last", toStr "number", toStr "continued", toStr "code", toStr
-        "digits", toStr "minimum", toStr "escape", toStr "calendar", toStr
-        "time_digits", toStr "time_phase", toStr "fraction", toStr "offset",
-        toStr "offset_digits"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Check") s values
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Check}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Check.Insts.CoreFmtDebug : core.fmt.Debug asn1.Check := {
-  fmt := asn1.Check.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::new]:
@@ -5211,42 +4830,6 @@ def asn1.Open.Insts.CoreMarkerCopy : core.marker.Copy asn1.Open := {
   cloneInst := asn1.Open.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Open}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Open.Insts.CoreFmtDebug.fmt
-  (self : asn1.Open) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ asn1.Tag.Insts.CoreFmtDebug self.tag
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.start
-  let dyn2 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug core.fmt.DebugUsize)
-      self.end
-  let dyn3 := Dyn.mk _ asn1.Check.Insts.CoreFmtDebug self.check
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.ordered
-  let dyn5 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      asn1.Tag.Insts.CoreFmtDebug) self.previous
-  let dyn6 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.unused
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "tag", toStr "start", toStr "end", toStr "check", toStr
-        "ordered", toStr "previous", toStr "unused"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Open") s values
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Open}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Open.Insts.CoreFmtDebug : core.fmt.Debug asn1.Open := {
-  fmt := asn1.Open.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Open}::EMPTY]
     Source: 'protocols/asn1/src/asn1.rs' -/
 @[global_simps, irreducible]
@@ -5376,47 +4959,6 @@ def asn1.Value.Insts.CoreCloneClone.clone
 def asn1.Value.Insts.CoreCloneClone (UNIVERSAL : Std.U32) (ORDERED : Bool) :
   core.clone.Clone (asn1.Value UNIVERSAL ORDERED) := {
   clone := asn1.Value.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Value.Insts.CoreFmtDebug.fmt
-  {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ asn1.Rules.Insts.CoreFmtDebug self.rules
-  let dyn1 := Dyn.mk _ asn1.GetHeader.Insts.CoreFmtDebug self.header
-  let dyn2 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 33#usize asn1.Open.Insts.CoreFmtDebug)
-      self.open
-  let dyn3 := Dyn.mk _ core.fmt.DebugUsize self.depth
-  let dyn4 := Dyn.mk _ core.fmt.DebugUsize self.position
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn6 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      asn1.Event.Insts.CoreFmtDebug) asn1.Error.Insts.CoreFmtDebug))) 
-      self.out
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "rules", toStr "header", toStr "open", toStr "depth", toStr
-        "position", toStr "given", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Value") s values
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Value.Insts.CoreFmtDebug (UNIVERSAL : Std.U32) (ORDERED : Bool) :
-  core.fmt.Debug (asn1.Value UNIVERSAL ORDERED) := {
-  fmt := asn1.Value.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::new]:
@@ -6909,29 +6451,6 @@ def asn1.Element.Insts.CoreMarkerCopy : core.marker.Copy asn1.Element := {
   cloneInst := asn1.Element.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Element<'a>}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.Element.Insts.CoreFmtDebug.fmt
-  (self : asn1.Element) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ asn1.Tag.Insts.CoreFmtDebug self.tag
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.contents
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.indefinite
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Element") (toStr
-    "tag") dyn (toStr "contents") dyn1 (toStr "indefinite") dyn2
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Element<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.Element.Insts.CoreFmtDebug : core.fmt.Debug asn1.Element := {
-  fmt := asn1.Element.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Element<'a>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
@@ -7006,29 +6525,6 @@ def asn1.PutElement.Insts.CoreCloneClone.clone
 def asn1.PutElement.Insts.CoreCloneClone : core.clone.Clone asn1.PutElement
   := {
   clone := asn1.PutElement.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutElement<'a>}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-def asn1.PutElement.Insts.CoreFmtDebug.fmt
-  (self : asn1.PutElement) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ asn1.PutHeader.Insts.CoreFmtDebug self.header
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug self.contents
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug) self.ending
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "PutElement") (toStr
-    "header") dyn (toStr "contents") dyn1 (toStr "ending") dyn2
-
-/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutElement<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
-@[reducible]
-def asn1.PutElement.Insts.CoreFmtDebug : core.fmt.Debug asn1.PutElement := {
-  fmt := asn1.PutElement.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutElement<'_0>}::emit]:

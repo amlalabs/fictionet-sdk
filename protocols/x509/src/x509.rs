@@ -179,50 +179,51 @@ pub enum Event {
 }
 impl core::fmt::Debug for Event {
     fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        fn debug_event(event: Event, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            match event {
+                Event::Open {
+                    kind,
+                    name,
+                    header,
+                    span,
+                } => {
+                    out.write_str("Open { kind: ")?;
+                    core::fmt::Debug::fmt(&kind, out)?;
+                    out.write_str(", name: ")?;
+                    <str as core::fmt::Debug>::fmt(name, out)?;
+                    out.write_str(", header: ")?;
+                    core::fmt::Debug::fmt(&header, out)?;
+                    out.write_str(", span: ")?;
+                    core::fmt::Debug::fmt(&span, out)?;
+                    out.write_str(" }")
+                }
+                Event::Contents { kind, span } => {
+                    out.write_str("Contents { kind: ")?;
+                    core::fmt::Debug::fmt(&kind, out)?;
+                    out.write_str(", span: ")?;
+                    core::fmt::Debug::fmt(&span, out)?;
+                    out.write_str(" }")
+                }
+                Event::Close {
+                    kind,
+                    tag,
+                    span,
+                    fields,
+                } => {
+                    out.write_str("Close { kind: ")?;
+                    core::fmt::Debug::fmt(&kind, out)?;
+                    out.write_str(", tag: ")?;
+                    core::fmt::Debug::fmt(&tag, out)?;
+                    out.write_str(", span: ")?;
+                    core::fmt::Debug::fmt(&span, out)?;
+                    out.write_str(", fields: ")?;
+                    core::fmt::Debug::fmt(&fields, out)?;
+                    out.write_str(" }")
+                }
+            }
+        }
+
         debug_event(*self, out)
-    }
-}
-fn debug_event(event: Event, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-    match event {
-        Event::Open {
-            kind,
-            name,
-            header,
-            span,
-        } => {
-            out.write_str("Open { kind: ")?;
-            core::fmt::Debug::fmt(&kind, out)?;
-            out.write_str(", name: ")?;
-            <str as core::fmt::Debug>::fmt(name, out)?;
-            out.write_str(", header: ")?;
-            core::fmt::Debug::fmt(&header, out)?;
-            out.write_str(", span: ")?;
-            core::fmt::Debug::fmt(&span, out)?;
-            out.write_str(" }")
-        }
-        Event::Contents { kind, span } => {
-            out.write_str("Contents { kind: ")?;
-            core::fmt::Debug::fmt(&kind, out)?;
-            out.write_str(", span: ")?;
-            core::fmt::Debug::fmt(&span, out)?;
-            out.write_str(" }")
-        }
-        Event::Close {
-            kind,
-            tag,
-            span,
-            fields,
-        } => {
-            out.write_str("Close { kind: ")?;
-            core::fmt::Debug::fmt(&kind, out)?;
-            out.write_str(", tag: ")?;
-            core::fmt::Debug::fmt(&tag, out)?;
-            out.write_str(", span: ")?;
-            core::fmt::Debug::fmt(&span, out)?;
-            out.write_str(", fields: ")?;
-            core::fmt::Debug::fmt(&fields, out)?;
-            out.write_str(" }")
-        }
     }
 }
 impl Clone for Event {

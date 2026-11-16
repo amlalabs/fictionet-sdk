@@ -11,8 +11,8 @@ pub use fictionet_core::{Piece, SM, Source, Time};
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
 use crate::parse::{
-    Bytewise, Endian, Fed, Number, Parse, ReadArray, Seq, Span, Uint, UintError, count_of, narrow,
-    pull, rest,
+    Borrowed, Bytewise, Endian, Fed, Number, Parse, ReadArray, Seq, Span, Uint, UintError,
+    count_of, narrow, pull, rest,
 };
 
 impl From<UintError> for Flaw {
@@ -113,8 +113,18 @@ impl<'a> Layout<'a> for u8 {
 
 /// The wire type of a number `T` in byte order `E`. `layout!` writes it for
 /// `u16 be` and the like.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct Int<T, E>(PhantomData<(T, E)>);
+
+// The wire types below write out `Clone` rather than derive it: the
+// translation has no definition of `clone` for `PhantomData`.
+impl<T, E> Clone for Int<T, E> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T, E> Copy for Int<T, E> {}
 
 macro_rules! ints {
     ($($ty:ty = $width:literal),*) => {$(
@@ -183,8 +193,16 @@ fn shifted_span(span: Span, by: usize) -> Result<Span, Flaw> {
 
 /// The wire type of bytes after their length, which has wire type `P`.
 /// `layout!` writes it for `bytes(u8)` and the like.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct Prefixed<P>(PhantomData<P>);
+
+impl<P> Clone for Prefixed<P> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P> Copy for Prefixed<P> {}
 
 /// The parser for [`Prefixed`]: it reads the length, then counts the bytes
 /// past without keeping them, and gives their span.
@@ -517,8 +535,16 @@ impl ToEnd {
 }
 /// The wire type of one `T` after another. `layout!` writes it for
 /// `list(T)` and `list(T; count)`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct ListOf<T>(PhantomData<T>);
+
+impl<T> Clone for ListOf<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for ListOf<T> {}
 
 /// A list of values of wire type `T`: where its bytes are in the message,
 /// and how many values they hold. The values are read from the bytes with
@@ -607,24 +633,38 @@ pub struct Items<'a, T, P> {
 impl<T: Layout<'static>> Iterator for Items<'_, T, T::Parser> {
     type Item = T::Value;
     fn next(&mut self) -> Option<T::Value> {
-        self.left = self.left.checked_sub(1)?;
+        let Some(left) = self.left.checked_sub(1) else {
+            return None;
+        };
+        self.left = left;
         self.parser.reset();
-        let mut piece = Piece::new(self.rest);
+        let mut piece = Piece::new(Borrowed(self.rest));
         self.parser.step(Time(0), &mut piece);
         let out = match self.parser.next() {
             Some(out) => out,
             None => {
-                self.parser.end().ok()?;
-                self.parser.next()?
+                match self.parser.end() {
+                    Ok(()) => {}
+                    Err(_) => return None,
+                }
+                let Some(out) = self.parser.next() else {
+                    return None;
+                };
+                out
             }
         };
-        let Fed::Last(value) = out.ok()? else {
+        let Ok(Fed::Last(value)) = out else {
             return None;
         };
         let used = piece.start();
-        let value = T::shifted(value, self.at).ok()?;
+        let Ok(value) = T::shifted(value, self.at) else {
+            return None;
+        };
         self.rest = rest(self.rest, used);
-        self.at = self.at.checked_add(used)?;
+        let Some(at) = self.at.checked_add(used) else {
+            return None;
+        };
+        self.at = at;
         Some(value)
     }
 }
@@ -842,7 +882,7 @@ impl<'a, T: Layout<'static>> Layout<'a> for ListOf<T> {
     fn emitter(value: &List<T>, bytes: &'a [u8]) -> Result<PutBytes<'a>, T::Error> {
         let items = value.span.of(bytes).ok_or(Flaw::Span)?;
         let mut parser = Self::parser();
-        let mut piece = Piece::new(items);
+        let mut piece = Piece::new(Borrowed(items));
         parser.step(Time(0), &mut piece);
         parser.end()?;
         match parser.next() {
