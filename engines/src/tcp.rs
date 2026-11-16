@@ -85,6 +85,11 @@ pub struct Limits {
 }
 
 pub enum Command<B> {
+    /// Opens a connection from `local` to `remote`. The pair names it: the
+    /// connection's first event, `Established` or `Reset`, carries the pair
+    /// with the new `Conn`. An open that cannot start (the pair in use,
+    /// another local address, settings the socket refuses) has `Reset` as
+    /// its only event.
     Open {
         local: Endpoint,
         remote: Endpoint,
@@ -142,6 +147,8 @@ pub enum Event<B> {
     },
     Reset {
         conn: Conn,
+        local: Endpoint,
+        remote: Endpoint,
     },
     Closed {
         conn: Conn,
@@ -219,6 +226,10 @@ struct Live<S> {
 enum Flow<B, S> {
     Pending(Pending<B>),
     Live(Box<Live<S>>),
+    /// An open that could not start, until its reset is reported.
+    Refused {
+        notified: bool,
+    },
 }
 
 struct Slot<B, S> {
@@ -314,7 +325,11 @@ impl<S: TcpSocket> Live<S> {
                 None
             } else {
                 self.terminal_sent = true;
-                Some(Event::Reset { conn })
+                Some(Event::Reset {
+                    conn,
+                    local,
+                    remote,
+                })
             }
         } else if self.credit.established && !self.established_sent {
             self.established_sent = true;
@@ -418,6 +433,7 @@ impl<B, R, S: TcpSocket> Tcp<B, R, S> {
                         is_half_open = true;
                     }
                 }
+                Flow::Refused { .. } => {}
             }
             if is_half_open {
                 count = count.saturating_add(1);
@@ -463,10 +479,17 @@ impl<B, R, S: TcpSocket> Tcp<B, R, S> {
                     PollAt::Ingress => None,
                 }
             }
+            Flow::Refused { notified } => {
+                remove = *notified;
+                None
+            }
         };
         self.timers.cancel(&conn);
         if remove {
-            self.pairs.remove(&(slot.local, slot.remote));
+            // A refused open may share its pair with a connection in use.
+            if self.pairs.get(&(slot.local, slot.remote)) == Some(&conn) {
+                self.pairs.remove(&(slot.local, slot.remote));
+            }
         } else {
             if let Some(at) = deadline {
                 self.timers.set(conn, at);
@@ -492,6 +515,7 @@ impl<B, R, S: TcpSocket> Tcp<B, R, S> {
                             Flow::Live(l) => {
                                 l.context.set_now(instant(now));
                             }
+                            Flow::Refused { .. } => {}
                         }
                         self.slots.insert(conn, slot);
                     }
@@ -598,27 +622,36 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Tcp<B, R, S> 
             settings,
         } = command
         {
-            if local.ip() == self.address
-                && !self.pairs.contains_key(&(local, remote))
-                && let Some(conn) = self.name()
-                && let Some(seed) = self.random.next()
-                && let Some(mut live) =
+            let Some(conn) = self.name() else {
+                return;
+            };
+            let fresh = local.ip() == self.address && !self.pairs.contains_key(&(local, remote));
+            let seed = if fresh { self.random.next() } else { None };
+            let live = match seed {
+                Some(seed) => {
                     Live::<S>::new(self.address, seed, self.limits.mtu, self.now, settings)
-            {
-                if !live.socket.connect(&mut live.context, remote, local) {
-                    live.reset();
                 }
-                self.pairs.insert((local, remote), conn);
-                self.store(
-                    conn,
-                    Slot {
-                        local,
-                        remote,
-                        inbound: false,
-                        flow: Flow::Live(Box::new(live)),
-                    },
-                );
-            }
+                None => None,
+            };
+            let flow = match live {
+                Some(mut live) => {
+                    if !live.socket.connect(&mut live.context, remote, local) {
+                        live.reset();
+                    }
+                    self.pairs.insert((local, remote), conn);
+                    Flow::Live(Box::new(live))
+                }
+                None => Flow::Refused { notified: false },
+            };
+            self.store(
+                conn,
+                Slot {
+                    local,
+                    remote,
+                    inbound: false,
+                    flow,
+                },
+            );
         } else {
             let conn = match &command {
                 Command::Accept { conn, .. }
@@ -758,7 +791,23 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Source<Event<
                                 None
                             } else {
                                 p.notified = true;
-                                Some(Event::Reset { conn })
+                                Some(Event::Reset {
+                                    conn,
+                                    local: slot.local,
+                                    remote: slot.remote,
+                                })
+                            }
+                        }
+                        Flow::Refused { notified } => {
+                            if *notified {
+                                None
+                            } else {
+                                *notified = true;
+                                Some(Event::Reset {
+                                    conn,
+                                    local: slot.local,
+                                    remote: slot.remote,
+                                })
                             }
                         }
                         Flow::Pending(p) => {
