@@ -3,7 +3,7 @@
 
 use super::state::{Event, flight_pending, receiving_allowed, transition};
 use super::{Error, State, equal, length24, put, read};
-use crate::shape::{drive, Takes, Timed};
+use crate::shape::{Takes, Timed, drive};
 use fictionet_core::{SM, Source, Time};
 use fictionet_crypto::{Hash, KeyExchange, Random, Sign, tls13};
 use fictionet_protocols::tls as wire;
@@ -182,7 +182,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
     fn advance(&mut self, event: Event, verified: bool, boundary: bool) -> Result<(), Error> {
         let next = transition(self.state, event, verified, boundary);
         self.state = next;
-        if next == State::Failed { Err(Error::UnexpectedMessage) } else { Ok(()) }
+        if next == State::Failed {
+            Err(Error::UnexpectedMessage)
+        } else {
+            Ok(())
+        }
     }
 
     fn client_hello(&mut self, message: &[u8], boundary: bool) -> Result<(), Error> {
@@ -755,37 +759,59 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> Handshake<B, H, K, S, R> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
+    Handshake<B, H, K, S, R>
+{
     fn pending(&mut self) -> bool {
-        if self.returned.is_some() || self.failure.is_some() { return false; }
+        if self.returned.is_some() || self.failure.is_some() {
+            return false;
+        }
         match self.pending.take() {
             Some(input @ Input::Buffer(_)) if self.transmit.is_some() => {
-                self.pending = Some(input); false
+                self.pending = Some(input);
+                false
             }
             Some(input @ Input::Crypto { .. }) if !receiving_allowed(self.state) => {
-                self.pending = Some(input); false
+                self.pending = Some(input);
+                false
             }
             Some(input) => {
-                if let Err(error) = self.input(input) { self.fail(error); }
+                if let Err(error) = self.input(input) {
+                    self.fail(error);
+                }
                 true
             }
             None => false,
         }
     }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> Timed for Handshake<B, H, K, S, R> {
-    fn tick(&mut self, _now: Time) -> bool { self.pending() }
-    fn wake(&self) -> Option<Time> { None }
+impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> Timed
+    for Handshake<B, H, K, S, R>
+{
+    fn tick(&mut self, _now: Time) -> bool {
+        self.pending()
+    }
+    fn wake(&self) -> Option<Time> {
+        None
+    }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> Takes<Input<B>> for Handshake<B, H, K, S, R> {
-    fn room(&self) -> bool { self.returned.is_none() && self.failure.is_none() && self.pending.is_none() }
+impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> Takes<Input<B>>
+    for Handshake<B, H, K, S, R>
+{
+    fn room(&self) -> bool {
+        self.returned.is_none() && self.failure.is_none() && self.pending.is_none()
+    }
     fn take(&mut self, _now: Time, input: Input<B>) {
         self.pending = Some(input);
         self.pending();
     }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> SM<Input<B>> for Handshake<B, H, K, S, R> {
-    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> SM<Input<B>>
+    for Handshake<B, H, K, S, R>
+{
+    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> Source<Output<B, H>>
     for Handshake<B, H, K, S, R>

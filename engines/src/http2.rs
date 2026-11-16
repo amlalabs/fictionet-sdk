@@ -2,7 +2,7 @@
 //! Buffers contain DATA payloads. Padding consumes wire credit but is discarded.
 //! The table includes one spare row for a refused stream's unsent reset.
 
-use crate::shape::{each, offer, Row, Due, Gives, Takes, Timed, drive, earliest, sweep};
+use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, offer, sweep};
 use alloc::vec::Vec;
 use fictionet_core::{SM, Source, Time};
 use fictionet_protocols::http2::ErrorCode;
@@ -297,20 +297,38 @@ impl Slot {
     };
 }
 
-
 #[derive(Clone, Copy)]
 enum RowSignal {
-    Initialize { direction: Direction, end: bool, reserved: bool, refused: bool },
-    Protocol { direction: Direction, signal: Signal },
-    Reset { error: ErrorCode, send: bool },
+    Initialize {
+        direction: Direction,
+        end: bool,
+        reserved: bool,
+        refused: bool,
+    },
+    Protocol {
+        direction: Direction,
+        signal: Signal,
+    },
+    Reset {
+        error: ErrorCode,
+        send: bool,
+    },
     Release,
 }
 impl Row<RowSignal> for Slot {
     fn on(mut self, signal: RowSignal) -> (Self, bool) {
         match signal {
-            RowSignal::Initialize { direction, end: flag, reserved, refused } => {
+            RowSignal::Initialize {
+                direction,
+                end: flag,
+                reserved,
+                refused,
+            } => {
                 self.state = if reserved {
-                    match direction { Direction::Send => State::ReservedLocal, Direction::Receive => State::ReservedRemote }
+                    match direction {
+                        Direction::Send => State::ReservedLocal,
+                        Direction::Receive => State::ReservedRemote,
+                    }
                 } else {
                     match transition(State::Idle, direction, Signal::Headers(flag)) {
                         Ok(next) => next,
@@ -325,13 +343,19 @@ impl Row<RowSignal> for Slot {
                     };
                 }
             }
-            RowSignal::Protocol { direction, signal } => match transition(self.state, direction, signal) {
-                Ok(next) => self.state = next,
-                Err(_) => return (self, false),
-            },
+            RowSignal::Protocol { direction, signal } => {
+                match transition(self.state, direction, signal) {
+                    Ok(next) => self.state = next,
+                    Err(_) => return (self, false),
+                }
+            }
             RowSignal::Reset { error, send } => {
-                self = Slot { id: self.id, reset_out: if send { Some(error) } else { None },
-                    reset_event: Some(error), ..Slot::EMPTY };
+                self = Slot {
+                    id: self.id,
+                    reset_out: if send { Some(error) } else { None },
+                    reset_event: Some(error),
+                    ..Slot::EMPTY
+                };
             }
             RowSignal::Release => self = Slot::EMPTY,
         }
@@ -513,8 +537,12 @@ impl<const N: usize> Http2<N> {
         self.event_error = true;
         self.reserved = 0;
         self.buffered = 0;
-        for bytes in &mut self.rx { bytes.clear(); }
-        for bytes in &mut self.tx { bytes.clear(); }
+        for bytes in &mut self.rx {
+            bytes.clear();
+        }
+        for bytes in &mut self.tx {
+            bytes.clear();
+        }
         each(&mut self.slots, RowSignal::Release);
     }
 
@@ -542,7 +570,14 @@ impl<const N: usize> Http2<N> {
                 id,
                 reset_out: Some(ErrorCode::RefusedStream),
                 ..Slot::EMPTY
-            }.on(RowSignal::Initialize { direction: Direction::Receive, end: false, reserved: false, refused: true }).0,
+            }
+            .on(RowSignal::Initialize {
+                direction: Direction::Receive,
+                end: false,
+                reserved: false,
+                refused: true,
+            })
+            .0,
         );
     }
 
@@ -596,7 +631,14 @@ impl<const N: usize> Http2<N> {
                 promise_out: parent != 0,
                 send_window: i64::from(self.initial_send),
                 ..Slot::EMPTY
-            }.on(RowSignal::Initialize { direction: Direction::Send, end: end_stream, reserved: parent != 0, refused: false }).0,
+            }
+            .on(RowSignal::Initialize {
+                direction: Direction::Send,
+                end: end_stream,
+                reserved: parent != 0,
+                refused: false,
+            })
+            .0,
         );
         true
     }
@@ -633,7 +675,14 @@ impl<const N: usize> Http2<N> {
                     end_in: flag,
                     send_window: i64::from(self.initial_send),
                     ..Slot::EMPTY
-                }.on(RowSignal::Initialize { direction: Direction::Receive, end: flag, reserved: false, refused: false }).0,
+                }
+                .on(RowSignal::Initialize {
+                    direction: Direction::Receive,
+                    end: flag,
+                    reserved: false,
+                    refused: false,
+                })
+                .0,
             );
             return;
         }
@@ -661,7 +710,12 @@ impl<const N: usize> Http2<N> {
                 if matches!(state, State::Closed | State::Refused) {
                     return;
                 }
-                slot = slot.on(RowSignal::Protocol { direction: Direction::Receive, signal: Signal::Headers(flag) }).0;
+                slot = slot
+                    .on(RowSignal::Protocol {
+                        direction: Direction::Receive,
+                        signal: Signal::Headers(flag),
+                    })
+                    .0;
                 slot.response = true;
                 slot.end_in |= flag;
                 self.put(i, slot);
@@ -714,7 +768,12 @@ impl<const N: usize> Http2<N> {
                     buffer.extend_from_slice(&bytes);
                 }
                 self.buffered = self.buffered.saturating_add(bytes.len() as u32);
-                slot = slot.on(RowSignal::Protocol { direction: Direction::Receive, signal: Signal::Data(flag) }).0;
+                slot = slot
+                    .on(RowSignal::Protocol {
+                        direction: Direction::Receive,
+                        signal: Signal::Data(flag),
+                    })
+                    .0;
                 slot.end_in |= flag;
                 self.put(i, slot);
             }
@@ -855,7 +914,14 @@ impl<const N: usize> Http2<N> {
                                         deadline: now.0.saturating_add(self.timeout),
                                         send_window: i64::from(self.initial_send),
                                         ..Slot::EMPTY
-                                    }.on(RowSignal::Initialize { direction: Direction::Receive, end: false, reserved: true, refused: false }).0,
+                                    }
+                                    .on(RowSignal::Initialize {
+                                        direction: Direction::Receive,
+                                        end: false,
+                                        reserved: true,
+                                        refused: false,
+                                    })
+                                    .0,
                                 );
                             }
                         }
@@ -933,7 +999,10 @@ impl<const N: usize> Http2<N> {
                         {
                             return;
                         }
-                        if let (next, true) = slot.on(RowSignal::Protocol { direction: Direction::Send, signal: Signal::Headers(end_stream) }) {
+                        if let (next, true) = slot.on(RowSignal::Protocol {
+                            direction: Direction::Send,
+                            signal: Signal::Headers(end_stream),
+                        }) {
                             slot = next;
                             slot.pending = false;
                             slot.headers_out = Some(end_stream);
@@ -1033,7 +1102,16 @@ impl<const N: usize> Http2<N> {
                 };
             } else if queued == 0 && slot.end_out {
                 slot.end_out = false;
-                slot = slot.on(RowSignal::Protocol { direction: Direction::Send, signal: if slot.trailers { Signal::Headers(true) } else { Signal::Data(true) } }).0;
+                slot = slot
+                    .on(RowSignal::Protocol {
+                        direction: Direction::Send,
+                        signal: if slot.trailers {
+                            Signal::Headers(true)
+                        } else {
+                            Signal::Data(true)
+                        },
+                    })
+                    .0;
                 self.put(i, slot);
                 if slot.trailers {
                     return Some(Wire::Frame {

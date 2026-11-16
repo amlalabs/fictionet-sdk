@@ -11,6 +11,7 @@ pub use state::State;
 
 use crate::quic_endpoint::Id;
 use crate::quic_streams::{Frame, Input as StreamInput};
+use crate::shape::{Takes, Timed, drive};
 use alloc::vec::Vec;
 use fictionet_codec::{
     emit::Emit,
@@ -18,7 +19,6 @@ use fictionet_codec::{
     parse::{Fed, Parse, Span},
 };
 use fictionet_core::{Piece, SM, Source, Time};
-use crate::shape::{drive, Takes, Timed};
 use fictionet_crypto::{Aead, Hash, quic, tls13};
 use fictionet_protocols::quic as wire;
 use fictionet_quic::recovery;
@@ -1008,7 +1008,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Timed for Connection<B, A, H> {
-    fn tick(&mut self, now: Time) -> bool { self.clock(now) }
+    fn tick(&mut self, now: Time) -> bool {
+        self.clock(now)
+    }
     fn wake(&self) -> Option<Time> {
         match (self.deadline, self.recovery_deadline) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -1016,68 +1018,105 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Timed for Connectio
         }
     }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Network<B>> for Connection<B, A, H> {
-    fn room(&self) -> bool { self.stream_receive.is_none() }
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Network<B>>
+    for Connection<B, A, H>
+{
+    fn room(&self) -> bool {
+        self.stream_receive.is_none()
+    }
     fn take(&mut self, _now: Time, input: Network<B>) {
-                    match input {
-                        Network::Buffer(buffer) => {
-                            if self.network_buffer.is_none() {
-                                self.network_buffer = Some(buffer);
-                            }
-                        }
-                        Network::Restart {
-                            version,
-                            peer_id,
-                            token,
-                        } => {
-                            if let Err(error) = self.restart(version, peer_id, token) {
-                                self.fail(error);
-                            }
-                        }
-                        Network::Datagram(mut bytes) => {
-                            self.stream_cursor = 0;
-                            if let Err(error) = self.receive_datagram(bytes.as_mut()) {
-                                if matches!(
-                                    error,
-                                    Error::Encoding | Error::Protection | Error::Keys
-                                ) {
-                                    self.drops = self.drops.saturating_add(1);
-                                } else {
-                                    self.fail(error);
-                                }
-                            } else if self.stream_cursor > 0 {
-                                self.stream_cursor = 0;
-                                self.stream_receive = Some(bytes);
-                            }
-                        }
+        match input {
+            Network::Buffer(buffer) => {
+                if self.network_buffer.is_none() {
+                    self.network_buffer = Some(buffer);
+                }
+            }
+            Network::Restart {
+                version,
+                peer_id,
+                token,
+            } => {
+                if let Err(error) = self.restart(version, peer_id, token) {
+                    self.fail(error);
+                }
+            }
+            Network::Datagram(mut bytes) => {
+                self.stream_cursor = 0;
+                if let Err(error) = self.receive_datagram(bytes.as_mut()) {
+                    if matches!(error, Error::Encoding | Error::Protection | Error::Keys) {
+                        self.drops = self.drops.saturating_add(1);
+                    } else {
+                        self.fail(error);
                     }
+                } else if self.stream_cursor > 0 {
+                    self.stream_cursor = 0;
+                    self.stream_receive = Some(bytes);
+                }
+            }
+        }
     }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Handshake<B, H>> for Connection<B, A, H> {
-    fn room(&self) -> bool { true }
-    fn take(&mut self, _now: Time, input: Handshake<B, H>) { if let Err(error) = self.handshake(input) { self.fail(error); } }
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Handshake<B, H>>
+    for Connection<B, A, H>
+{
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, input: Handshake<B, H>) {
+        if let Err(error) = self.handshake(input) {
+            self.fail(error);
+        }
+    }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Command> for Connection<B, A, H> {
-    fn room(&self) -> bool { true }
-    fn take(&mut self, _now: Time, command: Command) { let Command::Close { application, error } = command;
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Command>
+    for Connection<B, A, H>
+{
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, command: Command) {
+        let Command::Close { application, error } = command;
         self.application_close = application;
-        self.close(error); }
+        self.close(error);
+    }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<recovery::Output> for Connection<B, A, H> {
-    fn room(&self) -> bool { true }
-    fn take(&mut self, _now: Time, output: recovery::Output) { if let Err(error) = self.recovery(output) { self.fail(error); } }
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<recovery::Output>
+    for Connection<B, A, H>
+{
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, output: recovery::Output) {
+        if let Err(error) = self.recovery(output) {
+            self.fail(error);
+        }
+    }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Network<B>> for Connection<B, A, H> {
-    fn step<I: Source<Network<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Network<B>>
+    for Connection<B, A, H>
+{
+    fn step<I: Source<Network<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Handshake<B, H>> for Connection<B, A, H> {
-    fn step<I: Source<Handshake<B, H>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Handshake<B, H>>
+    for Connection<B, A, H>
+{
+    fn step<I: Source<Handshake<B, H>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Command> for Connection<B, A, H> {
-    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<recovery::Output> for Connection<B, A, H> {
-    fn step<I: Source<recovery::Output>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<recovery::Output>
+    for Connection<B, A, H>
+{
+    fn step<I: Source<recovery::Output>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<Event> for Connection<B, A, H> {
     fn next(&mut self) -> Option<Event> {
@@ -1482,8 +1521,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Frame<B>> for Connection<B, A, H> {
-    fn room(&self) -> bool { self.stream_send.is_none() && state::receiving(self.state) }
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Frame<B>>
+    for Connection<B, A, H>
+{
+    fn room(&self) -> bool {
+        self.stream_send.is_none() && state::receiving(self.state)
+    }
     fn take(&mut self, _now: Time, frame: Frame<B>) {
         match frame {
             Frame::Close { application, error } => {
@@ -1495,7 +1538,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Frame<B>> for
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Frame<B>> for Connection<B, A, H> {
-    fn step<I: Source<Frame<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Frame<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<StreamInput<B>>
