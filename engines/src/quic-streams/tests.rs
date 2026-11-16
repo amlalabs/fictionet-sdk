@@ -239,7 +239,7 @@ fn unread_stream_does_not_block_another_stream() -> Result<(), Error> {
             Input::Frame(Frame::Stream {
                 stream,
                 offset: 0,
-                bytes: original.clone(),
+                bytes: Piece::new(original.clone()),
                 length: original.len(),
                 fin: true,
             }),
@@ -333,7 +333,7 @@ fn highest_offsets_and_reset_final_sizes_consume_connection_credit() -> Result<(
             Input::Frame(Frame::Stream {
                 stream: 0,
                 offset: 7,
-                bytes: vec![8],
+                bytes: Piece::new(vec![8]),
                 length: 1,
                 fin: false,
             }),
@@ -344,7 +344,7 @@ fn highest_offsets_and_reset_final_sizes_consume_connection_credit() -> Result<(
             Input::Frame(Frame::Stream {
                 stream: 0,
                 offset: 7,
-                bytes: vec![8],
+                bytes: Piece::new(vec![8]),
                 length: 1,
                 fin: false,
             }),
@@ -360,7 +360,7 @@ fn highest_offsets_and_reset_final_sizes_consume_connection_credit() -> Result<(
             Frame::Stream {
                 stream: 4,
                 offset: 7,
-                bytes: vec![8],
+                bytes: Piece::new(vec![8]),
                 length: 1,
                 fin: false,
             }
@@ -380,7 +380,7 @@ fn changed_final_size_and_wrong_direction_are_connection_errors() -> Result<(), 
             Input::Frame(Frame::Stream {
                 stream,
                 offset: 0,
-                bytes: vec![1],
+                bytes: Piece::new(vec![1]),
                 length: 1,
                 fin: true,
             }),
@@ -411,7 +411,7 @@ fn stream_names_never_repeat_and_high_peer_names_open_lower_streams() -> Result<
         Input::Frame(Frame::Stream {
             stream: 12,
             offset: 0,
-            bytes: Vec::new(),
+            bytes: Piece::new(Vec::new()),
             length: 0,
             fin: true,
         }),
@@ -478,7 +478,7 @@ fn limits_only_increase_and_extreme_inputs_do_not_wrap() -> Result<(), Error> {
         Input::Frame(Frame::Stream {
             stream: 0,
             offset: u64::MAX,
-            bytes: vec![0],
+            bytes: Piece::new(vec![0]),
             length: 1,
             fin: true,
         }),
@@ -591,7 +591,7 @@ fn reading_does_not_grant_wire_credit_until_the_limit_is_sent() -> Result<(), Er
             Input::Frame(Frame::Stream {
                 stream: 0,
                 offset: 0,
-                bytes: vec![1; 16],
+                bytes: Piece::new(vec![1; 16]),
                 length: 16,
                 fin: false,
             }),
@@ -613,7 +613,7 @@ fn reading_does_not_grant_wire_credit_until_the_limit_is_sent() -> Result<(), Er
             Input::Frame(Frame::Stream {
                 stream: 0,
                 offset: 16,
-                bytes: vec![2],
+                bytes: Piece::new(vec![2]),
                 length: 1,
                 fin: false,
             }),
@@ -632,7 +632,7 @@ fn stopping_a_completed_or_completing_stream_releases_its_storage() -> Result<()
             Input::Frame(Frame::Stream {
                 stream: 2,
                 offset: 0,
-                bytes: vec![1],
+                bytes: Piece::new(vec![1]),
                 length: 1,
                 fin: complete_first,
             }),
@@ -650,7 +650,7 @@ fn stopping_a_completed_or_completing_stream_releases_its_storage() -> Result<()
                 Input::Frame(Frame::Stream {
                     stream: 2,
                     offset: 1,
-                    bytes: vec![2],
+                    bytes: Piece::new(vec![2]),
                     length: 1,
                     fin: true,
                 }),
