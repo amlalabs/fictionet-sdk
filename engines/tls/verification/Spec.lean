@@ -17,7 +17,9 @@ writes before transport closure; those are environmental obligations.
 Server choices the RFC leaves open are inputs (`Choices` and the selection
 fields of `Input`), so the set of permitted behaviors is every output
 reachable for some choice: sending or omitting an alert on a fatal error
-(section 6.2), checking the client's key share rules or not (section 4.2.8),
+(section 6.2), checking the client's key share rules and the encoding of
+shares it does not select or not (section 4.2.8, "Servers MAY check"; section
+4.2.8.2 requires validating only the peer's public value in use),
 aborting or not when early_data comes without pre_shared_key (section 4.2.10
 lets the server ignore early_data), checking or not that server names have
 distinct types (RFC 6066 section 3 binds the client), handshake_failure or
@@ -25,14 +27,18 @@ insufficient_security when parameters do not overlap (section 4.1.1),
 aborting or continuing with a fallback chain when no certificate chain fits
 the client's algorithms (sections 4.1.1 and 4.4.2.2), aborting with
 unrecognized_name or continuing for a name the server does not recognize
-(RFC 6066 section 3), which mutually supported group to select (sections
+(RFC 6066 section 3), which mutually supported group to select, with a
+HelloRetryRequest exactly when the client sent no share for it (sections
 4.1.1 and 4.2.8), which configured certificate chain and CertificateVerify
 algorithm to use within the rules of sections 4.4.2.2 and 4.4.3, the
 compatibility change_cipher_spec when the client's session ID is empty
-(Appendix D.4), and application data or KeyUpdate after the server Finished
-and before the client Finished (sections 2 and 4.6.3). The write side key
-budget is a parameter (section 5.5 is a SHOULD), and so is the skipped early
-data budget (section 4.2.10, "the configured max_early_data_size").
+(Appendix D.4), which mutually supported application protocol to select or
+none (RFC 7301 sections 3.1 and 3.2), terminating or continuing to skip when
+rejected early data exceeds the budget (section 4.6.1, "SHOULD terminate"),
+and application data or KeyUpdate after the server Finished and before the
+client Finished (sections 2 and 4.6.3). The write side key budget is a
+parameter (section 5.5 is a SHOULD), and so is the skipped early data budget
+(section 4.2.10, "the configured max_early_data_size").
 
 The implemented profile is the section 9.1 and 9.2 mandatory set for a
 server: cipher suite TLS_AES_128_GCM_SHA256; key exchange with secp256r1
@@ -41,7 +47,9 @@ rsa_pss_rsae_sha256; certificate chains signed with any algorithm, including
 rsa_pkcs1_sha256, chosen by the rules of section 4.4.2.2 against
 signature_algorithms_cert or signature_algorithms; and the extensions
 supported_versions, signature_algorithms, signature_algorithms_cert,
-supported_groups, key_share and server_name (RFC 6066 section 3). The server's
+supported_groups, key_share, server_name (RFC 6066 section 3) and
+application_layer_protocol_negotiation (RFC 7301, which carries the "h2"
+selection of RFC 9113 section 3.2). The server's
 certificate chains for a ClientHello come from a configured policy over the
 requested host name, which is how server_name guides certificate selection
 (section 4.4.2.2).
@@ -75,7 +83,9 @@ Left out, with reasons:
   change_cipher_spec "at any time during the handshake"; this server sends it
   only in those two places, so after a HelloRetryRequest it may send one after
   each of the two messages, and must send the first when the client's session
-  ID is not empty.
+  ID is not empty. It is an unprotected record holding the single byte 0x01
+  (section 5), sent through sendRecord without the handshake write key and
+  without a sequence number.
 - Exporters (section 7.5). They have no wire behavior.
 - The SHOULD-level cipher suites TLS_AES_256_GCM_SHA384 and
   TLS_CHACHA20_POLY1305_SHA256 (section 9.1), and groups and CertificateVerify
@@ -83,9 +93,12 @@ Left out, with reasons:
   profile's suites or groups gets the no-overlap alert of section 4.1.1.
 - The certificate_authorities extension. Section 4.4.2.2 uses it only to
   guide selection, and the selection policy is a server input.
-- QUIC (RFC 9001) and extensions defined in other RFCs besides server_name
-  (ALPN, record_size_limit). Unrecognized extensions are ignored (section
-  4.1.2).
+- QUIC (RFC 9001). This engine runs TLS over a byte stream; QUIC carries
+  TLS handshake messages in its own frames and is a separate engine.
+- Extensions other than those listed above, such as record_size_limit
+  (RFC 8449). A server that does not implement an extension ignores it
+  (section 4.1.2) and sends no response to it (section 4.2), so the 16384
+  octet limit of section 5.1 stays in force.
 -/
 namespace Rfc8446
 
@@ -121,11 +134,13 @@ inductive Event where
   | InternalFailure | Idle
   deriving DecidableEq, Repr
 
-/-- RFC 8446 sections 6 and 6.2: alerts this server sends. -/
+/-- RFC 8446 sections 6 and 6.2, and RFC 7301 section 3.2
+(no_application_protocol): alerts this server sends. -/
 inductive Alert where
   | unexpectedMessage | badRecordMac | recordOverflow | handshakeFailure
   | illegalParameter | decodeError | decryptError | protocolVersion
   | insufficientSecurity | internalError | missingExtension | unrecognizedName
+  | noApplicationProtocol
   deriving DecidableEq, Repr
 
 /-- RFC 8446 sections 4.4.4 and 6: send and receive are independent. -/
@@ -248,13 +263,6 @@ def ShareForm (group : Nat) (exchange : Bytes) : Prop :=
   (group = 29 → exchange.length = 32) ∧
   (group = 23 → exchange.length = 65 ∧ exchange.head? = some 4)
 
-/-- RFC 8446 sections 4.1.1, 4.1.4 and 4.2.8: a share the server can select.
-Its group is implemented here and listed in the client's supported_groups
-("Servers MUST NOT send a KeyShareEntry for any group not indicated in the
-client's supported_groups extension"). -/
-def HasShare (groups : List Nat) (shares : List Share) : Prop :=
-  ∃ s ∈ shares, s.group ∈ serverGroups ∧ s.group ∈ groups
-
 /-- RFC 8446 section 4.2.8: a share for one named group. -/
 def HasShareFor (group : Nat) (shares : List Share) : Prop :=
   ∃ s ∈ shares, s.group = group
@@ -274,6 +282,14 @@ def ServerNameList (names : List (UInt8 × Bytes)) (data : Bytes) : Prop :=
 def hostName (names : List (UInt8 × Bytes)) : Option Bytes :=
   (names.find? fun name => name.1 == 0).map Prod.snd
 
+/-- RFC 7301 section 3.1: ProtocolNameList protocol_name_list<2..2^16-1> of
+ProtocolName opaque<1..2^8-1> ("Empty strings MUST NOT be included"). The
+server's response has the same structure with exactly one name. -/
+def ProtocolNameList (protocols : List Bytes) (data : Bytes) : Prop :=
+  1 ≤ protocols.length ∧ (∀ p ∈ protocols, 1 ≤ p.length ∧ p.length ≤ 255) ∧
+  (protocols.flatMap (vector 1)).length ≤ 65535 ∧
+  data = vector 2 (protocols.flatMap (vector 1))
+
 /-- RFC 8446 section 4.2.3: SignatureSchemeList
 supported_signature_algorithms<2..2^16-2>. -/
 def SchemeList (schemes : List Nat) (data : Bytes) : Prop :=
@@ -284,7 +300,9 @@ def SchemeList (schemes : List Nat) (data : Bytes) : Prop :=
 RFC 6066 section 3: choices the RFC leaves to the server. `alert` false
 aborts without an alert (section 6.2: the alert is a SHOULD, and when sent it
 MUST be the named one). `checkShares` enables the optional key share checks
-(section 4.2.8, "Servers MAY check"). `checkEarly` aborts with
+(section 4.2.8, "Servers MAY check"), including the encoding of shares the
+server does not select; section 4.2.8.2 requires validating only the peer's
+public value used in the exchange, which SecretValid always does. `checkEarly` aborts with
 missing_extension when early_data comes without pre_shared_key; otherwise the
 extension is ignored (section 4.2.10, first behavior). `checkNames` aborts
 with illegal_parameter when the ServerNameList repeats a name type (a client
@@ -294,7 +312,8 @@ continues with a chain of the server's choice when no chain fits the client's
 algorithms (section 4.4.2.2, "SHOULD continue"); otherwise the server aborts
 for lack of overlap (section 4.1.1). `rejectName` aborts with
 unrecognized_name for a requested host name the server does not recognize
-(RFC 6066 section 3, "SHOULD take one of two actions"). `ackName` sends the
+(RFC 6066 section 3, "SHOULD take one of two actions"; `Unrecognized` below
+says which names those are). `ackName` sends the
 empty server_name extension in EncryptedExtensions. `ccs` sends the
 compatibility change_cipher_spec after a HelloRetryRequest or ServerHello; it
 is required on the first of them when the client's session ID is not empty. -/
@@ -311,8 +330,8 @@ structure Choices where
   deriving DecidableEq, Repr
 
 /-- RFC 8446 sections 4.1.2, 4.2, 4.2.1, 4.2.3, 4.2.7, 4.2.8, 4.2.9,
-4.2.10, 4.2.11 and 9.2, and RFC 6066 section 3: the client's part of a TLS
-1.3 ClientHello. Unknown extensions are ignored. legacy_version is not used
+4.2.10, 4.2.11 and 9.2, RFC 6066 section 3 and RFC 7301 section 3.1: the
+client's part of a TLS 1.3 ClientHello. Unknown extensions are ignored. legacy_version is not used
 for negotiation (section 4.2.1); only 0x0300 and below are refused (Appendix
 D.5). The key share list may be empty or lack a share the server can select;
 that case is answered with HelloRetryRequest, not rejected. Rules that bind
@@ -321,7 +340,7 @@ server chooses to (`Choices`). Whether the offer overlaps the server's own
 configuration is `Negotiable`, separately. -/
 def ClientHelloRules (choices : Choices) (h : ClientHello)
     (versions groups signatures certSignatures : List Nat)
-    (names : List (UInt8 × Bytes)) (shares : List Share) : Prop :=
+    (names : List (UInt8 × Bytes)) (shares : List Share) (protocols : List Bytes) : Prop :=
   HelloSyntax h ∧ 0x0300 < h.legacyVersion ∧ h.compression = [0] ∧
   ExtensionsWellFormed h.extensions ∧
   8 ≤ (h.extensions.flatMap extensionBytes).length ∧
@@ -337,15 +356,16 @@ def ClientHelloRules (choices : Choices) (h : ClientHello)
   Offers h 51 (vector 2 (shares.flatMap shareBytes)) ∧
   (shares.flatMap shareBytes).length ≤ 65535 ∧
   (∀ s ∈ shares, s.group ≤ 65535 ∧ 1 ≤ s.exchange.length ∧ s.exchange.length ≤ 65535) ∧
-  (∀ s ∈ shares, ShareForm s.group s.exchange) ∧
   (choices.checkShares = true →
-    (shares.map Share.group).Nodup ∧ (shares.map Share.group).Sublist groups) ∧
+    (shares.map Share.group).Nodup ∧ (shares.map Share.group).Sublist groups ∧
+    ∀ s ∈ shares, ShareForm s.group s.exchange) ∧
   (∀ e ∈ h.extensions, e.kind = 41 →
     PskSyntax e.data ∧ h.extensions.getLast? = some e) ∧
   (HasExtension h 41 → ∃ e ∈ h.extensions, e.kind = 45 ∧ ModesSyntax e.data) ∧
   (∀ e ∈ h.extensions, e.kind = 45 → ModesSyntax e.data) ∧
   (∀ e ∈ h.extensions, e.kind = 42 → e.data = []) ∧
-  (choices.checkEarly = true → HasExtension h 42 → HasExtension h 41)
+  (choices.checkEarly = true → HasExtension h 42 → HasExtension h 41) ∧
+  (∀ e ∈ h.extensions, e.kind = 16 → ProtocolNameList protocols e.data)
 
 /-- RFC 8446 sections 4.1.3 and 4.1.4: the special Random of a
 HelloRetryRequest, SHA-256 of "HelloRetryRequest". -/
@@ -372,11 +392,22 @@ def serverHelloBody (h : ClientHello) (random : Bytes) (group : Nat) (share : By
   vector 2 ([Extension.mk 43 (networkBytes 2 0x0304),
     Extension.mk 51 (shareBytes ⟨group, share⟩)].flatMap extensionBytes)
 
-/-- RFC 8446 sections 4.2 and 4.3.1 and RFC 6066 section 3: the empty
-extension vector is mandatory. The only extension this server sends there
-is the empty server_name acknowledgment. -/
-def encryptedExtensionsBody (ackName : Bool) : Bytes :=
-  vector 2 (if ackName then extensionBytes ⟨0, []⟩ else [])
+/-- RFC 8446 sections 4.2 and 4.3.1, RFC 6066 section 3 and RFC 7301
+section 3.1: the extensions this server sends in EncryptedExtensions, the
+empty server_name acknowledgment and the selected application protocol as a
+ProtocolNameList with exactly one name. -/
+def encryptedExtensions (ackName : Bool) (protocol : Option Bytes) : List Extension :=
+  (if ackName then [⟨0, []⟩] else []) ++
+  (match protocol with
+    | some p => [⟨16, vector 2 (vector 1 p)⟩]
+    | none => [])
+
+/-- RFC 8446 sections 4.2 and 4.3.1: the extension vector is mandatory even
+when empty. Section 4.2 fixes the position only of pre_shared_key, so the
+extensions may appear in any order. -/
+def EncryptedExtensionsBody (ackName : Bool) (protocol : Option Bytes) (body : Bytes) : Prop :=
+  ∃ es : List Extension, es.Perm (encryptedExtensions ackName protocol) ∧
+    body = vector 2 (es.flatMap extensionBytes)
 
 /-- RFC 8446 section 4.4.2: a server certificate chain, end-entity first,
 with an empty request context and no per certificate extensions. -/
@@ -562,9 +593,11 @@ def updatedTraffic (crypto : Crypto) (old : Traffic) : Traffic :=
 both directions closed; receiving close_notify alone need not enter Closed.
 earlyOffered records an early_data offer in ClientHello1 (section 4.2.10);
 retried records that a HelloRetryRequest was sent (Appendix D.4). group,
-credentials, signatures, certSchemes, serverName and ackName are the
-parameters fixed when the ClientHello is accepted (Appendix A.2); chain is
-the certificate chain sent and certificate its end-entity certificate. -/
+credentials, signatures, certSchemes, serverName, ackName and protocol (the
+selected application protocol, RFC 7301 section 3.2: "definitive for the
+connection") are the parameters fixed when the ClientHello is accepted
+(Appendix A.2); chain is the certificate chain sent and certificate its
+end-entity certificate. -/
 structure Connection where
   state : State := .Start
   transcript : Bytes := []
@@ -575,6 +608,7 @@ structure Connection where
   certSchemes : List Nat := []
   serverName : Option Bytes := none
   ackName : Bool := false
+  protocol : Option Bytes := none
   chain : List Bytes := []
   certificate : Bytes := []
   serverShare : Bytes := []
@@ -593,7 +627,9 @@ structure Connection where
 /-- RFC 8446 sections 4, 4.4.4, 4.6.3, 5, 6 and Appendix D.4: observable
 effects. Write precedes Install on every key changing outgoing message.
 WriteData is protected application data. SendCcs is the compatibility
-change_cipher_spec record. EndOfData reports close_notify (section 6.1: it
+change_cipher_spec: an unprotected record of type change_cipher_spec holding
+the single byte 0x01 (section 5), sent with sendRecord even when the
+handshake write key is already installed (sendRecord_ccs). EndOfData reports close_notify (section 6.1: it
 must be received before end-of-data is indicated). Canceled reports
 user_canceled, which closes the read side without end-of-data. Refused is a
 local write the RFC forbids; it puts nothing on the wire and changes
@@ -618,7 +654,12 @@ reassembly. For writes the fields describe the message being sent. For a
 ClientHello, versions through shares are the decoded extension contents, and
 group, policy, serverShare and shared hold the server's selection and key
 exchange computation: `policy` maps the requested host name (none when there
-is none) to the certificate chains the server holds for it. -/
+is none) to the certificate chains the server holds for it, and `recognizes`
+is the set of host names the server is configured to serve (RFC 6066 section
+3). `protocols` is the client's decoded ProtocolNameList, `serverProtocols`
+the application protocols the server supports (empty when it does not use
+ALPN, RFC 7301 section 3.1: the extension MAY be answered) and `protocol`
+the server's selection (RFC 7301 section 3.2). -/
 structure Input where
   event : Event
   direction : Direction := .read
@@ -634,6 +675,10 @@ structure Input where
   shares : List Share := []
   group : Nat := 0
   policy : Option Bytes → List (List Bytes) := fun _ => []
+  recognizes : Bytes → Bool := fun _ => false
+  protocols : List Bytes := []
+  serverProtocols : List Bytes := []
+  protocol : Option Bytes := none
   serverRandom : Bytes := []
   serverShare : Bytes := []
   shared : Bytes := []
@@ -663,6 +708,40 @@ selection of a certificate, so it "SHALL include" server_name in its reply
 (EncryptedExtensions in TLS 1.3, RFC 8446 section 4.2). -/
 def NameUsed (i : Input) : Prop :=
   requestedName i ≠ none ∧ i.policy (requestedName i) ≠ i.policy none
+
+/-- RFC 6066 section 3: a requested host name the server "does not
+recognize". A name the server is configured for, or one it holds its own
+certificate chains for, is recognized. -/
+def Unrecognized (i : Input) : Prop :=
+  ∃ n, requestedName i = some n ∧ i.recognizes n = false ∧ i.policy (some n) = i.policy none
+
+/-- RFC 6066 section 3: the server takes the abort action for an
+unrecognized name ("abort the handshake by sending a fatal-level
+unrecognized_name(112) alert or continue the handshake"). -/
+def RefusesName (i : Input) : Prop := i.choices.rejectName = true ∧ Unrecognized i
+
+/-- RFC 7301 section 3.1: the client's advertised protocols, empty when it
+sent no application_layer_protocol_negotiation extension. -/
+def requestedProtocols (i : Input) : List Bytes :=
+  match i.hello with
+  | some h => if h.extensions.any (fun e => e.kind == 16) then i.protocols else []
+  | none => []
+
+/-- RFC 7301 section 3.2: "In the event that the server supports no
+protocols that the client advertises, then the server SHALL respond with a
+fatal no_application_protocol alert." A server without ALPN support ignores
+the extension (RFC 8446 section 4.1.2). -/
+def ProtocolMismatch (i : Input) : Prop :=
+  requestedProtocols i ≠ [] ∧ i.serverProtocols ≠ [] ∧
+  ¬∃ p ∈ requestedProtocols i, p ∈ i.serverProtocols
+
+/-- RFC 7301 sections 3.1 and 3.2 and RFC 8446 section 4.2: the selected
+protocol is one the client advertised and the server supports (the server
+"will only select a protocol if the client supports it"; choosing its most
+preferred one is a SHOULD). Responding is optional ("MAY return"), and
+without the client's extension the server sends no response. -/
+def ProtocolSelected (i : Input) : Prop :=
+  ∀ p, i.protocol = some p → p ∈ requestedProtocols i ∧ p ∈ i.serverProtocols
 
 /-- RFC 8446 section 4.2.8: the client's share for the selected group. -/
 def chosenShare (i : Input) : Option Share := i.shares.find? fun s => s.group == i.group
@@ -736,7 +815,7 @@ second ClientHello without a share for the group the HelloRetryRequest
 selected (`retryGroup`) violates section 4.2.8. -/
 noncomputable def HelloError (choices : Choices) (retryGroup : Option Nat) (h : ClientHello)
     (versions groups signatures certSignatures : List Nat)
-    (names : List (UInt8 × Bytes)) (shares : List Share) : Alert := by
+    (names : List (UInt8 × Bytes)) (shares : List Share) (protocols : List Bytes) : Alert := by
   classical
   exact
     if ¬HelloSyntax h then .decodeError
@@ -763,7 +842,9 @@ noncomputable def HelloError (choices : Choices) (retryGroup : Option Nat) (h : 
         (∃ e ∈ h.extensions, e.kind = 45 ∧ ¬ModesSyntax e.data) ∨
         (∃ e ∈ h.extensions, e.kind = 42 ∧ e.data ≠ []) ∨
         (∃ e ∈ h.extensions, e.kind = 50 ∧ ¬SchemeList certSignatures e.data) ∨
-        (∃ e ∈ h.extensions, e.kind = 0 ∧ ¬ServerNameList names e.data) then .decodeError
+        (∃ e ∈ h.extensions, e.kind = 0 ∧ ¬ServerNameList names e.data) ∨
+        (∃ e ∈ h.extensions, e.kind = 16 ∧ ¬ProtocolNameList protocols e.data) then
+      .decodeError
     else if choices.checkNames = true ∧ HasExtension h 0 ∧ ¬(names.map Prod.fst).Nodup then
       .illegalParameter
     else if ¬HasExtension h 10 then noOverlap choices
@@ -773,9 +854,9 @@ noncomputable def HelloError (choices : Choices) (retryGroup : Option Nat) (h : 
         (shares.flatMap shareBytes).length > 65535 ∨
         (∃ s ∈ shares, s.group > 65535 ∨ s.exchange.length = 0 ∨
           s.exchange.length > 65535) then .decodeError
-    else if ∃ s ∈ shares, ¬ShareForm s.group s.exchange then .illegalParameter
     else if choices.checkShares = true ∧ ¬((shares.map Share.group).Nodup ∧
-        (shares.map Share.group).Sublist groups) then .illegalParameter
+        (shares.map Share.group).Sublist groups ∧
+        ∀ s ∈ shares, ShareForm s.group s.exchange) then .illegalParameter
     else if ∃ g, retryGroup = some g ∧ (¬HasShareFor g shares ∨ g ∉ groups) then
       .illegalParameter
     else .illegalParameter
@@ -790,7 +871,7 @@ def PeerValid (crypto : Crypto) (c : Connection) (i : Input) : Prop :=
   match i.event with
   | .ClientHello => ∃ h, i.hello = some h ∧ i.body = clientHelloBody h ∧
       ClientHelloRules i.choices h i.versions i.groups i.signatures i.certSignatures
-        i.names i.shares ∧
+        i.names i.shares i.protocols ∧
       (c.state = .WaitRetryHello → HasShareFor c.group i.shares ∧ c.group ∈ i.groups)
   | .Finished => i.body.length = 32 ∧
       i.body = verifyData crypto c.clientHandshake c.transcript
@@ -801,11 +882,15 @@ def PeerValid (crypto : Crypto) (c : Connection) (i : Input) : Prop :=
   | .ChangeCipherSpec => i.body = [1]
   | _ => False
 
-/-- RFC 8446 sections 4.1.1 and 4.1.4: a ClientHello1 without a share the
-server can select is answered with HelloRetryRequest ("the server MUST
-respond with a HelloRetryRequest"). -/
+/-- RFC 8446 sections 4.1.1 and 4.1.4: the server "independently selects"
+an (EC)DHE group, and if the client "did not offer a compatible key_share
+extension in the initial ClientHello, the server MUST respond with a
+HelloRetryRequest". So a ClientHello1 gets HelloRetryRequest exactly when
+it has no share for the selected group, whether or not it has shares for
+other groups. With a share for that group a HelloRetryRequest would change
+nothing, which section 4.1.4 forbids. -/
 def Retrying (c : Connection) (i : Input) : Prop :=
-  c.state = .Start ∧ ¬HasShare i.groups i.shares
+  c.state = .Start ∧ chosenShare i = none
 
 /-- RFC 8446 sections 4.1.1, 4.2.7, 4.4.2.2 and 9.1: the offer overlaps the
 server's configuration: the implemented cipher suite, a mutually supported
@@ -816,18 +901,20 @@ def Negotiable (crypto : Crypto) (i : Input) : Prop :=
     CredentialOverlap crypto i.choices.fallback (credentialsOf i) i.signatures (certSchemesOf i)
 
 /-- RFC 8446 sections 4.1.1, 4.1.4, 4.2.8, 4.2.8.2 and 7.4.2, and RFC 6066
-section 3: the server's own part of accepting a ClientHello. It selects a
-mutually supported group, keeps the HelloRetryRequest's group for the second
-ClientHello (the client MUST abort otherwise, section 4.2.8), and, unless it
-is retrying, uses the client's share for that group, encodes its own share
-for the group and computes the shared secret, 32 octets for both groups
-(section 7.4.2). It acknowledges server_name exactly when allowed and
-required (RFC 6066 section 3; RFC 8446 section 4.2: no response to an
-extension the client did not send). A wrong value is a local fault, not the
-client's. -/
+section 3, and RFC 7301 section 3.2: the server's own part of accepting a
+ClientHello. It selects any mutually supported group (section 4.1.1), keeps
+the HelloRetryRequest's group for the second ClientHello (the client MUST
+abort otherwise, section 4.2.8), and, unless it is retrying, uses the
+client's share for that group, encodes its own share for the group and
+computes the shared secret, 32 octets for both groups (section 7.4.2). It
+acknowledges server_name exactly when allowed and required (RFC 6066 section
+3; RFC 8446 section 4.2: no response to an extension the client did not
+send), and selects an application protocol only as ProtocolSelected allows.
+A wrong value is a local fault, not the client's. -/
 def ServerComputed (crypto : Crypto) (c : Connection) (i : Input) : Prop :=
   (NameUsed i → i.choices.ackName = true) ∧
   (i.choices.ackName = true → ∃ h, i.hello = some h ∧ HasExtension h 0) ∧
+  ProtocolSelected i ∧
   i.group ∈ serverGroups ∧ i.group ∈ i.groups ∧
   (c.state = .WaitRetryHello → i.group = c.group) ∧
   (Retrying c i ∨ ∃ s, chosenShare i = some s ∧ ShareForm i.group i.serverShare ∧
@@ -836,16 +923,20 @@ def ServerComputed (crypto : Crypto) (c : Connection) (i : Input) : Prop :=
 /-- RFC 8446 sections 4.2.8.2 and 7.4.2: the client's selected share is
 usable. For X25519, "Implementations MUST check whether the computed
 Diffie-Hellman shared secret is the all-zero value and abort if so"; for
-secp256r1, "peers MUST validate each other's public value Q". A conformant
-client's share passes. -/
+secp256r1, "peers MUST validate each other's public value Q", which
+includes its UncompressedPointRepresentation encoding. Only the selected
+share is checked here; checking the others is the `checkShares` option. A
+conformant client's share passes. -/
 def SecretValid (crypto : Crypto) (c : Connection) (i : Input) : Prop :=
   ¬Retrying c i → ∀ s, chosenShare i = some s →
+    ShareForm i.group s.exchange ∧
     (i.group = 29 → i.shared ≠ List.replicate 32 0) ∧
     (i.group = 23 → crypto.pointValid s.exchange)
 
-/-- RFC 8446 sections 4.1.1, 4.2.8.2, 6.2 and 7.4.2, and RFC 6066 section 3:
-the alert, if any, for a valid ClientHello the server does not continue
-with: no overlap, a host name it chooses to refuse, a local fault in its own
+/-- RFC 8446 sections 4.1.1, 4.2.8.2, 6.2 and 7.4.2, RFC 6066 section 3 and
+RFC 7301 section 3.2: the alert, if any, for a valid ClientHello the server
+does not continue with: no overlap, an unrecognized host name it chooses to
+refuse, no common application protocol, a local fault in its own
 computation (internal_error), or an unusable client share. -/
 noncomputable def acceptError (crypto : Crypto) (c : Connection) (i : Input) :
     Option Alert := by
@@ -853,7 +944,8 @@ noncomputable def acceptError (crypto : Crypto) (c : Connection) (i : Input) :
   exact
     if i.event ≠ .ClientHello then none
     else if ¬Negotiable crypto i then some (noOverlap i.choices)
-    else if i.choices.rejectName = true ∧ requestedName i ≠ none then some .unrecognizedName
+    else if RefusesName i then some .unrecognizedName
+    else if ProtocolMismatch i then some .noApplicationProtocol
     else if ¬ServerComputed crypto c i then some .internalError
     else if ¬SecretValid crypto c i then some .illegalParameter
     else none
@@ -873,7 +965,7 @@ def WriteValid (crypto : Crypto) (c : Connection) (i : Input) : Prop :=
       i.serverRandom ≠ retryRandom ∧ i.serverShare = c.serverShare ∧
       i.body = serverHelloBody h i.serverRandom c.group i.serverShare ∧
       (c.retried = false → h.session ≠ [] → i.choices.ccs = true)
-  | .EncryptedExtensions => i.body = encryptedExtensionsBody c.ackName
+  | .EncryptedExtensions => EncryptedExtensionsBody c.ackName c.protocol i.body
   | .Certificate =>
       ChainAllowed crypto c.credentials c.signatures c.certSchemes i.chain ∧
       i.body = certificateBody i.chain
@@ -960,9 +1052,13 @@ def abort (c : Connection) : Connection :=
     earlyOffered := false }
 
 /-- RFC 8446 section 6.2: abort, sending the named alert if any alert is
-sent ("MUST send alert X if it sends any alert"). -/
+sent ("MUST send alert X if it sends any alert"). After the server has sent
+close_notify it sends nothing more, not even an error alert (section 6.1,
+"the sender will not send any more messages on this connection"). -/
 def fail (c : Connection) (i : Input) (alert : Alert) : Connection × List Output :=
-  (abort c, (if i.choices.alert then [Output.SendAlert alert] else []) ++ [Output.Failed])
+  (abort c,
+    (if i.choices.alert && !c.writeClosed then [Output.SendAlert alert] else []) ++
+      [Output.Failed])
 
 /-- RFC 8446 section 6.1: close_notify closes only the indicated direction. -/
 def closeDirection (c : Connection) (direction : Direction) : Connection :=
@@ -998,6 +1094,7 @@ def accepted (crypto : Crypto) (c : Connection) (i : Input) (s : State) :
             certSchemes := certSchemesOf i
             serverName := requestedName i
             ackName := i.choices.ackName
+            protocol := i.protocol
             earlyOffered := early }, [])
       else
         ({ d with
@@ -1008,6 +1105,7 @@ def accepted (crypto : Crypto) (c : Connection) (i : Input) (s : State) :
             certSchemes := certSchemesOf i
             serverName := requestedName i
             ackName := i.choices.ackName
+            protocol := i.protocol
             secret := handshakeSecret crypto i.shared
             serverShare := i.serverShare
             earlyOffered := if c.state = .Start then early else false }, [])
@@ -1059,8 +1157,8 @@ def accepted (crypto : Crypto) (c : Connection) (i : Input) (s : State) :
   | _ => (d, [])
 
 /-- RFC 8446 sections 4.1.1 and 4.1.4: an acceptable ClientHello1 without a
-share the server can select gets a HelloRetryRequest ("the server MUST
-respond with a HelloRetryRequest"). -/
+share for the group the server selected gets a HelloRetryRequest ("the
+server MUST respond with a HelloRetryRequest"). -/
 noncomputable def target (c : Connection) (i : Input) (s : State) : State := by
   classical
   exact if i.event = .ClientHello ∧ Retrying c i then .Retry else s
@@ -1071,7 +1169,8 @@ noncomputable def readError (c : Connection) (i : Input) : Alert :=
   match i.event with
   | .ClientHello => (i.hello.map fun h =>
       HelloError i.choices (if c.state = .WaitRetryHello then some c.group else none) h
-        i.versions i.groups i.signatures i.certSignatures i.names i.shares).getD .decodeError
+        i.versions i.groups i.signatures i.certSignatures i.names i.shares
+        i.protocols).getD .decodeError
   | .Finished => if i.body.length = 32 then .decryptError else .decodeError
   | .KeyUpdate => if i.body.length = 1 then .illegalParameter else .decodeError
   | .Application => if i.body.length > 16384 then .recordOverflow else .unexpectedMessage
@@ -1169,9 +1268,15 @@ recommends a budget below 2^24.5 full-size records for AES-GCM. -/
 def WriteUsable (budget : Nat) (key : Traffic) (kind : UInt8) : Prop :=
   key.sequence < 2 ^ 64 ∧ (kind = 23 → key.sequence < budget)
 
-/-- RFC 8446 sections 4.2.10, 5.1, 5.3 and 5.4: one direction's record state.
-The caller sets partialHandshake from its actual reassembly state.
-skipEarly holds the remaining budget for skipping rejected 0-RTT records. -/
+/-- RFC 8446 sections 4.2.10, 4.6.1, 5.1, 5.3 and 5.4: one direction's
+record state. The caller sets partialHandshake from its actual reassembly
+state. skipEarly holds the remaining budget for skipping rejected 0-RTT
+records. Once skipped early data exceeds the budget the section 4.2.10
+exception ends and the server terminates. terminateEarly is its choice of
+alert for a record that fails deprotection there: unexpected_message
+(section 4.6.1, "SHOULD terminate the connection with an
+unexpected_message alert") or bad_record_mac (section 5.2, "MUST terminate
+the connection with a bad_record_mac alert"). -/
 structure RecordState where
   phase : State
   key : Option Traffic
@@ -1179,13 +1284,18 @@ structure RecordState where
   closed : Bool
   failed : Bool
   skipEarly : Option Nat
+  terminateEarly : Bool
   deriving DecidableEq, Repr
 
-/-- RFC 8446 section 4.2.10: after accepting a ClientHello1 that offered
-early_data, the server's read side skips 0-RTT records up to its
-configured max_early_data_size. -/
-def startEarlySkip (s : RecordState) (c : Connection) (maxEarlyData : Nat) : RecordState :=
-  { s with skipEarly := if c.earlyOffered then some maxEarlyData else none }
+/-- RFC 8446 sections 4.2.10 and 4.6.1: after accepting a ClientHello1 that
+offered early_data, the server's read side skips 0-RTT records up to its
+configured max_early_data_size, and `terminate` is its choice of alert for
+a deprotection failure beyond it. -/
+def startEarlySkip (s : RecordState) (c : Connection) (maxEarlyData : Nat) (terminate : Bool) :
+    RecordState :=
+  { s with
+    skipEarly := if c.earlyOffered then some maxEarlyData else none
+    terminateEarly := terminate }
 
 /-- RFC 8446 sections 5 and 6: records deliver only authenticated content
 when protection is active. A fatal record error has no content output. -/
@@ -1208,7 +1318,9 @@ def CcsWindow (s : State) : Prop :=
   s = .WaitFinished
 
 /-- RFC 8446 sections 2, 5.1 and 5.4: content length, noninterleaving and
-alert framing. A zero length application record is legal cover traffic.
+alert framing of handshake, alert and application_data content. A
+change_cipher_spec record is handled before this check, in receiveRecord and
+sendRecord (section 5). A zero length application record is legal cover traffic.
 Application data is received only after the client Finished; the server
 may send it after its own Finished. -/
 def ContentError (sending : Bool) (s : RecordState) (kind : UInt8) (body : Bytes) :
@@ -1233,13 +1345,30 @@ A rejecting server cannot tell padding from content, so it counts the
 inner plaintext length: the fragment less the AES-GCM tag and content type. -/
 def earlyCost (r : Record) : Nat := r.fragment.length - 17
 
+/-- RFC 8446 sections 4.2.10, 4.6.1, 5 and 5.2: skip one rejected 0-RTT
+record. Within the budget it is discarded ("up to the configured
+max_early_data_size"). Beyond it the exception ends and the record gets the
+general rule: `otherwise` is the alert sections 5 and 5.2 require for it
+(bad_record_mac for a deprotection failure, unexpected_message for an
+application_data record with no read key). "A server receiving more than
+max_early_data_size bytes of 0-RTT data SHOULD terminate the connection with
+an unexpected_message alert", so a server that chose terminateEarly uses
+unexpected_message instead. Either way the connection terminates. -/
+def skipEarlyRecord (s : RecordState) (budget : Nat) (r : Record) (otherwise : Alert) :
+    RecordResult :=
+  if earlyCost r ≤ budget then .discarded { s with skipEarly := some (budget - earlyCost r) }
+  else if s.terminateEarly then recordFailure s .unexpectedMessage
+  else recordFailure s otherwise
+
 /-- RFC 8446 sections 4.2.10, 4.6.1 and 5 through 6: total record
 reception. Legacy record version is ignored as required by section 5.1. CCS
 is recognized before decryption. It neither consumes a sequence number nor
 changes keys. While early data is being skipped, a record that fails
 deprotection, or an application_data record before the second ClientHello,
-is discarded within the budget; beyond it the server terminates with
-unexpected_message (section 4.6.1). The first successful deprotection, or
+is skipped by skipEarlyRecord: discarded within the budget, and beyond it
+the server terminates. A skipped record is a TLSCiphertext record, so its
+limit is 2^14 + 256 octets (sections 5.2 and 6.2), checked before the 2^14
+TLSPlaintext limit of section 5.1. The first successful deprotection, or
 the first delivered plaintext record, ends skipping. On a CCS between two
 fragments of a handshake message, section 5 makes the receiver drop it and
 section 5.1's no-interleaving rule binds the sender, so it is dropped. -/
@@ -1253,13 +1382,12 @@ noncomputable def receiveRecord (crypto : Crypto) (s : RecordState) (r : Record)
       else recordFailure s .unexpectedMessage
     else match s.key with
     | none =>
-      if r.fragment.length > 16384 then recordFailure s .recordOverflow
-      else if r.kind = 23 ∧ s.skipEarly.isSome then
-        match s.skipEarly with
-        | some budget =>
-          if earlyCost r ≤ budget then .discarded { s with skipEarly := some (budget - earlyCost r) }
-          else recordFailure s .unexpectedMessage
+      if r.kind = 23 ∧ s.skipEarly.isSome then
+        if r.fragment.length > 16640 then recordFailure s .recordOverflow
+        else match s.skipEarly with
+        | some budget => skipEarlyRecord s budget r .unexpectedMessage
         | none => recordFailure s .unexpectedMessage
+      else if r.fragment.length > 16384 then recordFailure s .recordOverflow
       else if r.kind != 21 && r.kind != 22 then recordFailure s .unexpectedMessage
       else deliverRecord { s with skipEarly := none } r.kind r.fragment
     | some key =>
@@ -1270,9 +1398,7 @@ noncomputable def receiveRecord (crypto : Crypto) (s : RecordState) (r : Record)
           (recordHeader r) r.fragment with
       | none =>
         match s.skipEarly with
-        | some budget =>
-          if earlyCost r ≤ budget then .discarded { s with skipEarly := some (budget - earlyCost r) }
-          else recordFailure s .unexpectedMessage
+        | some budget => skipEarlyRecord s budget r .badRecordMac
         | none => recordFailure s .badRecordMac
       | some plain =>
         if plain.length > 16385 then recordFailure s .recordOverflow
@@ -1295,15 +1421,34 @@ inductive SendResult where
   | internal
   deriving DecidableEq, Repr
 
-/-- RFC 8446 sections 5.1 through 5.5: record generation, including complete
-zero padding, current key authentication, the plaintext and ciphertext
-limits, and exactly one sequence increment per protected record. Directional
-application and key boundary permission is supplied by the handshake relation. -/
+/-- RFC 8446 section 5 and Appendix D.4: when the server may send the
+compatibility change_cipher_spec. The client drops it "at any time after the
+first ClientHello message has been sent ... and before the peer's Finished
+message has been received", so the server sends it after receiving
+ClientHello and before sending its own Finished. -/
+def SendCcsWindow (s : State) : Prop :=
+  s = .Retry ∨ s = .WaitRetryHello ∨ s = .Negotiated ∨ s = .ServerHello ∨
+  s = .EncryptedExtensions ∨ s = .Certificate ∨ s = .CertificateVerify
+
+/-- RFC 8446 sections 5.1 through 5.5 and Appendix D.4: record generation,
+including complete zero padding, current key authentication, the plaintext
+and ciphertext limits, and exactly one sequence increment per protected
+record. The compatibility change_cipher_spec is "an unencrypted record of
+type change_cipher_spec consisting of the single byte value 0x01" (section
+5): it is never protected, even after the handshake write key is installed,
+and uses no sequence number. Like any record type it is not sent between
+fragments of a handshake message (section 5.1). Directional application and
+key boundary
+permission is supplied by the handshake relation. -/
 noncomputable def sendRecord (crypto : Crypto) (budget : Nat) (s : RecordState)
     (kind : UInt8) (body padding : Bytes) : SendResult := by
   classical
   exact
     if s.closed || s.failed then .refused
+    else if kind = 20 then
+      if body = [1] ∧ padding = [] ∧ SendCcsWindow s.phase ∧ s.partialHandshake = false then
+        .sent ⟨20, 0x0303, [1]⟩ s
+      else .refused
     else match ContentError true s kind body with
     | some _ => .refused
     | none => match s.key with
@@ -1397,14 +1542,15 @@ server's part of accepting each valid ClientHello, stated as an obligation of
 the server and not as an assumption about the client. It computes its key
 exchange and selections correctly (ServerComputed, a conformance
 obligation), and it continues: its configuration overlaps the offer
-(section 4.1.1) and it does not exercise its option to refuse the host name
-(RFC 6066 section 3). A server that aborts for lack of overlap or refuses
-the name instead is covered by handshake_completes, which needs no such
-obligation. -/
+(section 4.1.1), it does not exercise its option to refuse an unrecognized
+host name (RFC 6066 section 3), and it supports an application protocol the
+client advertises or does not use ALPN (RFC 7301 section 3.2). A server that
+aborts for one of these reasons instead is covered by handshake_completes,
+which needs no such obligation. -/
 def ServerContinues (crypto : Crypto) (run : Run crypto) : Prop :=
   ∀ m, PeerSends crypto run m → (run.input m).event = .ClientHello →
-    Negotiable crypto (run.input m) ∧
-    ¬((run.input m).choices.rejectName = true ∧ requestedName (run.input m) ≠ none) ∧
+    Negotiable crypto (run.input m) ∧ ¬RefusesName (run.input m) ∧
+    ¬ProtocolMismatch (run.input m) ∧
     ServerComputed crypto (run.connection m) (run.input m)
 
 /-- RFC 8446 sections 2, 4.1.1, 4.1.4 and Appendix A.2: the server's
@@ -1465,6 +1611,12 @@ theorem step_deterministic (a : Step crypto c i os d) (b : Step crypto c i ps e)
 theorem terminal_absorbs (h : c.state = .Closed ∨ c.state = .Failed) :
     step crypto c i = (c, []) := by
   simp [step, h]
+
+/-- RFC 8446 section 6.1: once the server has sent close_notify, an abort
+sends no alert. -/
+theorem fail_silent_after_close (closed : c.writeClosed = true) :
+    (fail c i a).2 = [.Failed] := by
+  simp [fail, closed]
 
 /-- RFC 8446 sections 6 and 6.2: abort clears every stored secret and key. -/
 theorem abort_erases (c : Connection) :
@@ -1625,10 +1777,11 @@ theorem valid_write_step (active : c.state ≠ .Closed ∧ c.state ≠ .Failed)
 /-- RFC 8446 section 4.2.1: legacy_version is not used for negotiation.
 Any value above 0x0300 gives the same verdict. -/
 theorem legacy_version_ignored
-    (rules : ClientHelloRules ch h versions groups signatures certSignatures names shares)
+    (rules : ClientHelloRules ch h versions groups signatures certSignatures names shares
+      protocols)
     (above : 0x0300 < v) (fits : v ≤ 65535) :
     ClientHelloRules ch { h with legacyVersion := v } versions groups signatures
-      certSignatures names shares := by
+      certSignatures names shares protocols := by
   unfold ClientHelloRules HelloSyntax Offers HasExtension at *
   obtain ⟨⟨_, common⟩, _, rest⟩ := rules
   exact ⟨⟨fits, common⟩, above, rest⟩
@@ -1639,22 +1792,23 @@ accepts, a non checking server accepts; in particular a non checking server
 ignores early_data offered without pre_shared_key (section 4.2.10, "Ignore
 the extension and return a regular 1-RTT response"). -/
 theorem checks_optional
-    (rules : ClientHelloRules ch h versions groups signatures certSignatures names shares) :
+    (rules : ClientHelloRules ch h versions groups signatures certSignatures names shares
+      protocols) :
     ClientHelloRules { ch with checkShares := false, checkEarly := false, checkNames := false }
-      h versions groups signatures certSignatures names shares := by
+      h versions groups signatures certSignatures names shares protocols := by
   unfold ClientHelloRules at *
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, _,
-    a18, a19, a20, a21, _, a23, a24, a25, a26, _⟩ := rules
+    a18, a19, a20, _, a22, a23, a24, a25, _, a27⟩ := rules
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, by simp,
-    a18, a19, a20, a21, by simp, a23, a24, a25, a26, by simp⟩
+    a18, a19, a20, by simp, a22, a23, a24, a25, by simp, a27⟩
 
 /-- RFC 8446 sections 4.1.1 and 4.1.4: an acceptable ClientHello1 without a
-share the server can select is answered with HelloRetryRequest, never
-rejected. -/
+share for the group the server selected is answered with HelloRetryRequest,
+never rejected, even when it carries shares for other groups. -/
 theorem retry_without_share (state : c.state = .Start) (openRead : c.readClosed = false)
     (direction : i.direction = .read) (hello : i.event = .ClientHello)
     (framed : Framed c i) (valid : PeerValid crypto c i)
-    (noShare : ¬HasShare i.groups i.shares) (accept : acceptError crypto c i = none) :
+    (noShare : chosenShare i = none) (accept : acceptError crypto c i = none) :
     step crypto c i = accepted crypto c i .Retry ∧
     (step crypto c i).1.state = .Retry ∧ (step crypto c i).2 = [] := by
   have result := valid_read_step (s := .Negotiated) (by simp [state]) openRead direction
@@ -1717,13 +1871,13 @@ theorem unusable_share_rejected (active : c.state ≠ .Closed ∧ c.state ≠ .F
     (hello : i.event = .ClientHello) (edge : nextRead c.state i.event = some s)
     (framed : Framed c i) (valid : PeerValid crypto c i)
     (negotiable : Negotiable crypto i)
-    (named : ¬(i.choices.rejectName = true ∧ requestedName i ≠ none))
+    (named : ¬RefusesName i) (common : ¬ProtocolMismatch i)
     (computed : ServerComputed crypto c i) (bad : ¬SecretValid crypto c i) :
     step crypto c i = fail c i .illegalParameter := by
   have reject : acceptError crypto c i = some .illegalParameter := by
     unfold acceptError
     rw [ite_eq_right (not_not_intro hello), ite_eq_right (not_not_intro negotiable),
-      ite_eq_right named, ite_eq_right (not_not_intro computed),
+      ite_eq_right named, ite_eq_right common, ite_eq_right (not_not_intro computed),
       ite_eq_left bad]
   exact valid_read_rejected active openRead direction (by simp [hello]) (by simp [hello])
     edge framed valid reject
@@ -1735,13 +1889,13 @@ theorem zero_secret_rejected (active : c.state ≠ .Closed ∧ c.state ≠ .Fail
     (hello : i.event = .ClientHello) (edge : nextRead c.state i.event = some s)
     (framed : Framed c i) (valid : PeerValid crypto c i)
     (negotiable : Negotiable crypto i)
-    (named : ¬(i.choices.rejectName = true ∧ requestedName i ≠ none))
+    (named : ¬RefusesName i) (common : ¬ProtocolMismatch i)
     (computed : ServerComputed crypto c i) (proceeding : ¬Retrying c i)
     (share : chosenShare i = some sh) (x25519 : i.group = 29)
     (zero : i.shared = List.replicate 32 0) :
     step crypto c i = fail c i .illegalParameter :=
   unusable_share_rejected active openRead direction hello edge framed valid negotiable named
-    computed fun secret => (secret proceeding sh share).1 x25519 zero
+    common computed fun secret => (secret proceeding sh share).2.1 x25519 zero
 
 /-- RFC 8446 section 4.2.8.2: a secp256r1 share that is not a valid point
 aborts the handshake with illegal_parameter. -/
@@ -1750,13 +1904,72 @@ theorem invalid_point_rejected (active : c.state ≠ .Closed ∧ c.state ≠ .Fa
     (hello : i.event = .ClientHello) (edge : nextRead c.state i.event = some s)
     (framed : Framed c i) (valid : PeerValid crypto c i)
     (negotiable : Negotiable crypto i)
-    (named : ¬(i.choices.rejectName = true ∧ requestedName i ≠ none))
+    (named : ¬RefusesName i) (common : ¬ProtocolMismatch i)
     (computed : ServerComputed crypto c i) (proceeding : ¬Retrying c i)
     (share : chosenShare i = some sh) (p256 : i.group = 23)
     (invalid : ¬crypto.pointValid sh.exchange) :
     step crypto c i = fail c i .illegalParameter :=
   unusable_share_rejected active openRead direction hello edge framed valid negotiable named
-    computed fun secret => invalid ((secret proceeding sh share).2 p256)
+    common computed fun secret => invalid ((secret proceeding sh share).2.2 p256)
+
+/-- RFC 8446 section 4.2.8.2: a selected share with the wrong encoding for
+its group aborts with illegal_parameter, while shares for other groups are
+checked only under `checkShares` (section 4.2.8, "Servers MAY check"). -/
+theorem malformed_selected_share_rejected (active : c.state ≠ .Closed ∧ c.state ≠ .Failed)
+    (openRead : c.readClosed = false) (direction : i.direction = .read)
+    (hello : i.event = .ClientHello) (edge : nextRead c.state i.event = some s)
+    (framed : Framed c i) (valid : PeerValid crypto c i)
+    (negotiable : Negotiable crypto i)
+    (named : ¬RefusesName i) (common : ¬ProtocolMismatch i)
+    (computed : ServerComputed crypto c i) (proceeding : ¬Retrying c i)
+    (share : chosenShare i = some sh) (malformed : ¬ShareForm i.group sh.exchange) :
+    step crypto c i = fail c i .illegalParameter :=
+  unusable_share_rejected active openRead direction hello edge framed valid negotiable named
+    common computed fun secret => malformed (secret proceeding sh share).1
+
+/-- RFC 6066 section 3: the unrecognized_name abort is only for a name the
+server does not recognize. A ClientHello whose host name the server is
+configured for, or holds its own chains for, never gets it. -/
+theorem recognized_name_not_refused (name : requestedName i = some n)
+    (known : i.recognizes n = true ∨ i.policy (some n) ≠ i.policy none) :
+    ¬RefusesName i := by
+  rintro ⟨_, n', same, unknown, default⟩
+  rw [name] at same
+  cases same
+  rcases known with k | k
+  · simp [k] at unknown
+  · exact k default
+
+/-- RFC 7301 section 3.2: a valid ClientHello whose advertised protocols the
+server supports none of aborts with no_application_protocol. -/
+theorem protocol_mismatch_rejected (active : c.state ≠ .Closed ∧ c.state ≠ .Failed)
+    (openRead : c.readClosed = false) (direction : i.direction = .read)
+    (hello : i.event = .ClientHello) (edge : nextRead c.state i.event = some s)
+    (framed : Framed c i) (valid : PeerValid crypto c i)
+    (negotiable : Negotiable crypto i) (named : ¬RefusesName i)
+    (mismatch : ProtocolMismatch i) :
+    step crypto c i = fail c i .noApplicationProtocol := by
+  have reject : acceptError crypto c i = some .noApplicationProtocol := by
+    unfold acceptError
+    rw [ite_eq_right (not_not_intro hello), ite_eq_right (not_not_intro negotiable),
+      ite_eq_right named, ite_eq_left mismatch]
+  exact valid_read_rejected active openRead direction (by simp [hello]) (by simp [hello])
+    edge framed valid reject
+
+/-- RFC 7301 sections 3.1 and 3.2 and RFC 8446 section 4.2: an accepted
+ClientHello fixes a protocol the client advertised and the server supports,
+or none; EncryptedExtensions then carries exactly that selection. -/
+theorem selected_protocol_offered (computed : ServerComputed crypto c i)
+    (selected : i.protocol = some p) :
+    p ∈ requestedProtocols i ∧ p ∈ i.serverProtocols :=
+  computed.2.2.1 p selected
+
+theorem encrypted_extensions_carry_protocol (valid : WriteValid crypto c i)
+    (ee : i.event = .EncryptedExtensions) :
+    EncryptedExtensionsBody c.ackName c.protocol i.body := by
+  have payload := valid.2.2.2
+  simp only [ee] at payload
+  exact payload
 
 /-- RFC 8446 section 4.1.1: a valid ClientHello whose offer does not overlap
 the server's configuration aborts with handshake_failure or
@@ -2192,7 +2405,20 @@ theorem exhausted_write_rejected (openWrite : s.closed = false) (healthy : s.fai
     (present : s.key = some key) (content : ContentError true s kind body = none)
     (exhausted : ¬WriteUsable budget key kind) :
     sendRecord crypto budget s kind body padding = .rekey := by
-  simp [sendRecord, openWrite, healthy, present, content, exhausted]
+  have notCcs : kind ≠ 20 := by
+    rintro rfl
+    simp only [ContentError] at content
+    split at content <;> simp at content
+  simp [sendRecord, openWrite, healthy, present, content, exhausted, notCcs]
+
+/-- RFC 8446 section 5 and Appendix D.4: the compatibility change_cipher_spec
+goes out as an unprotected record holding the single byte 0x01, whether or
+not a write key is installed, and leaves the key and its sequence number
+unchanged. -/
+theorem sendRecord_ccs (openWrite : s.closed = false) (healthy : s.failed = false)
+    (window : SendCcsWindow s.phase) (whole : s.partialHandshake = false) :
+    sendRecord crypto budget s 20 [1] [] = .sent ⟨20, 0x0303, [1]⟩ s := by
+  simp [sendRecord, openWrite, healthy, window, whole]
 
 /-- RFC 8446 section 4.2.10: while early data is skipped, a record that
 fails deprotection under the handshake key is discarded within the budget. -/
@@ -2204,17 +2430,46 @@ theorem early_record_skipped (openRead : s.closed = false) (healthy : s.failed =
       (recordHeader r) r.fragment = none) :
     receiveRecord crypto s r = .discarded { s with skipEarly := some (budget - earlyCost r) } := by
   simp [receiveRecord, openRead, healthy, keyPresent, kind, Nat.not_lt_of_ge length,
-    usable, fails, skipping, within]
+    usable, fails, skipping, within, skipEarlyRecord]
 
-/-- RFC 8446 section 4.2.10: after a HelloRetryRequest, application_data
-records before the second ClientHello are skipped within the budget. -/
+/-- RFC 8446 sections 4.2.10, 4.6.1 and 5.2: beyond the early data budget a
+record that fails deprotection terminates the connection, with
+unexpected_message (the section 4.6.1 SHOULD) or bad_record_mac (section
+5.2). -/
+theorem early_excess_terminates (openRead : s.closed = false) (healthy : s.failed = false)
+    (keyPresent : s.key = some key) (kind : r.kind = 23)
+    (length : r.fragment.length ≤ 16640) (usable : ReadUsable key)
+    (skipping : s.skipEarly = some budget) (beyond : budget < earlyCost r)
+    (fails : crypto.openRecord (trafficKey crypto key) (nonce crypto key)
+      (recordHeader r) r.fragment = none) :
+    receiveRecord crypto s r =
+      recordFailure s (if s.terminateEarly then .unexpectedMessage else .badRecordMac) := by
+  cases t : s.terminateEarly <;>
+  simp [receiveRecord, openRead, healthy, keyPresent, kind, Nat.not_lt_of_ge length,
+    usable, fails, skipping, skipEarlyRecord, Nat.not_le_of_gt beyond, t]
+
+/-- RFC 8446 sections 4.2.10, 5.2 and 6.2: after a HelloRetryRequest,
+application_data records before the second ClientHello are skipped within
+the budget, up to the TLSCiphertext limit of 2^14 + 256 octets. -/
 theorem early_record_skipped_before_retry (openRead : s.closed = false)
     (healthy : s.failed = false) (keyAbsent : s.key = none) (kind : r.kind = 23)
-    (length : r.fragment.length ≤ 16384)
+    (length : r.fragment.length ≤ 16640)
     (skipping : s.skipEarly = some budget) (within : earlyCost r ≤ budget) :
     receiveRecord crypto s r = .discarded { s with skipEarly := some (budget - earlyCost r) } := by
   simp [receiveRecord, openRead, healthy, keyAbsent, kind, Nat.not_lt_of_ge length,
-    skipping, within]
+    skipping, within, skipEarlyRecord]
+
+/-- RFC 8446 sections 4.2.10 and 5: after a HelloRetryRequest, an
+application_data record beyond the early data budget terminates the
+connection with unexpected_message. -/
+theorem early_excess_before_retry_terminates (openRead : s.closed = false)
+    (healthy : s.failed = false) (keyAbsent : s.key = none) (kind : r.kind = 23)
+    (length : r.fragment.length ≤ 16640)
+    (skipping : s.skipEarly = some budget) (beyond : budget < earlyCost r) :
+    receiveRecord crypto s r = recordFailure s .unexpectedMessage := by
+  cases t : s.terminateEarly <;>
+  simp [receiveRecord, openRead, healthy, keyAbsent, kind, Nat.not_lt_of_ge length,
+    skipping, skipEarlyRecord, Nat.not_le_of_gt beyond, t]
 
 /-- RFC 8446 sections 5.2 and 6.2: when early data is not being skipped, a
 deprotection failure returns no content and discards its key. -/
@@ -2261,6 +2516,16 @@ theorem protected_record_sequence (present : s.key = some key)
   repeat' split at content
   all_goals first
     | (simp [recordFailure] at content)
+    | (simp only [skipEarlyRecord] at content
+       split at content
+       · simp at content
+       · split at content <;> simp [recordFailure] at content
+       done)
+    | (simp only [skipEarlyRecord] at content
+       split at content
+       · simp at content
+       · simp [recordFailure] at content
+       done)
     | cases content
     | skip
   have same := delivered_state content
@@ -2430,11 +2695,11 @@ theorem continues_accept (run : Run crypto) (continues : ServerContinues crypto 
     (sends : PeerSends crypto run m) :
     acceptError crypto (run.connection m) (run.input m) = none := by
   by_cases hello : (run.input m).event = .ClientHello
-  · obtain ⟨negotiable, named, computed⟩ := continues m sends hello
+  · obtain ⟨negotiable, named, common, computed⟩ := continues m sends hello
     obtain ⟨_, _, _, _, _, _, _, secret⟩ := sends
     unfold acceptError
     rw [ite_eq_right (not_not_intro hello), ite_eq_right (not_not_intro negotiable),
-      ite_eq_right named, ite_eq_right (not_not_intro computed),
+      ite_eq_right named, ite_eq_right common, ite_eq_right (not_not_intro computed),
       ite_eq_right (not_not_intro secret)]
   · unfold acceptError
     rw [ite_eq_left hello]
@@ -2597,6 +2862,7 @@ theorem conformant_handshake_connects (run : Run crypto)
 #print axioms step_total
 #print axioms step_deterministic
 #print axioms terminal_absorbs
+#print axioms fail_silent_after_close
 #print axioms abort_erases
 #print axioms close_is_directional
 #print axioms closed_input_ignored
@@ -2623,6 +2889,13 @@ theorem conformant_handshake_connects (run : Run crypto)
 #print axioms retry_without_share
 #print axioms retry_transcript
 #print axioms zero_secret_rejected
+#print axioms malformed_selected_share_rejected
+#print axioms recognized_name_not_refused
+#print axioms protocol_mismatch_rejected
+#print axioms selected_protocol_offered
+#print axioms encrypted_extensions_carry_protocol
+#print axioms early_excess_terminates
+#print axioms sendRecord_ccs
 #print axioms compatibility_ccs_sent
 #print axioms key_changes_at_boundaries
 #print axioms peer_finished_authenticated
@@ -2644,6 +2917,7 @@ theorem conformant_handshake_connects (run : Run crypto)
 #print axioms exhausted_write_rejected
 #print axioms early_record_skipped
 #print axioms early_record_skipped_before_retry
+#print axioms early_excess_before_retry_terminates
 #print axioms bad_mac_aborts
 #print axioms delivered_content_rules
 #print axioms delivered_state
