@@ -210,16 +210,6 @@ def
   let i10 ← 0#u64 <<< i9
   ok (i8 ||| i10)
 
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Parts, (u16, (u16, (u16, (u8, ()))))> for fictionet_proto_modbus::modbus::Header}::values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def
-  modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.values
-  (value : modbus.Header) :
-  Result (Std.U16 × (Std.U16 × (Std.U16 × (Std.U8 × Unit))))
-  := do
-  ok (value.transaction, (value.protocol, (value.length, (value.unit, ()))))
-
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Parts, (u16, (u16, (u16, (u8, ()))))> for fictionet_proto_modbus::modbus::Header}::from_values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
@@ -230,6 +220,16 @@ def
   := do
   let (transaction, (protocol, (length, (unit, _)))) := values
   ok { transaction, protocol, length, unit }
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Parts, (u16, (u16, (u16, (u8, ()))))> for fictionet_proto_modbus::modbus::Header}::values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.values
+  (value : modbus.Header) :
+  Result (Std.U16 × (Std.U16 × (Std.U16 × (Std.U8 × Unit))))
+  := do
+  ok (value.transaction, (value.protocol, (value.length, (value.unit, ()))))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::CODEC::Parts> for fictionet_proto_modbus::modbus::Header}::NOTHING]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -913,5 +913,40 @@ def modbus.frame (bytes : Slice Std.U8) : Result modbus.Frame := do
           let i1 := Slice.len bytes
           modbus.frame_header header i1
       | core.result.Result.Err _ => ok modbus.Frame.NeedMore
+
+/-- [fictionet_proto_modbus::modbus::encode_adu]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.encode_adu
+  (transaction : Std.U16) (protocol : Std.U16) (unit : Std.U8)
+  (pdu : Slice Std.U8) :
+  Result (Option (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))))
+    fictionet_codec.emit.PutBytes))
+  := do
+  let b ← core.slice.Slice.is_empty pdu
+  if b
+  then ok none
+  else
+    let i := Slice.len pdu
+    if i > modbus.MAX_PDU
+    then ok none
+    else
+      let i1 := Slice.len pdu
+      let i2 ← i1 + 1#usize
+      let i3 ← lift (UScalar.cast .U16 i2)
+      let r ←
+        modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.emitter
+          { transaction, protocol, length := i3, unit } pdu
+      match r with
+      | core.result.Result.Ok head =>
+        let pb ← fictionet_codec.emit.PutBytes.new pdu
+        let s ← fictionet_codec.parse.Seq.new head pb
+        ok (some s)
+      | core.result.Result.Err _ => ok none
 
 end fictionet_proto_modbus
