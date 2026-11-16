@@ -174,6 +174,8 @@ impl Kind {
 
 #[derive(Clone, Copy, Debug)]
 struct Frame {
+    result: Result<(), Error>,
+    out: Option<Result<(Kind, usize), Error>>,
     kind: Kind,
     fields: [Span; 10],
     next: usize,
@@ -190,6 +192,8 @@ struct Frame {
 impl Frame {
     const fn new(kind: Kind, slot: usize) -> Self {
         Self {
+            out: None,
+            result: Ok(()),
             kind,
             fields: [Span::EMPTY; 10],
             next: 0,
@@ -204,56 +208,7 @@ impl Frame {
             curve_len: 0,
         }
     }
-    fn child(&mut self, tag: Tag) -> Result<(Kind, usize), Error> {
-        use Kind::*;
-        let (kind, slot) = match (self.kind, self.next) {
-            (PrivateKeyInfo | EcPrivateKey | RsaPrivateKey, 0) => (Version, 0),
-            (PrivateKeyInfo, 1) => (AlgorithmIdentifier, 1),
-            (PrivateKeyInfo, 2) => (Octets, 2),
-            (PrivateKeyInfo, 3) if tag == Tag::context(0).as_constructed() => (Attributes, 3),
-            (PrivateKeyInfo, 3 | 4) => (ImplicitBits, 4),
-            (EcPrivateKey, 1) => (Octets, 1),
-            (EcPrivateKey, 2) if tag == Tag::context(0).as_constructed() => (Parameters, 2),
-            (EcPrivateKey, 2 | 3) => (PublicKey, 3),
-            (RsaPrivateKey, slot @ 1..=8) => (Integer, slot),
-            (RsaPrivateKey, 9) => (OtherPrimeInfos, 9),
-            (OtherPrimeInfo, slot @ 0..=2) => (Integer, slot),
-            (AlgorithmIdentifier, 0) => (Oid, 0),
-            (AlgorithmIdentifier, 1) => (if self.algorithm == 1 { Null } else { Oid }, 1),
-            (Parameters, 0) => (Oid, 0),
-            (PublicKey, 0) => (Bits, 0),
-            (Attributes, _) => (Attribute, 0),
-            (Attribute, 0) => (Oid, 0),
-            (Attribute, 1) => (AttributeValues, 1),
-            (AttributeValues | Raw, _) => (Raw, 0),
-            (OtherPrimeInfos, _) => (OtherPrimeInfo, 0),
-            _ => return Err(Error::Shape),
-        };
-        if kind.tag().is_some_and(|wanted| wanted != tag) {
-            return Err(Error::Shape);
-        }
-        self.next = slot.checked_add(1).ok_or(Error::Length)?;
-        Ok((kind, slot))
-    }
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.length == 0 {
-            self.first = byte;
-        }
-        if self.length == 1 {
-            self.second = byte;
-        }
-        if self.kind == Kind::Integer {
-            self.nonzero |= byte != 0;
-        }
-        if self.kind == Kind::Oid {
-            self.oid = self
-                .oid
-                .and_then(|n| n.checked_mul(256))
-                .and_then(|n| n.checked_add(u128::from(byte)));
-        }
-        self.length = self.length.checked_add(1).ok_or(Error::Length)?;
-        Ok(())
-    }
+
     fn is_oid(&self, expected: &[u8]) -> bool {
         self.length == expected.len()
             && self.oid
@@ -415,7 +370,11 @@ impl Get {
                 let (kind, slot, name) = if let Some(parent) =
                     depth.checked_sub(1).and_then(|n| self.frames.get_mut(n))
                 {
-                    let (kind, slot) = parent.child(header.tag)?;
+                    parent.step(
+                        Time(0),
+                        &mut fictionet_core::FromIter(core::iter::once(header.tag)),
+                    );
+                    let (kind, slot) = parent.next().ok_or(Error::Shape)??;
                     (
                         kind,
                         slot,
@@ -445,7 +404,11 @@ impl Get {
                     .frames
                     .get_mut(self.depth.checked_sub(1).ok_or(Error::Shape)?)
                     .ok_or(Error::Shape)?;
-                frame.advance_byte(byte.ok_or(Error::Shape)?)?;
+                frame.step(
+                    Time(0),
+                    &mut fictionet_core::Piece::new([byte.ok_or(Error::Shape)?]),
+                );
+                frame.result?;
                 Event::Contents {
                     kind: frame.kind,
                     span,
@@ -637,6 +600,84 @@ impl Emit for Put<'_> {
             self.offset = 0;
         }
         (used, true)
+    }
+}
+
+impl SM<u8> for Frame {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                if self.length == 0 {
+                    self.first = byte;
+                }
+                if self.length == 1 {
+                    self.second = byte;
+                }
+                if self.kind == Kind::Integer {
+                    self.nonzero |= byte != 0;
+                }
+                if self.kind == Kind::Oid {
+                    self.oid = self
+                        .oid
+                        .and_then(|n| n.checked_mul(256))
+                        .and_then(|n| n.checked_add(u128::from(byte)));
+                }
+                self.length = self.length.checked_add(1).ok_or(Error::Length)?;
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl SM<Tag> for Frame {
+    fn step<I: Source<Tag>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.out.is_some() {
+            return None;
+        }
+        let tag = inputs.next()?;
+        self.out = Some((|| {
+            use Kind::*;
+            let (kind, slot) = match (self.kind, self.next) {
+                (PrivateKeyInfo | EcPrivateKey | RsaPrivateKey, 0) => (Version, 0),
+                (PrivateKeyInfo, 1) => (AlgorithmIdentifier, 1),
+                (PrivateKeyInfo, 2) => (Octets, 2),
+                (PrivateKeyInfo, 3) if tag == Tag::context(0).as_constructed() => (Attributes, 3),
+                (PrivateKeyInfo, 3 | 4) => (ImplicitBits, 4),
+                (EcPrivateKey, 1) => (Octets, 1),
+                (EcPrivateKey, 2) if tag == Tag::context(0).as_constructed() => (Parameters, 2),
+                (EcPrivateKey, 2 | 3) => (PublicKey, 3),
+                (RsaPrivateKey, slot @ 1..=8) => (Integer, slot),
+                (RsaPrivateKey, 9) => (OtherPrimeInfos, 9),
+                (OtherPrimeInfo, slot @ 0..=2) => (Integer, slot),
+                (AlgorithmIdentifier, 0) => (Oid, 0),
+                (AlgorithmIdentifier, 1) => (if self.algorithm == 1 { Null } else { Oid }, 1),
+                (Parameters, 0) => (Oid, 0),
+                (PublicKey, 0) => (Bits, 0),
+                (Attributes, _) => (Attribute, 0),
+                (Attribute, 0) => (Oid, 0),
+                (Attribute, 1) => (AttributeValues, 1),
+                (AttributeValues | Raw, _) => (Raw, 0),
+                (OtherPrimeInfos, _) => (OtherPrimeInfo, 0),
+                _ => return Err(Error::Shape),
+            };
+            if kind.tag().is_some_and(|wanted| wanted != tag) {
+                return Err(Error::Shape);
+            }
+            self.next = slot.checked_add(1).ok_or(Error::Length)?;
+            Ok((kind, slot))
+        })());
+        Some(now)
+    }
+}
+impl Source<Result<(Kind, usize), Error>> for Frame {
+    fn next(&mut self) -> Option<Result<(Kind, usize), Error>> {
+        self.out.take()
     }
 }
 

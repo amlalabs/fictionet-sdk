@@ -8,7 +8,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse, layout};
-use fictionet_core::{SM, Source, Time};
+use fictionet_core::{Piece, SM, Source, Time};
 
 pub const SERVER_PORT: u16 = 67;
 pub const CLIENT_PORT: u16 = 68;
@@ -148,13 +148,8 @@ impl Message {
             return Err(Error::Length);
         }
         let mut check = Options::new();
-        let mut valid = Ok(());
-        for &byte in options {
-            if valid.is_ok() {
-                valid = check.push(byte);
-            }
-        }
-        valid?;
+        check.step(Time(0), &mut Piece::new(options));
+        check.result?;
         check.end()?;
         let mut b = [0; MIN_MESSAGE];
         b[0] = self.op;
@@ -177,6 +172,7 @@ impl Message {
 }
 
 struct Options {
+    result: Result<(), Error>,
     left: u8,
     length_next: bool,
     code: u8,
@@ -187,50 +183,13 @@ struct Options {
 impl Options {
     const fn new() -> Self {
         Self {
+            result: Ok(()),
             left: 0,
             length_next: false,
             code: 0,
             ended: false,
             type_length: 0,
         }
-    }
-
-    fn push(&mut self, byte: u8) -> Result<(), Error> {
-        if self.ended {
-            return if byte == opt::PAD {
-                Ok(())
-            } else {
-                Err(Error::Padding)
-            };
-        }
-        if self.length_next {
-            self.length_next = false;
-            self.left = byte;
-            if self.code == opt::MESSAGE_TYPE {
-                self.type_length = self
-                    .type_length
-                    .checked_add(byte)
-                    .ok_or(Error::MessageType)?;
-                if self.type_length > 1 {
-                    return Err(Error::MessageType);
-                }
-            }
-        } else if self.left != 0 {
-            self.left = self.left.saturating_sub(1);
-            if self.code == opt::MESSAGE_TYPE && (byte < DISCOVER || byte > INFORM) {
-                return Err(Error::MessageType);
-            }
-        } else {
-            match byte {
-                opt::PAD => {}
-                opt::END => self.ended = true,
-                _ => {
-                    self.code = byte;
-                    self.length_next = true;
-                }
-            }
-        }
-        Ok(())
     }
 
     fn end(&self) -> Result<(), Error> {
@@ -325,7 +284,8 @@ impl ReadMessage {
                 }
             }
             MIN_MESSAGE.. => {
-                self.options.push(byte)?;
+                self.options.step(Time(0), &mut Piece::new([byte]));
+                self.options.result?;
             }
             _ => {}
         }
@@ -463,6 +423,56 @@ impl Parse for ReadMessage {
             view.field(Name::Is(name), span, place.bytes(span));
         }
         view.close();
+    }
+}
+
+impl SM<u8> for Options {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                if self.ended {
+                    return if byte == opt::PAD {
+                        Ok(())
+                    } else {
+                        Err(Error::Padding)
+                    };
+                }
+                if self.length_next {
+                    self.length_next = false;
+                    self.left = byte;
+                    if self.code == opt::MESSAGE_TYPE {
+                        self.type_length = self
+                            .type_length
+                            .checked_add(byte)
+                            .ok_or(Error::MessageType)?;
+                        if self.type_length > 1 {
+                            return Err(Error::MessageType);
+                        }
+                    }
+                } else if self.left != 0 {
+                    self.left = self.left.saturating_sub(1);
+                    if self.code == opt::MESSAGE_TYPE && (byte < DISCOVER || byte > INFORM) {
+                        return Err(Error::MessageType);
+                    }
+                } else {
+                    match byte {
+                        opt::PAD => {}
+                        opt::END => self.ended = true,
+                        _ => {
+                            self.code = byte;
+                            self.length_next = true;
+                        }
+                    }
+                }
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
     }
 }
 

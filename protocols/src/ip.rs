@@ -5,6 +5,7 @@
 //! ordering, forwarding and reassembly belong to the caller.
 
 use crate::icmp::Family;
+use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
@@ -12,8 +13,6 @@ use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse, layout};
 use fictionet_core::{Piece, SM, Source, Time};
-
-pub mod checksum;
 
 /// IP protocol numbers and IPv6 extension header types.
 pub mod protocol {
@@ -72,7 +71,7 @@ pub struct ReadIpv4 {
     at: usize,
     length: usize,
     total: u16,
-    sum: checksum::Checksum,
+    sum: Internet,
     option_left: usize,
     option_length: bool,
     padding: bool,
@@ -98,7 +97,7 @@ impl ReadIpv4 {
             at: 0,
             length: 20,
             total: 0,
-            sum: checksum::Checksum::new(),
+            sum: Internet::new(),
             option_left: 0,
             option_length: false,
             padding: false,
@@ -107,7 +106,7 @@ impl ReadIpv4 {
         }
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.sum.add(&[byte]);
+        self.sum.step(Time(0), &mut Piece::new([byte]));
         match self.at {
             0 => {
                 if byte >> 4 != 4 {
@@ -185,7 +184,7 @@ impl ReadIpv4 {
         self.value.payload_length = usize::from(self.total)
             .checked_sub(self.length)
             .ok_or(Error::Length)? as u16;
-        if self.sum.finish() != 0 {
+        if self.sum.value() != 0 {
             return Err(Error::Checksum);
         }
         self.done = true;
@@ -370,7 +369,7 @@ impl PutIpv4 {
             return Err(Error::Length);
         };
         target.copy_from_slice(options);
-        let sum = checksum::checksum(b.get(..length).ok_or(Error::Length)?);
+        let sum = internet(b.get(..length).ok_or(Error::Length)?);
         b[10..12].copy_from_slice(&sum.to_be_bytes());
         Ok(Self {
             bytes: b,
@@ -938,6 +937,30 @@ impl Emit for PutExtension<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checksums_are_independent_of_cuts_and_agree_with_an_independent_sum()
+    -> Result<(), super::Error> {
+        use fictionet_codec::checksum::{Internet, internet};
+        use fictionet_core::{Piece, SM, Time};
+
+        for length in [1, 2, 7, 4095, 4096, 65535] {
+            let bytes: std::vec::Vec<u8> = (0..length)
+                .map(|n: usize| n.wrapping_mul(37) as u8)
+                .collect();
+            let whole = internet(&bytes);
+            assert!(whole == pnet_packet::util::checksum(&bytes, usize::MAX));
+            for cut in [0, 1, length / 2, length] {
+                let (first, last) = bytes.split_at_checked(cut).ok_or(super::Error::Length)?;
+                let mut sum = Internet::new();
+                sum.step(Time(0), &mut Piece::new(first));
+                sum.step(Time(0), &mut Piece::new(&[]));
+                sum.step(Time(0), &mut Piece::new(last));
+                assert!(sum.value() == whole);
+            }
+        }
+        Ok(())
+    }
+
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
     use fictionet_codec::layout::Layout;
