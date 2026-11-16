@@ -180,9 +180,10 @@ def Request.functionCode : Request → Nat
 
 /-- Fixed domain of semantic requests, supplied by protocol validation
 [APP 4.1, 6 request tables]. Address existence is deliberately not here.
-File reference type, file/record range and object existence are server checks.
+File reference type and file/record range are handled by the static domain
+below; device-map and individual-object existence are server checks.
 Size expressions describe the validity domain without defining wire encoding. -/
-def Request.Valid : Request → Prop
+def Request.FieldsValid : Request → Prop
   | .readCoils a n | .readDiscreteInputs a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 2000
   | .readHoldingRegisters a n | .readInputRegisters a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 125
   | .writeSingleCoil a _ => a < 65536
@@ -192,7 +193,7 @@ def Request.Valid : Request → Prop
       a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 123 ∧ ∀ v ∈ vs, v < 65536
   | .readFileRecord subs =>
       7 ≤ 7 * subs.length ∧ 7 * subs.length ≤ 245 ∧
-      2 + (subs.map (fun s => 2 + 2 * s.recordLength)).sum ≤ 253 ∧
+      2 + (subs.map (fun s => 2 + 2 * s.recordLength)).sum ≤ 247 ∧
       ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536
   | .writeFileRecord subs =>
       let size := (subs.map (fun s => 7 + 2 * s.data.length)).sum
@@ -206,8 +207,31 @@ def Request.Valid : Request → Prop
   | .readFifoQueue a => a < 65536
   | .readDeviceIdentification _ o => o < 256
   | .canopenGeneralReference d => d.length ≤ 251
-  | .other fc d => 1 ≤ fc ∧ fc ≤ 127 ∧
-      fc ∉ [1, 2, 3, 4, 5, 6, 15, 16, 20, 21, 22, 23, 24, 43] ∧ d.length ≤ 252
+  | .other fc d =>
+      ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110) ∨
+        fc ∈ [9, 10, 13, 14, 41, 42, 90, 91, 125, 126, 127]) ∧ d.length ≤ 252
+
+/-- The static address domain exposed by protocol `Modbus.Request.staticAddressOk`
+[APP 4.4, 6.14-6.15]. Device-map existence is still an engine check. -/
+def Request.staticAddressOk : Request → Prop
+  | .readCoils a n | .readDiscreteInputs a n
+  | .readHoldingRegisters a n | .readInputRegisters a n => a + n ≤ 65536
+  | .writeMultipleCoils a vs => a + vs.length ≤ 65536
+  | .writeMultipleRegisters a vs => a + vs.length ≤ 65536
+  | .readWriteMultipleRegisters a n w vs => a + n ≤ 65536 ∧ w + vs.length ≤ 65536
+  | .readFileRecord subs => ∀ sb ∈ subs,
+      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
+      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.recordLength ≤ 10000
+  | .writeFileRecord subs => ∀ sb ∈ subs,
+      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
+      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.data.length ≤ 10000
+  | _ => True
+
+/-- The codec's complete semantic request domain [APP 4.1, 4.4, 5, 6].
+Unassigned public codes are reserved for future use, not private services.
+Client demands outside this domain fail locally; static address failures
+received from peers are `RequestError.addressOutOfRange`. -/
+def Request.Valid (q : Request) : Prop := q.FieldsValid ∧ q.staticAddressOk
 
 /-- Protocol `Modbus.DevIdResponse` [APP 6.21]. -/
 structure DevIdResponse where
@@ -238,8 +262,8 @@ inductive NormalResponse where
   | other (fc : Nat) (data : Bytes)
   deriving DecidableEq
 
-/-- Protocol `Modbus.Response`; exception `fc` is the original function,
-not its encoded high-bit form, as in that type [APP 7; TCP 4.4.1.3]. -/
+/-- Protocol `Modbus.Response`; exception `fc` is the response function
+(request function plus 128), matching that type [APP 7; TCP 4.4.1.3]. -/
 inductive Response where
   | normal (r : NormalResponse)
   | exception (fc : Nat) (code : Byte)
@@ -488,6 +512,7 @@ already been detected by the codec [APP 4.1, 6, 7]. -/
 inductive RequestError where
   | invalidFunctionCode (fc : Nat)
   | pduTooLong
+  | unassignedFunctionCode | addressOutOfRange
   | lengthMismatch | quantityOutOfRange | byteCountMismatch | byteCountOutOfRange
   | illegalCoilValue | reservedMeiType | illegalReadDevIdCode | devIdLengthMismatch
   | responseTooLong
@@ -529,7 +554,8 @@ cannot get a fabricated address error. -/
 def SyntaxRefusal (m : DataModel) (reason : RequestError)
     (probes : List AddressProbe) (code : Byte) : Prop :=
   match reason with
-  | .reservedMeiType | .invalidFunctionCode _ => code = 1
+  | .reservedMeiType | .invalidFunctionCode _ | .unassignedFunctionCode => code = 1
+  | .addressOutOfRange => code = 2 ∧ ∃ p ∈ probes, ¬ProbeOk m p
   | _ => code = 3 ∨ (code = 2 ∧ ∃ p ∈ probes, ¬ProbeOk m p)
 
 /-- A rejected response, corresponding to any `Modbus.ResponseError`.
@@ -793,7 +819,7 @@ def responseOutput (key : Option Nat) (conn : Nat) (tid : Fin 65536)
 management [TCP 4.4.2.2, 4.4.2.5]. -/
 def refuse (s : State) (conn : Nat) (tid : Fin 65536) (unit : Byte)
     (fc : Nat) (code : Byte) : State :=
-  let r := Response.exception fc code
+  let r := Response.exception (fc + 128) code
   { s with
     nextKey := s.nextKey + 1
     slots := s.slots ++ [⟨s.nextKey, conn, tid, unit, .ready r⟩] }
@@ -947,7 +973,7 @@ codes are not restricted to the server's implemented exception set
 [TCP 4.4.1.3]. -/
 def GoodResponse (q : Request) : Response → Prop
   | .normal r => ResponseMatches q r
-  | .exception fc _ => fc = q.functionCode
+  | .exception fc _ => fc = q.functionCode + 128
 
 /-- An application-defined operation can have application-defined failure
 effects. Public Modbus operations remain confined [APP 5, 6.19-6.20, Annex B]. -/
@@ -1073,15 +1099,15 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   | busyDecoded (s conn tid unit q) (live : Open s conn .server) (valid : q.Valid)
       (full : c.serverLimit ≤ s.slots.length) :
       Transition c s (.indication conn ⟨tid, 0, unit, .decoded q⟩) .none
-        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception q.functionCode 6)] }
+        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (q.functionCode + 128) 6)] }
   | busyRejected (s conn tid unit fc reason probes) (live : Open s conn .server)
       (full : c.serverLimit ≤ s.slots.length) :
       Transition c s (.indication conn ⟨tid, 0, unit, .rejected fc reason probes⟩) .none
-        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception fc.val 6)] }
+        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (fc.val + 128) 6)] }
   | busySerial (s conn tid unit fc) (live : Open s conn .server)
       (serial : fc ∈ [7, 8, 11, 12, 17]) (full : c.serverLimit ≤ s.slots.length) :
       Transition c s (.indication conn ⟨tid, 0, unit, .serialOnly fc⟩) .none
-        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception fc 6)] }
+        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (fc + 128) 6)] }
   | serialOnly (s conn tid unit fc) (live : Open s conn .server)
       (serial : fc ∈ [7, 8, 11, 12, 17]) (room : s.slots.length < c.serverLimit) :
       Transition c s (.indication conn ⟨tid, 0, unit, .serialOnly fc⟩) .none
@@ -1120,17 +1146,17 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   | addressError (s slot q) (waiting : Waiting s slot q) (bad : ¬AddressOk s.data q)
       (stateOk : s.wrongStateFor q.functionCode = false) :
       Transition c s (.processError slot.key 2) .none
-        (finish s slot s.data (.exception q.functionCode 2))
+        (finish s slot s.data (.exception (q.functionCode + 128) 2))
   /-- Device configuration can become inapplicable while a service waits;
   01 still requires the real device state [APP 7 code 01]. -/
   | stateError (s slot q) (waiting : Waiting s slot q)
       (wrong : s.wrongStateFor q.functionCode = true) :
       Transition c s (.processError slot.key 1) .none
-        (finish s slot s.data (.exception q.functionCode 1))
+        (finish s slot s.data (.exception (q.functionCode + 128) 1))
   | valueError (s slot q) (waiting : Waiting s slot q) (bad : ¬ValueOk s.data q)
       (address : AddressOk s.data q) (stateOk : s.wrongStateFor q.functionCode = false) :
       Transition c s (.processError slot.key 3) .none
-        (finish s slot s.data (.exception q.functionCode 3))
+        (finish s slot s.data (.exception (q.functionCode + 128) 3))
   /-- A normal response is impossible without the specified execution and
   data effects [APP 6; TCP 4.4.2.3-5]. -/
   | success (s slot q m r) (waiting : Waiting s slot q)
@@ -1146,14 +1172,14 @@ inductive Transition (c : Config) : State → Input → Observation → State �
       (stateOk : s.wrongStateFor q.functionCode = false)
       (effect : FailureEffect c.caps q s.data m)
       (model : m.WellFormed c.caps.supportsIdentification) :
-      Transition c s (.failure slot.key m) .none (finish s slot m (.exception q.functionCode 4))
+      Transition c s (.failure slot.key m) .none (finish s slot m (.exception (q.functionCode + 128) 4))
   /-- Extended file consistency failure only [APP 6.14-6.15, 7 code 08]. -/
   | memoryParity (s slot q) (waiting : Waiting s slot q)
       (address : AddressOk s.data q) (value : ValueOk s.data q)
       (stateOk : s.wrongStateFor q.functionCode = false)
       (file : (∃ subs, q = .readFileRecord subs) ∨ (∃ subs, q = .writeFileRecord subs)) :
       Transition c s (.memoryParity slot.key) .none
-        (finish s slot s.data (.exception q.functionCode 8))
+        (finish s slot s.data (.exception (q.functionCode + 128) 8))
   /-- Programming acknowledgement/busy is available only for actual
   device-defined programming commands, not as a substitute for processing
   ordinary public requests [APP 7 codes 05-06; TCP 4.4.2.5]. -/
@@ -1162,7 +1188,7 @@ inductive Transition (c : Config) : State → Input → Observation → State �
       (program : c.caps.programming q = true) (codeOk : code = 5 ∨ code = 6)
       (stateOk : s.wrongStateFor q.functionCode = false) :
       Transition c s (.programming slot.key code) .none
-        (finish s slot s.data (.exception q.functionCode code))
+        (finish s slot s.data (.exception (q.functionCode + 128) code))
   /-- Late backend callbacks do not revive released transaction contexts
   [TCP 4.4.2.5]. -/
   | staleSuccess (s key m r) (stale : Stale s key) :
