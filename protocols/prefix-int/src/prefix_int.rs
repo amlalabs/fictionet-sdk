@@ -28,6 +28,7 @@ pub enum Error {
 }
 
 /// The prefix size kept between 1 and 8 bits (RFC 7541 section 5.1).
+#[inline]
 const fn prefix_size(prefix: u8) -> u8 {
     if prefix == 0 {
         return 1;
@@ -39,6 +40,7 @@ const fn prefix_size(prefix: u8) -> u8 {
 }
 
 /// 2^N-1: the N low bits set.
+#[inline]
 const fn mask(prefix: u8) -> u8 {
     let size = prefix_size(prefix);
     if size == 8 {
@@ -84,12 +86,14 @@ pub struct Integer {
 impl Integer {
     /// A reader for prefix size `prefix` that accepts every `u64` in at most
     /// [`MAX_BYTES`] octets.
+    #[inline]
     pub const fn new(prefix: u8) -> Self {
         Self::with_limits(prefix, u64::MAX, MAX_BYTES)
     }
 
     /// A reader for prefix size `prefix` that accepts values up to
     /// `max_value` in representations of up to `max_octets` octets.
+    #[inline]
     pub const fn with_limits(prefix: u8, max_value: u64, max_octets: usize) -> Self {
         let start = Self {
             prefix: prefix_size(prefix),
@@ -112,16 +116,19 @@ impl Integer {
         start
     }
 
+    #[inline]
     fn fail(&mut self) {
         self.phase = Phase::Done;
         self.out = Some(Err(Error::Overflow));
     }
 
+    #[inline]
     fn give(&mut self, value: u64) {
         self.phase = Phase::Done;
         self.out = Some(Ok(Fed::Last(value)));
     }
 
+    #[inline]
     fn first(&mut self, byte: u8) {
         let mask = mask(self.prefix);
         let low = byte & mask;
@@ -141,21 +148,31 @@ impl Integer {
         self.phase = Phase::Rest;
     }
 
-    fn group(&mut self, byte: u8) {
-        self.octets += 1;
-        let digit = u64::from(byte & 127);
-        if digit != 0 {
-            if self.shift >= 64 {
-                return self.fail();
-            }
-            if digit > u64::MAX >> self.shift {
-                return self.fail();
-            }
-            let Some(value) = self.value.checked_add(digit << self.shift) else {
-                return self.fail();
-            };
-            self.value = value;
+    /// The value with `digit` added at the weight of the next group, or
+    /// `None` past `u64::MAX`.
+    #[inline]
+    fn added(&self, digit: u64) -> Option<u64> {
+        if digit == 0 {
+            return Some(self.value);
         }
+        if self.shift >= 64 {
+            return None;
+        }
+        if digit > u64::MAX >> self.shift {
+            return None;
+        }
+        self.value.checked_add(digit << self.shift)
+    }
+
+    #[inline]
+    fn group(&mut self, byte: u8) {
+        // Below `max_octets` here, so it never saturates; saturating keeps
+        // the step total in any state.
+        self.octets = self.octets.saturating_add(1);
+        let Some(value) = self.added(u64::from(byte & 127)) else {
+            return self.fail();
+        };
+        self.value = value;
         // Later groups only add to the value.
         if self.value > self.max_value {
             return self.fail();
@@ -174,6 +191,7 @@ impl Integer {
 }
 
 impl Bytewise for Integer {
+    #[inline]
     fn full(&self) -> bool {
         match self.phase {
             Phase::Done => true,
@@ -182,6 +200,7 @@ impl Bytewise for Integer {
         }
     }
 
+    #[inline]
     fn byte(&mut self, byte: u8) {
         match self.phase {
             Phase::Prefix => self.first(byte),
@@ -189,15 +208,32 @@ impl Bytewise for Integer {
             Phase::Done => {}
         }
     }
+
+    /// Takes octets from `bytes` until the integer is decided, in one loop
+    /// over the visible run.
+    #[inline]
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0usize;
+        while taken < bytes.len() {
+            if self.full() {
+                return taken;
+            }
+            self.byte(bytes[taken]);
+            taken += 1;
+        }
+        taken
+    }
 }
 
 impl SM<u8> for Integer {
+    #[inline]
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 
 impl Source<Result<Fed<u64>, Error>> for Integer {
+    #[inline]
     fn next(&mut self) -> Option<Result<Fed<u64>, Error>> {
         self.out.take()
     }
@@ -206,6 +242,7 @@ impl Source<Result<Fed<u64>, Error>> for Integer {
 impl Parse for Integer {
     type Out = u64;
     type Error = Error;
+    #[inline]
     fn end(&mut self) -> Result<(), Error> {
         match self.phase {
             Phase::Rest => Err(Error::Cut),
@@ -213,9 +250,11 @@ impl Parse for Integer {
             Phase::Done => Ok(()),
         }
     }
+    #[inline]
     fn reset(&mut self) {
         *self = Self::with_limits(self.prefix, self.max_value, self.max_octets);
     }
+    #[inline]
     fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) {
         view.field(
             Name::Is("integer"),
@@ -351,7 +390,19 @@ mod tests {
     #[test]
     fn every_prefix_round_trips_at_every_cut() -> Result<(), Error> {
         for prefix in 1..=8 {
-            for value in [0, 1, 30, 31, 127, 128, 255, 1337, 16384, u64::MAX - 1, u64::MAX] {
+            for value in [
+                0,
+                1,
+                30,
+                31,
+                127,
+                128,
+                255,
+                1337,
+                16384,
+                u64::MAX - 1,
+                u64::MAX,
+            ] {
                 let mut wire = encode(prefix, 0, value)?;
                 assert!(wire.len() == PutInteger::size(prefix, value));
                 wire.push(0xff);
