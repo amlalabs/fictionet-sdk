@@ -4,9 +4,9 @@ import CryptoSpec.Bytes
 
 An AEAD algorithm is a parameter (`Aead`): this package states what any
 algorithm must do (RFC 5116 sections 2 and 4) and the parameters of the five
-algorithms TLS 1.3 names, and it does not define the algorithms themselves.
-The RFC examples for them are obligations on an implementation
-(`CryptoSpec.Obligations`). -/
+algorithms TLS 1.3 names. The algorithms themselves are defined in
+`CryptoSpec.AesModes` and `CryptoSpec.ChaChaPoly`, and an implementation
+must equal them (`CryptoSpec.Obligations`). -/
 
 namespace CryptoSpec
 

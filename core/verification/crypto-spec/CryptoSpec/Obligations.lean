@@ -1,8 +1,9 @@
 import CryptoSpec.Tls13
 import CryptoSpec.Quic
 import CryptoSpec.Ssh
-import CryptoSpec.Montgomery
-import CryptoSpec.Signature
+import CryptoSpec.KeyAgreement
+import CryptoSpec.Ed25519
+import CryptoSpec.ChaChaPoly
 
 /-! # What an implementation must prove
 
@@ -11,7 +12,10 @@ provides, in the shape the Rust translation has (see INTERFACE in
 `CryptoSpec`). `CryptoImpl.Obligations` is the statement it must satisfy:
 one field per obligation. The constructions (HMAC, HKDF, HKDF-Expand-Label,
 the SSH keys) are generic over the hash and must equal the specification for
-every hash state that computes a valid hash. -/
+every hash state that computes a valid hash. Every primitive has a reference
+definition here, and the implementation must equal it on every input in its
+domain: the hashes, AES, the AEADs, ChaCha20, X25519, X448, the TLS key
+agreement groups, and Ed25519. -/
 
 namespace CryptoSpec
 
@@ -33,6 +37,15 @@ def HashState.Computes {σ : Type} (I : HashState σ) (H : HashFn) : Prop :=
   I.outLen = H.outLen ∧ I.blockLen = H.blockLen ∧
     ∀ parts : List Bytes, I.finish (parts.foldl I.update I.init) = H.digest parts.flatten
 
+/-- RFC 5116 5.1 to 5.3, RFC 6655 3, RFC 8439 2.8: the reference of each
+AEAD algorithm. -/
+def AeadAlg.reference : AeadAlg → Aead
+  | .aes128Gcm => aes128GcmRef
+  | .aes256Gcm => aes256GcmRef
+  | .chacha20Poly1305 => chachaPolyRef
+  | .aes128Ccm => aes128CcmRef
+  | .aes128Ccm8 => aes128Ccm8Ref
+
 /-- The functions an implementation provides. -/
 structure CryptoImpl where
   Sha1State : Type
@@ -43,7 +56,7 @@ structure CryptoImpl where
   sha256 : HashState Sha256State
   sha384 : HashState Sha384State
   sha512 : HashState Sha512State
-  /-- HMAC over any hash state; `none`-free: every key and text is accepted. -/
+  /-- HMAC over any hash state; every key and text is accepted. -/
   hmac : {σ : Type} → HashState σ → (key text : Bytes) → Bytes
   hkdfExtract : {σ : Type} → HashState σ → (salt : Option Bytes) → (ikm : Bytes) → Bytes
   /-- `none` is the refusal of inputs outside RFC 5869 2.3. -/
@@ -60,30 +73,12 @@ structure CryptoImpl where
   chacha20 : ChaCha20
   x25519 : (k u : Bytes) → Bytes
   x448 : (k u : Bytes) → Bytes
+  /-- The TLS 1.3 key exchange of each named group. -/
+  group : NamedGroup → KeyAgreement
   ed25519 : SignatureScheme
-
-/-- RFC 8439 2.8.2: the AEAD_CHACHA20_POLY1305 example. -/
-def chachaPolyExampleKey : Bytes :=
-  hex "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
-def chachaPolyExampleNonce : Bytes := hex "070000004041424344454647"
-def chachaPolyExampleAad : Bytes := hex "50515253c0c1c2c3c4c5c6c7"
-def chachaPolyExamplePlaintext : Bytes := ascii ("Ladies and Gentlemen of the class of '99: " ++
-  "If I could offer you only one tip for the future, sunscreen would be it.")
-def chachaPolyExampleCiphertext : Bytes := hex ("d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6" ++
-  "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58" ++
-  "fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116" ++
-  "1ae10b594f09e26a7e902ecbd0600691")
-
-/-- RFC 9001 A.4: the Retry Pseudo-Packet of the example (ODCID length and
-ODCID, then the Retry packet without its tag) and the Retry Integrity Tag. -/
-def retryExamplePseudoPacket : Bytes :=
-  hex "088394c8f03e515708ff000000010008f067a5502a4262b5746f6b656e"
-def retryExampleTag : Bytes := hex "04a265ba2eff4d829058fb3f0f2496ba"
-
--- The example data has the lengths the RFCs print.
-#guard chachaPolyExamplePlaintext.length == 114
-#guard chachaPolyExampleCiphertext.length == 114 + 16
-#guard retryExamplePseudoPacket.length == 1 + 8 + 20
+  /-- RFC 8032 5.1.7 step 3: which group equation the verifier checks
+  (`true`: [8][S]B = [8]R + [8][k]A'; `false`: [S]B = R + [k]A'). -/
+  ed25519Cofactored : Bool
 
 /-- The obligations. Each field cites the rule it discharges. -/
 structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
@@ -126,49 +121,52 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
   datagram (at most 65527 octets), and meet RFC 5116 4's "SHOULD be at least
   65,536". -/
   aead_limits : ∀ alg, 2 ^ 16 ≤ (c.aead alg).pLimit ∧ 2 ^ 16 ≤ (c.aead alg).aLimit
-  /-- RFC 8439 2.8.2. -/
-  chachaPoly_example : (c.aead .chacha20Poly1305).encrypt chachaPolyExampleKey chachaPolyExampleNonce
-    chachaPolyExamplePlaintext chachaPolyExampleAad = some chachaPolyExampleCiphertext
-  /-- RFC 9001 A.5: the protected payload of the short header packet. -/
-  chachaPoly_quic_example : (c.aead .chacha20Poly1305).encrypt
-    (hex "c6d98ff3441c3fe1b2182094f69caa2ed4b716b65488960a7a984979fb23e1c8")
-    (hex "e0459b3474bdd0e46d417eb0") (hex "01") (hex "4200bff4") =
-      some (hex "655e5cd55c41f69080575d7999c25a5bfb")
-  /-- RFC 9001 5.8 and A.4: the Retry Integrity Tag is AEAD_AES_128_GCM of the
-  empty plaintext. -/
-  aes128Gcm_retry_example : (c.aead .aes128Gcm).encrypt (retryKey .v1) (retryNonce .v1) [] retryExamplePseudoPacket =
-    some retryExampleTag
-  /-- RFC 9001 5.4.3: AES-128 and AES-256 block functions on 16-octet blocks. -/
-  aes128_shape : c.aes128.Valid ∧ c.aes128.keyLen = 16 ∧ c.aes128.blockLen = 16
-  aes256_shape : c.aes256.Valid ∧ c.aes256.keyLen = 32 ∧ c.aes256.blockLen = 16
-  /-- RFC 9001 A.2: the AES header protection mask of the client Initial. -/
-  aes128_hp_example : aesMask c.aes128 (hex "9f50449e04a0e810283a1e9933adedd2")
-    (hex "d1b1c98dd7689fb8ec11d242b123dc9b") = hex "437b9aec36"
-  /-- RFC 8439 2.4. -/
-  chacha20_valid : c.chacha20.Valid
-  /-- RFC 9001 A.5: the ChaCha20 header protection mask. -/
-  chacha20_hp_example : chachaMask c.chacha20
-    (hex "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4")
-    (hex "5e5cd55c41f69080575d7999c25a5bfb") = hex "aefefe7d03"
+  /-- RFC 5116 5.1 to 5.3, RFC 6655 3, RFC 8439 2.8: on every input the
+  implementation accepts, encryption is the algorithm's. With `aead_valid`
+  this fixes decryption too: it returns the plaintext whose encryption is
+  the ciphertext, and FAIL for every other input (RFC 5116 2.2). -/
+  aead_encrypt_eq : ∀ alg k n p a, (c.aead alg).Admits k n p a →
+    (c.aead alg).encrypt k n p a = alg.reference.encrypt k n p a
+  /-- FIPS 197: the AES block functions on 16-octet blocks with 16 and 32
+  octet keys (RFC 9001 5.4.3 header protection). -/
+  aes128_shape : c.aes128.keyLen = 16 ∧ c.aes128.blockLen = 16
+  aes256_shape : c.aes256.keyLen = 32 ∧ c.aes256.blockLen = 16
+  aes128_eq : ∀ key block, key.length = 16 → block.length = 16 →
+    c.aes128.encryptBlock key block = CryptoSpec.aes128.encryptBlock key block
+  aes256_eq : ∀ key block, key.length = 32 → block.length = 16 →
+    c.aes256.encryptBlock key block = CryptoSpec.aes256.encryptBlock key block
+  /-- RFC 8439 2.4: the raw ChaCha20 function (RFC 9001 5.4.4). -/
+  chacha20_eq : ∀ key counter nonce p, key.length = 32 → counter < 2 ^ 32 → nonce.length = 12 →
+    c.chacha20.encrypt key counter nonce p = CryptoSpec.chacha20.encrypt key counter nonce p
   /-- RFC 7748 5: X25519 and X448 on every input of the right length. -/
   x25519_eq : ∀ k u, k.length = 32 → u.length = 32 → c.x25519 k u = CryptoSpec.x25519 k u
   x448_eq : ∀ k u, k.length = 56 → u.length = 56 → c.x448 k u = CryptoSpec.x448 k u
-  /-- RFC 8032 5.1: Ed25519 signatures verify; the fixed lengths. -/
-  ed25519_valid : c.ed25519.Valid
+  /-- RFC 8446 4.2.7, 4.2.8, 7.4: each named group has the specification's
+  domains and length, and its public keys and shared secrets for valid
+  private keys. Peer values are validated (`agree_eq` holds for every peer
+  value, so the refusals of 4.2.8.1 and 4.2.8.2 and the all-zero check of
+  7.4.2 carry over). -/
+  group_shape : ∀ g, (c.group g).PrivateKeyOk = g.group.PrivateKeyOk ∧
+    (c.group g).PeerOk = g.group.PeerOk ∧ (c.group g).sharedLen = g.group.sharedLen
+  group_publicKey_eq : ∀ g a, g.group.PrivateKeyOk a → (c.group g).publicKey a = g.group.publicKey a
+  group_agree_eq : ∀ g a peer, g.group.PrivateKeyOk a → (c.group g).agree a peer = g.group.agree a peer
+  /-- RFC 8032 5.1.5 to 5.1.7: the fixed lengths and deterministic signing. -/
   ed25519_shape : c.ed25519.IsEd25519Shape
-  /-- RFC 8032 7.1, TEST 1 and TEST 2. -/
-  ed25519_test1 : ∀ rand,
-    c.ed25519.publicKey (hex "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60") =
-      hex "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a" ∧
-    c.ed25519.sign (hex "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60") [] rand =
-      hex ("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155" ++
-        "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
-  ed25519_test2 : ∀ rand,
-    c.ed25519.publicKey (hex "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb") =
-      hex "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c" ∧
-    c.ed25519.sign (hex "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")
-      (hex "72") rand =
-      hex ("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da" ++
-        "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")
+  /-- RFC 8032 5.1.5, 5.1.6: public keys and signatures of 32-octet private
+  keys are Ed25519's. -/
+  ed25519_publicKey_eq : ∀ priv, priv.length = 32 → c.ed25519.publicKey priv = ed25519PublicKey priv
+  ed25519_sign_eq : ∀ priv msg rand, priv.length = 32 →
+    c.ed25519.sign priv msg rand = ed25519Sign priv msg
+  /-- RFC 8032 5.1.7: verification is Ed25519's on every input, with the
+  implementation's choice of group equation. -/
+  ed25519_verify_eq : ∀ pub msg sig,
+    c.ed25519.verify pub msg sig = ed25519Verify c.ed25519Cofactored pub msg sig
+  /-- RFC 8032 5.1.7 on the RFC 8032 7.1 examples: TEST 1's signature with a
+  flipped bit, TEST 2's signature on a changed message, and TEST 1's
+  signature with S + L in place of S (step 1, 0 <= s < L) do not verify. -/
+  ed25519_rejects :
+    c.ed25519.verify ed25519Test1Pub [] ed25519Test1SigFlipped = false ∧
+    c.ed25519.verify ed25519Test2Pub ed25519Test2MsgChanged ed25519Test2Sig = false ∧
+    c.ed25519.verify ed25519Test1Pub [] ed25519Test1SigSPlusL = false
 
 end CryptoSpec

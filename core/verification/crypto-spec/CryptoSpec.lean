@@ -7,6 +7,11 @@ import CryptoSpec.Aead
 import CryptoSpec.Quic
 import CryptoSpec.Ssh
 import CryptoSpec.Montgomery
+import CryptoSpec.KeyAgreement
+import CryptoSpec.Ed25519
+import CryptoSpec.Aes
+import CryptoSpec.AesModes
+import CryptoSpec.ChaChaPoly
 import CryptoSpec.Signature
 import CryptoSpec.Examples
 import CryptoSpec.Obligations
@@ -15,14 +20,21 @@ import CryptoSpec.Obligations
 # The crypto specification TLS, QUIC, SSH and the key formats share
 
 What each cryptographic primitive must satisfy, and the constructions built
-on them, in one place. Hashes, AEAD algorithms, block and stream ciphers and
-signature schemes are parameters ("deps are trait params"): every
-construction is stated, and its facts proved, for any parameter that meets
-its `Valid` predicate. Concrete definitions are given where a protocol names
-one function and the RFC prints examples: the FIPS 180-4 hashes, X25519 and
-X448. The RFC examples are checked when the package builds
-(`CryptoSpec.Examples`); examples for the parameter primitives are
-obligations (`CryptoSpec.Obligations`).
+on them, in one place. Hashes, AEAD algorithms, block and stream ciphers,
+key agreement groups and signature schemes are parameters ("deps are trait
+params"): every construction is stated, and its facts proved, for any
+parameter that meets its `Valid` predicate. Every primitive a protocol here
+names also has a reference definition, which an implementation must equal
+(`CryptoSpec.Obligations`): the FIPS 180-4 hashes, AES (FIPS 197), AES-GCM
+and AES-CCM, ChaCha20 and Poly1305, X25519 and X448, ECDH on the NIST
+curves, the RFC 7919 groups, and Ed25519. The RFC and NIST examples are
+checked when the package builds (`CryptoSpec.Examples`).
+
+What the package checks on examples and does not prove: that the elliptic
+curve references agree (both sides of X25519, X448 and NIST-curve ECDH get
+the same secret, and honest Ed25519 signatures verify). That is the curves'
+group law; the examples of RFC 7748 6, RFC 5903 8 and RFC 8032 7.1 check it.
+Agreement in the finite field groups is proved (`ffdheGroup_agree_eq`).
 
 Out of scope here, and owned by the protocol specifications: Transcript-Hash
 and its HelloRetryRequest rule (RFC 8446 4.4.1), record and packet layout
@@ -55,10 +67,18 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 8446 5.3 | iv_length = max(8, N_MIN); nonce = padded sequence number XOR iv | `ivLength`, `xorNonce`, `length_xorNonce`, `xorNonce_injective` |
 | RFC 8446 5.3 | an AEAD with N_MAX < 8 MUST NOT be used | `TlsAeadOk`, `AeadAlg.tlsAeadOk` |
 | RFC 8446 5.2 | an AEAD MUST NOT expand by more than 255 octets | `TlsAeadOk`, `AeadAlg.tlsAeadOk` |
-| RFC 8446 7.4.1, 7.4.2 | the shared secret has the group's fixed length; leading zeros MUST NOT be truncated | `KeyAgreement.Valid.length_agree`, `x25519Group_valid`, `x448Group_valid` |
-| RFC 8446 4.2.8.1, 4.2.8.2; RFC 7748 5 | peers MUST validate public values; X25519 and X448 values are 32 and 56 octets, other lengths are refused | `KeyAgreement.PeerOk`, `KeyAgreement.Valid.refuses`, `montgomeryAgree`, `montgomeryAgree_length` |
-| RFC 8446 7.4.2 | X25519, X448: public key is X(priv, base point); shared secret is X(priv, peer key), raw | `x25519Group`, `x448Group` |
-| RFC 8446 7.4.2 | MUST check for the all-zero shared secret and abort | `montgomeryAgree` with `zeroCheck = true` |
+| RFC 8446 4.2.7 | the named groups: secp256r1, secp384r1, secp521r1, x25519, x448, ffdhe2048 to ffdhe8192 | `NamedGroup`, `NamedGroup.group`, `NamedGroup.group_sound` |
+| RFC 8446 4.2.8.1; RFC 7919 A | Y = g^X mod p, g = 2, big-endian, left-padded to the size of p; the RFC 7919 primes | `ffdheGroup`, `ffdheLen`, `ffdhe2048P` to `ffdhe8192P` |
+| RFC 8446 4.2.8.1 | peers MUST validate 1 < Y < p-1 | `ffdhePeerOk`, `ffdheGroup`, `KeyAgreement.Sound.refuses`, `ffdheGroup_sound` |
+| RFC 8446 7.4.1 | Z is big-endian, left-padded with zeros up to the size of the prime (no keyword) | `ffdheGroup`, `KeyAgreement.Sound.length_agree`, `ffdheGroup_sound` |
+| RFC 8446 7.4.1 | conventional Diffie-Hellman: both sides compute the same Z | `ffdheGroup_agree_eq` |
+| RFC 8446 4.2.8.2; RFC 5903 3 | UncompressedPointRepresentation: legacy_form 4, X and Y of 32, 48, 66 octets; the curves | `NistCurve`, `NistCurve.encode`, `secp256r1`, `secp384r1`, `secp521r1` |
+| RFC 8446 4.2.8.2 | peers MUST validate Q: not O, x and y in [0, p), on the curve; no subgroup check needed | `NistCurve.decode`, `NistCurve.OnCurve`, `nistGroup`, `KeyAgreement.Sound.refuses`, `nistGroup_sound` |
+| RFC 8446 7.4.2 | ECDH per IEEE 1363 ECKAS-DH1, the shared secret is the x-coordinate | `NistCurve.add`, `NistCurve.mul`, `nistGroup` |
+| RFC 8446 7.4.2 | the x-coordinate (FE2OSP) has constant length; leading zeros MUST NOT be truncated | `nistGroup`, `KeyAgreement.Sound.length_agree`, `nistGroup_sound` |
+| RFC 8446 4.2.8.2; RFC 7748 5 | X25519 and X448 values are 32 and 56 octets, other lengths are refused | `montgomeryAgree`, `montgomeryAgree_length`, `x25519Group_sound`, `x448Group_sound` |
+| RFC 8446 7.4.2 | X25519, X448: public key is X(priv, base point); shared secret is X(priv, peer key), raw | `x25519Group`, `x448Group`, `x25519Group_sound`, `x448Group_sound` |
+| RFC 8446 7.4.2 | MUST check for the all-zero shared secret and abort | `tlsX25519Group`, `tlsX448Group`, `tlsX25519Group_nonzero`, `tlsX448Group_nonzero` |
 | RFC 9001 5.1; RFC 9369 3.3.2 | "quic key", "quic iv", "quic hp" ("quicv2 ..." in version 2), zero-length Context; IV length max(8, N_MIN) | `QuicVersion`, `QuicVersion.keyLabel`, `QuicVersion.ivLabel`, `QuicVersion.hpLabel`, `quicKey`, `quicIv`, `quicHp` |
 | RFC 9001 5.2; RFC 9369 3.3.1 | initial_salt of each version; SHA-256; "client in", "server in"; TLS 1.3 HKDF-Expand-Label MUST be used | `initialSalt`, `initialSecret`, `clientInitialSecret`, `serverInitialSecret` |
 | RFC 9001 5.3 | nonce = 62-bit packet number padded to the IV length XOR IV | `xorNonce`, `quic_packet_nonces_distinct` |
@@ -84,21 +104,43 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 5116 4 | each algorithm gives K_LEN, P_MAX, A_MAX, N_MIN, N_MAX, C_MAX and a length relation | `AeadParams`, `Aead.Valid.length_le_cMax` |
 | RFC 5116 5.1 to 5.3; RFC 6655 3; RFC 8439 2.8 | the parameters of the TLS 1.3 AEADs | `AeadAlg.params`, `AeadAlg.params_valid`, `AeadAlg.ctLen_eq` |
 | RFC 5116 3 | zero-length nonces when unique nonces cannot be made | not used: TLS and QUIC make unique nonces |
+| RFC 5116 5.1 to 5.3; RFC 6655 3; RFC 8439 2.8 | each TLS 1.3 AEAD is its algorithm: an implementation's encryption equals the reference on every accepted input | `AeadAlg.reference`, `aeadOf`, `CryptoImpl.Obligations.aead_encrypt_eq` |
+| FIPS 197 4.2, 5.1.1 | GF(2^8) arithmetic modulo 0x11b; S-box = affine transform of the inverse | `xtime`, `gmul`, `ginv`, `sboxOf`, `sbox` |
+| FIPS 197 5.1, 5.2 | Cipher: AddRoundKey, Nr - 1 rounds of SubBytes, ShiftRows, MixColumns, AddRoundKey, a last round without MixColumns; KeyExpansion; Nr = Nk + 6 | `aesCipher`, `keyExpansion`, `subBytes`, `shiftRows`, `mixColumns`, `addRoundKey`, `aes128`, `aes256` |
+| SP 800-38D 6.2 to 6.5, 7.1 | GF(2^128) product, GHASH, inc_32, GCTR, J_0 for a 96-bit IV, C and T = GCTR(J_0, S) | `gfMul`, `ghash`, `inc32`, `gctr`, `gcmJ0`, `gcmSeal` |
+| RFC 5116 5.1, 5.2 | AEAD_AES_128_GCM, AEAD_AES_256_GCM: 16-octet tag appended | `aes128GcmRef`, `aes256GcmRef` |
+| RFC 3610 2.2; SP 800-38C A.2 | B_0 flags (Adata, M', L'), l(m); the encoding of l(a); padding; CBC-MAC; T is its first M octets | `ccmBlocks`, `ccmAadLen`, `pad16`, `cbcMac`, `ccmSeal` |
+| RFC 3610 2.3 | A_i = flags L - 1, nonce, counter i; S_i = E(K, A_i); C = m XOR S_1 ...; U = T XOR S_0 | `ccmCounter`, `ccmCtr`, `ccmSeal`, `ccmRecover` |
+| RFC 5116 5.3; RFC 6655 3 | AEAD_AES_128_CCM (M = 16) and AEAD_AES_128_CCM_8 (M = 8), 12-octet nonces | `aes128CcmRef`, `aes128Ccm8Ref` |
+| RFC 8439 2.1 to 2.4 | quarter round, the block function's state, 20 rounds, adding the input; the cipher with counter + j | `chachaQuarter`, `chachaBlock`, `chachaBlocks`, `chacha20Encrypt`, `chacha20` |
+| RFC 8439 2.5 | Poly1305: r clamped, blocks with 0x01 appended, modulo 2^130 - 5, plus s | `poly1305` |
+| RFC 8439 2.6, 2.8 | the one-time key from block 0; ciphertext from counter 1; the MAC data with padding and 64-bit lengths | `poly1305KeyGen`, `chachaPolySeal`, `chachaPolyRef` |
 | RFC 7748 5 | X25519 MUST mask the most significant bit of the u-coordinate | `decodeU25519`, `decodeU25519_eq` |
 | RFC 7748 5 | non-canonical u-coordinates MUST be accepted, as if reduced modulo p | `ladder`, `x25519_noncanonical` |
 | RFC 7748 5 | scalar decoding: 2^254 + 8m and 2^447 + 4m | `clamp25519`, `clamp448`, `decodeScalar25519_form`, `decodeScalar448_form` |
 | RFC 7748 5 | the ladder and x_2 * z_2^(p - 2) | `ladderStep`, `ladder`, `powMod`, `powMod_eq` |
 | RFC 7748 5 | 32 and 56 octets little-endian; X25519's unused top bit MUST be zero | `x25519`, `x448`, `length_x25519`, `length_x448`, `x25519_msb_zero` |
 | RFC 7748 6.1, 6.2 | base points 9 and 5; the all-zero check is a MAY | `x25519Base`, `x448Base`, `isAllZero`, `montgomeryAgree` |
-| RFC 8032 5.1.5 to 5.1.7 | Ed25519: 32-octet keys, 64-octet signatures, deterministic | `SignatureScheme.IsEd25519Shape` |
-| RFC 8032 5.1.7; RFC 8017 8; FIPS 186-4 6 | a signature verifies under the signer's public key | `SignatureScheme.Valid` |
+| RFC 8032 5.1 | Ed25519 parameters: p, d, L, B; the context MUST be empty (none is taken) | `edD`, `edL`, `edBase`, `ed25519Sign`, `ed25519Verify` |
+| RFC 8032 5.1.2, 5.1.3 | point encoding; decoding fails for y ≥ p, for a non-square, and for x = 0 with x_0 = 1 | `edEncode`, `edDecode`, `edSqrtM1` |
+| RFC 8032 5.1.4 | extended coordinates and the complete addition formulas | `EdPoint`, `edAdd`, `edMul`, `edEq` |
+| RFC 8032 5.1.5 | key generation: SHA-512, prune, [s]B | `ed25519Scalar`, `ed25519PublicKey` |
+| RFC 8032 5.1.6 | signing: r, R = [r]B, k, S = (r + k s) mod L | `ed25519Prefix`, `ed25519Sign` |
+| RFC 8032 5.1.7 | verification: R, A decode and S < L, else invalid; k unreduced; [8][S]B = [8]R + [8][k]A', or [S]B = R + [k]A' (a choice) | `ed25519Verify`, `ed25519Verify_S_range`, `CryptoImpl.Obligations.ed25519_verify_eq`, `CryptoImpl.Obligations.ed25519_rejects` |
+| RFC 8032 5.1.5 to 5.1.7 | Ed25519: 32-octet keys, 64-octet signatures, deterministic | `SignatureScheme.IsEd25519Shape`, `ed25519_shape` |
+| RFC 8032 5.1.7; RFC 8017 8; FIPS 186-4 6 | a signature verifies under the signer's public key | `SignatureScheme.Valid` (for schemes without a reference here, RSA and ECDSA, it is the only rule; it does not constrain rejection) |
 | RFC 6234 6 (FIPS 180-4) | SHA-1, SHA-256, SHA-384, SHA-512 | `sha1`, `sha256`, `sha384`, `sha512`, `sha256_valid` and the others |
 
 RFC-allowed choices are parameters: an absent or given salt (`hkdfExtract`),
-HMAC truncation length (`hmacTrunc`), the all-zero check (`montgomeryAgree`),
-an AEAD implementation's own length limits (`Aead.pLimit`, `Aead.aLimit`),
-the signer's randomness (`SignatureScheme.sign`), and which hash, AEAD, group
-or signature scheme a protocol uses.
+HMAC truncation length (`hmacTrunc`), the all-zero check outside TLS
+(`montgomeryAgree`, `x25519Group`), an AEAD implementation's own length
+limits (`Aead.pLimit`, `Aead.aLimit`), the signer's randomness
+(`SignatureScheme.sign`), the Ed25519 group equation
+(`CryptoImpl.ed25519Cofactored`), and which hash, AEAD, group or signature
+scheme a protocol uses. Where RFC 8446 leaves a private key format open, the
+package fixes one: an FFDHE exponent is a big-endian integer in
+[1, (p-1)/2) (NIST SP 800-56A 5.6.1.1), and a NIST-curve private key a
+coordinate-length big-endian integer in [1, n-1] (SEC 1 2.3.6).
 
 ## INTERFACE
 
@@ -135,10 +177,16 @@ trait ChaCha20 {                               ChaCha20
     fn apply(key: &[u8; 32], counter: u32, nonce: &[u8; 12], data: &mut [u8]); }
 fn x25519(k: &[u8; 32], u: &[u8; 32]) -> [u8; 32]                  CryptoImpl.x25519
 fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56]                    CryptoImpl.x448
+trait KeyAgreement {                           KeyAgreement (CryptoImpl.group)
+    const SHARED: usize;                       sharedLen
+    fn public_key(private, out);               publicKey
+    fn agree(private, peer, out)
+        -> Result<(), Refused>; }              agree
 trait Signature {                              SignatureScheme
     fn public_key(private, out);
     fn sign(private, message, random, out) -> Result<usize, Refused>;
     fn verify(public, message, signature) -> bool; }
+const ED25519_COFACTORED: bool;                CryptoImpl.ed25519Cofactored
 ```
 
 The glue from the translation to these names is conversion only: an output

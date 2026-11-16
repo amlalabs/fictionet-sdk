@@ -5,8 +5,12 @@ import CryptoSpec.Bytes
 A signature scheme is a parameter: TLS (RFC 8446 4.4.3), SSH (RFC 4253 6.6,
 8) and the key formats use RSA, ECDSA and EdDSA through it. The package
 states what any scheme must do and the fixed lengths of Ed25519 (RFC 8032
-5.1). The algorithms themselves are not defined here; the RFC 8032 examples
-are obligations on an Ed25519 implementation. -/
+5.1). `Valid` asks only that honest signatures verify: it does not constrain
+which other signatures a verifier accepts. Ed25519 is pinned by its
+reference (`CryptoSpec.Ed25519`), which an implementation must equal on
+every input, refusals included. RSA and ECDSA have no reference here, so
+for them `Valid` is the whole rule; a protocol that uses them needs their
+references (RFC 8017, FIPS 186-4) for the same strength. -/
 
 namespace CryptoSpec
 
@@ -25,7 +29,9 @@ structure SignatureScheme where
 
 /-- A signature made with a private key verifies under its public key, for
 every message and random input (RFC 8032 5.1.7 for Ed25519; RFC 8017 8.1,
-8.2 for RSA; FIPS 186-4 6 for ECDSA). -/
+8.2 for RSA; FIPS 186-4 6 for ECDSA). A verifier that accepts every
+signature of the right length meets this; rejection comes from a scheme's
+reference. -/
 def SignatureScheme.Valid (S : SignatureScheme) : Prop :=
   ∀ priv msg rand, S.PrivateKeyOk priv → S.verify (S.publicKey priv) msg (S.sign priv msg rand) = true
 

@@ -5,8 +5,8 @@ import CryptoSpec.Bytes
 The two functions as RFC 7748 section 5 defines them: decoding of scalars
 (clamping) and u-coordinates, the Montgomery ladder, and the encoding of the
 result. They are the reference an implementation must equal on every input
-of the right length. Diffie-Hellman over them is section 6, with its
-optional all-zero check, which RFC 8446 7.4.2 makes mandatory for TLS. -/
+of the right length. Diffie-Hellman over them (section 6) is in
+`CryptoSpec.KeyAgreement`. -/
 
 namespace CryptoSpec
 
@@ -114,51 +114,6 @@ def x25519Base : Bytes := byte 9 :: zeros 31
 
 /-- RFC 7748 6.2: u = 5, followed by 55 zero bytes. -/
 def x448Base : Bytes := byte 5 :: zeros 55
-
-/-- RFC 7748 6.1: "ORing all the bytes together and checking whether the
-result is zero". -/
-def isAllZero (k : Bytes) : Bool := k.all fun b => b.val == 0
-
-/-- RFC 7748 6: the shared secret K = X(a, peer public key). The functions
-take `len`-octet strings (RFC 7748 5; RFC 8446 4.2.8.2: "32 bytes for X25519
-and 56 bytes for X448"), so a peer value of another length is refused. Both
-sides "MAY check ... whether K is the all-zero value and abort if so"
-(`zeroCheck`); RFC 8446 7.4.2 requires the check ("MUST check ... and
-abort"). -/
-def montgomeryAgree (f : Bytes → Bytes → Bytes) (len : Nat) (zeroCheck : Bool) (priv peer : Bytes) :
-    Option Bytes :=
-  if peer.length ≠ len then none
-  else
-    let k := f priv peer
-    if zeroCheck && isAllZero k then none else some k
-
-/-- A key agreement group as TLS and SSH use one: a public key from a private
-one, and the shared secret from a private key and the peer's public key, or
-`none` when the peer's value is refused. `PeerOk` is the group's check of a
-peer value: RFC 8446 4.2.8.1 (1 < Y < p - 1 for FFDHE), 4.2.8.2 (a valid curve
-point for the NIST curves; 32 and 56 octets for X25519 and X448). -/
-structure KeyAgreement where
-  PeerOk : Bytes → Prop
-  publicKey : Bytes → Bytes
-  agree : (priv peer : Bytes) → Option Bytes
-  sharedLen : Nat
-
-/-- RFC 8446 4.2.8.1, 4.2.8.2: peers "MUST validate" each other's public
-values, so a value that fails `PeerOk` is refused. RFC 8446 7.4.1 and 7.4.2:
-the shared secret has the group's fixed length; leading zeros are kept ("MUST
-NOT be truncated"). -/
-structure KeyAgreement.Valid (g : KeyAgreement) : Prop where
-  refuses : ∀ priv peer, ¬ g.PeerOk peer → g.agree priv peer = none
-  length_agree : ∀ priv peer s, g.agree priv peer = some s → s.length = g.sharedLen
-
-/-- X25519 as a key agreement group (RFC 7748 6.1, RFC 8446 7.4.2). -/
-def x25519Group (zeroCheck : Bool) : KeyAgreement :=
-  ⟨fun peer => peer.length = 32, fun a => x25519 a x25519Base, montgomeryAgree x25519 32 zeroCheck,
-    32⟩
-
-/-- X448 as a key agreement group (RFC 7748 6.2, RFC 8446 7.4.2). -/
-def x448Group (zeroCheck : Bool) : KeyAgreement :=
-  ⟨fun peer => peer.length = 56, fun a => x448 a x448Base, montgomeryAgree x448 56 zeroCheck, 56⟩
 
 /-! ## Facts -/
 
@@ -298,30 +253,5 @@ theorem powMod_eq (m : Nat) : ∀ (fuel b e : Nat), e < 2 ^ fuel → powMod m fu
       · simp [h2]
       · simp only [h2, ↓reduceIte, Nat.pow_one, Nat.mul_mod_mod]
         rw [Nat.mul_comm]
-
-theorem montgomeryAgree_some {f : Bytes → Bytes → Bytes} {len : Nat} {zeroCheck : Bool}
-    {priv peer s : Bytes} (h : montgomeryAgree f len zeroCheck priv peer = some s) :
-    s = f priv peer := by
-  unfold montgomeryAgree at h
-  split at h
-  · cases h
-  · simp only at h; split at h
-    · cases h
-    · exact (Option.some.inj h).symm
-
-theorem montgomeryAgree_length {f : Bytes → Bytes → Bytes} {len : Nat} {zeroCheck : Bool}
-    {priv peer : Bytes} (h : peer.length ≠ len) : montgomeryAgree f len zeroCheck priv peer = none := by
-  simp [montgomeryAgree, h]
-
-/-- X25519 refuses peer values of other than 32 octets, and its shared
-secrets are 32 octets (RFC 8446 4.2.8.2, 7.4.2). -/
-theorem x25519Group_valid (zeroCheck : Bool) : (x25519Group zeroCheck).Valid :=
-  ⟨fun _ _ h => montgomeryAgree_length h,
-    fun _ _ _ h => by rw [montgomeryAgree_some h, length_x25519]; rfl⟩
-
-/-- X448: 56 octets (RFC 8446 4.2.8.2, 7.4.2). -/
-theorem x448Group_valid (zeroCheck : Bool) : (x448Group zeroCheck).Valid :=
-  ⟨fun _ _ h => montgomeryAgree_length h,
-    fun _ _ _ h => by rw [montgomeryAgree_some h, length_x448]; rfl⟩
 
 end CryptoSpec
