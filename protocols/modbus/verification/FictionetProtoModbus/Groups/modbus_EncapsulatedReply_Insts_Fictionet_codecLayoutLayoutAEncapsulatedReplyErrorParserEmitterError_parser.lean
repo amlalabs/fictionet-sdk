@@ -23,9 +23,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'

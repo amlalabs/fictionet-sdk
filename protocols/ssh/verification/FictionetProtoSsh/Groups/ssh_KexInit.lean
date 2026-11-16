@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoSsh.Groups.Shared0U8_Insts_CoreOpsBitBitAndU8U8_bitand
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoSsh.Groups.ssh_Content_Insts_CoreCmpPartialEqContent_eq
@@ -3801,8 +3800,7 @@ def
       ok (core.result.Result.Ok (ssh.Message.CODEC.Emitter.NewKeys emitter))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | ssh.Message.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag ssh.Message.CODEC.FLAG
+    let i ← lift (tag &&& ssh.Message.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←

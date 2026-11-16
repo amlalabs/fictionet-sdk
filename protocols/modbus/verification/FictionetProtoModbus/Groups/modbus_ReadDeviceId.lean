@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoModbus.Groups.Shared0U8_Insts_CoreOpsBitBitAndU8U8_bitand
 public import FictionetProtoModbus.Groups.modbus_Error
 public import FictionetProtoModbus.Groups.modbus_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoModbus.Groups.modbus_ReadBits
@@ -27,9 +26,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::ReadDeviceId]
@@ -1497,9 +1493,7 @@ def
         (modbus.Encapsulated.CODEC.Emitter.DeviceIdentification emitter))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.Encapsulated.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        modbus.Encapsulated.CODEC.FLAG
+    let i ← lift (tag &&& modbus.Encapsulated.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←

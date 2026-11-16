@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoModbus.Groups.Shared0U8_Insts_CoreOpsBitBitAndU8U8_bitand
-public import FictionetProtoModbus.Groups.Shared0U8_Insts_CoreOpsBitBitOrU8U8_bitor
 public import FictionetProtoModbus.Groups.modbus_Error
 public import FictionetProtoModbus.Groups.modbus_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoModbus.Groups.modbus_WriteCoil
@@ -30,9 +28,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::Response]
@@ -1953,7 +1948,7 @@ def
       ok (core.result.Result.Ok (modbus.Response.CODEC.Emitter.Encapsulated s))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.Response.Exception tag value1 =>
-    let i ← Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag 128#u8
+    let i ← lift (tag &&& 128#u8)
     if i != 0#u8
     then
       let e ←
@@ -1961,7 +1956,7 @@ def
           fictionet_codec.error.Flaw.Tag
       ok (core.result.Result.Err e)
     else
-      let i1 ← Shared0U8.Insts.CoreOpsBitBitOrU8U8.bitor tag 128#u8
+      let i1 ← lift (tag ||| 128#u8)
       let r ←
         fictionet_codec.layout.tagged
           fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
@@ -1974,9 +1969,7 @@ def
           emitter))
       | core.result.Result.Err error => ok (core.result.Result.Err error)
   | modbus.Response.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        modbus.Response.CODEC.FLAG
+    let i ← lift (tag &&& modbus.Response.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←

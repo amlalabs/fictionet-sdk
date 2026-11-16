@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoSsh.Groups.Shared0U32_Insts_CoreOpsBitBitAndU32U32_bitand
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -2477,9 +2476,7 @@ def
         (ssh.DisconnectReason.CODEC.Emitter.IllegalUserName emitter))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | ssh.DisconnectReason.Other tag value1 =>
-    let i ←
-      Shared0U32.Insts.CoreOpsBitBitAndU32U32.bitand tag
-        ssh.DisconnectReason.CODEC.FLAG
+    let i ← lift (tag &&& ssh.DisconnectReason.CODEC.FLAG)
     if i != 0#u32
     then
       let f ←
