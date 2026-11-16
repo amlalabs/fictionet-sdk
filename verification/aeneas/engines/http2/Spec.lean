@@ -5,11 +5,12 @@ namespace Http2Spec
 /- RFC 9113 sections 4.3 and 6.5. This specification starts after frame
    decoding and field compression, as does Http2. It covers SETTINGS and
    their acknowledgment (6.5), PING (6.7) and GOAWAY (6.8).
-   HEADERS denotes a complete, validated field block. Its status and fields
-   are outside this interface; informational responses cannot be distinguished.
+   HEADERS denotes a complete, validated field block; the decoder says only
+   whether it is an informational (1xx) head and its status (8.1).
    It assembles field blocks from CONTINUATION frames (4.3, 6.10).
    PRIORITY signals are checked and otherwise ignored (5.3.2).
-   Left out here: informational responses (8.1).
+   Left out here: frame syntax and sizes and field decoding (the frame
+   decoder and HPACK in protocols), the connection preface and TLS.
    DATA carries content length and total padding length, including its length
    octet. No HTTP/2 frame acknowledges individual bytes (sections 5.2 and 6.9).
    Refused is the engine's pending refusal bookkeeping, not an eighth RFC state.
@@ -57,10 +58,11 @@ structure Settings where
   maxHeaderListSize : Option Nat := none
   deriving DecidableEq, Repr
 
-/- RFC 9113 sections 4.3 and 6.10. How a HEADERS or CONTINUATION frame
-   ends a field block: END_HEADERS clear (more) or set (done). -/
+/- RFC 9113 sections 4.3, 6.10 and 8.1. How a HEADERS or CONTINUATION
+   frame ends a field block: END_HEADERS clear (more), set (done), or set on a
+   block that decodes to an informational (1xx) response head with a status. -/
 inductive Fields where
-  | more | done
+  | more | done | informational (status : Nat)
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.3, 6.1 through 6.4, 6.6, 6.9 and 6.10. headers and
@@ -89,6 +91,7 @@ inductive Message where
 inductive Event where
   | request (stream : Nat) | opened (stream : Nat)
   | promised (stream parent : Nat) | response (stream : Nat)
+  | informational (stream status : Nat)
   | data (stream bytes : Nat) | endStream (stream : Nat)
   | reset (stream : Nat) (error : ErrorCode) | closed (stream : Nat)
   | goaway (lastStream : Nat) (error : ErrorCode)
@@ -200,8 +203,8 @@ def InitialWindow : Nat := 65535
 /- RFC 9113 section 5.1.1. Zero is reserved for connection control. -/
 def ValidId (id : Nat) : Prop := 0 < id ∧ id ≤ MaxWindow
 
-/- RFC 9113 section 8.1. The typed engine has no informational-status input;
-   initial HEADERS here means request or final response HEADERS. -/
+/- RFC 9113 section 8.1. Initial HEADERS here means request or final
+   response HEADERS; informational heads leave the phase initial. -/
 inductive Phase where
   | initial | body | ended
   deriving DecidableEq, Repr
@@ -671,13 +674,37 @@ noncomputable def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : M
       ({ out with processFields := d == .receive &&
           (match m with | .headers _ | .pushPromise _ => true | _ => false) }, c')
 
-/- RFC 9113 sections 5.3.1 and 5.4.1. "A stream cannot depend on itself":
-   a stream PROTOCOL_ERROR on a live stream. A stream with no live state cannot
-   be reset, so the error is then a connection error. -/
-def DependsOnItself (c : Connection) (id : Nat) : Output × Connection :=
+/- RFC 9113 sections 5.3.1, 5.4.1 and 8.1.1. A self-dependency ("A stream
+   cannot depend on itself") or a malformed message is a stream PROTOCOL_ERROR
+   on a live stream. A stream with no live state cannot be reset, so the error
+   is then a connection error. -/
+def ProtocolFault (c : Connection) (id : Nat) : Output × Connection :=
   let s := (Lookup c id).state
   if s != .idle && RfcState s != .closed then Reset c id .protocolError true
   else Fail c .protocolError
+
+/- RFC 9113 section 8.1. "An endpoint ... can send zero or more HEADERS
+   frames containing the message headers of informational (1xx) HTTP
+   responses" before the final one. A 1xx head from a client, after the final
+   head, or with END_STREAM ("A HEADERS frame with the END_STREAM flag set that
+   carries an informational status code is malformed") is malformed, and so is
+   101: "HTTP/2 does not support the 101 (Switching Protocols) informational
+   status code" (section 8.6). A valid one is indicated on its own, moves the
+   stream as HEADERS without END_STREAM does, and leaves the final response
+   still expected. Stream-state errors are those of HEADERS. -/
+noncomputable def Informational (c : Connection) (id : Nat) (endStream : Bool) (status : Nat) : Output × Connection :=
+  let s := Lookup c id
+  if Ignored c .receive id (.headers endStream) then ({}, c)
+  else if c.role == .server || endStream || status == 101 || status < 100 || 199 < status ||
+      (s.state != .idle && RfcState s.state != .closed && s.recvPhase != .initial) then
+    ProtocolFault c id
+  else match FrameError c .receive id (.headers false) with
+    | some _ => HandleFrame c .receive id (.headers false)
+    | none =>
+      let next := match Transition s.state .receive (.headers false) with
+        | .accept n => n
+        | _ => s.state
+      ({ events := [.informational id status], processFields := true }, Put c id { s with state := next })
 
 /- RFC 9113 sections 4.3 and 6.10. "Field blocks MUST be transmitted as
    a contiguous sequence of frames, with no interleaved frames of any other
@@ -693,17 +720,22 @@ noncomputable def Assemble (c : Connection) (d : Direction) (id : Nat) (m : Mess
       match f with
       | .more => ({}, c)
       | .done => HandleFrame { c with block := none } .receive id b.complete
+      | .informational st =>
+        match b with
+        | .headers _ e => Informational { c with block := none } id e st
+        | .promise _ _ => Fail c .protocolError
     else Fail c .protocolError
   | some _, _ => Fail c .protocolError
   | none, .continuation _ => Fail c .protocolError
   | none, .headersFrame e dep f =>
-    if dep == some id && id != 0 then DependsOnItself c id
+    if dep == some id && id != 0 then ProtocolFault c id
     else match f with
       | .done => HandleFrame c .receive id (.headers e)
       | .more =>
         if id == 0 then Fail c .protocolError else ({}, { c with block := some (.headers id e) })
+      | .informational st => Informational c id e st
   | none, .priority dep =>
-    if dep == id && id != 0 then DependsOnItself c id else HandleFrame c .receive id (.priority dep)
+    if dep == id && id != 0 then ProtocolFault c id else HandleFrame c .receive id (.priority dep)
   | none, .pushPromiseMore p =>
     if id == 0 then Fail c .protocolError else ({}, { c with block := some (.promise id p) })
   | none, m => HandleFrame c .receive id m
@@ -1281,19 +1313,71 @@ theorem headers_priority_ignored (c : Connection) (id dep : Nat) (e : Bool) (oth
 /- RFC 9113 section 5.3.1. A self-dependency on a live stream resets that
    stream with PROTOCOL_ERROR; on any other stream it fails the connection. -/
 theorem self_dependency_errors (c : Connection) (id : Nat) (nz : id ≠ 0) (none_ : c.block = none) :
-    Assemble c .receive id (.priority id) = DependsOnItself c id ∧
-    Assemble c .receive id (.headersFrame e (some id) f) = DependsOnItself c id := by
+    Assemble c .receive id (.priority id) = ProtocolFault c id ∧
+    Assemble c .receive id (.headersFrame e (some id) f) = ProtocolFault c id := by
   simp [Assemble, none_, nz]
 
 theorem self_dependency_scope (c : Connection) (id : Nat) :
     (((Lookup c id).state ≠ .idle ∧ RfcState (Lookup c id).state ≠ .closed) →
-      DependsOnItself c id = Reset c id .protocolError true) ∧
+      ProtocolFault c id = Reset c id .protocolError true) ∧
     (((Lookup c id).state = .idle ∨ RfcState (Lookup c id).state = .closed) →
-      DependsOnItself c id = Fail c .protocolError) := by
+      ProtocolFault c id = Fail c .protocolError) := by
   constructor
-  · intro ⟨a, b⟩; simp [DependsOnItself, a, b]
+  · intro ⟨a, b⟩; simp [ProtocolFault, a, b]
   · intro h
-    rcases h with h | h <;> simp [DependsOnItself, h]
+    rcases h with h | h <;> simp [ProtocolFault, h]
+
+/- RFC 9113 sections 8.1 and 8.6. 101 is refused, and so is a 1xx head
+   with END_STREAM, from a client, or after the final head. -/
+theorem switching_protocols_refused (c : Connection) (id : Nat) (e : Bool)
+    (h : Ignored c .receive id (.headers e) = false) :
+    Informational c id e 101 = ProtocolFault c id := by
+  simp [Informational, h]
+
+theorem informational_end_stream_malformed (c : Connection) (id st : Nat)
+    (h : Ignored c .receive id (.headers true) = false) :
+    Informational c id true st = ProtocolFault c id := by
+  simp [Informational, h]
+
+theorem informational_from_client_malformed (c : Connection) (id st : Nat) (e : Bool)
+    (server : c.role = .server) (h : Ignored c .receive id (.headers e) = false) :
+    Informational c id e st = ProtocolFault c id := by
+  simp [Informational, h, server]
+
+theorem informational_after_final_malformed (c : Connection) (id st : Nat) (e : Bool)
+    (h : Ignored c .receive id (.headers e) = false)
+    (live : (Lookup c id).state ≠ .idle ∧ RfcState (Lookup c id).state ≠ .closed)
+    (final : (Lookup c id).recvPhase ≠ .initial) :
+    Informational c id e st = ProtocolFault c id := by
+  simp [Informational, h, live.1, live.2, final]
+
+/- RFC 9113 section 8.1. A valid 1xx head is its own indication, and the
+   stream still waits for its final response. -/
+theorem informational_delivered (c : Connection) (id st : Nat)
+    (h : Ignored c .receive id (.headers false) = false) (client : c.role = .client)
+    (range : 100 ≤ st ∧ st ≤ 199) (not101 : st ≠ 101)
+    (initial : (Lookup c id).recvPhase = .initial)
+    (ok : FrameError c .receive id (.headers false) = none) :
+    (Informational c id false st).1.events = [.informational id st] ∧
+    ((Informational c id false st).2.streams id).recvPhase = .initial ∧
+    ((Informational c id false st).2.streams id).responded = (Lookup c id).responded := by
+  have lo : ¬ st < 100 := by omega
+  have hi : ¬ 199 < st := by omega
+  simp [Informational, h, client, lo, hi, not101, initial, ok, Put]
+
+/- RFC 9113 sections 4.3 and 8.1. A block whose last CONTINUATION carries
+   a 1xx head is that informational step; a promised request carrying one is
+   a connection error. -/
+theorem informational_block (c : Connection) (id st : Nat) (e : Bool)
+    (open_ : c.block = some (.headers id e)) :
+    Assemble c .receive id (.continuation (.informational st)) =
+      Informational { c with block := none } id e st := by
+  simp [Assemble, open_, Block.stream]
+
+theorem informational_promise_fails (c : Connection) (id p st : Nat)
+    (open_ : c.block = some (.promise id p)) :
+    Assemble c .receive id (.continuation (.informational st)) = Fail c .protocolError := by
+  simp [Assemble, open_, Block.stream]
 
 /- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
    is not obtained by excluding stalled executions from the transition system. -/

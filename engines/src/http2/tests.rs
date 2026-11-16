@@ -1380,3 +1380,83 @@ fn a_stream_opening_with_itself_as_dependency_is_a_connection_error() {
     peer(&mut n, priority(7, 7));
     assert!(matches!(n.error, Some(ErrorCode::ProtocolError)));
 }
+
+fn head(stream: u32, end_stream: bool, fields: Fields) -> Input {
+    Input::Frame {
+        stream,
+        message: Message::Headers {
+            end_stream,
+            priority: None,
+            fields,
+        },
+    }
+}
+
+fn reset_sent<const N: usize>(m: &mut Http2<N>, id: u32) -> bool {
+    let mut sent = false;
+    while let Some(w) = wire(m) {
+        if let Wire::Frame {
+            stream,
+            message: Message::Reset { error },
+        } = w
+        {
+            sent |= stream == id && error == ErrorCode::ProtocolError;
+        }
+    }
+    sent
+}
+
+#[test]
+fn informational_heads_come_as_their_own_events_before_the_response() {
+    let mut m = machine::<3>(Role::Client, 2, 10);
+    let id = client(&mut m);
+    peer(&mut m, head(id, false, Fields::Informational(100)));
+    assert!(
+        matches!(event(&mut m), Some(Event::Informational { stream, status: 100 }) if stream == id)
+    );
+    peer(&mut m, head(id, false, Fields::More));
+    peer(&mut m, continuation(id, Fields::Informational(103)));
+    peer(&mut m, headers(id, false));
+    let mut seen = Vec::new();
+    while let Some(e) = event(&mut m) {
+        match e {
+            Event::Informational { status, .. } => seen.push(status),
+            Event::Response { .. } => seen.push(200),
+            _ => {}
+        }
+    }
+    assert!(seen == alloc::vec![103, 200]);
+    assert!(matches!(m.state(id), Ok(State::Open)));
+}
+
+#[test]
+fn malformed_informational_heads_reset_their_stream() {
+    let cases = [
+        (Fields::Informational(101), false, false),
+        (Fields::Informational(103), true, false),
+        (Fields::Informational(200), false, false),
+        (Fields::Informational(103), false, true),
+        (Fields::End, false, true),
+    ];
+    for (fields, end_stream, after_final) in cases {
+        let mut m = machine::<3>(Role::Client, 2, 10);
+        let id = client(&mut m);
+        if after_final {
+            peer(&mut m, headers(id, false));
+        }
+        peer(&mut m, head(id, end_stream, fields));
+        assert!(m.error.is_none());
+        assert!(matches!(m.state(id), Ok(State::Closed)));
+        while let Some(e) = event(&mut m) {
+            assert!(!matches!(e, Event::Informational { .. }));
+        }
+        assert!(reset_sent(&mut m, id));
+    }
+}
+
+#[test]
+fn a_request_carrying_an_informational_status_is_an_error() {
+    let mut m = machine::<3>(Role::Server, 2, 10);
+    peer(&mut m, head(1, false, Fields::Informational(103)));
+    assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+}
