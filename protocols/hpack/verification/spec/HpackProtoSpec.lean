@@ -1,6 +1,31 @@
 /-!
 # HPACK (RFC 7541): the wire format and its rules
 
+## MUST and MUST NOT coverage
+
+| RFC section | Requirement | Definition |
+| --- | --- | --- |
+| 7541 §2.1 | Encode representations in original field order. | `EncoderAllowed` |
+| 7541 §2.1 | Decode fields in representation order. | `run`, `Decodes` |
+| 7541 §2.3.2 | Duplicate dynamic entries are accepted. | `insertEntry`, `step`, `DecoderAllowed` |
+| 7541 §2.3.3 | Reject indexes beyond both tables. | `lookup`, `step`, `DecoderAllowed` |
+| 7541 §3.2 | Process representations in order; indexed fields append the referenced field. | `step`, `run` |
+| 7541 §3.2 | Literal fields append the field; incremental indexing also inserts it at the front and evicts as needed. | `step`, `insertEntry`, `evictTo`, `run` |
+| 7541 §4.2 | The chosen capacity does not exceed the protocol maximum. | `step`, `EncoderAllowed` |
+| 7541 §4.2 | A changed capacity is signaled at the start of the next block. | `UpdatesFirst`, `PendingMet`, `EncoderAllowed` |
+| 7541 §4.2 | The smallest intervening maximum is signaled before the final maximum. | `Ctx.setLimit`, `PendingMet`, `EncoderAllowed` |
+| 7541 §5.1 | Reject integers beyond the value limit. | `Limits.policy`, `IntIn`, `DecoderAllowed` |
+| 7541 §5.1 | Reject integers beyond the encoded length limit. | `Limits.policy`, `IntIn`, `DecoderAllowed` |
+| 7541 §5.2 | Reject Huffman padding longer than seven bits. | `HuffDecodes`, `StrWire`, `DecoderAllowed` |
+| 7541 §5.2 | Reject padding that is not an EOS prefix. | `HuffDecodes`, `StrWire`, `DecoderAllowed` |
+| 7541 §5.2 | Reject EOS in string data. | `huffBits`, `HuffDecodes`, `DecoderAllowed` |
+| 7541 §6.1 | Index zero is a decoding error. | `RepWire`, `lookup`, `step`, `DecoderAllowed` |
+| 7541 §6.2.3 | Preserve the never-indexed representation when forwarding. | `Decoded.neverIndexed`, `EncoderAllowed` |
+| 7541 §7.1.3 | A field received as never-indexed is always re-encoded as never-indexed; an intermediary never changes that representation. | `EncoderAllowed` |
+| 7541 §6.3 | An update stays within the protocol limit; exceeding it is a decoding error. | `step`, `DecoderAllowed` |
+| 9113 §4.3 | Report a field block decoding error; the framing layer maps it to connection COMPRESSION_ERROR. | `Outcome.decodingError`, `DecoderAllowed`; framing `fieldSectionViolations` |
+| 9113 §4.3.1 | After an acknowledged reduction, start the next block with a conforming size update; reject omission with COMPRESSION_ERROR. | `Ctx.setLimit`, `PendingMet`, `DecoderAllowed`, `EncoderAllowed` |
+
 This file states RFC 7541 in Lean, written from the RFC text alone. It does not
 import any translation of Fictionet code. It says:
 
@@ -42,8 +67,7 @@ allowed choices rather than one answer.
   value validity (lowercase names, no CR/LF): these are HTTP/2 rules
   (RFC 9113 §6.5.2, §8.2). HPACK treats names and values as opaque octets
   (§1.3), so this spec accepts any octets, including empty names.
-* Appendix C: informative worked examples. Two of them are checked against
-  this spec at the end of the file as a test of the definitions.
+Appendix C worked examples are checked at the end of the file.
 
 ## One error
 
@@ -696,5 +720,188 @@ example :
   · intro _
     exact ⟨[], _, rfl, by decide, by decide⟩
   · exact ⟨_, rfl, rfl⟩
+
+/-! ## Remaining Appendix C examples and rejected representations
+
+The state checks use the RFC's representation lists and expected fields,
+table ordering and sizes. The framing spec additionally checks the complete
+raw and Huffman wire blocks with its concrete HPACK decoder. These are
+checks of the existing relations and functions, not alternate decoding rules.
+-/
+
+namespace Examples
+
+set_option maxRecDepth 20000
+
+private def field (name value : String) : Field := ⟨ascii name, ascii value⟩
+private def decoded (name value : String) : Decoded := ⟨field name value, false⟩
+
+/- C.4.2 and C.4.3: check the independent Huffman table used by this
+relational spec, in addition to the concrete decoder's wire checks. -/
+example : HuffDecodes [0xa8, 0xeb, 0x10, 0x64, 0x9c, 0xbf] (ascii "no-cache") :=
+  ⟨List.replicate 5 true, by decide, by decide, by decide⟩
+example : HuffDecodes [0x25, 0xa8, 0x49, 0xe9, 0x5b, 0xa9, 0x7d, 0x7f] (ascii "custom-key") :=
+  ⟨List.replicate 7 true, by decide, by decide, by decide⟩
+example : HuffDecodes [0x25, 0xa8, 0x49, 0xe9, 0x5b, 0xb8, 0xe8, 0xb4, 0xbf]
+    (ascii "custom-value") := ⟨List.replicate 5 true, by decide, by decide, by decide⟩
+
+/- C.6: all distinct response literals, including the updated date and cookie. -/
+example : HuffDecodes [0x64, 0x02] (ascii "302") :=
+  ⟨[], by decide, by decide, by decide⟩
+example : HuffDecodes [0xae, 0xc3, 0x77, 0x1a, 0x4b] (ascii "private") :=
+  ⟨List.replicate 1 true, by decide, by decide, by decide⟩
+example : HuffDecodes [0x64, 0x0e, 0xff] (ascii "307") :=
+  ⟨List.replicate 7 true, by decide, by decide, by decide⟩
+example : HuffDecodes [0x9b, 0xd9, 0xab] (ascii "gzip") :=
+  ⟨[], by decide, by decide, by decide⟩
+example : HuffDecodes [0x9d, 0x29, 0xad, 0x17, 0x18, 0x63, 0xc7, 0x8f, 0x0b,
+    0x97, 0xc8, 0xe9, 0xae, 0x82, 0xae, 0x43, 0xd3] (ascii "https://www.example.com") :=
+  ⟨List.replicate 1 true, by decide, by decide, by decide⟩
+example : HuffDecodes [0xd0, 0x7a, 0xbe, 0x94, 0x10, 0x54, 0xd4, 0x44, 0xa8,
+    0x20, 0x05, 0x95, 0x04, 0x0b, 0x81, 0x66, 0xe0, 0x82, 0xa6, 0x2d, 0x1b, 0xff]
+    (ascii "Mon, 21 Oct 2013 20:13:21 GMT") :=
+  ⟨List.replicate 6 true, by decide, by decide, by decide⟩
+example : HuffDecodes [0xd0, 0x7a, 0xbe, 0x94, 0x10, 0x54, 0xd4, 0x44, 0xa8,
+    0x20, 0x05, 0x95, 0x04, 0x0b, 0x81, 0x66, 0xe0, 0x84, 0xa6, 0x2d, 0x1b, 0xff]
+    (ascii "Mon, 21 Oct 2013 20:13:22 GMT") :=
+  ⟨List.replicate 6 true, by decide, by decide, by decide⟩
+example : HuffDecodes
+    [0x94, 0xe7, 0x82, 0x1d, 0xd7, 0xf2, 0xe6, 0xc7, 0xb3, 0x35, 0xdf, 0xdf,
+      0xcd, 0x5b, 0x39, 0x60, 0xd5, 0xaf, 0x27, 0x08, 0x7f, 0x36, 0x72, 0xc1,
+      0xab, 0x27, 0x0f, 0xb5, 0x29, 0x1f, 0x95, 0x87, 0x31, 0x60, 0x65, 0xc0,
+      0x03, 0xed, 0x4e, 0xe5, 0xb1, 0x06, 0x3d, 0x50, 0x07]
+    (ascii "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1") :=
+  ⟨List.replicate 2 true, by decide, by decide, by decide⟩
+
+/-- C.1.3: the octet-boundary integer. -/
+example : IntWire 8 0 42 [0x2a] := by decide
+
+/-- C.2.1: a new name and incremental indexing. -/
+example : RepWire anyInt
+    (.literal .incremental (.literal (ascii "custom-key")) (ascii "custom-header"))
+    ([0x40, 0x0a] ++ ascii "custom-key" ++ [0x0d] ++ ascii "custom-header") := by
+  refine ⟨[0x40], [0x0a] ++ ascii "custom-key", [0x0d] ++ ascii "custom-header",
+    rfl, by decide, ?_, ?_⟩
+  · exact ⟨false, 10, [0x0a], ascii "custom-key", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
+  · exact ⟨false, 13, [0x0d], ascii "custom-header", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
+
+example : run (Ctx.initial 4096)
+    [.literal .incremental (.literal (ascii "custom-key")) (ascii "custom-header")] =
+    some ([decoded "custom-key" "custom-header"],
+      { Ctx.initial 4096 with table := [field "custom-key" "custom-header"] }) ∧
+    entrySize (field "custom-key" "custom-header") = 55 := by decide
+
+/-- C.2.2: indexed name without indexing the field. -/
+example : RepWire anyInt (.literal .withoutIndexing (.index 4) (ascii "/sample/path"))
+    ([0x04, 0x0c] ++ ascii "/sample/path") := by
+  refine ⟨by decide, [0x04], [0x0c] ++ ascii "/sample/path", rfl,
+    ⟨by decide, trivial⟩, ?_⟩
+  exact ⟨false, 12, [0x0c], ascii "/sample/path", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
+
+example : run (Ctx.initial 4096) [.literal .withoutIndexing (.index 4) (ascii "/sample/path")] =
+    some ([decoded ":path" "/sample/path"], Ctx.initial 4096) := by decide
+
+/-- C.2.3: never-indexed literals retain the forwarding indication. -/
+example : RepWire anyInt
+    (.literal .neverIndexed (.literal (ascii "password")) (ascii "secret"))
+    ([0x10, 0x08] ++ ascii "password" ++ [0x06] ++ ascii "secret") := by
+  refine ⟨[0x10], [0x08] ++ ascii "password", [0x06] ++ ascii "secret", rfl,
+    by decide, ?_, ?_⟩
+  · exact ⟨false, 8, [0x08], ascii "password", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
+  · exact ⟨false, 6, [0x06], ascii "secret", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
+
+example : run (Ctx.initial 4096)
+    [.literal .neverIndexed (.literal (ascii "password")) (ascii "secret")] =
+    some ([⟨field "password" "secret", true⟩], Ctx.initial 4096) := by decide
+
+/-- C.2.4: indexed static field. -/
+example : RepWire anyInt (.indexed 2) [0x82] := ⟨by decide, by decide, trivial⟩
+example : run (Ctx.initial 4096) [.indexed 2] =
+    some ([decoded ":method" "GET"], Ctx.initial 4096) := by decide
+
+private def requestTable : List Field := [field ":authority" "www.example.com"]
+private def requestContext : Ctx := { Ctx.initial 4096 with table := requestTable }
+private def cachedContext : Ctx :=
+  { requestContext with table := field "cache-control" "no-cache" :: requestTable }
+
+/-- C.3.1 and C.4.1 have identical decoded fields and table state. -/
+example : run (Ctx.initial 4096)
+    [.indexed 2, .indexed 6, .indexed 4,
+      .literal .incremental (.index 1) (ascii "www.example.com")] =
+    some ([decoded ":method" "GET", decoded ":scheme" "http", decoded ":path" "/",
+      decoded ":authority" "www.example.com"], requestContext) ∧
+    tableSize requestContext.table = 57 := by decide
+
+/-- C.3.2 and C.4.2 reuse the first request's dynamic entry. -/
+example : run requestContext
+    [.indexed 2, .indexed 6, .indexed 4, .indexed 62,
+      .literal .incremental (.index 24) (ascii "no-cache")] =
+    some ([decoded ":method" "GET", decoded ":scheme" "http", decoded ":path" "/",
+      decoded ":authority" "www.example.com", decoded "cache-control" "no-cache"],
+      cachedContext) ∧ tableSize cachedContext.table = 110 := by decide
+
+/-- C.3.3 and C.4.3 reuse index 63 after the second insertion. -/
+example : run cachedContext
+    [.indexed 2, .indexed 7, .indexed 5, .indexed 63,
+      .literal .incremental (.literal (ascii "custom-key")) (ascii "custom-value")] =
+    some ([decoded ":method" "GET", decoded ":scheme" "https", decoded ":path" "/index.html",
+      decoded ":authority" "www.example.com", decoded "custom-key" "custom-value"],
+      { cachedContext with table := field "custom-key" "custom-value" :: cachedContext.table }) ∧
+    tableSize (field "custom-key" "custom-value" :: cachedContext.table) = 164 := by decide
+
+private def responseContext : Ctx := { Ctx.initial 256 with table := [
+  field "location" "https://www.example.com", field "date" "Mon, 21 Oct 2013 20:13:21 GMT",
+  field "cache-control" "private", field ":status" "302"] }
+private def redirectedContext : Ctx := { responseContext with table := [field ":status" "307",
+  field "location" "https://www.example.com", field "date" "Mon, 21 Oct 2013 20:13:21 GMT",
+  field "cache-control" "private"] }
+private def cookie : String := "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1"
+private def finalContext : Ctx := { Ctx.initial 256 with table := [field "set-cookie" cookie,
+  field "content-encoding" "gzip", field "date" "Mon, 21 Oct 2013 20:13:22 GMT"] }
+
+/-- C.5.1 and C.6.1: response fields retain their order; table order is reversed. -/
+example : run (Ctx.initial 256)
+    [.literal .incremental (.index 8) (ascii "302"),
+      .literal .incremental (.index 24) (ascii "private"),
+      .literal .incremental (.index 33) (ascii "Mon, 21 Oct 2013 20:13:21 GMT"),
+      .literal .incremental (.index 46) (ascii "https://www.example.com")] =
+    some ([decoded ":status" "302", decoded "cache-control" "private",
+      decoded "date" "Mon, 21 Oct 2013 20:13:21 GMT",
+      decoded "location" "https://www.example.com"], responseContext) ∧
+    tableSize responseContext.table = 222 := by decide
+
+/-- C.5.2 and C.6.2: insertion evicts 302 and shifts the remaining indexes. -/
+example : run responseContext
+    [.literal .incremental (.index 8) (ascii "307"), .indexed 65, .indexed 64, .indexed 63] =
+    some ([decoded ":status" "307", decoded "cache-control" "private",
+      decoded "date" "Mon, 21 Oct 2013 20:13:21 GMT",
+      decoded "location" "https://www.example.com"], redirectedContext) ∧
+    tableSize redirectedContext.table = 222 := by decide
+
+/-- C.5.3 and C.6.3: eviction during the block does not change already decoded fields. -/
+example : run redirectedContext
+    [.indexed 8, .indexed 65,
+      .literal .incremental (.index 33) (ascii "Mon, 21 Oct 2013 20:13:22 GMT"),
+      .indexed 64, .literal .incremental (.index 26) (ascii "gzip"),
+      .literal .incremental (.index 55) (ascii cookie)] =
+    some ([decoded ":status" "200", decoded "cache-control" "private",
+      decoded "date" "Mon, 21 Oct 2013 20:13:22 GMT", decoded "location" "https://www.example.com",
+      decoded "content-encoding" "gzip", decoded "set-cookie" cookie], finalContext) ∧
+    tableSize finalContext.table = 215 := by decide
+
+/-- Sections 2.3.3, 6.1 and 6.3: invalid indexes and excessive table size. -/
+example : step (Ctx.initial 4096) (.indexed 0) = none := by decide
+example : step (Ctx.initial 4096) (.indexed 62) = none := by decide
+example : step (Ctx.initial 4096) (.sizeUpdate 4097) = none := by decide
+example : ¬ RepWire anyInt (.indexed 0) [0x80] := by
+  simp [RepWire]
+
+/-- Section 2.3.2: duplicate entries remain legal and separately addressable. -/
+example : run requestContext
+    [.literal .incremental (.index 1) (ascii "www.example.com"), .indexed 63] =
+    some ([decoded ":authority" "www.example.com", decoded ":authority" "www.example.com"],
+      { requestContext with table := requestTable ++ requestTable }) := by decide
+
+end Examples
 
 end Hpack
