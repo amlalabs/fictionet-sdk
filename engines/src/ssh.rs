@@ -6,11 +6,10 @@ mod front;
 mod state;
 #[cfg(test)]
 use fictionet_codec::Parse;
-#[cfg(test)]
 use fictionet_codec::layout::Layout;
+use front::{contains_algorithm, first_algorithm, put, string};
 #[cfg(test)]
-use front::read;
-use front::{contains_algorithm, emit, first_algorithm, put, string};
+use front::{emit, read};
 pub use state::State;
 
 use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, offer, sweep};
