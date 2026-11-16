@@ -395,9 +395,10 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
 
     /// The next time the network wants a step: now if a packet is due and
     /// not pulled, else the earliest due time of a packet, or start or stop
-    /// of a window that may let a held packet go. `None` when nothing is
-    /// held. A due time can be later than the clock goes, so it is a
-    /// `u128` on the clock's scale.
+    /// of a window that may let a held packet go. `None` when no packet is
+    /// due and no window boundary can release a held one, which includes a
+    /// packet held by a window that never stops. A due time can be later
+    /// than the clock goes, so it is a `u128` on the clock's scale.
     fn wake(&self) -> Option<u128> {
         let mut best = None;
         let mut port = 0;
