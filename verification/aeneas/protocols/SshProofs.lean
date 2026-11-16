@@ -1,7 +1,7 @@
-import SshProtocols
+import FictionetProtocols
 
 open Aeneas Aeneas.Std Result
-open ssh_protocols
+open fictionet_protocols
 
 namespace SshProofs
 

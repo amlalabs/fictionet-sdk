@@ -1,6 +1,6 @@
 import Spec
 
-open Aeneas Aeneas.Std Result fictionet_dns dns.state DnsSpec
+open Aeneas Aeneas.Std Result fictionet_engines dns.state DnsSpec
 
 namespace DnsProofs
 

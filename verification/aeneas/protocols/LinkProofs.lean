@@ -1,6 +1,6 @@
-import FictionetLink
+import FictionetProtocols
 
-open Aeneas Aeneas.Std Result fictionet_link
+open Aeneas Aeneas.Std Result fictionet_protocols
 
 namespace LinkProofs
 
@@ -115,6 +115,8 @@ theorem tcp_fixed_total (state : tcp.HeaderParser) (byte : U8) :
   all_goals exact ⟨_, rfl⟩
 
 private def bytesSource : fictionet_core.Source (List U8) U8 where
+  ready := fictionet_core.Source.ready.default U8
+  skip := fictionet_core.Source.skip.default U8
   next bytes := ok (bytes.head?, bytes.tail)
 
 /-- A finite byte source makes the real UDP step loop return in every state. -/
@@ -419,6 +421,8 @@ theorem icmp_byte_total (state : icmp.ReadHeader) (byte : U8) :
   all_goals cases ‹Never›
 
 private def countedByte : fictionet_core.Source (Option U8 × Nat) U8 where
+  ready := fictionet_core.Source.ready.default U8
+  skip := fictionet_core.Source.skip.default U8
   next input := ok (input.1, (none, input.2 + 1))
 
 /-- One byte of UDP input needs at most two source polls, including the empty poll. -/
@@ -1039,4 +1043,3 @@ theorem udp_encoder_refines (header : udp.Header)
 #print axioms extension_output_once
 
 end LinkProofs
-

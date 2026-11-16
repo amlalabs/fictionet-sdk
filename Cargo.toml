@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "xtask",
     "core",
     "codec",
     "protocols",

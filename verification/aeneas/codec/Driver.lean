@@ -1,8 +1,11 @@
 import FictionetCodec
 
-/-! The bytewise input specification and its independence from input cuts. -/
+/-! The translated driver refines the bytewise specification on ordered
+sources. The specification is independent of input cuts. -/
 
 open Aeneas Aeneas.Std Result ControlFlow
+open fictionet_codec
+
 namespace CodecInputProofs
 
 /-! ## What a parser means -/
@@ -65,7 +68,259 @@ theorem feed_any_cut (full : P → Bool) (byte : P → U8 → P) (s : P) (pieces
 
 end Meaning
 
-#print axioms feed_cut
+theorem feed_open {P : Type} (full : P → Bool) (byte : P → U8 → P)
+    (s t : P) (l : List U8) (h : feed full byte s l = (t, [])) (ht : full t = false) :
+    full s = false := by
+  by_cases hs : full s = true
+  · rw [feed_full full byte s l hs] at h
+    have he := (Prod.mk.inj h).1
+    rw [he] at hs
+    simp [ht] at hs
+  · simpa using hs
+
+theorem feed_last {P : Type} (full : P → Bool) (byte : P → U8 → P)
+    (s t : P) (front : List U8) (b : U8)
+    (h : feed full byte s (front ++ [b]) = (t, [])) :
+    ∃ mid, feed full byte s front = (mid, []) ∧ full mid = false ∧ byte mid b = t := by
+  rw [feed_cut] at h
+  cases he : feed full byte s front with
+  | mk mid rest =>
+    simp only [he] at h
+    by_cases hr : rest = []
+    · subst rest
+      simp only [↓reduceIte] at h
+      have hm : full mid = false := by
+        by_cases hm : full mid = true
+        · simp [feed, hm] at h
+        · simpa using hm
+      simp only [feed, hm, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq] at h
+      exact ⟨mid, rfl, hm, h.1⟩
+    · simp [hr] at h
+
+/-! ## The laws the two sides keep -/
+
+/-- A parser's three functions agree with one meaning: `full` and `byte` are
+total, and `run`, on a parser that is not full, takes some leading bytes and
+leaves the parser as `byte` on each of them would. This is all a parser has
+to prove about `run`. -/
+structure Lawful {P : Type} (PI : parse.Bytewise P) (full : P → Bool) (byte : P → U8 → P) : Prop where
+  full_eq : ∀ s, PI.full s = ok (full s)
+  byte_eq : ∀ s b, PI.byte s b = ok (byte s b)
+  run_eq : ∀ s (r : Slice U8), full s = false →
+    ∃ n s1, PI.run s r = ok (n, s1) ∧ n.val ≤ r.val.length ∧
+      feed full byte s (r.val.take n.val) = (s1, [])
+
+/-- The state returned by the translated byte transition. Totality proofs
+rule out the other cases before this interpretation is used. -/
+noncomputable def byteMeaning {P : Type} (PI : parse.Bytewise P) (s : P) (b : U8) : P :=
+  match (PI.byte s b).match with
+  | .ok t => t
+  | _ => s
+
+noncomputable def fullMeaning {P : Type} (PI : parse.Bytewise P) (s : P) : Bool :=
+  match (PI.full s).match with
+  | .ok b => b
+  | _ => false
+
+theorem fullMeaning_of_eq {P : Type} (PI : parse.Bytewise P) (s : P) (b : Bool)
+    (h : PI.full s = ok b) : fullMeaning PI s = b := by
+  simp [fullMeaning, h]
+
+theorem fullMeaning_spec {P : Type} (PI : parse.Bytewise P)
+    (total : ∀ s, ∃ b, PI.full s = ok b) (s : P) :
+    PI.full s = ok (fullMeaning PI s) := by
+  obtain ⟨b, hb⟩ := total s
+  simp [fullMeaning, hb]
+
+theorem bind_total {A B : Type} (m : Result A) (f : A → Result B)
+    (hm : ∃ a, m = ok a) (hf : ∀ a, ∃ b, f a = ok b) :
+    ∃ b, Std.bind m f = ok b := by
+  obtain ⟨a, ha⟩ := hm
+  simpa [ha] using hf a
+
+theorem byteMeaning_of_eq {P : Type} (PI : parse.Bytewise P) (s t : P) (b : U8)
+    (h : PI.byte s b = ok t) : byteMeaning PI s b = t := by
+  simp [byteMeaning, h]
+
+theorem byteMeaning_spec {P : Type} (PI : parse.Bytewise P)
+    (total : ∀ s b, ∃ t, PI.byte s b = ok t) (s : P) (b : U8) :
+    PI.byte s b = ok (byteMeaning PI s b) := by
+  obtain ⟨t, ht⟩ := total s b
+  rw [byteMeaning_of_eq PI s t b ht]
+  exact ht
+
+theorem default_run_eq_byte {P : Type} (full : P → Bool) (byte : P → U8 → P)
+    (s : P) (r : Slice U8) :
+    ∃ n t, parse.Bytewise.run.default s r = ok (n, t) ∧ n.val ≤ r.val.length ∧
+      feed full byte s (r.val.take n.val) = (t, []) := by
+  exact ⟨0#usize, s, rfl, by simp, by simp [feed]⟩
+
+theorem lawful_default {P : Type} (PI : parse.Bytewise P) (full : P → Bool)
+    (full_eq : ∀ s, PI.full s = ok (full s))
+    (byte_total : ∀ s b, ∃ t, PI.byte s b = ok t)
+    (run_default : PI.run = parse.Bytewise.run.default) :
+    Lawful PI full (byteMeaning PI) where
+  full_eq := full_eq
+  byte_eq := byteMeaning_spec PI byte_total
+  run_eq s r _ := by
+    rw [run_default]
+    exact default_run_eq_byte full (byteMeaning PI) s r
+
+/-- An input holds bytes in order: `next` gives the first, `ready` shows some
+of the first ones, and `skip` takes that many. -/
+structure Fifo {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8) (valid : I → Prop) : Prop where
+  next_eq : ∀ i, valid i → match held i with
+    | [] => ∃ i1, src.next i = ok (none, i1) ∧ valid i1 ∧ held i1 = []
+    | b :: tail => ∃ i1, src.next i = ok (some b, i1) ∧ valid i1 ∧ held i1 = tail
+  ready_eq : ∀ i, valid i → ∃ r, src.ready i = ok r ∧ r.val <+: held i
+  skip_eq : ∀ i, valid i → ∀ r, src.ready i = ok r → ∀ n : Usize, n.val ≤ r.val.length →
+    ∃ i1, src.skip i n = ok i1 ∧ valid i1 ∧ held i1 = (held i).drop n.val
+
+
+section Driver
+
+variable {P I : Type} (PI : parse.Bytewise P) (src : fictionet_core.Source I U8)
+variable (full : P → Bool) (byte : P → U8 → P) (held : I → List U8) (valid : I → Prop)
+
+theorem pull_loop_stop (s : P) (i : I) (did : Bool) :
+    parse.pull_loop PI src s i did false = ok (s, i, did) := by
+  rw [parse.pull_loop]
+  rfl
+
+theorem pull_loop_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
+    (s : P) (i : I) (did going : Bool) (hi : valid i)
+    (hg : going = !full s ∨ (going = false ∧ held i = [])) :
+    ∃ s1 i1 did1, parse.pull_loop PI src s i did going = ok (s1, i1, did1) ∧
+      valid i1 ∧ feed full byte s (held i) = (s1, held i1) := by
+  generalize hk : (held i).length = k
+  induction k using Nat.strong_induction_on generalizing s i did going with
+  | _ k ih =>
+    cases going with
+    | false =>
+      refine ⟨s, i, did, pull_loop_stop PI src s i did, hi, ?_⟩
+      rcases hg with hg | ⟨_, hg⟩
+      · exact feed_full full byte s _ (by simpa using hg.symm)
+      · simp [hg, feed]
+    | true =>
+      have hfs : full s = false := by
+        rcases hg with hg | ⟨hg, _⟩
+        · simpa using hg.symm
+        · simp at hg
+      obtain ⟨r, hr, hpre⟩ := hI.ready_eq i hi
+      have after (s2 : P) (i2 : I) (did2 : Bool) (hv2 : valid i2)
+          (hle : (held i2).length ≤ k) :
+          ∃ s1 i1 did1,
+            (do
+              let b1 ← PI.full s2
+              if b1 then parse.pull_loop PI src s2 i2 did2 false
+              else
+                let (o, i3) ← src.next i2
+                match o with
+                | none => parse.pull_loop PI src s2 i3 did2 false
+                | some b =>
+                  let s3 ← PI.byte s2 b
+                  let b2 ← PI.full s3
+                  parse.pull_loop PI src s3 i3 true (¬ b2)) = ok (s1, i1, did1) ∧
+            valid i1 ∧ feed full byte s2 (held i2) = (s1, held i1) := by
+        by_cases hf2 : full s2 = true
+        · refine ⟨s2, i2, did2, ?_, hv2, feed_full full byte s2 _ hf2⟩
+          simp [hP.full_eq, hf2, pull_loop_stop]
+        · have hf2n : full s2 = false := by simpa using hf2
+          have hn := hI.next_eq i2 hv2
+          cases he : held i2 with
+          | nil =>
+            rw [he] at hn
+            obtain ⟨i3, hn, hv3, hh3⟩ := hn
+            refine ⟨s2, i3, did2, ?_, hv3, ?_⟩
+            · simp [hP.full_eq, hf2n, hn, pull_loop_stop]
+            · simp [hh3, feed]
+          | cons b rest =>
+            rw [he] at hn
+            obtain ⟨i3, hn, hv3, hh3⟩ := hn
+            have hlen : (held i3).length < k := by
+              rw [hh3]
+              rw [he, List.length_cons] at hle
+              omega
+            obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ :=
+              ih (held i3).length hlen (byte s2 b) i3 true (!full (byte s2 b))
+                hv3 (Or.inl rfl) rfl
+            refine ⟨s1, i1, did1, ?_, hv1, ?_⟩
+            · simp [hP.full_eq, hf2n, hn, hP.byte_eq, hloop]
+            · simpa [feed, hf2n, hh3] using hf1
+      by_cases hre : r.val = []
+      · obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ := after s i did hi (le_of_eq hk)
+        refine ⟨s1, i1, did1, ?_, hv1, hf1⟩
+        rw [parse.pull_loop]
+        simp [hr, core.slice.Slice.is_empty, Slice.length, hre, hP.full_eq,
+          hP.byte_eq, hfs] at hloop ⊢
+        apply Eq.trans _ hloop
+        apply congrArg (Std.bind (src.next i))
+        funext p
+        rcases p with ⟨o, j⟩
+        cases o <;> rfl
+      · obtain ⟨n, s2, hrun, hn, hfeed⟩ := hP.run_eq s r hfs
+        obtain ⟨i2, hskip, hv2, hh2⟩ := hI.skip_eq i hi r hr n hn
+        obtain ⟨rest, hrest⟩ := hpre
+        have htake : (held i).take n.val = r.val.take n.val := by
+          rw [← hrest, List.take_append_of_le_length hn]
+        have hsplit : feed full byte s (held i) = feed full byte s2 (held i2) := by
+          rw [hh2]
+          conv_lhs => rw [← List.take_append_drop n.val (held i)]
+          rw [htake]
+          exact feed_append full byte s s2 _ _ hfeed
+        have hle : (held i2).length ≤ k := by
+          rw [hh2, List.length_drop]
+          omega
+        obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ :=
+          after s2 i2 (did || (n != 0#usize)) hv2 hle
+        refine ⟨s1, i1, did1, ?_, hv1, by rw [hsplit]; exact hf1⟩
+        rw [parse.pull_loop]
+        cases did <;>
+          simp [hr, core.slice.Slice.is_empty, Slice.length, hre, hrun, hskip,
+            hP.full_eq, hP.byte_eq] at hloop ⊢ <;>
+          by_cases hf : full s2 = true
+        all_goals simp [hf] at hloop ⊢
+        all_goals exact hloop
+
+/-- The translated driver agrees with individual byte transitions for any
+source that exposes ordered prefixes, regardless of their lengths. -/
+theorem pull_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
+    (s : P) (now : fictionet_core.Time) (i : I) (hi : valid i) :
+    ∃ tick s1 i1, parse.pull PI src s now i = ok (tick, s1, i1) ∧
+      valid i1 ∧ feed full byte s (held i) = (s1, held i1) := by
+  obtain ⟨s1, i1, did, hloop, hv1, hf1⟩ :=
+    pull_loop_refines PI src full byte held valid hP hI s i false (!full s) hi (Or.inl rfl)
+  refine ⟨if did then some now else none, s1, i1, ?_, hv1, hf1⟩
+  cases did <;> simp [parse.pull, hP.full_eq, hloop]
+
+end Driver
+
+/-- Two ordered sources holding the same bytes leave the same parser and
+unconsumed bytes, whatever run boundaries either source exposes. -/
+theorem pull_cut_independent {P I J : Type} (PI : parse.Bytewise P)
+    (left : fictionet_core.Source I U8) (right : fictionet_core.Source J U8)
+    (full : P → Bool) (byte : P → U8 → P)
+    (heldLeft : I → List U8) (heldRight : J → List U8)
+    (validLeft : I → Prop) (validRight : J → Prop)
+    (hP : Lawful PI full byte) (hL : Fifo left heldLeft validLeft)
+    (hR : Fifo right heldRight validRight) (s : P) (now : fictionet_core.Time)
+    (i : I) (j : J) (hi : validLeft i) (hj : validRight j)
+    (same : heldLeft i = heldRight j) :
+    ∃ ti tj si sj i1 j1,
+      parse.pull PI left s now i = ok (ti, si, i1) ∧
+      parse.pull PI right s now j = ok (tj, sj, j1) ∧
+      si = sj ∧ heldLeft i1 = heldRight j1 := by
+  obtain ⟨ti, si, i1, hli, _, hfi⟩ :=
+    pull_refines PI left full byte heldLeft validLeft hP hL s now i hi
+  obtain ⟨tj, sj, j1, hrj, _, hfj⟩ :=
+    pull_refines PI right full byte heldRight validRight hP hR s now j hj
+  have he : (si, heldLeft i1) = (sj, heldRight j1) := by
+    rw [← hfi, ← hfj, same]
+  exact ⟨ti, tj, si, sj, i1, j1, hli, hrj, (Prod.mk.inj he).1, (Prod.mk.inj he).2⟩
+
+#print axioms pull_refines
+#print axioms pull_cut_independent
 #print axioms feed_any_cut
 
 end CodecInputProofs
+

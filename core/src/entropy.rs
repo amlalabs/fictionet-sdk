@@ -42,7 +42,15 @@ impl<R: Rng> Stream<R> {
 
     /// Maps the high 53 bits of a draw uniformly into `[0, 1)`.
     pub fn random_f64(&mut self) -> f64 {
-        (self.random_u64() >> 11) as f64 / (1u64 << 53) as f64
+        let value = self.random_u64() >> 11;
+        let bits = match value.checked_shl(value.leading_zeros()) {
+            Some(normalized) if value != 0 => {
+                let exponent = 1033u64.saturating_sub(u64::from(value.leading_zeros()));
+                (exponent << 52) | ((normalized & (u64::MAX >> 1)) >> 11)
+            }
+            _ => 0,
+        };
+        f64::from_bits(bits)
     }
 
     /// Draws uniformly below `bound`, rejecting the incomplete range.
@@ -135,6 +143,19 @@ impl core::hash::Hash for Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floating_draws_preserve_the_high_bits_and_consume_one_word() {
+        let mut stream = Stream::new([7; 32]);
+        let mut words = stream.clone();
+        for _ in 0..1024 {
+            let fraction = stream.random_f64();
+            let word = words.random_u64();
+            assert!((0.0..1.0).contains(&fraction));
+            assert_eq!((fraction * (1u64 << 53) as f64) as u64, word >> 11);
+            assert_eq!(stream, words);
+        }
+    }
 
     #[test]
     fn a_fork_takes_32_bytes_and_the_same_forks_give_the_same_streams() {

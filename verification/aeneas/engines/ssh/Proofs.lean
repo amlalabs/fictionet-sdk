@@ -1,5 +1,5 @@
 module
-public import SshEngine
+public import FictionetEngines
 public import Spec
 @[expose] public section
 
@@ -7,7 +7,7 @@ open Aeneas Aeneas.Std Result
 
 namespace SshProofs
 
-def phase : ssh_engine.State → SshSpec.Phase
+def phase : fictionet_engines.ssh.state.State → SshSpec.Phase
   | .Version => .version
   | .Algorithms => .algorithms
   | .Exchange => .exchange
@@ -17,7 +17,7 @@ def phase : ssh_engine.State → SshSpec.Phase
   | .Connection => .connection
   | .Closed => .closed
 
-def message : ssh_engine.Message → SshSpec.Message
+def message : fictionet_engines.ssh.state.Message → SshSpec.Message
   | .Version => .version
   | .Algorithms => .algorithms
   | .Exchange => .exchange
@@ -29,10 +29,10 @@ def message : ssh_engine.Message → SshSpec.Message
   | .Ignore => .ignore
   | .Disconnect => .disconnect
 
-theorem transition_refines (s : ssh_engine.State) (m : ssh_engine.Message) (next)
-    (h : ssh_engine.transition s m = ok (some next)) :
+theorem transition_refines (s : fictionet_engines.ssh.state.State) (m : fictionet_engines.ssh.state.Message) (next)
+    (h : fictionet_engines.ssh.state.transition s m = ok (some next)) :
     SshSpec.PhaseStep (phase s) (message m) (phase next) := by
-  cases s <;> cases m <;> simp_all [ssh_engine.transition]
+  cases s <;> cases m <;> simp_all [fictionet_engines.ssh.state.transition]
   all_goals subst next
   all_goals simp only [phase, message]
   all_goals first
@@ -48,45 +48,45 @@ theorem transition_refines (s : ssh_engine.State) (m : ssh_engine.Message) (next
     | apply SshSpec.PhaseStep.ignore <;> decide
     | apply SshSpec.PhaseStep.disconnect; decide
 
-theorem transition_total (s : ssh_engine.State) (m : ssh_engine.Message) :
-    ∃ result, ssh_engine.transition s m = ok result := by
-  cases s <;> cases m <;> simp [ssh_engine.transition]
+theorem transition_total (s : fictionet_engines.ssh.state.State) (m : fictionet_engines.ssh.state.Message) :
+    ∃ result, fictionet_engines.ssh.state.transition s m = ok result := by
+  cases s <;> cases m <;> simp [fictionet_engines.ssh.state.transition]
 
-theorem closed_has_no_transition (m : ssh_engine.Message) :
-    ssh_engine.transition .Closed m = ok none := by
-  simp [ssh_engine.transition]
+theorem closed_has_no_transition (m : fictionet_engines.ssh.state.Message) :
+    fictionet_engines.ssh.state.transition .Closed m = ok none := by
+  simp [fictionet_engines.ssh.state.transition]
 
-theorem connection_requires_connection (s next : ssh_engine.State)
-    (h : ssh_engine.transition s .Connection = ok (some next)) :
+theorem connection_requires_connection (s next : fictionet_engines.ssh.state.State)
+    (h : fictionet_engines.ssh.state.transition s .Connection = ok (some next)) :
     s = .Connection ∧ next = .Connection := by
-  cases s <;> simp_all [ssh_engine.transition]
+  cases s <;> simp_all [fictionet_engines.ssh.state.transition]
 
-theorem authentication_requires_authentication (s next : ssh_engine.State)
-    (h : ssh_engine.transition s .Authenticated = ok (some next)) :
+theorem authentication_requires_authentication (s next : fictionet_engines.ssh.state.State)
+    (h : fictionet_engines.ssh.state.transition s .Authenticated = ok (some next)) :
     s = .Authentication ∧ next = .Connection := by
-  cases s <;> simp_all [ssh_engine.transition]
+  cases s <;> simp_all [fictionet_engines.ssh.state.transition]
 
 theorem increase_total (window bytes : U32) :
-    ∃ result, ssh_engine.increase window bytes = ok result := by
+    ∃ result, fictionet_engines.ssh.state.increase window bytes = ok result := by
   exact ⟨_, rfl⟩
 
 theorem decrease_total (window bytes packet : U32) :
-    ∃ result, ssh_engine.decrease window bytes packet = ok result := by
-  unfold ssh_engine.decrease
+    ∃ result, fictionet_engines.ssh.state.decrease window bytes packet = ok result := by
+  unfold fictionet_engines.ssh.state.decrease
   split <;> exact ⟨_, rfl⟩
 
 theorem increase_exact (window bytes result : U32)
-    (h : ssh_engine.increase window bytes = ok (some result)) :
+    (h : fictionet_engines.ssh.state.increase window bytes = ok (some result)) :
     result.val = window.val + bytes.val := by
-  simp only [ssh_engine.increase, Result.ok.injEq] at h
+  simp only [fictionet_engines.ssh.state.increase, Result.ok.injEq] at h
   have spec := U32.checked_add_bv_spec window bytes
   simp only [h] at spec
   exact spec.2.1
 
 theorem increase_rejects_overflow (window bytes : U32)
     (h : SshSpec.limit < window.val + bytes.val) :
-    ssh_engine.increase window bytes = ok none := by
-  simp only [ssh_engine.increase]
+    fictionet_engines.ssh.state.increase window bytes = ok none := by
+  simp only [fictionet_engines.ssh.state.increase]
   have spec := U32.checked_add_bv_spec window bytes
   cases he : U32.checked_add window bytes with
   | none => rfl
@@ -96,9 +96,9 @@ theorem increase_rejects_overflow (window bytes : U32)
     scalar_tac
 
 theorem decrease_exact (window bytes packet result : U32)
-    (h : ssh_engine.decrease window bytes packet = ok (some result)) :
+    (h : fictionet_engines.ssh.state.decrease window bytes packet = ok (some result)) :
     bytes.val ≤ packet.val ∧ result.val + bytes.val = window.val := by
-  unfold ssh_engine.decrease at h
+  unfold fictionet_engines.ssh.state.decrease at h
   split at h
   · simp_all
   · have spec := U32.checked_sub_bv_spec window bytes
@@ -118,14 +118,14 @@ theorem wrapping_control_violates_credit :
 
 
 theorem names_are_total (next : U64) :
-    ∃ result, ssh_engine.name next = ok result := by
-  cases hc : U64.checked_add next 1#u64 <;> simp [ssh_engine.name, lift, hc]
+    ∃ result, fictionet_engines.ssh.state.name next = ok result := by
+  cases hc : U64.checked_add next 1#u64 <;> simp [fictionet_engines.ssh.state.name, lift, hc]
 
 theorem names_advance (next id after : U64)
-    (h : ssh_engine.name next = ok (some (id, after))) :
+    (h : fictionet_engines.ssh.state.name next = ok (some (id, after))) :
     id = next ∧ after.val = next.val + 1 := by
   have spec := U64.checked_add_bv_spec next 1#u64
-  simp only [ssh_engine.name, lift, bind_ok] at h
+  simp only [fictionet_engines.ssh.state.name, lift, bind_ok] at h
   cases hc : U64.checked_add next 1#u64 with
   | none => simp [hc] at h
   | some value =>
@@ -137,9 +137,9 @@ theorem names_advance (next id after : U64)
     · scalar_tac
 
 theorem names_never_wrap (next : U64) (h : next.val = 2^64-1) :
-    ssh_engine.name next = ok none := by
+    fictionet_engines.ssh.state.name next = ok none := by
   have spec := U64.checked_add_bv_spec next 1#u64
-  simp only [ssh_engine.name, lift, bind_ok]
+  simp only [fictionet_engines.ssh.state.name, lift, bind_ok]
   cases hc : U64.checked_add next 1#u64 with
   | none => rfl
   | some value =>
@@ -147,36 +147,36 @@ theorem names_never_wrap (next : U64) (h : next.val = 2^64-1) :
     scalar_tac
 
 theorem grant_total (window buffered credit capacity : U32) :
-    ∃ result, ssh_engine.grant window buffered credit capacity = ok result := by
+    ∃ result, fictionet_engines.ssh.state.grant window buffered credit capacity = ok result := by
   cases hr : U32.checked_sub capacity buffered with
-  | none => simp [ssh_engine.grant, lift, hr]
+  | none => simp [fictionet_engines.ssh.state.grant, lift, hr]
   | some room =>
-    by_cases hc : window.val < room.val <;> simp [ssh_engine.grant, lift, hr, hc]
+    by_cases hc : window.val < room.val <;> simp [fictionet_engines.ssh.state.grant, lift, hr, hc]
 
 theorem grant_exact (window buffered credit capacity more : U32)
-    (h : ssh_engine.grant window buffered credit capacity = ok (some more)) :
+    (h : fictionet_engines.ssh.state.grant window buffered credit capacity = ok (some more)) :
     credit.val + more.val = min window.val (capacity.val - buffered.val) ∧
     credit.val + more.val ≤ window.val ∧
     buffered.val + credit.val + more.val ≤ capacity.val := by
   have roomSpec := U32.checked_sub_bv_spec capacity buffered
   cases hr : U32.checked_sub capacity buffered with
-  | none => simp [ssh_engine.grant, lift, hr] at h
+  | none => simp [fictionet_engines.ssh.state.grant, lift, hr] at h
   | some room =>
     simp only [hr] at roomSpec
     by_cases hc : window.val < room.val
     · have spec := U32.checked_sub_bv_spec window credit
-      simp [ssh_engine.grant, lift, hr, hc] at h
+      simp [fictionet_engines.ssh.state.grant, lift, hr, hc] at h
       simp only [h] at spec
       scalar_tac
     · have spec := U32.checked_sub_bv_spec room credit
-      simp [ssh_engine.grant, lift, hr, hc] at h
+      simp [fictionet_engines.ssh.state.grant, lift, hr, hc] at h
       simp only [h] at spec
       scalar_tac
 
 theorem grant_succeeds (window buffered credit capacity : U32)
     (hb : buffered.val + credit.val ≤ capacity.val)
     (hw : credit.val ≤ window.val) :
-    ∃ more, ssh_engine.grant window buffered credit capacity = ok (some more) := by
+    ∃ more, fictionet_engines.ssh.state.grant window buffered credit capacity = ok (some more) := by
   have roomSpec := U32.checked_sub_bv_spec capacity buffered
   cases hr : U32.checked_sub capacity buffered with
   | none =>
@@ -188,11 +188,11 @@ theorem grant_succeeds (window buffered credit capacity : U32)
     · have spec := U32.checked_sub_bv_spec window credit
       cases hs : U32.checked_sub window credit with
       | none => simp only [hs] at spec; omega
-      | some more => exact ⟨more, by simp [ssh_engine.grant, lift, hr, hc, hs]⟩
+      | some more => exact ⟨more, by simp [fictionet_engines.ssh.state.grant, lift, hr, hc, hs]⟩
     · have spec := U32.checked_sub_bv_spec room credit
       cases hs : U32.checked_sub room credit with
       | none => simp only [hs] at spec; omega
-      | some more => exact ⟨more, by simp [ssh_engine.grant, lift, hr, hc, hs]⟩
+      | some more => exact ⟨more, by simp [fictionet_engines.ssh.state.grant, lift, hr, hc, hs]⟩
 
 theorem channel_preserves_credit (packet : Nat) (before after : SshSpec.Channel)
     (input : SshSpec.ChannelMessage) (h : SshSpec.Credit before)

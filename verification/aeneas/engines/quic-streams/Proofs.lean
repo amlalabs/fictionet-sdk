@@ -1,10 +1,10 @@
 module
-public import QuicStreams
+public import FictionetEngines
 public import Spec
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
-open quic_streams
+open fictionet_engines.quic_streams
 
 namespace QuicStreamProofs
 

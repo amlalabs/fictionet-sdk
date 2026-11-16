@@ -248,6 +248,21 @@ fn parse<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<(P::Out, usize), Error
     Ok((value, piece.start()))
 }
 
+fn parameter(bytes: &mut [u8], at: usize, id: u8, value: &[u8]) -> Result<usize, Error> {
+    let length = u8::try_from(value.len()).or(Err(Error::Capacity))?;
+    let header = at.checked_add(2).ok_or(Error::Capacity)?;
+    bytes
+        .get_mut(at..header)
+        .ok_or(Error::Capacity)?
+        .copy_from_slice(&[id, length]);
+    let end = header.checked_add(value.len()).ok_or(Error::Capacity)?;
+    bytes
+        .get_mut(header..end)
+        .ok_or(Error::Capacity)?
+        .copy_from_slice(value);
+    Ok(end)
+}
+
 fn integer(value: u64) -> Result<wire::VarInt, Error> {
     wire::VarInt::new(value).or(Err(Error::Encoding))
 }
@@ -438,44 +453,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
 
     /// Local transport parameters for the TLS extension. Retry is not used.
     pub fn parameters(&self, bytes: &mut [u8]) -> Result<usize, Error> {
-        let mut at = 0usize;
-        for (id, value) in [
-            (
-                0u8,
-                if self.settings.role == Role::Server {
-                    Some(self.settings.original_id.bytes())
-                } else {
-                    None
-                },
-            ),
-            (15u8, Some(self.settings.local_id.bytes())),
-            (
-                16u8,
-                if self.settings.role == Role::Server {
-                    self.settings.retry_id.as_ref().map(Id::bytes)
-                } else {
-                    None
-                },
-            ),
-        ] {
-            if let Some(value) = value {
-                let length = u8::try_from(value.len()).or(Err(Error::Capacity))?;
-                for part in [&[id, length][..], value] {
-                    let end = at.checked_add(part.len()).ok_or(Error::Capacity)?;
-                    bytes
-                        .get_mut(at..end)
-                        .ok_or(Error::Capacity)?
-                        .copy_from_slice(part);
-                    at = end;
-                }
-            }
+        let mut at = 0;
+        if self.settings.role == Role::Server {
+            at = parameter(bytes, at, 0, self.settings.original_id.bytes())?;
         }
-        let end = at.checked_add(2).ok_or(Error::Capacity)?;
-        bytes
-            .get_mut(at..end)
-            .ok_or(Error::Capacity)?
-            .copy_from_slice(&[12, 0]);
-        Ok(end)
+        at = parameter(bytes, at, 15, self.settings.local_id.bytes())?;
+        if self.settings.role == Role::Server
+            && let Some(id) = self.settings.retry_id.as_ref()
+        {
+            at = parameter(bytes, at, 16, id.bytes())?;
+        }
+        parameter(bytes, at, 12, &[])
     }
 
     pub fn peer_parameters(&self) -> Option<&[u8]> {
@@ -1494,41 +1482,65 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
     }
 
     fn pull_stream(&mut self, bytes: &Piece<B>) -> Result<Option<Frame<B>>, Error> {
-        let mut packet_at = 0usize;
-        while packet_at < bytes.len() {
-            let remaining = bytes.as_ref().get(packet_at..).ok_or(Error::Encoding)?;
-            let (space, pn, end) = self.invariant(remaining)?;
-            let first = *remaining.first().ok_or(Error::Encoding)?;
-            let body = pn
-                .checked_add(usize::from(first & 3))
-                .and_then(|n| n.checked_add(1))
-                .ok_or(Error::Encoding)?;
-            let tag = packet_at
-                .checked_add(end)
-                .and_then(|n| n.checked_sub(16))
-                .ok_or(Error::Encoding)?;
-            let mut at = self
-                .stream_cursor
-                .max(packet_at.checked_add(body).ok_or(Error::Encoding)?);
-            if space == Space::Application {
-                while at < tag {
-                    let (frame, used) = parse(
-                        wire::Frame::parser(),
-                        bytes.as_ref().get(at..tag).ok_or(Error::Encoding)?,
-                    )?;
-                    if used == 0 {
-                        return Err(Error::Encoding);
-                    }
-                    self.stream_cursor = at.checked_add(used).ok_or(Error::Encoding)?;
-                    if let Some(frame) = Self::stream_frame(frame, bytes, at)? {
-                        return Ok(Some(frame));
-                    }
-                    at = self.stream_cursor;
+        let mut packet_at = 0;
+        let mut searching = true;
+        let mut result = Ok(None);
+        while packet_at < bytes.len() && searching {
+            match self.pull_packet(bytes, packet_at) {
+                Ok((frame, next)) => {
+                    searching = frame.is_none();
+                    result = Ok(frame);
+                    packet_at = next;
+                }
+                Err(error) => {
+                    result = Err(error);
+                    searching = false;
                 }
             }
-            packet_at = packet_at.checked_add(end).ok_or(Error::Encoding)?;
         }
-        Ok(None)
+        result
+    }
+
+    fn pull_packet(
+        &mut self,
+        bytes: &Piece<B>,
+        packet_at: usize,
+    ) -> Result<(Option<Frame<B>>, usize), Error> {
+        let remaining = bytes.as_ref().get(packet_at..).ok_or(Error::Encoding)?;
+        let (space, pn, end) = self.invariant(remaining)?;
+        let first = *remaining.first().ok_or(Error::Encoding)?;
+        let body = pn
+            .checked_add(usize::from(first & 3))
+            .and_then(|n| n.checked_add(1))
+            .ok_or(Error::Encoding)?;
+        let tag = packet_at
+            .checked_add(end)
+            .and_then(|n| n.checked_sub(16))
+            .ok_or(Error::Encoding)?;
+        let mut at = self
+            .stream_cursor
+            .max(packet_at.checked_add(body).ok_or(Error::Encoding)?);
+        let mut searching = space == Space::Application;
+        let mut result = Ok(None);
+        while at < tag && searching {
+            result = match bytes.as_ref().get(at..tag) {
+                Some(data) => match parse(wire::Frame::parser(), data) {
+                    Ok((frame, used)) if used != 0 => match at.checked_add(used) {
+                        Some(next) => {
+                            self.stream_cursor = next;
+                            let result = Self::stream_frame(frame, bytes, at);
+                            at = next;
+                            result
+                        }
+                        None => Err(Error::Encoding),
+                    },
+                    _ => Err(Error::Encoding),
+                },
+                None => Err(Error::Encoding),
+            };
+            searching = matches!(result, Ok(None));
+        }
+        Ok((result?, packet_at.checked_add(end).ok_or(Error::Encoding)?))
     }
 }
 

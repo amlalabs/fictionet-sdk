@@ -8,5 +8,6 @@ package quicEndpointProofs where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 lean_lib Spec
-lean_lib FictionetEngines
+lean_lib FictionetEngines where
+  srcDir := ".."
 @[default_target] lean_lib Proofs

@@ -267,11 +267,14 @@ fn read<'wire, L: Layout<'wire, Error = wire::Error>>(bytes: &[u8]) -> Result<L:
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
     parser.step(Time(0), &mut piece);
-    parser.end().map_err(Into::<wire::Error>::into)?;
-    let found = parser
-        .next()
-        .ok_or(Error::Limit)?
-        .map_err(Into::<wire::Error>::into)?;
+    if let Err(error) = parser.end() {
+        return Err(Error::Protocol(error.into()));
+    }
+    let found = match parser.next() {
+        Some(Ok(found)) => found,
+        Some(Err(error)) => return Err(Error::Protocol(error.into())),
+        None => return Err(Error::Limit),
+    };
     if !piece.is_empty() {
         Err(Error::State)
     } else {
@@ -359,8 +362,25 @@ fn next_iv(iv: &mut [u8; 12]) -> Result<(), Error> {
     Ok(())
 }
 
-fn comma(byte: &u8) -> bool {
-    *byte == b','
+fn named(list: &[u8], name: &[u8]) -> bool {
+    let mut start = 0;
+    let mut at = 0;
+    let mut found = false;
+    while at < list.len() {
+        if list.get(at) == Some(&b',') {
+            found |= list.get(start..at) == Some(name);
+            start = at.saturating_add(1);
+        }
+        at = at.saturating_add(1);
+    }
+    found || list.get(start..) == Some(name)
+}
+
+fn first_named(list: &[u8], name: &[u8]) -> bool {
+    match list.strip_prefix(name) {
+        Some(rest) => rest.is_empty() || rest.first() == Some(&b','),
+        None => false,
+    }
 }
 
 impl<K, S, H, A, R, const N: usize> Server<K, S, H, A, R, N>
@@ -623,31 +643,29 @@ where
             (value.compression_server_to_client, &b"none"[..]),
         ];
         let mut agreed = true;
+        let mut failure = None;
         for (span, name) in supported {
-            let list = span.of(payload).ok_or(Error::Limit)?;
-            let mut found = false;
-            for item in list.split(comma) {
-                found |= item == name;
+            if failure.is_none() {
+                match span.of(payload) {
+                    Some(list) => agreed &= named(list, name),
+                    None => failure = Some(Error::Limit),
+                }
             }
-            agreed &= found;
+        }
+        if let Some(error) = failure {
+            return Err(error);
         }
         if !agreed {
             return Err(Error::Algorithm);
         }
-        let guessed = value
-            .kex_algorithms
-            .of(payload)
-            .ok_or(Error::Limit)?
-            .split(comma)
-            .next()
-            == Some(KEX)
-            && value
-                .server_host_key_algorithms
-                .of(payload)
-                .ok_or(Error::Limit)?
-                .split(comma)
-                .next()
-                == Some(HOST);
+        let guessed = first_named(value.kex_algorithms.of(payload).ok_or(Error::Limit)?, KEX)
+            && first_named(
+                value
+                    .server_host_key_algorithms
+                    .of(payload)
+                    .ok_or(Error::Limit)?,
+                HOST,
+            );
         self.discard_guess = value.first_kex_packet_follows.value != 0 && !guessed;
         self.transcript = H::new();
         hash_string(
@@ -733,7 +751,7 @@ where
 
     fn channel(&self, id: u32) -> Option<usize> {
         let mut found = None;
-        for (i, slot) in self.channels.iter().copied().enumerate() {
+        for (i, &slot) in self.channels.iter().enumerate() {
             if slot.open && slot.id == id {
                 found = Some(i);
             }
@@ -743,7 +761,7 @@ where
 
     fn insert(&mut self, question: Question) -> Result<usize, Error> {
         let mut vacant = None;
-        for (i, slot) in self.pending.iter().copied().enumerate() {
+        for (i, &slot) in self.pending.iter().enumerate() {
             if vacant.is_none() && matches!(slot.question, Question::Empty) {
                 vacant = Some(i);
             }
@@ -819,15 +837,29 @@ where
     fn remove_pending(&mut self, index: usize) -> Result<(), Error> {
         let slot = *self.pending.get(index).ok_or(Error::Limit)?;
         let end = slot.offset.checked_add(slot.length).ok_or(Error::Limit)?;
-        for from in end..self.question_used {
-            let byte = *self.questions.get(from).ok_or(Error::Limit)?;
-            let to = from.checked_sub(slot.length).ok_or(Error::Limit)?;
-            *self.questions.get_mut(to).ok_or(Error::Limit)? = byte;
-        }
+        let remaining = self
+            .question_used
+            .checked_sub(slot.offset)
+            .ok_or(Error::Limit)?;
+        shift(
+            self.questions.get_mut(slot.offset..).ok_or(Error::Limit)?,
+            slot.length,
+            remaining,
+        )?;
+        let mut failure = None;
         for other in &mut self.pending {
-            if other.offset >= end && !matches!(other.question, Question::Empty) {
-                other.offset = other.offset.checked_sub(slot.length).ok_or(Error::Limit)?;
+            if failure.is_none()
+                && other.offset >= end
+                && !matches!(other.question, Question::Empty)
+            {
+                match other.offset.checked_sub(slot.length) {
+                    Some(offset) => other.offset = offset,
+                    None => failure = Some(Error::Limit),
+                }
             }
+        }
+        if let Some(error) = failure {
+            return Err(error);
         }
         self.question_used = self
             .question_used
@@ -838,15 +870,22 @@ where
     }
 
     fn cancel(&mut self, id: u32) -> Result<(), Error> {
+        let mut result = Ok(());
         for index in 0..N {
-            let slot = *self.pending.get(index).ok_or(Error::Limit)?;
-            if let Question::Request { channel, .. } = slot.question
-                && channel == id
-            {
-                self.remove_pending(index)?;
+            if result.is_ok() {
+                match self.pending.get(index) {
+                    Some(slot) => {
+                        if let Question::Request { channel, .. } = slot.question
+                            && channel == id
+                        {
+                            result = self.remove_pending(index);
+                        }
+                    }
+                    None => result = Err(Error::Limit),
+                }
             }
         }
-        Ok(())
+        result
     }
 
     fn connection(&mut self) -> Result<(), Error> {
@@ -854,13 +893,15 @@ where
         match message {
             channel::Message::ChannelOpen(open) => {
                 let mut vacant = None;
-                for (i, slot) in self.channels.iter().copied().enumerate() {
-                    if slot.open && slot.peer == open.head.sender {
-                        return Err(Error::Channel);
-                    }
+                let mut duplicate = false;
+                for (i, &slot) in self.channels.iter().enumerate() {
+                    duplicate |= slot.open && slot.peer == open.head.sender;
                     if !slot.open && vacant.is_none() {
                         vacant = Some(i);
                     }
+                }
+                if duplicate {
+                    return Err(Error::Channel);
                 }
                 if let (channel::OpenKind::Session(_), Some(index)) = (open.request, vacant)
                     && open.head.max_packet > 0
@@ -1195,7 +1236,7 @@ where
             | Command::RequestResult { pending, accepted } => {
                 let password = matches!(command, Command::Authenticate { .. });
                 let mut found = None;
-                for (i, slot) in self.pending.iter().copied().enumerate() {
+                for (i, &slot) in self.pending.iter().enumerate() {
                     if slot.id == pending
                         && slot.reported
                         && slot.answer.is_none()
@@ -1274,34 +1315,41 @@ where
         Ok(())
     }
 
+    fn expire(&mut self, index: usize) -> Result<bool, Error> {
+        let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+        if matches!(slot.question, Question::Empty)
+            || slot.answer.is_some()
+            || slot.deadline > self.now
+        {
+            return Ok(false);
+        }
+        match slot.question {
+            Question::Password { .. } => return Err(Error::Timeout),
+            Question::Request { channel, .. } => {
+                if let Some(index) = self.channel(channel) {
+                    self.reset(index)?;
+                }
+            }
+            Question::Empty => {}
+        }
+        if !matches!(
+            self.pending.get(index).ok_or(Error::Limit)?.question,
+            Question::Empty
+        ) {
+            self.remove_pending(index)?;
+        }
+        Ok(true)
+    }
+
     fn tick(&mut self, now: Time) -> Result<bool, Error> {
         self.now = self.now.max(now);
-        let mut did = false;
+        let mut result = Ok(false);
         for index in 0..N {
-            let slot = *self.pending.get(index).ok_or(Error::Limit)?;
-            if !matches!(slot.question, Question::Empty)
-                && slot.answer.is_none()
-                && slot.deadline <= self.now
-            {
-                match slot.question {
-                    Question::Password { .. } => return Err(Error::Timeout),
-                    Question::Request { channel, .. } => {
-                        if let Some(index) = self.channel(channel) {
-                            self.reset(index)?;
-                        }
-                    }
-                    Question::Empty => {}
-                }
-                if !matches!(
-                    self.pending.get(index).ok_or(Error::Limit)?.question,
-                    Question::Empty
-                ) {
-                    self.remove_pending(index)?;
-                }
-                did = true;
+            if let Ok(did) = result {
+                result = self.expire(index).map(|expired| did || expired);
             }
         }
-        Ok(did)
+        result
     }
 
     fn deadline(&self, did: bool, now: Time) -> Option<Time> {
@@ -1309,7 +1357,7 @@ where
             return Some(now);
         }
         let mut deadline = None;
-        for slot in self.pending.iter().copied() {
+        for &slot in self.pending.iter() {
             if !matches!(slot.question, Question::Empty) && slot.answer.is_none() {
                 deadline = Some(match deadline {
                     Some(old) => core::cmp::min(old, slot.deadline),
@@ -1322,10 +1370,10 @@ where
 
     fn answer(&mut self) -> Result<bool, Error> {
         let mut ready = None;
-        for (i, slot) in self.pending.iter().copied().enumerate() {
+        for (i, &slot) in self.pending.iter().enumerate() {
             if slot.answer.is_some() {
                 let mut blocked = false;
-                for older in self.pending.iter().copied() {
+                for &older in self.pending.iter() {
                     let same = match (slot.question, older.question) {
                         (Question::Password { .. }, Question::Password { .. }) => true,
                         (
@@ -1454,98 +1502,106 @@ where
                 if !matches!(self.state, State::Authentication | State::Connection) {
                     return Ok(false);
                 }
-                for _ in 0..N {
-                    if !self.answer()? {
-                        break;
+                let mut attempts = 0;
+                let mut answering = true;
+                let mut result = Ok(());
+                while attempts < N && answering && self.written == 0 && result.is_ok() {
+                    match self.answer() {
+                        Ok(more) => answering = more,
+                        Err(error) => result = Err(error),
                     }
-                    if self.written != 0 {
-                        return Ok(true);
-                    }
+                    attempts = attempts.saturating_add(1);
+                }
+                result?;
+                if self.written != 0 {
+                    return Ok(true);
                 }
                 if self.state != State::Connection {
                     return Ok(false);
                 }
-                for _ in 0..N {
-                    let index = self.wire_cursor;
-                    self.wire_cursor = advance(index, N);
-                    let slot = *self.channels.get(index).ok_or(Error::Channel)?;
-                    if !slot.open {
-                        continue;
-                    }
-                    if slot.confirm {
-                        self.encode::<channel::Message>(
-                            &channel::Message::ChannelOpenConfirmation(
-                                channel::ChannelOpenConfirmation {
-                                    recipient: slot.peer,
-                                    sender: slot.id,
-                                    window: self.window,
-                                    max_packet: self.packet,
-                                    data: Span::EMPTY,
-                                },
-                            ),
-                            &[],
-                        )?;
-                        self.channels.get_mut(index).ok_or(Error::Channel)?.confirm = false;
-                    } else if slot.outgoing != 0 {
-                        let count = slot
-                            .outgoing
-                            .min(usize::try_from(slot.packet).map_err(limit)?)
-                            .min(BUFFER);
-                        let bytes = *self.sending.get(index).ok_or(Error::Channel)?;
-                        self.encode::<channel::Message>(
-                            &channel::Message::Data(channel::Data {
-                                recipient: slot.peer,
-                                data: Span {
-                                    start: 0,
-                                    end: count,
-                                },
-                            }),
-                            &bytes,
-                        )?;
-                        let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
-                        shift(buffer, count, slot.outgoing)?;
-                        self.channels.get_mut(index).ok_or(Error::Channel)?.outgoing =
-                            slot.outgoing.checked_sub(count).ok_or(Error::Limit)?;
-                    } else if slot.emit_eof {
-                        self.encode::<channel::Message>(
-                            &channel::Message::Eof(channel::Channel {
-                                recipient: slot.peer,
-                            }),
-                            &[],
-                        )?;
-                        self.channels.get_mut(index).ok_or(Error::Channel)?.emit_eof = false;
-                    } else if slot.emit_close {
-                        self.encode::<channel::Message>(
-                            &channel::Message::Close(channel::Channel {
-                                recipient: slot.peer,
-                            }),
-                            &[],
-                        )?;
-                        self.channels
-                            .get_mut(index)
-                            .ok_or(Error::Channel)?
-                            .emit_close = false;
-                    } else if slot.adjust != 0 && !slot.sent_close {
-                        self.encode::<channel::Message>(
-                            &channel::Message::WindowAdjust(channel::WindowAdjust {
-                                recipient: slot.peer,
-                                bytes: slot.adjust,
-                            }),
-                            &[],
-                        )?;
-                        let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                        channel.receive =
-                            increase(channel.receive, slot.adjust).ok_or(Error::Window)?;
-                        channel.adjust = 0;
-                    }
-                    if self.written != 0 {
-                        return Ok(true);
-                    }
+                let mut attempts = 0;
+                let mut result = Ok(());
+                while attempts < N && self.written == 0 && result.is_ok() {
+                    result = self.output_channel();
+                    attempts = attempts.saturating_add(1);
                 }
-                return Ok(false);
+                return result.map(|()| self.written != 0);
             }
         }
         Ok(true)
+    }
+
+    fn output_channel(&mut self) -> Result<(), Error> {
+        let index = self.wire_cursor;
+        self.wire_cursor = advance(index, N);
+        let slot = *self.channels.get(index).ok_or(Error::Channel)?;
+        if !slot.open {
+            return Ok(());
+        }
+        if slot.confirm {
+            self.encode::<channel::Message>(
+                &channel::Message::ChannelOpenConfirmation(channel::ChannelOpenConfirmation {
+                    recipient: slot.peer,
+                    sender: slot.id,
+                    window: self.window,
+                    max_packet: self.packet,
+                    data: Span::EMPTY,
+                }),
+                &[],
+            )?;
+            self.channels.get_mut(index).ok_or(Error::Channel)?.confirm = false;
+        } else if slot.outgoing != 0 {
+            let count = slot
+                .outgoing
+                .min(usize::try_from(slot.packet).map_err(limit)?)
+                .min(BUFFER);
+            let bytes = *self.sending.get(index).ok_or(Error::Channel)?;
+            self.encode::<channel::Message>(
+                &channel::Message::Data(channel::Data {
+                    recipient: slot.peer,
+                    data: Span {
+                        start: 0,
+                        end: count,
+                    },
+                }),
+                &bytes,
+            )?;
+            let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
+            shift(buffer, count, slot.outgoing)?;
+            self.channels.get_mut(index).ok_or(Error::Channel)?.outgoing =
+                slot.outgoing.checked_sub(count).ok_or(Error::Limit)?;
+        } else if slot.emit_eof {
+            self.encode::<channel::Message>(
+                &channel::Message::Eof(channel::Channel {
+                    recipient: slot.peer,
+                }),
+                &[],
+            )?;
+            self.channels.get_mut(index).ok_or(Error::Channel)?.emit_eof = false;
+        } else if slot.emit_close {
+            self.encode::<channel::Message>(
+                &channel::Message::Close(channel::Channel {
+                    recipient: slot.peer,
+                }),
+                &[],
+            )?;
+            self.channels
+                .get_mut(index)
+                .ok_or(Error::Channel)?
+                .emit_close = false;
+        } else if slot.adjust != 0 && !slot.sent_close {
+            self.encode::<channel::Message>(
+                &channel::Message::WindowAdjust(channel::WindowAdjust {
+                    recipient: slot.peer,
+                    bytes: slot.adjust,
+                }),
+                &[],
+            )?;
+            let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
+            channel.receive = increase(channel.receive, slot.adjust).ok_or(Error::Window)?;
+            channel.adjust = 0;
+        }
+        Ok(())
     }
 
     fn event(&mut self) -> Result<Option<Event>, Error> {
@@ -1558,7 +1614,7 @@ where
         }
         let mut pending = None;
         let mut oldest = u64::MAX;
-        for (i, slot) in self.pending.iter().copied().enumerate() {
+        for (i, &slot) in self.pending.iter().enumerate() {
             if !matches!(slot.question, Question::Empty) && !slot.reported && slot.id < oldest {
                 pending = Some(i);
                 oldest = slot.id;
@@ -1585,100 +1641,110 @@ where
                 Question::Empty => return Err(Error::State),
             }));
         }
-        for _ in 0..N {
-            let index = self.event_cursor;
-            self.event_cursor = advance(index, N);
-            let slot = *self.channels.get(index).ok_or(Error::Channel)?;
-            if !slot.open {
-                continue;
-            }
-            if slot.opened {
-                self.channels.get_mut(index).ok_or(Error::Channel)?.opened = false;
-                return Ok(Some(Event::Opened { channel: slot.id }));
-            }
-            if !slot.sent_eof && !slot.sent_close {
-                let more = grant(
-                    slot.send,
-                    u32::try_from(slot.outgoing).map_err(limit)?,
-                    slot.credit,
-                    u32::try_from(BUFFER).map_err(limit)?,
-                )
-                .ok_or(Error::Window)?;
-                if more != 0 {
-                    self.channels.get_mut(index).ok_or(Error::Channel)?.credit =
-                        increase(slot.credit, more).ok_or(Error::Window)?;
-                    return Ok(Some(Event::Writable {
-                        channel: slot.id,
-                        more: usize::try_from(more).map_err(limit)?,
-                    }));
-                }
-            }
-            if slot.incoming != 0 && slot.read != 0 {
-                let kinds = self.extended.get(index).ok_or(Error::Channel)?;
-                let flags = self.is_extended.get(index).ok_or(Error::Channel)?;
-                let kind = *kinds.first().ok_or(Error::Limit)?;
-                let flag = *flags.first().ok_or(Error::Limit)?;
-                let extended = if flag { Some(kind) } else { None };
-                let limit = slot.incoming.min(slot.read);
-                let mut count = 0usize;
-                while count < limit
-                    && flags.get(count) == Some(&flag)
-                    && (!flag || kinds.get(count) == Some(&kind))
-                {
-                    count = count.checked_add(1).ok_or(Error::Limit)?;
-                }
-                self.view_pending = None;
-                self.view_len = put(
-                    &mut self.view,
-                    0,
-                    self.received
-                        .get(index)
-                        .ok_or(Error::Channel)?
-                        .get(..count)
-                        .ok_or(Error::Limit)?,
-                )?;
-                shift(
-                    self.received.get_mut(index).ok_or(Error::Channel)?,
-                    count,
-                    slot.incoming,
-                )?;
-                shift(
-                    self.extended.get_mut(index).ok_or(Error::Channel)?,
-                    count,
-                    slot.incoming,
-                )?;
-                shift(
-                    self.is_extended.get_mut(index).ok_or(Error::Channel)?,
-                    count,
-                    slot.incoming,
-                )?;
-                let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                channel.incoming = slot.incoming.checked_sub(count).ok_or(Error::Limit)?;
-                channel.read = slot.read.checked_sub(count).ok_or(Error::Limit)?;
-                if !slot.sent_close {
-                    channel.adjust = increase(
-                        slot.adjust,
-                        u32::try_from(count).map_err(crate::ssh::limit)?,
-                    )
-                    .ok_or(Error::Window)?;
-                }
-                return Ok(Some(Event::Data {
+        let mut attempts = 0;
+        let mut searching = true;
+        let mut result = Ok(None);
+        while attempts < N && searching {
+            result = self.channel_event();
+            searching = matches!(result, Ok(None));
+            attempts = attempts.saturating_add(1);
+        }
+        result
+    }
+
+    fn channel_event(&mut self) -> Result<Option<Event>, Error> {
+        let index = self.event_cursor;
+        self.event_cursor = advance(index, N);
+        let slot = *self.channels.get(index).ok_or(Error::Channel)?;
+        if !slot.open {
+            return Ok(None);
+        }
+        if slot.opened {
+            self.channels.get_mut(index).ok_or(Error::Channel)?.opened = false;
+            return Ok(Some(Event::Opened { channel: slot.id }));
+        }
+        if !slot.sent_eof && !slot.sent_close {
+            let more = grant(
+                slot.send,
+                u32::try_from(slot.outgoing).map_err(limit)?,
+                slot.credit,
+                u32::try_from(BUFFER).map_err(limit)?,
+            )
+            .ok_or(Error::Window)?;
+            if more != 0 {
+                self.channels.get_mut(index).ok_or(Error::Channel)?.credit =
+                    increase(slot.credit, more).ok_or(Error::Window)?;
+                return Ok(Some(Event::Writable {
                     channel: slot.id,
-                    data: Span {
-                        start: 0,
-                        end: count,
-                    },
-                    extended,
+                    more: usize::try_from(more).map_err(limit)?,
                 }));
             }
-            if slot.incoming == 0 && slot.eof {
-                self.channels.get_mut(index).ok_or(Error::Channel)?.eof = false;
-                return Ok(Some(Event::Eof { channel: slot.id }));
+        }
+        if slot.incoming != 0 && slot.read != 0 {
+            let kinds = self.extended.get(index).ok_or(Error::Channel)?;
+            let flags = self.is_extended.get(index).ok_or(Error::Channel)?;
+            let kind = *kinds.first().ok_or(Error::Limit)?;
+            let flag = *flags.first().ok_or(Error::Limit)?;
+            let extended = if flag { Some(kind) } else { None };
+            let limit = slot.incoming.min(slot.read);
+            let mut count = 0usize;
+            while count < limit
+                && flags.get(count) == Some(&flag)
+                && (!flag || kinds.get(count) == Some(&kind))
+            {
+                count = count.saturating_add(1);
             }
-            if slot.incoming == 0 && !slot.eof && slot.closed && !slot.emit_close && !slot.confirm {
-                *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel::EMPTY;
-                return Ok(Some(Event::Closed { channel: slot.id }));
+            self.view_pending = None;
+            self.view_len = put(
+                &mut self.view,
+                0,
+                self.received
+                    .get(index)
+                    .ok_or(Error::Channel)?
+                    .get(..count)
+                    .ok_or(Error::Limit)?,
+            )?;
+            shift(
+                self.received.get_mut(index).ok_or(Error::Channel)?,
+                count,
+                slot.incoming,
+            )?;
+            shift(
+                self.extended.get_mut(index).ok_or(Error::Channel)?,
+                count,
+                slot.incoming,
+            )?;
+            shift(
+                self.is_extended.get_mut(index).ok_or(Error::Channel)?,
+                count,
+                slot.incoming,
+            )?;
+            let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
+            channel.incoming = slot.incoming.checked_sub(count).ok_or(Error::Limit)?;
+            channel.read = slot.read.checked_sub(count).ok_or(Error::Limit)?;
+            if !slot.sent_close {
+                channel.adjust = increase(
+                    slot.adjust,
+                    u32::try_from(count).map_err(crate::ssh::limit)?,
+                )
+                .ok_or(Error::Window)?;
             }
+            return Ok(Some(Event::Data {
+                channel: slot.id,
+                data: Span {
+                    start: 0,
+                    end: count,
+                },
+                extended,
+            }));
+        }
+        if slot.incoming == 0 && slot.eof {
+            self.channels.get_mut(index).ok_or(Error::Channel)?.eof = false;
+            return Ok(Some(Event::Eof { channel: slot.id }));
+        }
+        if slot.incoming == 0 && !slot.eof && slot.closed && !slot.emit_close && !slot.confirm {
+            *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel::EMPTY;
+            return Ok(Some(Event::Closed { channel: slot.id }));
         }
         Ok(None)
     }
@@ -1695,12 +1761,19 @@ fn shift<T: Copy>(buffer: &mut [T], count: usize, length: usize) -> Result<(), E
     if count > length || length > buffer.len() {
         return Err(Error::Limit);
     }
-    for from in count..length {
-        let byte = *buffer.get(from).ok_or(Error::Limit)?;
-        let to = from.checked_sub(count).ok_or(Error::Limit)?;
-        *buffer.get_mut(to).ok_or(Error::Limit)? = byte;
+    let mut from = count;
+    let mut result = Ok(());
+    while from < length && result.is_ok() {
+        match (buffer.get(from).copied(), from.checked_sub(count)) {
+            (Some(byte), Some(to)) => match buffer.get_mut(to) {
+                Some(slot) => *slot = byte,
+                None => result = Err(Error::Limit),
+            },
+            _ => result = Err(Error::Limit),
+        }
+        from = from.saturating_add(1);
     }
-    Ok(())
+    result
 }
 
 impl<K, S, H, A, R, const N: usize> SM<u8> for Server<K, S, H, A, R, N>

@@ -1,8 +1,8 @@
-import FictionetDnsDhcp
+import FictionetProtocols
 import Mathlib.Tactic.IntervalCases
 
 open Aeneas Aeneas.Std Result
-open fictionet_dns_dhcp
+open fictionet_protocols
 
 namespace DnsDhcp
 
@@ -132,6 +132,8 @@ theorem ede_end_total (s : dns_options.ReadEde) :
   all_goals repeat' (first | exact ⟨_, _, rfl⟩ | split)
 
 private def byteSource : fictionet_core.Source (List U8) U8 where
+  ready := fictionet_core.Source.ready.default U8
+  skip := fictionet_core.Source.skip.default U8
   next
     | [] => ok (none, [])
     | byte :: rest => ok (some byte, rest)
