@@ -19,6 +19,12 @@ Sources:
   (B.1), and the ASN.1 module (Appendix C, `DEFINITIONS EXPLICIT TAGS`).
 * RFC 8410: X25519, X448, Ed25519 and Ed448 identifiers (Section 3) and the
   private key format (Section 7, CurvePrivateKey).
+* RFC 4055 Sections 1.2, 3.1 and 3.3, with RFC 5756 Section 2 (which
+  replaces paragraphs of RFC 4055 Section 3 but leaves 3.1 and 3.3 in
+  force): what an id-RSASSA-PSS key means, when its parameters may be
+  absent, and how present key parameters constrain the signatures made with
+  the key. RFC 8446 Section 4.2.3 points to RFC 5756 for the RSASSA-PSS key
+  OID.
 * Referenced by those for the parts they delegate: RFC 5480 Sections 2.1.1,
   2.1.1.1, 2.1.2 and 2.2 (EC algorithm identifiers, named curves, ECPoint),
   RFC 5911 (the `Attribute` type RFC 5958 imports), ITU-T X.690 (BER and
@@ -32,8 +38,8 @@ The formats a Fictionet TLS or SSH stack reads and writes for its keys:
 
 1. OneAsymmetricKey / PrivateKeyInfo, version v1 and v2, for these
    algorithms: rsaEncryption; id-RSASSA-PSS (RFC 8017 A.2.3, with its
-   RSASSA-PSS-params; TLS 1.3 signs with such keys, RFC 8446 Section 4.2.3
-   rsa_pss_pss_*); id-ecPublicKey, id-ecDH and id-ecMQV on the
+   RSASSA-PSS-params present or absent, RFC 4055 Section 3.1; TLS 1.3 signs
+   with such keys, RFC 8446 Section 4.2.3 rsa_pss_pss_*); id-ecPublicKey, id-ecDH and id-ecMQV on the
    named curves secp256r1, secp384r1 and secp521r1; id-X25519, id-X448,
    id-Ed25519 and id-Ed448. Any other algorithm, and an EC algorithm on
    any other named curve, is decoded as opaque key material or rejected
@@ -66,6 +72,27 @@ BER handling a SHOULD: a receiver may reject an inner ECPrivateKey that is
 not DER (`OakMay`), and a generator SHOULD write it in DER
 (`OakRecommended`). The privateKeyAlgorithm parameters (the RSASSA-PSS
 parameters included) are part of the outer encoding and follow its rules.
+
+## Where the sources disagree
+
+Two RSASSA-PSS points, each resolved in one place and explained there.
+
+* Absent id-RSASSA-PSS parameters on a key. RFC 8017 Appendix C: "When
+  id-RSASSA-PSS is used in an AlgorithmIdentifier, the parameters MUST be
+  present and MUST be RSASSA-PSS-params." RFC 4055 Section 3.1: "The
+  parameters may be either absent or present when used as subject public
+  key information. The parameters MUST be present when used in the
+  algorithm identifier associated with a signature value." RFC 4055
+  Section 3.3 gives an absent-parameters key its own meaning (scenario 2,
+  "no parameter validation is needed"), and RFC 5756 Section 2 keeps
+  absence allowed for end-entity keys ("MAY include the RSASSA-PSS-params
+  structure"). RFC 4055 is the Standards Track profile that addresses keys
+  specifically, so the spec follows it: a key's parameters may be absent
+  (`AlgMust`, `KeyMaterial.rsaPss`).
+* The saltLength default. RFC 8017 A.2.3 ASN.1: `saltLength [2] INTEGER
+  DEFAULT 20`; its prose: "For a given hashAlgorithm, the default value of
+  saltLength is the octet length of the hash value." The spec reads an
+  absent saltLength as 20 (`PssParamsTlv`); the reasons are there.
 
 ## Errors
 
@@ -633,7 +660,23 @@ def DefaultComp {α : Type} (r : Rules) (n : Nat) (inner : Tlv → α → Prop) 
 HashAlgorithm DEFAULT sha1, maskGenAlgorithm [1] MaskGenAlgorithm DEFAULT
 mgf1SHA1, saltLength [2] INTEGER DEFAULT 20, trailerField [3] TrailerField
 DEFAULT trailerFieldBC }`, with `TrailerField ::= INTEGER {
-trailerFieldBC(1) }`. The saltLength default is the ASN.1 `DEFAULT 20`. -/
+trailerFieldBC(1) }`.
+
+The saltLength default. RFC 8017 A.2.3 states it twice and the two
+statements disagree: the ASN.1 says `DEFAULT 20`, the prose says "For a
+given hashAlgorithm, the default value of saltLength is the octet length of
+the hash value." The spec reads an absent saltLength as 20, for three
+reasons. (1) An encoding is read through its ASN.1 type: under X.680 a
+component with `DEFAULT` that is left out of the encoding has the default
+value, and that value is one fixed value of the component's type; it cannot
+depend on another field. (2) RFC 4055 Section 3.1, the Standards Track
+profile for these keys, has the same `saltLength [2] INTEGER DEFAULT 20`,
+spells out the all-defaults value as `{sha1Identifier, mgf1SHA1Identifier,
+20, 1}`, and calls the hash length "the recommended value of saltLength",
+not the default. (3) The two readings agree whenever hashAlgorithm is the
+default SHA-1, whose hash is 20 octets; they differ only for an absent
+saltLength next to another hash, and only the ASN.1 reading is a statement
+about the encoding. -/
 def PssParamsTlv (r : Rules) (t : Tlv) (p : PssParams) : Prop :=
   ∃ a b c d, t = .cons .universal 16 (a ++ b ++ c ++ d) ∧
     DefaultComp r 0 AlgIdTlv sha1Default a p.hashAlgorithm ∧
@@ -945,12 +988,14 @@ def AlgMust (r : Rules) (a : AlgId) : Error → Prop
       -- Appendix C (comment on rsaEncryption): "the parameters MUST be
       -- present and MUST be NULL".
       | .rsa => ¬ ∃ p, a.parameters = some p ∧ NullTlv p
-      -- RFC 8017 A.2.3: the parameters "SHALL have a value of type
-      -- RSASSA-PSS-params"; Appendix C: "When id-RSASSA-PSS is used in an
-      -- AlgorithmIdentifier, the parameters MUST be present and MUST be
-      -- RSASSA-PSS-params"; then the rules on each field.
+      -- RFC 4055 Section 3.1: "the parameters MUST employ the
+      -- RSASSA-PSS-params syntax" and, for a key, "may be either absent or
+      -- present" (RFC 8017 Appendix C's "MUST be present" yields to it for
+      -- keys; see the header). RFC 8017 A.2.3: present parameters "SHALL
+      -- have a value of type RSASSA-PSS-params"; then the rules on each
+      -- field.
       | .rsaPss =>
-          (¬ ∃ p pp, a.parameters = some p ∧ PssParamsTlv r p pp) ∨
+          (∃ p, a.parameters = some p ∧ ¬ ∃ pp, PssParamsTlv r p pp) ∨
           (∃ p pp, a.parameters = some p ∧ PssParamsTlv r p pp ∧ PssMust pp .algorithmParameters)
       -- RFC 5480 2.1.1 and 2.1.2: ECParameters "MUST always be present";
       -- only namedCurve; implicitCurve and specifiedCurve "MUST NOT be used".
@@ -1178,10 +1223,11 @@ inductive KeyMaterial
   /-- rsaEncryption: the RSAPrivateKey, and the publicKey field read as an
   RSAPublicKey when present. -/
   | rsa (key : RsaPrivateKey) (publicKey : Option RsaPublicKey)
-  /-- id-RSASSA-PSS: the RSASSA-PSS parameters (defaults applied), the
-  RSAPrivateKey, and the publicKey field read as an RSAPublicKey when
-  present. -/
-  | rsaPss (params : PssParams) (key : RsaPrivateKey) (publicKey : Option RsaPublicKey)
+  /-- id-RSASSA-PSS: the RSASSA-PSS parameters (defaults applied) when the
+  privateKeyAlgorithm carries them, `none` when they are absent (RFC 4055
+  Section 3.1); the RSAPrivateKey; and the publicKey field read as an
+  RSAPublicKey when present. What `params` allows is `KeyMaterial.Permits`. -/
+  | rsaPss (params : Option PssParams) (key : RsaPrivateKey) (publicKey : Option RsaPublicKey)
   /-- An EC algorithm on curve `curve` (from privateKeyAlgorithm), with the
   ECPrivateKey. -/
   | ec (alg : EcAlg) (curve : Curve) (key : EcPrivateKey)
@@ -1207,7 +1253,9 @@ def MaterialOf (r : Rules) (k : RawOak) : KeyMaterial → Prop
       (∃ t, Encodes .ber t k.privateKey ∧ RsaPrivateKeyTlv t key) ∧ RsaPubField k pub
   | .rsaPss params key pub =>
       classify k.privateKeyAlgorithm.algorithm = .rsaPss ∧
-      (∃ p, k.privateKeyAlgorithm.parameters = some p ∧ PssParamsTlv r p params) ∧
+      (match params with
+        | none => k.privateKeyAlgorithm.parameters = none
+        | some pp => ∃ p, k.privateKeyAlgorithm.parameters = some p ∧ PssParamsTlv r p pp) ∧
       (∃ t, Encodes .ber t k.privateKey ∧ RsaPrivateKeyTlv t key) ∧ RsaPubField k pub
   | .ec alg c key =>
       classify k.privateKeyAlgorithm.algorithm = .ec alg ∧ oakOuterCurve k = some c ∧
@@ -1220,6 +1268,59 @@ def MaterialOf (r : Rules) (k : RawOak) : KeyMaterial → Prop
       classify k.privateKeyAlgorithm.algorithm = .unknown ∨
       ((∃ x, classify k.privateKeyAlgorithm.algorithm = .ec x) ∧
         OtherNamedCurve k.privateKeyAlgorithm.parameters)
+
+/-- Two HashAlgorithm values name the same hash: equal, or the same listed
+hash with absent or NULL parameters, which RFC 8017 B.1 makes equivalent
+("implementations MUST accept AlgorithmIdentifier values both without
+parameters and with NULL parameters"; RFC 4055 Section 3.1, MGF1: "an
+(optional) parameter of NULL"). -/
+def HashSame (a b : AlgId) : Prop :=
+  a = b ∨ ∃ d, digestOf a = some d ∧ digestOf b = some d ∧ HashParamsOk a ∧ HashParamsOk b
+
+/-- Two MaskGenAlgorithm values name the same function: equal, or both
+id-mgf1 over the same hash (`HashSame`). -/
+def MgfSame (m n : AlgId) : Prop :=
+  m = n ∨
+  (m.algorithm = oidMgf1 ∧ n.algorithm = oidMgf1 ∧
+    ∃ h h', Mgf1HashOf m h ∧ Mgf1HashOf n h' ∧ HashSame h h')
+
+/-- RFC 4055 Section 3.3 scenario 3: with key parameters `k` present, "all
+parameters in the signature structure algorithm identifier MUST match the
+parameters in the key structure algorithm identifier except the saltLength
+field. The saltLength field in the signature parameters MUST be greater or
+equal to that in the key parameters field." Both sides have their defaults
+applied (RFC 4055 Section 3.1: an absent field and its default value
+explicitly present mean the same). -/
+def PssParamsAllow (k sig : PssParams) : Prop :=
+  HashSame k.hashAlgorithm sig.hashAlgorithm ∧
+  MgfSame k.maskGenAlgorithm sig.maskGenAlgorithm ∧
+  sig.trailerField = k.trailerField ∧
+  k.saltLength ≤ sig.saltLength
+
+/-- A use of an RSA key: an RSASSA-PSS signature with the given parameters
+(defaults applied), or any other RSA scheme (RSAES-OAEP, RSAES-PKCS1-v1_5,
+RSASSA-PKCS1-v1_5). -/
+inductive RsaUse
+  | pssSignature (sig : PssParams)
+  | otherScheme
+
+/-- What a key's algorithm identifier allows it to be used for.
+RFC 4055 Section 1.2: rsaEncryption is used "when the RSA private key owner
+does not wish to limit the use of the public key", and id-RSASSA-PSS when the
+owner "wishes to limit the use of the public key exclusively to RSASSA-PSS";
+RFC 5958 Section 2: privateKeyAlgorithm "identifies the private-key
+algorithm", so the same identifier states the same limit on the key pair.
+RFC 4055 Section 3.3: for an rsaEncryption key (scenario 1) and an
+id-RSASSA-PSS key without parameters (scenario 2) "no parameter validation is
+needed"; for an id-RSASSA-PSS key with parameters (scenario 3) every
+signature's parameters must satisfy `PssParamsAllow`. A non-RSA key allows no
+RSA use. -/
+def KeyMaterial.Permits : KeyMaterial → RsaUse → Prop
+  | .rsa _ _, _ => True
+  | .rsaPss none _ _, .pssSignature _ => True
+  | .rsaPss (some k) _ _, .pssSignature sig => PssParamsAllow k sig
+  | .rsaPss _ _ _, .otherScheme => False
+  | _, _ => False
 
 /-- A OneAsymmetricKey: its fields and the key they carry. -/
 structure OneAsymmetricKey where
@@ -1409,7 +1510,7 @@ def OakRecommended (r : Rules) (v : OneAsymmetricKey) : Prop :=
   ((∃ x, classify v.raw.privateKeyAlgorithm.algorithm = .ec x) →
     ∃ t key, Encodes .der t v.raw.privateKey ∧ EcPrivateKeyTlv .der t key ∧
       key.publicKey ≠ none) ∧
-  ∀ params key pub, v.material = .rsaPss params key pub → PssRecommended params
+  ∀ params key pub, v.material = .rsaPss (some params) key pub → PssRecommended params
 
 /-- RFC 5915 Sections 3 and 4 for a stand-alone ECPrivateKey. -/
 def EcRecommended (r : Rules) (v : EcKeyValue) : Prop :=
