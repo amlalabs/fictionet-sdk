@@ -34,7 +34,8 @@ described below. A contract names what must be proved, not a completed proof.
 | 1122 3.2.1.8(e) | When Timestamp options are processed, record the destination timestamp where possible using permitted encoding | `reflectOption4`, `echoOptions4` (nonstandard clock with high bit set) |
 | 1122 3.2.2 | Silently discard unknown ICMP types; preserve quotes unchanged and use their protocol for transport delivery | `ValidIcmp`, `Dispatch4.icmpBad`, `quotedProtocol4`, `reportReceived`, `TransportError` |
 | 1122 3.2.2 | No ICMP error about an error, broadcast/multicast, link broadcast, noninitial fragment or nonspecific source | `mayReport4`, `Machine.report`, `ErrorAction` |
-| 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Pass received Destination Unreachable, Time Exceeded and Parameter Problem to transport; accept Port Unreachable for an IP Echo | `IcmpAction`, `reportReceived`, `TransportError`; interpretation of transient errors belongs to transport |
+| 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Pass received Destination Unreachable, Time Exceeded and Parameter Problem to transport | `IcmpAction`, `reportReceived`, `TransportError` |
+| 1122 3.2.2.1 | Report Port Unreachable to the transport, which must accept it even with its own mechanism (e.g. TCP); Net, Host and Bad Source Route unreachables are only a hint, never proof of a dead gateway (3.3.1) | `reportReceived` (every code reaches the quoted protocol as `TransportError`; its effect leaves `failed` unchanged), `Machine.markFailed` (reached only from `Transition.adviseNegative`) |
 | 1122 3.2.2.2 | Accept host/network Redirects and update route cache after validation | `IcmpAction`, `RedirectValid`, `Machine.redirect`, `Transition.redirectBad` |
 | 1122 3.2.2.6 | Implement Echo responder; select specific destination source, preserve ID, sequence and data, or truncate when IPv4 fragmentation is unavailable | `IcmpAction`, `echoReply4`, `SpecDest` |
 | 1122 3.2.2.6 | Reverse source route in Echo Reply; pass Echo Reply to ICMP user | `returnRoute4`, `echoOptions4`, `IcmpAction` |
@@ -90,7 +91,8 @@ described below. A contract names what must be proved, not a completed proof.
 | 4861 8.3 | Hosts never originate Redirects | `ErrorAction`, `errorMessage` (no Redirect originator) |
 | 6980 5 | Never fragment originated ND; discard received ND carrying any Fragment header, including atomic | `Transition.sendFragments6`, `ValidNeighbor` |
 | 4302 2.4; 4303 2.1 | Select an SA using SPI/protocol/destination, optionally source; discard missing SA | `IpsecSa.matches`, `IpsecSelect`, `IpsecReceive` |
-| 4303 2.6 | Generate dummy packets with Next Header 59 and all mandatory ESP fields | `FictionetSpec.Ip.EspEncodes`, `FictionetSpec.Ip.EspPlaintextEncodes`, `IpsecServiceContract.sends_when_possible`; dummy sealing capability and SA-dependent ICV are premises of `IpsecTransforms.sealPacket` |
+| 4303 2.6 | Generate dummy packets with Next Header 59 and all mandatory ESP fields | `FictionetSpec.Ip.EspEncodes`, `FictionetSpec.Ip.EspPlaintextEncodes`, `IpsecServiceContract.sends_dummy`, `IpsecServiceContract.sends`, `IpsecSend` |
+| 8200 4.2; 4302 3.3.3.1.2.2 | AH verification treats the data of IPv6 options that may change en route as zero-valued octets | `IpsecServiceContract.ah_zeroes_mutable_options`, `Delivery.ahZeroMutableOptions` |
 | 4303 2.6 | Discard received ESP dummy packets without indicating an error, including tunnel SAs | `IpsecOpenResult`, `IpsecReceive`, `IpsecCleartext.discard` |
 | 4302 3.3.2; 4303 3.3.3 | Sequence starts at one; no wrap with replay enabled; replace SA before exhaustion; authenticate before fragmentation | `IpsecSa.Initial`, `IpsecSend`, `IpsecServiceContract` |
 | 4302 3.4.1; 4303 3.4.1 | Reassemble before security; verify before releasing clear contents | `Dispatch4`, `Dispatch6`, `IpsecReceive`, `IpsecCleartext` |
@@ -2984,6 +2986,13 @@ structure IpsecTransforms where
   openPacket : Nat → Nat → Delivery → Option (Nat × List UInt8)
   sealPacket : Nat → Nat → Nat → List UInt8 → Option (List UInt8)
 
+/-- An IPv6 delivery as AH verifies it: in its header chain and its invoking
+packet, the data of every option that may change en route is zeros (RFC 8200
+4.2; RFC 4302 3.3.3.1.2.2). -/
+def Delivery.ahZeroMutableOptions (d : Delivery) : Delivery :=
+  { d with header := FictionetSpec.Ip.ahZeroMutableOptions d.header,
+           invoking := FictionetSpec.Ip.ahZeroMutableOptions d.invoking }
+
 def IpsecSequenceFits (a : IpsecSa) (d : Delivery) (sequence : Nat) : Prop :=
   sequence < (if a.esn then 2^64 else 2^32) ∧
   sequence % 2^32 = field32 d.payload (if d.protocol = 51 then 8 else 4) ∧
@@ -3064,6 +3073,20 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
     IpsecSend crypto a after nh data sealed
   sends_when_possible : ∀ a nh data, (∃ after sealed, IpsecSend crypto a after nh data sealed) →
     ∃ result, send a nh data = some result
+  /-- RFC 8200 4.2: "for any option whose data may change en route, its entire
+  Option Data field must be treated as zero-valued octets when computing or
+  verifying the packet's authenticating value" (RFC 4302 3.3.3.1.2.2). AH
+  verification of an IPv6 packet gives the result it gives with that data
+  zeroed, so it cannot depend on the data. `sealPacket` takes no IP header. -/
+  ah_zeroes_mutable_options : ∀ id sequence d, d.ipv6 = true → d.protocol = 51 →
+    crypto.openPacket id sequence d = crypto.openPacket id sequence d.ahZeroMutableOptions
+  /-- RFC 4303 2.6: "A transmitter MUST be capable of generating dummy packets
+  marked with this value in the next protocol field". Every outbound ESP SA that
+  may still send seals a packet with Next Header 59; through `sends` it is an
+  `IpsecSend`, so `crypto.sealPacket` returns it. -/
+  sends_dummy : ∀ a, a.Valid → a.inbound = false → a.protocol = 50 →
+    (a.replay = true → a.sent + 1 < (if a.esn then 2^64 else 2^32)) →
+    ∃ data result, send a 59 data = some result
 
 /-! ## Obligations for an implementation -/
 
@@ -3434,6 +3457,35 @@ configuration even before a packet can update its window. -/
 example (a : IpsecSa) :
     ¬ IpsecSa.Valid { a with protocol := 50, replay := true, integrity := false } := by
   simp [IpsecSa.Valid]
+
+/-- RFC 4303 section 2.6: under the service contract, the transform seals a
+dummy packet (Next Header 59) for every outbound ESP SA that may still send,
+with the SA's SPI and next sequence number. -/
+example (crypto : IpsecTransforms) install receive send
+    (contract : IpsecServiceContract crypto install receive send) (a : IpsecSa)
+    (valid : a.Valid) (outbound : a.inbound = false) (esp : a.protocol = 50)
+    (room : a.replay = true → a.sent + 1 < (if a.esn then 2^64 else 2^32)) :
+    ∃ data sealed, crypto.sealPacket a.id (a.sent + 1) 59 data = some sealed ∧
+      field32 sealed 4 = (a.sent + 1) % 2^32 := by
+  obtain ⟨data, ⟨after, sealed⟩, sent⟩ := contract.sends_dummy a valid outbound esp room
+  obtain ⟨-, -, -, sealedOk, -, sequenceOk, -⟩ := contract.sends a 59 data after sealed sent
+  exact ⟨data, sealed, sealedOk, by simpa [esp] using sequenceOk⟩
+
+/-- RFC 1122 section 3.2.2.1: a received Destination Unreachable, whatever its
+code, is never proof of a dead gateway. Reporting it leaves the failed-gateway
+list as it was; only `Transition.adviseNegative` adds to it. -/
+example (cfg : Config) (s : Machine) (c : Control) :
+    ((reportReceived cfg s c).apply s).failed = s.failed := by
+  simp only [reportReceived]
+  split <;> simp [IcmpEffect.apply]
+
+/-- RFC 1122 section 3.2.2.1: a Port Unreachable whose quote names its
+protocol reaches the transport as a `TransportError`. -/
+example (cfg : Config) (s : Machine) (c : Control) (p position : Nat)
+    (v4 : c.ipv6 = false) (quoted : quotedProtocol4 (errorQuote c) = some (p, position)) :
+    .transportError ⟨c, p, (errorQuote c).take position, (errorQuote c).drop position,
+      .v4 (icmp4Message c.bytes)⟩ ∈ (reportReceived cfg s c).output := by
+  simp [reportReceived, v4, quoted]
 
 def local6 : List UInt8 := [32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
 
