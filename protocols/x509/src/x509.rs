@@ -1371,6 +1371,69 @@ impl Get {
         }
         Ok(())
     }
+    /// The kind and slot of a child with this tag, as its parent (or, at the
+    /// top, the root) accepts it.
+    fn child(&mut self, parent_index: Option<usize>, tag: Tag) -> Result<(Kind, usize), Error> {
+        let Some(index) = parent_index else {
+            if !accepts(self.root, tag, false) {
+                return Err(Error::Shape);
+            }
+            return Ok((self.root, 0));
+        };
+        let Some(parent) = self.frames.get_mut(index) else {
+            return Err(Error::Shape);
+        };
+        parent.step(Now(0), &mut fictionet_core::FromIter(core::iter::once(tag)));
+        parent.next().ok_or(Error::Shape)?
+    }
+    fn kind_and_slot(&self, index: Option<usize>) -> Option<(Kind, usize)> {
+        let frame = self.frames.get(index?)?;
+        Some((frame.kind, frame.slot))
+    }
+    /// A distribution point's CRL issuer names may only be directory names.
+    fn check_issuer_name(
+        &self,
+        kind: Kind,
+        tag: Tag,
+        parent: Option<(Kind, usize)>,
+        depth: usize,
+    ) -> Result<(), Error> {
+        if kind != Kind::GeneralName {
+            return Ok(());
+        }
+        let Some((Kind::GeneralNames, 2)) = parent else {
+            return Ok(());
+        };
+        let Some(grandparent) = self.kind_and_slot(depth.checked_sub(2)) else {
+            return Ok(());
+        };
+        if (grandparent.0 == Kind::DistributionPoint) & (tag != Tag::context(4).as_constructed()) {
+            return Err(Error::Value);
+        }
+        Ok(())
+    }
+    /// A CRL's extensions need version 2: every TBSCertList above them must say so.
+    fn open_extensions(&mut self, kind: Kind, depth: usize) -> Result<(), Error> {
+        if kind != Kind::Extensions {
+            return Ok(());
+        }
+        self.id_count = 0;
+        let mut index = 0usize;
+        let mut result = Ok(());
+        while index < depth && result.is_ok() {
+            let frame = self
+                .frames
+                .get(index)
+                .map(|frame| (frame.kind, frame.flags));
+            result = match frame {
+                Some((Kind::TbsCertList, flags)) if flags & 3 != 1 => Err(Error::Version),
+                Some(_) => Ok(()),
+                None => Err(Error::Shape),
+            };
+            index = index.saturating_add(1);
+        }
+        result
+    }
     fn open(
         &mut self,
         header: Header,
@@ -1384,54 +1447,11 @@ impl Get {
             return Err(Error::Shape);
         };
         let parent_index = depth.checked_sub(1);
-        let (kind, slot) = if let Some(index) = parent_index {
-            let Some(parent) = self.frames.get_mut(index) else {
-                return Err(Error::Shape);
-            };
-            {
-                parent.step(
-                    Now(0),
-                    &mut fictionet_core::FromIter(core::iter::once(header.tag)),
-                );
-                parent.next().ok_or(Error::Shape)??
-            }
-        } else {
-            if !accepts(self.root, header.tag, false) {
-                return Err(Error::Shape);
-            }
-            (self.root, 0)
-        };
-        let parent = match parent_index {
-            Some(index) => self
-                .frames
-                .get(index)
-                .map(|parent| (parent.kind, parent.slot)),
-            None => None,
-        };
-        let issuer_names = matches!(parent, Some((Kind::GeneralNames, 2)));
-        let distribution_point = match depth.checked_sub(2) {
-            Some(index) => match self.frames.get(index) {
-                Some(parent) => parent.kind == Kind::DistributionPoint,
-                None => false,
-            },
-            None => false,
-        };
-        if kind == Kind::GeneralName
-            && issuer_names
-            && distribution_point
-            && header.tag != Tag::context(4).as_constructed()
-        {
-            return Err(Error::Value);
-        }
+        let (kind, slot) = self.child(parent_index, header.tag)?;
+        let parent = self.kind_and_slot(parent_index);
+        self.check_issuer_name(kind, header.tag, parent, depth)?;
         let end = span.end.checked_add(length).ok_or(Error::Limit)?;
-        if depth == 0
-            && end
-                > if matches!(kind, Kind::Certificate | Kind::TbsCertificate) {
-                    MAX_CERT
-                } else {
-                    MAX_CRL
-                }
-        {
+        if (depth == 0) & (end > max_length(kind)) {
             return Err(Error::Limit);
         }
         let next_frame = Frame {
@@ -1455,24 +1475,7 @@ impl Get {
             *frame = next_frame;
         }
         self.depth = depth.checked_add(1).ok_or(Error::Limit)?;
-        if kind == Kind::Extensions {
-            self.id_count = 0;
-            let mut index = 0usize;
-            let mut result = Ok(());
-            while index < depth && result.is_ok() {
-                let frame = self
-                    .frames
-                    .get(index)
-                    .map(|frame| (frame.kind, frame.flags));
-                result = match frame {
-                    Some((Kind::TbsCertList, flags)) if flags & 3 != 1 => Err(Error::Version),
-                    Some(_) => Ok(()),
-                    None => Err(Error::Shape),
-                };
-                index = index.saturating_add(1);
-            }
-            result?;
-        }
+        self.open_extensions(kind, depth)?;
         if !header.tag.constructed {
             self.length = 0;
             self.first = 0;
@@ -1498,6 +1501,25 @@ impl Get {
             .frames
             .get(self.depth.checked_sub(1).ok_or(Error::Shape)?)
             .ok_or(Error::Shape)?;
+        let (kind, number) = (frame.kind, frame.tag.number);
+        self.keep_byte(byte);
+        match kind {
+            Kind::Oid => {
+                self.number = self
+                    .number
+                    .and_then(|n| n.checked_mul(256))
+                    .and_then(|n| n.checked_add(u128::from(byte)));
+            }
+            Kind::GeneralName => self.general_name_byte(number, byte)?,
+            Kind::KeyUsage | Kind::ReasonFlags => self.bits_byte(byte),
+            Kind::Time => self.year_byte(byte)?,
+            _ => {}
+        }
+        self.length = self.length.checked_add(1).ok_or(Error::Limit)?;
+        Ok(kind)
+    }
+    /// Keeps the first, second and last contents bytes.
+    fn keep_byte(&mut self, byte: u8) {
         if self.length == 0 {
             self.first = byte;
         }
@@ -1505,58 +1527,61 @@ impl Get {
             self.second = byte;
         }
         self.last = byte;
-        if frame.kind == Kind::Oid {
-            self.number = self
-                .number
-                .and_then(|n| n.checked_mul(256))
-                .and_then(|n| n.checked_add(u128::from(byte)));
-        }
-        if frame.kind == Kind::GeneralName && frame.tag.number == 8 {
-            if self.length >= asn1::MAX_OID_LEN || !self.oid_continued && byte == 128 {
-                return Err(Error::Value);
+    }
+    fn general_name_byte(&mut self, number: u32, byte: u8) -> Result<(), Error> {
+        match number {
+            8 => return self.registered_id_byte(byte),
+            1 | 2 => self.ascii &= byte.is_ascii(),
+            6 => {
+                self.ascii &= byte.is_ascii();
+                self.uri = uri_state(self.uri, byte);
             }
-            self.oid_arc = self
-                .oid_arc
-                .checked_mul(128)
-                .and_then(|n| n.checked_add(u128::from(byte & 127)))
-                .ok_or(Error::Value)?;
-            self.oid_continued = byte & 128 != 0;
-            if !self.oid_continued {
-                self.oid_arc = 0;
-            }
+            _ => {}
         }
-        if matches!(frame.kind, Kind::KeyUsage | Kind::ReasonFlags) {
-            if self.length > 0 {
-                self.nonzero |= byte != 0;
-            }
-            if self.length > 2 {
-                self.bits_past_limit |= byte != 0;
-            }
+        Ok(())
+    }
+    /// One byte of a registeredID name's OID: base-128 arcs, minimally encoded.
+    fn registered_id_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.length >= asn1::MAX_OID_LEN {
+            return Err(Error::Value);
         }
-        if frame.kind == Kind::Time && self.length < 4 {
-            if !byte.is_ascii_digit() {
-                return Err(Error::Value);
-            }
-            self.year = self
-                .year
-                .checked_mul(10)
-                .and_then(|n| n.checked_add(u32::from(byte.saturating_sub(b'0'))))
-                .ok_or(Error::Value)?;
+        if !self.oid_continued & (byte == 128) {
+            return Err(Error::Value);
         }
-        if frame.kind == Kind::GeneralName && matches!(frame.tag.number, 1 | 2 | 6) {
-            self.ascii &= byte.is_ascii();
+        self.oid_arc = self
+            .oid_arc
+            .checked_mul(128)
+            .and_then(|n| n.checked_add(u128::from(byte & 127)))
+            .ok_or(Error::Value)?;
+        self.oid_continued = byte & 128 != 0;
+        if !self.oid_continued {
+            self.oid_arc = 0;
         }
-        if frame.kind == Kind::GeneralName && frame.tag.number == 6 {
-            self.uri = match (self.uri, byte) {
-                (0, b) if b.is_ascii_alphabetic() => 1,
-                (1, b':') => 2,
-                (1, b) if b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.') => 1,
-                (2 | 3, _) => 3,
-                _ => 4,
-            };
+        Ok(())
+    }
+    /// Notes nonzero bits in a KeyUsage or ReasonFlags BIT STRING.
+    fn bits_byte(&mut self, byte: u8) {
+        if self.length > 0 {
+            self.nonzero |= byte != 0;
         }
-        self.length = self.length.checked_add(1).ok_or(Error::Limit)?;
-        Ok(frame.kind)
+        if self.length > 2 {
+            self.bits_past_limit |= byte != 0;
+        }
+    }
+    /// The first four bytes of a time are the year's digits.
+    fn year_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.length >= 4 {
+            return Ok(());
+        }
+        if !byte.is_ascii_digit() {
+            return Err(Error::Value);
+        }
+        self.year = self
+            .year
+            .checked_mul(10)
+            .and_then(|n| n.checked_add(u32::from(byte.saturating_sub(b'0'))))
+            .ok_or(Error::Value)?;
+        Ok(())
     }
     fn is_oid<const N: usize>(length: usize, value: Option<u128>, bytes: [u8; N]) -> bool {
         let mut number = Some(0u128);
@@ -1576,142 +1601,235 @@ impl Get {
     fn primitive_check(&mut self, frame: Frame) -> Result<(), Error> {
         use Kind::*;
         let parent_index = self.depth.checked_sub(2);
-        let p = match parent_index {
-            Some(index) => self.frames.get(index).map(|parent| parent.kind),
-            None => None,
-        };
+        let p = self.kind_and_slot(parent_index).map(|(kind, _)| kind);
         match frame.kind {
-            Version => {
-                if self.length != 1
-                    || self.first > 2
-                    || p == Some(ExplicitVersion) && self.first == 0
-                {
-                    return Err(Error::Version);
+            Version => self.version_check(p),
+            Oid => self.oid_check(frame, p, parent_index),
+            Boolean => self.boolean_check(p, parent_index),
+            Integer => self.integer_check(frame, p),
+            CrlNumber => {
+                if self.first & 128 != 0 {
+                    return Err(Error::Value);
                 }
-                let mut index = 0usize;
-                let mut result = Ok(());
-                while index < self.depth.saturating_sub(1) && result.is_ok() {
-                    match self.frames.get_mut(index) {
-                        Some(ancestor) => {
-                            if ancestor.kind == TbsCertificate {
-                                ancestor.flags = (ancestor.flags & !3) | self.first;
-                            }
-                            if ancestor.kind == TbsCertList {
-                                if self.first != 1 {
-                                    result = Err(Error::Version);
-                                } else {
-                                    ancestor.flags |= 1;
-                                }
-                            }
+                Ok(())
+            }
+            CrlReason => {
+                if self.length != 1 {
+                    return Err(Error::Value);
+                }
+                if !matches!(self.first, 0..=6 | 8..=10) {
+                    return Err(Error::Value);
+                }
+                Ok(())
+            }
+            Time => self.time_check(frame),
+            Bits | KeyUsage | ReasonFlags => self.bits_check(frame),
+            GeneralName => self.general_name_check(frame),
+            _ => Ok(()),
+        }
+    }
+    fn version_check(&mut self, p: Option<Kind>) -> Result<(), Error> {
+        use Kind::*;
+        if self.length != 1 {
+            return Err(Error::Version);
+        }
+        if self.first > 2 {
+            return Err(Error::Version);
+        }
+        if (p == Some(ExplicitVersion)) & (self.first == 0) {
+            return Err(Error::Version);
+        }
+        let mut index = 0usize;
+        let mut result = Ok(());
+        while index < self.depth.saturating_sub(1) && result.is_ok() {
+            match self.frames.get_mut(index) {
+                Some(ancestor) => {
+                    if ancestor.kind == TbsCertificate {
+                        ancestor.flags = (ancestor.flags & !3) | self.first;
+                    }
+                    if ancestor.kind == TbsCertList {
+                        if self.first != 1 {
+                            result = Err(Error::Version);
+                        } else {
+                            ancestor.flags |= 1;
                         }
-                        None => result = Err(Error::Shape),
                     }
-                    index = index.saturating_add(1);
                 }
-                result?;
+                None => result = Err(Error::Shape),
             }
-            Oid if matches!(p, Some(AlgorithmIdentifier | Extension)) => {
-                let flags = if Self::is_oid(self.length, self.number, ED25519_BYTES)
-                    || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA256_BYTES)
-                    || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA384_BYTES)
-                {
-                    1
-                } else if Self::is_oid(self.length, self.number, EC_PUBLIC_KEY_BYTES) {
-                    2
-                } else {
-                    0
-                };
-                let alternative_names =
-                    Self::is_oid(self.length, self.number, SUBJECT_ALT_NAME_BYTES);
-                let index = parent_index.ok_or(Error::Shape)?;
-                let Some(parent) = self.frames.get_mut(index) else {
-                    return Err(Error::Shape);
-                };
-                if p == Some(AlgorithmIdentifier) && frame.slot == 0 {
-                    parent.flags = flags;
-                }
-                if p == Some(Extension) {
-                    if alternative_names {
-                        parent.flags |= 1;
-                    }
-                    let Some(slot) = self.ids.get_mut(self.id_count) else {
-                        return Err(Error::Limit);
-                    };
-                    *slot = frame.body;
-                    self.id_count = self.id_count.checked_add(1).ok_or(Error::Limit)?;
-                    self.compare_ids = true;
-                }
+            index = index.saturating_add(1);
+        }
+        result
+    }
+    fn oid_check(
+        &mut self,
+        frame: Frame,
+        p: Option<Kind>,
+        parent_index: Option<usize>,
+    ) -> Result<(), Error> {
+        if !matches!(p, Some(Kind::AlgorithmIdentifier | Kind::Extension)) {
+            return Ok(());
+        }
+        let flags = self.signature_flags();
+        let alternative_names = Self::is_oid(self.length, self.number, SUBJECT_ALT_NAME_BYTES);
+        let index = parent_index.ok_or(Error::Shape)?;
+        let Some(parent) = self.frames.get_mut(index) else {
+            return Err(Error::Shape);
+        };
+        if p == Some(Kind::Extension) {
+            if alternative_names {
+                parent.flags |= 1;
             }
-            Boolean => {
-                if self.first == 0 && matches!(p, Some(Extension | BasicConstraints)) {
+            return self.keep_extension_id(frame.body);
+        }
+        if frame.slot == 0 {
+            parent.flags = flags;
+        }
+        Ok(())
+    }
+    /// 1 for a signature algorithm with no parameters, 2 for an EC public key.
+    fn signature_flags(&self) -> u8 {
+        if Self::is_oid(self.length, self.number, ED25519_BYTES) {
+            return 1;
+        }
+        if Self::is_oid(self.length, self.number, ECDSA_WITH_SHA256_BYTES) {
+            return 1;
+        }
+        if Self::is_oid(self.length, self.number, ECDSA_WITH_SHA384_BYTES) {
+            return 1;
+        }
+        if Self::is_oid(self.length, self.number, EC_PUBLIC_KEY_BYTES) {
+            return 2;
+        }
+        0
+    }
+    /// Keeps where an extension's identifier is, to check they are unique.
+    fn keep_extension_id(&mut self, body: Span) -> Result<(), Error> {
+        let Some(slot) = self.ids.get_mut(self.id_count) else {
+            return Err(Error::Limit);
+        };
+        *slot = body;
+        self.id_count = self.id_count.checked_add(1).ok_or(Error::Limit)?;
+        self.compare_ids = true;
+        Ok(())
+    }
+    fn boolean_check(&mut self, p: Option<Kind>, parent_index: Option<usize>) -> Result<(), Error> {
+        let default_written = matches!(p, Some(Kind::Extension | Kind::BasicConstraints));
+        if (self.first == 0) & default_written {
+            return Err(Error::Value);
+        }
+        if self.first == 0 {
+            return Ok(());
+        }
+        let index = parent_index.ok_or(Error::Shape)?;
+        let Some(parent) = self.frames.get_mut(index) else {
+            return Err(Error::Shape);
+        };
+        parent.flags |= if p == Some(Kind::Extension) { 2 } else { 1 };
+        Ok(())
+    }
+    fn integer_check(&self, frame: Frame, p: Option<Kind>) -> Result<(), Error> {
+        let out_of_range =
+            (self.first & 128 != 0) | (self.length > 9) | ((self.length == 9) & (self.first != 0));
+        if (p == Some(Kind::BasicConstraints)) & out_of_range {
+            return Err(Error::Value);
+        }
+        if frame.tag.class != Class::ContextSpecific {
+            return Ok(());
+        }
+        if self.length == 0 {
+            return Err(Error::Value);
+        }
+        let positive_padding = (self.first == 0) & (self.second & 128 == 0);
+        let negative_padding = (self.first == 255) & (self.second & 128 != 0);
+        if (self.length > 1) & (positive_padding | negative_padding) {
+            return Err(Error::Value);
+        }
+        Ok(())
+    }
+    fn time_check(&self, frame: Frame) -> Result<(), Error> {
+        if self.last != b'Z' {
+            return Err(Error::Value);
+        }
+        if (frame.tag == Tag::UTC_TIME) & (self.length != 13) {
+            return Err(Error::Value);
+        }
+        if (frame.tag == Tag::GENERALIZED_TIME) & ((self.length != 15) | (self.year < 2050)) {
+            return Err(Error::Value);
+        }
+        Ok(())
+    }
+    fn bits_check(&self, frame: Frame) -> Result<(), Error> {
+        if self.length == 0 {
+            return Err(Error::Value);
+        }
+        if self.first > 7 {
+            return Err(Error::Value);
+        }
+        if (self.length == 1) & (self.first != 0) {
+            return Err(Error::Value);
+        }
+        let mask = u8::MAX
+            .checked_shr(8u32.saturating_sub(u32::from(self.first)))
+            .unwrap_or(0);
+        if (self.length > 1) & (self.last & mask != 0) {
+            return Err(Error::Value);
+        }
+        if (frame.kind == Kind::KeyUsage) & !self.nonzero {
+            return Err(Error::Value);
+        }
+        if frame.kind == Kind::Bits {
+            return Ok(());
+        }
+        if self.bits_past_limit {
+            return Err(Error::Value);
+        }
+        if self.length <= 1 {
+            return Ok(());
+        }
+        if self.last == 0 {
+            return Err(Error::Value);
+        }
+        if u32::from(self.first) != self.last.trailing_zeros() {
+            return Err(Error::Value);
+        }
+        Ok(())
+    }
+    fn general_name_check(&self, frame: Frame) -> Result<(), Error> {
+        match frame.tag.number {
+            1 => self.ascii_name_check(),
+            2 => {
+                self.ascii_name_check()?;
+                if (self.length == 1) & (self.first == b' ') {
                     return Err(Error::Value);
                 }
-                if self.first != 0 {
-                    let index = parent_index.ok_or(Error::Shape)?;
-                    let Some(parent) = self.frames.get_mut(index) else {
-                        return Err(Error::Shape);
-                    };
-                    parent.flags |= if p == Some(Extension) { 2 } else { 1 };
-                }
+                Ok(())
             }
-            Integer
-                if p == Some(BasicConstraints)
-                    && (self.first & 128 != 0
-                        || self.length > 9
-                        || self.length == 9 && self.first != 0) =>
-            {
-                return Err(Error::Value);
-            }
-            CrlNumber if self.first & 128 != 0 => return Err(Error::Value),
-            CrlReason if self.length != 1 || !matches!(self.first, 0..=6 | 8..=10) => {
-                return Err(Error::Value);
-            }
-            Time if self.last != b'Z'
-                || frame.tag == Tag::UTC_TIME && self.length != 13
-                || frame.tag == Tag::GENERALIZED_TIME
-                    && (self.length != 15 || self.year < 2050) =>
-            {
-                return Err(Error::Value);
-            }
-            Bits | KeyUsage | ReasonFlags => {
-                if self.length == 0 || self.first > 7 || self.length == 1 && self.first != 0 {
+            6 => {
+                self.ascii_name_check()?;
+                if self.uri != 3 {
                     return Err(Error::Value);
                 }
-                let mask = u8::MAX
-                    .checked_shr(8u32.saturating_sub(u32::from(self.first)))
-                    .unwrap_or(0);
-                if self.length > 1 && self.last & mask != 0
-                    || frame.kind == KeyUsage && !self.nonzero
-                {
+                Ok(())
+            }
+            7 => {
+                if !matches!(self.length, 4 | 16) {
                     return Err(Error::Value);
                 }
-                if matches!(frame.kind, KeyUsage | ReasonFlags)
-                    && (self.bits_past_limit
-                        || self.length > 1
-                            && (self.last == 0
-                                || u32::from(self.first) != self.last.trailing_zeros()))
-                {
+                Ok(())
+            }
+            8 => {
+                if (self.length == 0) | self.oid_continued {
                     return Err(Error::Value);
                 }
+                Ok(())
             }
-            GeneralName => match frame.tag.number {
-                1 | 2 | 6 if self.length == 0 || !self.ascii => return Err(Error::Value),
-                2 if self.length == 1 && self.first == b' ' => return Err(Error::Value),
-                6 if self.uri != 3 => return Err(Error::Value),
-                7 if !matches!(self.length, 4 | 16) => return Err(Error::Value),
-                8 if self.length == 0 || self.oid_continued => return Err(Error::Value),
-                _ => {}
-            },
-            Integer
-                if frame.tag.class == Class::ContextSpecific
-                    && (self.length == 0
-                        || self.length > 1
-                            && (self.first == 0 && self.second & 128 == 0
-                                || self.first == 255 && self.second & 128 != 0)) =>
-            {
-                return Err(Error::Value);
-            }
-            _ => {}
+            _ => Ok(()),
+        }
+    }
+    fn ascii_name_check(&self) -> Result<(), Error> {
+        if (self.length == 0) | !self.ascii {
+            return Err(Error::Value);
         }
         Ok(())
     }
@@ -1721,59 +1839,73 @@ impl Get {
         }
         let mut frame = *self.frames.get(depth).ok_or(Error::Shape)?;
         frame.finish()?;
-        if !frame.tag.constructed {
-            self.primitive_check(frame)?;
-        }
-        if frame.kind == Kind::TbsCertificate && frame.flags & 4 != 0 && frame.flags & 8 == 0 {
+        self.contents_check(frame)?;
+        if (frame.kind == Kind::TbsCertificate) & (frame.flags & 4 != 0) & (frame.flags & 8 == 0) {
             return Err(Error::Value);
         }
         self.depth = depth;
-        if let Some(index) = depth.checked_sub(1) {
-            let parent_kind = {
-                let Some(parent) = self.frames.get_mut(index) else {
-                    return Err(Error::Shape);
-                };
-                parent.child(frame)?;
-                parent.kind
-            };
-            let slot = match (frame.kind, self.root, parent_kind) {
-                (
-                    Kind::AlgorithmIdentifier,
-                    Kind::Certificate | Kind::Crl,
-                    Kind::TbsCertificate | Kind::TbsCertList,
-                ) => Some(0),
-                (
-                    Kind::AlgorithmIdentifier,
-                    Kind::Certificate | Kind::Crl,
-                    Kind::Certificate | Kind::Crl,
-                ) => Some(1),
-                _ => None,
-            };
-            if let Some(slot) = slot {
-                let Some(algorithm) = self.algorithms.get_mut(slot) else {
-                    return Err(Error::Shape);
-                };
-                *algorithm = frame.span;
-                self.compare_algorithms = slot == 1;
-            }
-            if frame.kind == Kind::Extension && frame.flags & 3 == 3 {
-                let mut index = 0usize;
-                let mut result = Ok(());
-                while index < depth && result.is_ok() {
-                    match self.frames.get_mut(index) {
-                        Some(ancestor) => {
-                            if ancestor.kind == Kind::TbsCertificate {
-                                ancestor.flags |= 8;
-                            }
-                        }
-                        None => result = Err(Error::Shape),
-                    }
-                    index = index.saturating_add(1);
-                }
-                result?;
-            }
-        }
+        let Some(index) = depth.checked_sub(1) else {
+            return Ok(frame);
+        };
+        let Some(parent) = self.frames.get_mut(index) else {
+            return Err(Error::Shape);
+        };
+        parent.child(frame)?;
+        let parent_kind = parent.kind;
+        self.keep_algorithm(frame, parent_kind)?;
+        self.note_critical_alt_names(frame, depth)?;
         Ok(frame)
+    }
+    fn contents_check(&mut self, frame: Frame) -> Result<(), Error> {
+        if frame.tag.constructed {
+            return Ok(());
+        }
+        self.primitive_check(frame)
+    }
+    /// Keeps where the TBS and outer signature algorithms are, to compare them.
+    fn keep_algorithm(&mut self, frame: Frame, parent_kind: Kind) -> Result<(), Error> {
+        let slot = match (frame.kind, self.root, parent_kind) {
+            (
+                Kind::AlgorithmIdentifier,
+                Kind::Certificate | Kind::Crl,
+                Kind::TbsCertificate | Kind::TbsCertList,
+            ) => 0,
+            (
+                Kind::AlgorithmIdentifier,
+                Kind::Certificate | Kind::Crl,
+                Kind::Certificate | Kind::Crl,
+            ) => 1,
+            _ => return Ok(()),
+        };
+        let Some(algorithm) = self.algorithms.get_mut(slot) else {
+            return Err(Error::Shape);
+        };
+        *algorithm = frame.span;
+        self.compare_algorithms = slot == 1;
+        Ok(())
+    }
+    /// A critical subjectAltName extension lets the certificate's subject be empty.
+    fn note_critical_alt_names(&mut self, frame: Frame, depth: usize) -> Result<(), Error> {
+        if frame.kind != Kind::Extension {
+            return Ok(());
+        }
+        if frame.flags & 3 != 3 {
+            return Ok(());
+        }
+        let mut index = 0usize;
+        let mut result = Ok(());
+        while index < depth && result.is_ok() {
+            match self.frames.get_mut(index) {
+                Some(ancestor) => {
+                    if ancestor.kind == Kind::TbsCertificate {
+                        ancestor.flags |= 8;
+                    }
+                }
+                None => result = Err(Error::Shape),
+            }
+            index = index.saturating_add(1);
+        }
+        result
     }
     fn event(&mut self, event: Fed<asn1::Event>, byte: Option<u8>) -> Result<Fed<Event>, Error> {
         self.compare_ids = false;
@@ -2234,12 +2366,17 @@ impl PemBlocks {
         }
         Ok(())
     }
-    fn boundary(&mut self, byte: u8, at: usize) -> Result<bool, Error> {
-        let (expected, length) = if self.state == 2 {
+    /// The next byte of the boundary's "-----BEGIN " or "-----END " prefix, if
+    /// any is left, and the prefix's length.
+    fn prefix_byte(&self) -> (Option<u8>, usize) {
+        if self.state == 2 {
             (PEM_END.get(self.prefix).copied(), PEM_END.len())
         } else {
             (PEM_BEGIN.get(self.prefix).copied(), PEM_BEGIN.len())
-        };
+        }
+    }
+    fn boundary(&mut self, byte: u8, at: usize) -> Result<bool, Error> {
+        let (expected, length) = self.prefix_byte();
         if let Some(expected) = expected {
             if expected != byte {
                 if self.state == 2 {
@@ -2274,18 +2411,11 @@ impl PemBlocks {
         if self.dashes > 1 {
             return Err(Error::Pem);
         }
-        if self.dashes == 1 {
-            if self.label_len == 0 || self.separator {
-                return Err(Error::Pem);
-            }
-            self.label_len = self.label_len.checked_add(1).ok_or(Error::Limit)?;
-            self.separator = true;
-            self.dashes = 0;
-        }
+        self.label_dash()?;
         let separated = byte == b' ';
-        if separated && (self.label_len == 0 || self.separator)
-            || !separated && !(33..=126).contains(&byte)
-        {
+        let misplaced_space = separated & ((self.label_len == 0) | self.separator);
+        let unprintable = !separated & !(33..=126).contains(&byte);
+        if misplaced_space | unprintable {
             return Err(Error::Pem);
         }
         self.label_len = self.label_len.checked_add(1).ok_or(Error::Limit)?;
@@ -2294,6 +2424,22 @@ impl PemBlocks {
         }
         self.separator = separated;
         Ok(false)
+    }
+    /// A single dash before another label character separates words of the label.
+    fn label_dash(&mut self) -> Result<(), Error> {
+        if self.dashes != 1 {
+            return Ok(());
+        }
+        if self.label_len == 0 {
+            return Err(Error::Pem);
+        }
+        if self.separator {
+            return Err(Error::Pem);
+        }
+        self.label_len = self.label_len.checked_add(1).ok_or(Error::Limit)?;
+        self.separator = true;
+        self.dashes = 0;
+        Ok(())
     }
     fn clear_line(&mut self) {
         self.line_len = 0;
@@ -2307,42 +2453,9 @@ impl PemBlocks {
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Fed<PemEvent>>, Error> {
         let at = self.position;
         self.position = self.position.checked_add(1).ok_or(Error::Limit)?;
-        self.line_len = self.line_len.checked_add(1).ok_or(Error::Limit)?;
-        if !matches!(byte, b'\r' | b'\n') && self.line_len > MAX_PEM_LINE {
-            return Err(Error::Limit);
-        }
-        if self.state != 0 {
-            self.frame_len = self.frame_len.checked_add(1).ok_or(Error::Limit)?;
-            if self.frame_len > MAX_PEM_FRAME {
-                return Err(Error::Limit);
-            }
-        }
+        self.count_byte(byte)?;
         if matches!(byte, b'\r' | b'\n') {
-            if self.state == 2 {
-                return Err(Error::Pem);
-            }
-            let begin = self.state == 0 && self.suffix;
-            let label = Span {
-                start: self.label_start,
-                end: self
-                    .label_start
-                    .checked_add(self.label_len)
-                    .ok_or(Error::Limit)?,
-            };
-            if begin {
-                let Some(slot) = self.labels.first_mut() else {
-                    return Err(Error::Pem);
-                };
-                *slot = label;
-                self.frame_len = self.line_len;
-                self.state = 1;
-            }
-            self.clear_line();
-            return Ok(if begin {
-                Some(Fed::More(PemEvent::Begin { label }))
-            } else {
-                None
-            });
+            return self.end_line();
         }
         if self.state == 0 {
             if !self.discard {
@@ -2350,48 +2463,96 @@ impl PemBlocks {
             }
             return Ok(None);
         }
-        if self.state == 1 && self.line_len == 1 && byte == b'-' {
+        if (self.state == 1) & (self.line_len == 1) & (byte == b'-') {
             self.state = 2;
         }
         if self.state == 2 {
-            if self.boundary(byte, at)? {
-                if self.have != 0 {
-                    return Err(Error::Pem);
-                }
-                let label = Span {
-                    start: self.label_start,
-                    end: self
-                        .label_start
-                        .checked_add(self.label_len)
-                        .ok_or(Error::Limit)?,
-                };
-                let Some(slot) = self.labels.get_mut(1) else {
-                    return Err(Error::Pem);
-                };
-                *slot = label;
-                self.state = 3;
-                return Ok(Some(Fed::Last(PemEvent::End { label })));
-            }
+            return self.end_boundary(byte, at);
+        }
+        self.data_byte(byte)
+    }
+    /// Counts the byte against the line and frame limits.
+    fn count_byte(&mut self, byte: u8) -> Result<(), Error> {
+        self.line_len = self.line_len.checked_add(1).ok_or(Error::Limit)?;
+        let line_end = matches!(byte, b'\r' | b'\n');
+        if !line_end & (self.line_len > MAX_PEM_LINE) {
+            return Err(Error::Limit);
+        }
+        if self.state == 0 {
+            return Ok(());
+        }
+        self.frame_len = self.frame_len.checked_add(1).ok_or(Error::Limit)?;
+        if self.frame_len > MAX_PEM_FRAME {
+            return Err(Error::Limit);
+        }
+        Ok(())
+    }
+    /// The label the current boundary line has named.
+    fn label(&self) -> Result<Span, Error> {
+        Ok(Span {
+            start: self.label_start,
+            end: self
+                .label_start
+                .checked_add(self.label_len)
+                .ok_or(Error::Limit)?,
+        })
+    }
+    fn end_line(&mut self) -> Result<Option<Fed<PemEvent>>, Error> {
+        if self.state == 2 {
+            return Err(Error::Pem);
+        }
+        let begin = (self.state == 0) & self.suffix;
+        let label = self.label()?;
+        if !begin {
+            self.clear_line();
             return Ok(None);
         }
+        let Some(slot) = self.labels.first_mut() else {
+            return Err(Error::Pem);
+        };
+        *slot = label;
+        self.frame_len = self.line_len;
+        self.state = 1;
+        self.clear_line();
+        Ok(Some(Fed::More(PemEvent::Begin { label })))
+    }
+    fn end_boundary(&mut self, byte: u8, at: usize) -> Result<Option<Fed<PemEvent>>, Error> {
+        if !self.boundary(byte, at)? {
+            return Ok(None);
+        }
+        if self.have != 0 {
+            return Err(Error::Pem);
+        }
+        let label = self.label()?;
+        let Some(slot) = self.labels.get_mut(1) else {
+            return Err(Error::Pem);
+        };
+        *slot = label;
+        self.state = 3;
+        Ok(Some(Fed::Last(PemEvent::End { label })))
+    }
+    /// The value of a base64 character, or 0 for padding.
+    fn base64_digit(&mut self, byte: u8) -> Result<u8, Error> {
+        if byte != b'=' {
+            if self.pads != 0 {
+                return Err(Error::Pem);
+            }
+            return fictionet_codec::base64::digit(byte).ok_or(Error::Pem);
+        }
+        if self.have < 2 {
+            return Err(Error::Pem);
+        }
+        self.pads = self.pads.checked_add(1).ok_or(Error::Pem)?;
+        Ok(0)
+    }
+    fn data_byte(&mut self, byte: u8) -> Result<Option<Fed<PemEvent>>, Error> {
         if matches!(byte, b' ' | b'\t' | 11 | 12) {
             return Ok(None);
         }
         if self.padded {
             return Err(Error::Pem);
         }
-        let digit = if byte == b'=' {
-            if self.have < 2 {
-                return Err(Error::Pem);
-            }
-            self.pads = self.pads.checked_add(1).ok_or(Error::Pem)?;
-            0
-        } else {
-            if self.pads != 0 {
-                return Err(Error::Pem);
-            }
-            fictionet_codec::base64::digit(byte).ok_or(Error::Pem)?
-        };
+        let digit = self.base64_digit(byte)?;
         self.bits = self
             .bits
             .checked_mul(64)
@@ -2874,6 +3035,31 @@ fn is_time(tag: Tag) -> bool {
     matches!(tag, Tag::UTC_TIME | Tag::GENERALIZED_TIME)
 }
 
+/// Where a URI name is after this byte: 0 at the start, 1 in the scheme, 2
+/// at the colon, 3 past it, 4 when the scheme is malformed.
+fn uri_state(uri: u8, byte: u8) -> u8 {
+    match uri {
+        0 if byte.is_ascii_alphabetic() => 1,
+        1 => uri_scheme_state(byte),
+        2 | 3 => 3,
+        _ => 4,
+    }
+}
+/// A scheme is letters, digits, '+', '-' and '.' up to the colon.
+fn uri_scheme_state(byte: u8) -> u8 {
+    if byte == b':' {
+        return 2;
+    }
+    let scheme = byte.is_ascii_alphanumeric() | matches!(byte, b'+' | b'-' | b'.');
+    if scheme { 1 } else { 4 }
+}
+/// The largest top-level item of this kind.
+fn max_length(kind: Kind) -> usize {
+    match kind {
+        Kind::Certificate | Kind::TbsCertificate => MAX_CERT,
+        _ => MAX_CRL,
+    }
+}
 fn accepts(kind: Kind, tag: Tag, implicit: bool) -> bool {
     use Kind::*;
     if implicit {
