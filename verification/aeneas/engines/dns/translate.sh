@@ -38,4 +38,5 @@ flock "$lock" "${scope[@]}" MemoryMax=40G \
   --target x86_64-unknown-linux-gnu engines/src/lib.rs "${libraries[@]}" "${externs[@]}" 2>&1 | tail -c 16384
 flock "$lock" "${scope[@]}" MemoryMax=40G \
   "$aeneas" -backend lean -sequential -loops-to-rec -no-progress-bar -warnings-as-errors -abort-on-error \
-  -dest "$proof" "$proof/.lake/fictionet_engines.llbc" 2>&1 | tail -c 16384
+  -dest "$proof" "$proof/.lake/fictionet_engines.llbc" 2>&1 |
+  awk '/^\[|^Source:|^Compiler source:|^Fatal error:/ { print substr($0, 1, 2000) }' | tail -c 16384
