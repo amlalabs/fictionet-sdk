@@ -282,8 +282,9 @@ fn field_valid(
     {
         return Err(code::MESSAGE_ERROR);
     }
-    if matches!(field.value.first().copied(), Some(b' ' | b'\t'))
-        || matches!(field.value.last().copied(), Some(b' ' | b'\t'))
+    let first = field.value.first();
+    let last = field.value.last();
+    if first == Some(&b' ') || first == Some(&b'\t') || last == Some(&b' ') || last == Some(&b'\t')
     {
         return Err(code::MESSAGE_ERROR);
     }
