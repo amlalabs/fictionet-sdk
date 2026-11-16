@@ -3374,7 +3374,7 @@ example :
       (options := [.timestamps 65 131])) 500).rtt = b.rtt := by
   rfl
 
-/-- RFC 7323 appendix F: the small scaled-window writes force the advertised right edge back. -/
+/-- RFC 7323 appendix F's scaling arithmetic and section 2.4's promise after an actual retraction. -/
 example :
     advertised { receiveScale := 7, rcvWindow := 300 } = 2 ∧
     advertised { receiveScale := 7, rcvWindow := 260 } = 2 ∧
@@ -3383,6 +3383,18 @@ example :
       (message (seq := 1295) (data := [0])) ∧
     ¬acceptable { rcvNext := 1045, rcvWindow := 128, maxRcvRight := 1296 }
       (message (seq := 1296) (data := [0])) := by
+  decide +kernel
+
+/-- RFC 7323 section 2.4: the public hold command cannot revoke an earlier receive promise. -/
+example :
+    let before : Tcb := {
+      state := .established, scaling := true, receiveScale := 7,
+      receiveCapacity := 300, ready := List.replicate 45 0,
+      rcvNext := 1045, rcvWindow := 255, maxRcvRight := 1296 }
+    let paused := (step before {} 0 (.holdWindow true)).1
+    acceptable before (message (seq := 1295) (data := [0])) ∧
+      paused.rcvWindow = 0 ∧ paused.maxRcvRight = 1296 ∧
+      acceptable paused (message (seq := 1295) (data := [0])) := by
   decide +kernel
 
 section
