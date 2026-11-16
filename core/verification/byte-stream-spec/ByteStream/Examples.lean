@@ -25,12 +25,23 @@ example : (((⟨65535, 0⟩ : Credit).charge (60 * 1024)).shift 65535 (16 * 1024
 
 /-- RFC 9113 section 6.9.2, the same example: the client "retains a negative
 flow-control window until WINDOW_UPDATE frames restore the window to being
-positive". Nothing fits until then. -/
+positive". Nothing fits until then. The empty DATA frame with END_STREAM
+may be sent under the section 6.9.1 reading and not under the section 6.9.2
+one. -/
 example : ¬ (⟨16 * 1024, 60 * 1024⟩ : Credit).Allows 1 := by decide
-example : (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend 0 true := by decide
-example : ¬ (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend 0 false := by decide
+example : (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend .allowed 0 true := by decide
+example : ¬ (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend .blocked 0 true := by decide
+example : ¬ (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend .allowed 0 false := by decide
+
+/-- A WINDOW_UPDATE of exactly 44 KB brings the window back to zero, not
+positive: still no new frame under either reading but the empty END_STREAM
+one under section 6.9.1. One more octet makes it positive. -/
+example : (((⟨16 * 1024, 60 * 1024⟩ : Credit).grant (44 * 1024) (2 ^ 31 - 1)).map
+    (fun v => decide (v.MaySend .allowed 0 false))) = some false := by decide
+example : (((⟨16 * 1024, 60 * 1024⟩ : Credit).grant (44 * 1024) (2 ^ 31 - 1)).map
+    (fun v => decide (v.MaySend .blocked 0 true))) = some false := by decide
 example : (((⟨16 * 1024, 60 * 1024⟩ : Credit).grant (44 * 1024 + 1) (2 ^ 31 - 1)).map
-    (fun v => decide (v.Allows 1))) = some true := by decide
+    (fun v => decide (v.MaySend .blocked 1 false))) = some true := by decide
 
 /-- RFC 9113 section 6.9.1: a window may not pass 2^31-1. -/
 example : (⟨2 ^ 31 - 1, 0⟩ : Credit).grant 1 (2 ^ 31 - 1) = none := by decide
@@ -45,11 +56,30 @@ ignored; one that does, counts. -/
 example : (⟨1000, 0⟩ : Credit).raise 500 = ⟨1000, 0⟩ := by decide
 example : (⟨1000, 0⟩ : Credit).raise 1500 = ⟨1500, 0⟩ := by decide
 
-/-- RFC 9000 sections 4.1 and 19.9: the highest offset counts, so data sent
-again counts nothing; data past the limit is FLOW_CONTROL_ERROR. -/
+/-- RFC 9000 section 19.10: a stream counts its largest offset, so data sent
+again counts nothing; RFC 9000 section 4.1: data past the limit is
+FLOW_CONTROL_ERROR. -/
 example : ((⟨1000, 0⟩ : Credit).chargeTo 600).chargeTo 400 = ⟨1000, 600⟩ := by decide
 example : ¬ ((⟨1000, 0⟩ : Credit).chargeTo 1000).Violated := by decide
 example : ((⟨1000, 0⟩ : Credit).chargeTo 1001).Violated := by decide
+
+/-- RFC 9000 sections 4.1 and 19.9: the connection counts the sum of the
+largest offsets of all streams, not the largest of any one. Stream A reaches
+600, stream B reaches 300, stream A's 0 to 400 arrives again: the connection
+has counted 900. -/
+example :
+    (let (c1, a) := chargeStream ⟨1000, 0⟩ ⟨1000, 0⟩ 600
+     let c2 := (chargeStream c1 ⟨1000, 0⟩ 300).1
+     (chargeStream c2 a 400).1) = ⟨1000, 900⟩ := by decide
+
+/-- The same streams with B's data reaching 500 pass the connection limit of
+1000 though neither stream passes its own: FLOW_CONTROL_ERROR. -/
+example : (chargeStream (chargeStream ⟨1000, 0⟩ ⟨1000, 0⟩ 600).1 ⟨1000, 0⟩ 500).1.Violated := by decide
+
+/-- RFC 9000 section 4.5: a stream whose largest offset seen is 300 ends with
+final size 700 (FIN or RESET_STREAM); the connection counts the 400 it had not
+seen. -/
+example : chargeStream ⟨1000, 300⟩ ⟨1000, 300⟩ 700 = (⟨1000, 700⟩, ⟨1000, 700⟩) := by decide
 
 /-- RFC 9293 section 3.8.6: the right edge may shrink under the sender
 (MUST-34); the usable window is then negative and the sender sends nothing
@@ -58,19 +88,25 @@ example : ((⟨5000, 4000⟩ : Credit).setLimit 3000).available = -1000 := by de
 example : ((⟨5000, 4000⟩ : Credit).setLimit 3000).usable = 0 := by decide
 
 /-- RFC 9000 section 7.5: at least 4096 bytes of out-of-order CRYPTO data.
-A buffer of 4096 slots holds a byte at offset 4095 above a gap, and not one
-at offset 4096. -/
-theorem crypto_fits : ¬ (empty 4096 0 : ReceiveBuffer UInt8).Overflows ⟨4095, [1]⟩ := by
-  rw [ReceiveBuffer.Overflows, rightEdge_empty]; decide
-theorem crypto_overflows : (empty 4096 0 : ReceiveBuffer UInt8).Overflows ⟨4096, [1]⟩ := by
-  rw [ReceiveBuffer.Overflows, rightEdge_empty]; decide
+A buffer of `cryptoMinimum` slots holds a byte at offset 4095 above a gap, and
+under this spec's span reading refuses a lone byte at offset 4096 (see
+"Choices the RFCs leave open" in `ByteStream`). -/
+theorem crypto_fits : ¬ (empty cryptoMinimum 0 : ReceiveBuffer UInt8).Overflows ⟨4095, [1]⟩ := by
+  rw [ReceiveBuffer.Overflows, rightEdge_empty, cryptoMinimum]; decide
+theorem crypto_overflows : (empty cryptoMinimum 0 : ReceiveBuffer UInt8).Overflows ⟨4096, [1]⟩ := by
+  rw [ReceiveBuffer.Overflows, rightEdge_empty, cryptoMinimum]; decide
+
+/-- The whole 4096-byte CRYPTO frame above a one-byte gap fits. -/
+example : ¬ (empty cryptoMinimum 0 : ReceiveBuffer UInt8).Overflows ⟨1, List.replicate 4095 0⟩ :=
+  not_overflows_of_caught_up _ _ cryptoMinimum (by decide) (by rw [capacity_empty]; exact Nat.le_refl _)
+    (by unfold OffsetData.stop; rw [List.length_replicate]; decide)
 
 /-- The refusal of an insert, if any. -/
 def refusal {β : Type} : Except Refusal β → Option Refusal
   | .error r => some r
   | .ok _ => none
 
-example : refusal ((empty 4096 0 : ReceiveBuffer UInt8).insert ⟨.keepFirst, .refuse⟩ ⟨4096, [1]⟩) =
+example : refusal ((empty cryptoMinimum 0 : ReceiveBuffer UInt8).insert ⟨.keepFirst, .refuse⟩ ⟨4096, [1]⟩) =
     some .overflow := by
   unfold ReceiveBuffer.insert
   rw [ite_eq_left ⟨rfl, crypto_overflows⟩]
