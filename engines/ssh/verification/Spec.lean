@@ -7,9 +7,14 @@ namespace SshSpec
 /- This is the SSH server specification, independent of the implementation.
    RFC 4253 sections 4, 6, 7, 8, 9, 10, 11 and RFC 4254 sections 4, 5, 6, 7
    define the obligations below; RFC 4251 section 5 gives the string,
-   uint32 and mpint encodings the exchange hash uses, and section 6 the
-   name syntax. RFC 4252 sections 5 and 8 supply the password service
-   boundary only. RFC 4254 sections 6.3 (X11 forwarding), 6.7 and 6.9
+   uint32, boolean, name-list and mpint encodings every message uses, and
+   section 6 the name syntax. RFC 4252 sections 4, 5 and 8 supply the
+   password service boundary, its timeout and its attempt limit. The byte
+   layout of every message the server sends (`Encodes`) and of every
+   message it reads (`Decodes`) is stated here; numbers it does not
+   implement decode as unrecognized and are answered with UNIMPLEMENTED
+   (RFC 4253 section 11.4), except that a number of 80 or more before
+   authentication is complete ends the connection (RFC 4252 section 6). RFC 4254 sections 6.3 (X11 forwarding), 6.7 and 6.9
    (window-change and signal notices from the client), 6.10 (exit
    notifications this server sends), and 7 (TCP/IP forwarding) are
    specified below.
@@ -19,8 +24,9 @@ namespace SshSpec
    the peer's binary packets as received, and local commands, and emits
    identification lines and framed binary packets. Every received packet
    has a transition (`receive_total`); the connection may end on a packet
-   only when that packet fails integrity, framing, decoding, or has no
-   protocol step in the current state (`refuse_only_bad`).
+   only when that packet fails integrity, framing, decoding, has no
+   protocol step in the current state, or its step is an error answer the
+   RFC permits, such as data past the window (`refuse_only_bad`).
 
    Liveness is stated with fairness of the engine's own steps (weak for one
    channel, strong for the connection, since a re-exchange can interrupt a
@@ -49,9 +55,11 @@ namespace SshSpec
    engine's choices, not RFC rules, are labeled "Engine policy".
 
    Parameters, not proved facts (`Config`): SHA-256, X25519, Ed25519
-   signing, AES-GCM sealing, the byte encoding of each message, and the
-   parsing of received payloads. The exchange hash input, the mpint
-   encoding of K, and the key derivation are defined here.
+   signing, AES-GCM sealing, and the parsing of the identification line.
+   The encoder and decoder are parameters bound by the layouts above
+   (`Config.encodes`, `Config.decodeSound`, `Config.decodeComplete`). The
+   exchange hash input, the KEXINIT bytes in it, the mpint encoding of K,
+   and the key derivation are defined here.
 
    Left out, with reasons:
    - SSH versions before 2.0 (RFC 4253 section 5): the engine speaks 2.0 only.
@@ -71,7 +79,13 @@ namespace SshSpec
      messages of section 6.10 (a server does not receive exit notices;
      they are refused like any unsupported request).
    - Terminal-mode interpretation (RFC 4254 section 8) and command
-     execution: application policy; the engine passes them on unchanged. -/
+     execution: application policy; the engine passes them on unchanged.
+   - Authentication methods other than "password" (RFC 4252 section 7
+     makes publickey REQUIRED; hostbased in section 9) and
+     SSH_MSG_USERAUTH_BANNER (section 5.4, a MAY): the engine authenticates
+     by password only. A "none", publickey or other request is answered
+     with USERAUTH_FAILURE listing "password", and a stock client then
+     falls back to password. -/
 
 /- RFC 4253 sections 6.4 and 7.1; RFC 4254 section 5.2. -/
 def modulus : Nat := 2 ^ 32
@@ -228,8 +242,8 @@ def serverOffer : Offer :=
     ["aes128-gcm@openssh.com"], ["hmac-sha2-256"], ["hmac-sha2-256"], ["none"], ["none"],
     false⟩
 
-/- RFC 4253 section 7.1: a KEXINIT. The reserved uint32 is 0 in every
-   encoding (`Config.encode`). -/
+/- RFC 4253 section 7.1: a KEXINIT this server sends. Its bytes, with the
+   reserved uint32 0, are `serverKexInitBytes`. -/
 structure KexInit where
   cookie : List UInt8
   offer : Offer
@@ -368,6 +382,13 @@ inductive Message where
   | service (name : String)
   | ignore | debug | unimplemented
   | unknown | disconnect
+  /- RFC 4252 section 6: a user authentication message (numbers 51 to 79)
+     other than USERAUTH_REQUEST; the server sends those, it reads none. -/
+  | authOther
+  /- RFC 4252 section 6: a number of 80 or more that this server does not
+     read. Those numbers are "reserved for protocols running after this
+     authentication protocol". -/
+  | lateUnknown
 
 /- RFC 4254 sections 4 and 7.1. A global request binds or cancels a TCP/IP
    forwarding listener; other names are refused when a reply is wanted. -/
@@ -446,6 +467,9 @@ inductive Output where
   | exit (peer : Nat) (exit : Exit)
   | globalReply (accepted : Bool) (bound : Option Nat)
   | data (peer bytes : Nat)
+  /- RFC 4254 sections 5.2 and 6.6: data of another type, such as
+     SSH_EXTENDED_DATA_STDERR (1). -/
+  | extendedData (peer code bytes : Nat)
   | windowAdjust (peer bytes : Nat)
   | eof (peer : Nat)
   | close (peer : Nat)
@@ -613,6 +637,10 @@ structure Channel where
   receivePacket : Nat
   credit : Nat := 0
   queued : Nat := 0
+  /- The queued bytes as segments, each tagged with its extended-data type
+     (none for ordinary data), in the order they leave (RFC 4254 section
+     5.2). They add up to `queued` (`Channel.Sound`). -/
+  outgoing : List (Option Nat × Nat) := []
   buffered : List (Option Nat × Nat) := []
   adjust : Nat := 0
   readCredit : Nat := 0
@@ -664,7 +692,7 @@ inductive ChannelMessage where
   | confirm
   | adjust (bytes : Nat)
   | data (bytes : Nat) (extended : Option Nat)
-  | send (bytes : Nat)
+  | send (bytes : Nat) (extended : Option Nat)
   | emit (bytes : Nat)
   | writable (more : Nat)
   | read (more : Nat)
@@ -674,6 +702,19 @@ inductive ChannelMessage where
   | eof | sendEof | sendClose | close | reset
   | exit (exit : Exit) | sendExit
   deriving DecidableEq
+
+/- RFC 4254 sections 5.2 and 6.6: a segment of the given type goes out as
+   SSH_MSG_CHANNEL_DATA (none) or SSH_MSG_CHANNEL_EXTENDED_DATA (some code). -/
+def chunk (peer : Nat) : Option Nat → Nat → Output
+  | none, bytes => .data peer bytes
+  | some code, bytes => .extendedData peer code bytes
+
+/- RFC 4254 sections 5.2 and 6.6: the payload bytes before the data:
+   message number, recipient channel, string length (9), and the
+   data_type_code for extended data (13). -/
+def chunkHeader : Option Nat → Nat
+  | none => 9
+  | some _ => 13
 
 /- RFC 4254 sections 5.1, 5.2, 5.3, 6.6 and 6.10. List segments are
    already decoded data. Preconditions are the safety rules, not
@@ -697,25 +738,47 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         receive := c.receive - bytes,
         buffered := if bytes = 0 then c.buffered else c.buffered ++ [(kind, bytes)],
         received := c.received + bytes } [] []
+  /- RFC 4254 section 5.2: "Both parties MAY ignore all extra data sent
+     after the allowed window is empty." The bytes within the window are
+     taken and the rest is dropped. Treating the excess as a protocol
+     error instead is the other permitted choice (`Step.windowExceeded`). -/
+  | dataExcess (c bytes kind) (hc : c.sentClose = false) (he : c.receivedEof = false)
+      (hw : c.receive < bytes) (hp : bytes ≤ c.receivePacket)
+      (hb : bufferedBytes c + c.receive ≤ 4096) :
+      ChannelStep c (.data bytes kind) { c with
+        receive := 0,
+        buffered := if c.receive = 0 then c.buffered else c.buffered ++ [(kind, c.receive)],
+        received := c.received + c.receive } [] []
+  /- Data that crossed our CLOSE is dropped; extra data past the window
+     too (section 5.2), so the window goes to zero at most. -/
   | dataAfterClose (c bytes kind) (hc : c.sentClose = true) (hr : c.receivedClose = false)
-      (he : c.receivedEof = false) (hw : bytes ≤ c.receive) (hp : bytes ≤ c.receivePacket) :
+      (he : c.receivedEof = false) (hp : bytes ≤ c.receivePacket) :
       ChannelStep c (.data bytes kind) { c with receive := c.receive - bytes } [] []
   /- Engine policy: no data is taken from the application after it
      reported the program's exit (hx). RFC 4254 section 6.10 does not forbid
-     it. -/
-  | send (c bytes) (hc : c.sentClose = false) (he : c.sentEof = false)
-      (hx : c.exited = false) (hw : bytes ≤ c.credit) (hs : bytes ≤ c.send) (hb : c.queued + bytes ≤ 4096) :
-      ChannelStep c (.send bytes) { c with
+     it. The application names the type of the bytes it hands over: none
+     for ordinary data, or a uint32 data_type_code such as
+     SSH_EXTENDED_DATA_STDERR (1) for a program's stderr (sections 5.2
+     and 6.6). -/
+  | send (c bytes kind) (hc : c.sentClose = false) (he : c.sentEof = false)
+      (hx : c.exited = false) (hw : bytes ≤ c.credit) (hs : bytes ≤ c.send) (hb : c.queued + bytes ≤ 4096)
+      (hk : ∀ code ∈ kind, code < modulus) :
+      ChannelStep c (.send bytes kind) { c with
         send := c.send - bytes,
         credit := c.credit - bytes,
-        queued := c.queued + bytes } [] []
-  | emit (c bytes) (hconfirm : c.confirmed = true) (hc : c.receivedClose = false)
+        queued := c.queued + bytes,
+        outgoing := if bytes = 0 then c.outgoing else c.outgoing ++ [(kind, bytes)] } [] []
+  /- RFC 4254 sections 5.2 and 6.6: the next queued bytes leave in order,
+     each packet carrying bytes of one type, as DATA or EXTENDED_DATA. -/
+  | emit (c bytes kind n rest) (hconfirm : c.confirmed = true) (hc : c.receivedClose = false)
       (he : c.sentEof = false) (hclose : c.sentClose = false)
       (hr : c.reset = false) (hn : 0 < bytes) (hw : bytes ≤ c.queued)
-      (hp : bytes ≤ c.packet) (ht : bytes + 9 ≤ 32768) :
+      (hs : c.outgoing = (kind, n) :: rest) (hseg : bytes ≤ n)
+      (hp : bytes ≤ c.packet) (ht : bytes + chunkHeader kind ≤ 32768) :
       ChannelStep c (.emit bytes) { c with
         queued := c.queued - bytes,
-        emitted := c.emitted + bytes } [.data c.peer bytes] []
+        outgoing := if bytes = n then rest else (kind, n - bytes) :: rest,
+        emitted := c.emitted + bytes } [chunk c.peer kind bytes] []
   | writable (c more) (hc : c.sentClose = false) (he : c.sentEof = false)
       (hx : c.exited = false) (hn : 0 < more) (hw : c.credit + more ≤ c.send)
       (hb : c.queued + c.credit + more ≤ 4096) :
@@ -762,15 +825,35 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         sentClose := true,
         credit := 0,
         queued := 0,
+        outgoing := [],
         adjust := 0,
         exit := none }
         (if c.sentClose then [] else [.close c.peer]) []
-  | reset (c) (hc : ¬c.Terminal) (hr : c.reset = false) :
+  /- RFC 4254 section 5.1: the recipient of CHANNEL_OPEN "responds with
+     either SSH_MSG_CHANNEL_OPEN_CONFIRMATION or SSH_MSG_CHANNEL_OPEN_FAILURE".
+     An abort before this side confirmed the peer's open is therefore an
+     OPEN_FAILURE, with a reason code of the engine's choice; the channel
+     never opened, so it is done at once and no CLOSE is exchanged. -/
+  | resetUnconfirmed (c reason) (h : c.confirmed = false) (hc : c.sentClose = false)
+      (hr : c.reset = false) (hreason : reason < modulus) :
+      ChannelStep c .reset { c with
+        sentClose := true,
+        receivedClose := true,
+        reset := true,
+        credit := 0,
+        queued := 0,
+        outgoing := [],
+        buffered := [],
+        adjust := 0,
+        exit := none }
+        [.openFailure c.peer reason] [.closed c.localId]
+  | reset (c) (hconfirm : c.confirmed = true) (hc : ¬c.Terminal) (hr : c.reset = false) :
       ChannelStep c .reset { c with
         sentClose := true,
         reset := true,
         credit := 0,
         queued := 0,
+        outgoing := [],
         buffered := [],
         adjust := 0,
         exit := none }
@@ -784,11 +867,30 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
       (hconfirm : c.confirmed = true) (hc : c.sentClose = false) (hr : c.reset = false) :
       ChannelStep c .sendExit { c with exit := none, closeOwed := true } [.exit c.peer e] []
 
+/- RFC 4254 section 5.1: an open this side has not confirmed is answered,
+   when aborted, with OPEN_FAILURE and never with CLOSE; a confirmed
+   channel is aborted with CLOSE, or with nothing when CLOSE is already out. -/
+theorem reset_answers_open (c d : Channel) (o a) (h : ChannelStep c .reset d o a) :
+    (c.confirmed = false → (∃ r, o = [.openFailure c.peer r]) ∧ d.Terminal) ∧
+      (c.confirmed = true → o = if c.sentClose then [] else [.close c.peer]) := by
+  cases h
+  case resetUnconfirmed r h _ _ _ => exact ⟨fun _ => ⟨⟨r, rfl⟩, rfl, rfl⟩, by simp [h]⟩
+  case reset h _ _ => exact ⟨by simp [h], fun _ => rfl⟩
+
 /- RFC 4254 section 5.2: window subtraction never wraps; extended data
-   consumes precisely the same allowance as ordinary data. -/
+   consumes precisely the same allowance as ordinary data, and extra data
+   past the window takes the window to zero and no further. -/
 theorem data_window (c d : Channel) (n : Nat) (kind : Option Nat) (o a)
     (h : ChannelStep c (.data n kind) d o a) :
-    n ≤ c.receive ∧ n ≤ c.receivePacket ∧ d.receive + n = c.receive := by
+    n ≤ c.receivePacket ∧ d.receive = c.receive - n := by
+  cases h
+  all_goals refine ⟨‹_›, ?_⟩
+  all_goals (try simp only)
+  all_goals omega
+
+/- RFC 4254 section 5.2: only bytes within the window are taken. -/
+theorem data_taken_within_window (c d : Channel) (n : Nat) (kind : Option Nat) (o a)
+    (h : ChannelStep c (.data n kind) d o a) : d.received ≤ c.received + c.receive := by
   cases h <;> (simp only; omega)
 
 /- RFC 4254 section 5.2: adjustment cannot overflow the uint32 window,
@@ -804,8 +906,18 @@ theorem emission_safe (c d : Channel) (n : Nat) (o a)
     c.confirmed = true ∧ c.receivedClose = false ∧ c.reset = false ∧
       c.sentEof = false ∧ c.sentClose = false ∧
       0 < n ∧ n ≤ c.queued ∧ n ≤ c.packet ∧ n + 9 ≤ 32768 := by
+  cases h with
+  | emit _ kind n rest hconfirm hc he hclose hr hn hw hs hseg hp ht =>
+    refine ⟨hconfirm, hc, hr, he, hclose, hn, hw, hp, ?_⟩
+    cases kind <;> simp [chunkHeader] at ht <;> omega
+
+/- RFC 4254 sections 5.2 and 6.6: a packet carries the type of the
+   segment its bytes come from, and no more bytes than that segment. -/
+theorem emission_typed (c d : Channel) (n : Nat) (o a)
+    (h : ChannelStep c (.emit n) d o a) :
+    ∃ kind m rest, c.outgoing = (kind, m) :: rest ∧ n ≤ m ∧ o = [chunk c.peer kind n] := by
   cases h
-  simp_all
+  exact ⟨_, _, _, ‹_›, ‹_›, rfl⟩
 
 /- RFC 4254 section 5.3: peer close requires our close unless already sent. -/
 theorem close_handshake (c d : Channel) (o a)
@@ -821,8 +933,8 @@ theorem eof_preserves_window (c d : Channel) (o a) (h : ChannelStep c .eof d o a
 
 /- RFC 4254 section 5.2: reserving outgoing data preserves the sum of
    unreserved and queued window bytes, without spending the window twice. -/
-theorem send_reserves_window (c d : Channel) (n : Nat) (o a)
-    (h : ChannelStep c (.send n) d o a) : d.send + d.queued = c.send + c.queued := by
+theorem send_reserves_window (c d : Channel) (n : Nat) (kind : Option Nat) (o a)
+    (h : ChannelStep c (.send n kind) d o a) : d.send + d.queued = c.send + c.queued := by
   cases h
   simp only
   omega
@@ -1008,6 +1120,303 @@ def Input.wire : Input → Bool
 def Input.Carries (i : Input) (payload : List UInt8) : Prop :=
   ∀ o p, i = .transport (.algorithms o p) → p = payload
 
+/- The wire format. RFC 4251 section 5 gives the data types; RFC 4253
+   section 12, RFC 4252 section 6, RFC 4254 section 9 and RFC 5656
+   section 7 the message numbers; each message's own section its fields. -/
+
+/- RFC 4251 section 5: text goes out as its ISO-10646 UTF-8 bytes, and a
+   US-ASCII name as its ASCII bytes. -/
+def utf8 (s : String) : List UInt8 := s.toUTF8.data.toList
+
+/- RFC 4251 section 5: "The value 0 represents FALSE, and the value 1
+   represents TRUE"; "applications MUST NOT store values other than 0 and
+   1". -/
+def boolean (b : Bool) : UInt8 := if b then 1 else 0
+
+/- RFC 4251 section 5: "All non-zero values MUST be interpreted as TRUE". -/
+def truth (b : UInt8) : Bool := b != 0
+
+/- RFC 4251 section 5: "A name MUST have a non-zero length, and it MUST
+   NOT contain a comma", and the names of a name-list "MUST be in
+   US-ASCII". -/
+def ListName (n : String) : Prop := n ≠ "" ∧ ∀ ch ∈ n.toList, ch.toNat < 128 ∧ ch ≠ ','
+
+/- RFC 4251 section 5: a name-list is a string holding the names separated
+   by commas. -/
+def nameList (names : List String) : List UInt8 :=
+  sshString (List.intercalate [44] (names.map utf8))
+
+/- RFC 4253 section 7.1: byte SSH_MSG_KEXINIT (20), byte[16] cookie, the
+   name-lists kex_algorithms, server_host_key_algorithms, encryption,
+   mac and compression algorithms in each direction, the two language
+   lists, boolean first_kex_packet_follows, and "uint32 0 (reserved for
+   future extension)". -/
+def kexInitBytes (cookie : List UInt8) (o : Offer) (langCS langSC : List String)
+    (follows : UInt8) (reserved : List UInt8) : List UInt8 :=
+  [20] ++ cookie ++ nameList o.kex ++ nameList o.host ++ nameList o.cipherCS ++
+    nameList o.cipherSC ++ nameList o.macCS ++ nameList o.macSC ++
+    nameList o.compressionCS ++ nameList o.compressionSC ++ nameList langCS ++
+    nameList langSC ++ [follows] ++ reserved
+
+/- RFC 4253 section 7.1: the KEXINIT this server sends, with empty language
+   lists, first_kex_packet_follows as 0 or 1, and the reserved uint32 0.
+   These bytes are I_S in the exchange hash (RFC 4253 section 8). -/
+def serverKexInitBytes (k : KexInit) : List UInt8 :=
+  kexInitBytes k.cookie k.offer [] [] (boolean k.offer.follows) (be32 0)
+
+/- RFC 4253 section 12, RFC 4252 section 6, RFC 4254 section 9 and RFC
+   5656 section 7: the message numbers this server reads. 50 is
+   USERAUTH_REQUEST; 51 to 79 are the other authentication numbers. Any
+   other number is unrecognized here (RFC 4253 section 11.4). -/
+def readNumbers : List Nat :=
+  [1, 2, 3, 4, 5, 20, 21, 30] ++ List.range' 50 30 ++ [80, 90, 91, 92, 93, 94, 95, 96, 97, 98]
+
+/- RFC 4254 sections 6.1, 6.3.2 and 7.2: the channel types this
+   specification gives fields to. -/
+def openTypes : List (List UInt8) :=
+  ["session", "direct-tcpip", "forwarded-tcpip", "x11"].map utf8
+
+/- RFC 4254 sections 5.1, 6.1, 6.3.2 and 7.2: the channel type of a
+   CHANNEL_OPEN and its "channel type specific data". -/
+inductive OpenBody : List UInt8 → List UInt8 → OpenKind → Prop where
+  | session : OpenBody (utf8 "session") [] .session
+  /- Section 7.2: host to connect, port, originator address and port. -/
+  | direct (host originator : List UInt8) (port originatorPort : Nat)
+      (h : port < modulus ∧ originatorPort < modulus) :
+      OpenBody (utf8 "direct-tcpip")
+        (sshString host ++ be32 port ++ sshString originator ++ be32 originatorPort)
+        (.direct host port originator originatorPort)
+  /- Section 7.2: address and port connected, originator address and port. -/
+  | forwarded (address originator : List UInt8) (port originatorPort : Nat)
+      (h : port < modulus ∧ originatorPort < modulus) :
+      OpenBody (utf8 "forwarded-tcpip")
+        (sshString address ++ be32 port ++ sshString originator ++ be32 originatorPort)
+        (.forwarded address port originator originatorPort)
+  /- Section 6.3.2: originator address and port. -/
+  | x11 (originator : List UInt8) (originatorPort : Nat) (h : originatorPort < modulus) :
+      OpenBody (utf8 "x11") (sshString originator ++ be32 originatorPort)
+        (.x11 originator originatorPort)
+  | other (name rest : List UInt8) (h : name ∉ openTypes) : OpenBody name rest .other
+
+/- RFC 4254 section 7.1: the global requests with fields here. -/
+def globalNames : List (List UInt8) := ["tcpip-forward", "cancel-tcpip-forward"].map utf8
+
+/- RFC 4254 sections 4 and 7.1: a global request name and its data. -/
+inductive GlobalBody : List UInt8 → List UInt8 → Global → Prop where
+  | forward (address : List UInt8) (port : Nat) (h : port < modulus) :
+      GlobalBody (utf8 "tcpip-forward") (sshString address ++ be32 port) (.tcpipForward address port)
+  | cancel (address : List UInt8) (port : Nat) (h : port < modulus) :
+      GlobalBody (utf8 "cancel-tcpip-forward") (sshString address ++ be32 port)
+        (.cancelForward address port)
+  | other (name rest : List UInt8) (h : name ∉ globalNames) : GlobalBody name rest .other
+
+/- RFC 4254 section 6: the channel requests with fields here. -/
+def requestNames : List (List UInt8) :=
+  ["pty-req", "x11-req", "env", "shell", "exec", "subsystem", "window-change", "signal"].map utf8
+
+/- RFC 4254 sections 6.2, 6.3.1, 6.4, 6.5, 6.7 and 6.9: a channel request
+   type and its "type-specific data". Every other type, among them
+   xon-xoff, exit-status and exit-signal (sections 6.8 and 6.10, which a
+   server does not receive), is unsupported. -/
+inductive RequestBody : List UInt8 → List UInt8 → Request → Prop where
+  /- Section 6.2: TERM, width and height in characters, then in pixels,
+     and the encoded terminal modes. -/
+  | pty (terminal : String) (columns rows width height : Nat) (modes : List UInt8)
+      (h : columns < modulus ∧ rows < modulus ∧ width < modulus ∧ height < modulus) :
+      RequestBody (utf8 "pty-req")
+        (sshString (utf8 terminal) ++ be32 columns ++ be32 rows ++ be32 width ++ be32 height ++
+          sshString modes)
+        (.pty terminal (Axis.of columns width) (Axis.of rows height) modes)
+  /- Section 6.3.1: single connection, protocol, cookie, screen number. -/
+  | x11 (single : UInt8) (protocol cookie : List UInt8) (screen : Nat) (h : screen < modulus) :
+      RequestBody (utf8 "x11-req") (single :: (sshString protocol ++ sshString cookie ++ be32 screen))
+        (.x11 (truth single) protocol cookie screen)
+  /- Section 6.4. -/
+  | env (name value : List UInt8) :
+      RequestBody (utf8 "env") (sshString name ++ sshString value) (.env name value)
+  /- Section 6.5. -/
+  | shell : RequestBody (utf8 "shell") [] .shell
+  | exec (command : List UInt8) : RequestBody (utf8 "exec") (sshString command) (.exec command)
+  | subsystem (name : String) :
+      RequestBody (utf8 "subsystem") (sshString (utf8 name)) (.subsystem name)
+  /- Section 6.7: columns, rows, width and height in pixels. -/
+  | windowChange (columns rows width height : Nat)
+      (h : columns < modulus ∧ rows < modulus ∧ width < modulus ∧ height < modulus) :
+      RequestBody (utf8 "window-change") (be32 columns ++ be32 rows ++ be32 width ++ be32 height)
+        (.windowChange (Axis.of columns width) (Axis.of rows height))
+  /- Section 6.9: the signal name without the "SIG" prefix. -/
+  | signal (name : String) : RequestBody (utf8 "signal") (sshString (utf8 name)) (.signal name)
+  | other (name rest : List UInt8) (h : name ∉ requestNames) : RequestBody name rest .unsupported
+
+/- What a received payload encodes. Each constructor is one message layout
+   from its RFC section; a payload with a number this server reads but
+   bytes that fit no layout encodes nothing and is malformed. -/
+inductive Decodes : List UInt8 → Input → Prop where
+  /- RFC 4253 section 11.1: reason code, description, language tag. -/
+  | disconnect (reason : Nat) (description language : List UInt8) :
+      Decodes ([1] ++ be32 reason ++ sshString description ++ sshString language)
+        (.transport .disconnect)
+  /- RFC 4253 section 11.2. -/
+  | ignore (data : List UInt8) : Decodes ([2] ++ sshString data) (.transport .ignore)
+  /- RFC 4253 section 11.4: the rejected packet's sequence number. -/
+  | unimplemented (sequence : Nat) : Decodes ([3] ++ be32 sequence) (.transport .unimplemented)
+  /- RFC 4253 section 11.3: always_display, message, language tag. -/
+  | debug (display : UInt8) (message language : List UInt8) :
+      Decodes ([4, display] ++ sshString message ++ sshString language) (.transport .debug)
+  /- RFC 4253 section 10: the service name. -/
+  | service (name : String) : Decodes ([5] ++ sshString (utf8 name)) (.transport (.service name))
+  /- RFC 4253 section 7.1. The reserved field is read whatever it holds;
+     the server sends 0. -/
+  | algorithms (cookie reserved : List UInt8) (o : Offer) (langCS langSC : List String)
+      (follows : UInt8) (hc : cookie.length = 16) (hr : reserved.length = 4)
+      (hn : ∀ n ∈ o.kex ++ o.host ++ o.cipherCS ++ o.cipherSC ++ o.macCS ++ o.macSC ++
+        o.compressionCS ++ o.compressionSC ++ langCS ++ langSC, ListName n)
+      (hf : o.follows = truth follows) :
+      Decodes (kexInitBytes cookie o langCS langSC follows reserved)
+        (.transport (.algorithms o (kexInitBytes cookie o langCS langSC follows reserved)))
+  /- RFC 5656 section 4 as RFC 8731 section 3 uses it: SSH_MSG_KEX_ECDH_INIT
+     (30) carries Q_C. -/
+  | exchange (clientKey : List UInt8) :
+      Decodes ([30] ++ sshString clientKey) (.transport (.exchange clientKey))
+  /- RFC 4253 section 7.3. -/
+  | newKeys : Decodes [21] (.transport .newKeys)
+  /- RFC 4252 sections 5 and 8: user name, service name, method name and
+     the method's fields. The request is one this server can decide when
+     the service is "ssh-connection" (RFC 4254 section 1) and the method
+     is "password" with boolean FALSE and the password; any other request
+     is refused at once. The input carries the payload size. -/
+  | password (p user service method rest : List UInt8) (supported : Bool)
+      (hp : p = [50] ++ sshString user ++ sshString service ++ sshString method ++ rest)
+      (hs : supported = true ↔ service = utf8 "ssh-connection" ∧ method = utf8 "password" ∧
+        ∃ secret, rest = 0 :: sshString secret) :
+      Decodes p (.password p.length supported)
+  /- RFC 4252 section 6: numbers 51 to 79, which only a server sends. -/
+  | authOther (n : UInt8) (rest : List UInt8) (h : 51 ≤ n.toNat ∧ n.toNat ≤ 79) :
+      Decodes (n :: rest) (.transport .authOther)
+  /- RFC 4254 section 4: request name, want reply, request data. -/
+  | globalRequest (p name rest : List UInt8) (reply : UInt8) (g : Global)
+      (body : GlobalBody name rest g) (hp : p = [80] ++ sshString name ++ [reply] ++ rest) :
+      Decodes p (.globalRequest g (truth reply) p.length)
+  /- RFC 4254 section 5.1: channel type, sender channel, initial window
+     size, maximum packet size, type-specific data. -/
+  | «open» (p name rest : List UInt8) (kind : OpenKind) (peer window packet : Nat)
+      (body : OpenBody name rest kind)
+      (h : peer < modulus ∧ window < modulus ∧ packet < modulus)
+      (hp : p = [90] ++ sshString name ++ be32 peer ++ be32 window ++ be32 packet ++ rest) :
+      Decodes p (.«open» kind peer window packet p.length)
+  /- RFC 4254 section 5.1: recipient, sender, window, packet size, and any
+     type-specific data. -/
+  | openConfirmed (localId peer window packet : Nat) (rest : List UInt8)
+      (h : localId < modulus ∧ peer < modulus ∧ window < modulus ∧ packet < modulus) :
+      Decodes ([91] ++ be32 localId ++ be32 peer ++ be32 window ++ be32 packet ++ rest)
+        (.openConfirmed localId peer window packet)
+  /- RFC 4254 section 5.1: recipient, reason code, description, language. -/
+  | openFailed (localId reason : Nat) (description language : List UInt8)
+      (h : localId < modulus ∧ reason < modulus) :
+      Decodes ([92] ++ be32 localId ++ be32 reason ++ sshString description ++ sshString language)
+        (.openFailed localId reason)
+  /- RFC 4254 section 5.2: recipient and bytes to add. -/
+  | adjust (localId bytes : Nat) (h : localId < modulus ∧ bytes < modulus) :
+      Decodes ([93] ++ be32 localId ++ be32 bytes) (.channel localId (.adjust bytes))
+  /- RFC 4254 section 5.2: recipient and data. -/
+  | data (localId : Nat) (d : List UInt8) (h : localId < modulus) :
+      Decodes ([94] ++ be32 localId ++ sshString d) (.channel localId (.data d.length none))
+  /- RFC 4254 section 5.2: recipient, data_type_code and data. -/
+  | extended (localId code : Nat) (d : List UInt8) (h : localId < modulus ∧ code < modulus) :
+      Decodes ([95] ++ be32 localId ++ be32 code ++ sshString d)
+        (.channel localId (.data d.length (some code)))
+  /- RFC 4254 section 5.3. -/
+  | eof (localId : Nat) (h : localId < modulus) :
+      Decodes ([96] ++ be32 localId) (.channel localId .eof)
+  | close (localId : Nat) (h : localId < modulus) :
+      Decodes ([97] ++ be32 localId) (.channel localId .close)
+  /- RFC 4254 section 5.4: recipient, request type, want reply,
+     type-specific data. -/
+  | request (p name rest : List UInt8) (localId : Nat) (reply : UInt8) (r : Request)
+      (body : RequestBody name rest r) (h : localId < modulus)
+      (hp : p = [98] ++ be32 localId ++ sshString name ++ [reply] ++ rest) :
+      Decodes p (.request localId r (truth reply) p.length)
+  /- RFC 4253 section 11.4: a number below 80 this server does not read is
+     an unrecognized message, whatever follows it. -/
+  | unknown (n : UInt8) (rest : List UInt8) (h : n.toNat ∉ readNumbers) (hl : n.toNat < 80) :
+      Decodes (n :: rest) (.transport .unknown)
+  /- RFC 4252 section 6: a number of 80 or more this server does not read,
+     whatever follows it. Whether it is an error or unrecognized depends on
+     whether authentication is complete (`TransportStep.lateEarly`,
+     `TransportStep.lateUnknown`). -/
+  | lateUnknown (n : UInt8) (rest : List UInt8) (h : n.toNat ∉ readNumbers)
+      (hl : 80 ≤ n.toNat) :
+      Decodes (n :: rest) (.transport .lateUnknown)
+
+/- The payload of each message the server sends, from its RFC section. A
+   choice the RFC leaves (a description text, the data bytes) is a
+   parameter. The identification line is not a packet and has no payload. -/
+inductive Encodes : Output → List UInt8 → Prop where
+  /- RFC 4253 section 7.1. -/
+  | algorithms (k : KexInit) : Encodes (.algorithms k) (serverKexInitBytes k)
+  /- RFC 5656 section 4: SSH_MSG_KEX_ECDH_REPLY (31), K_S, Q_S, signature. -/
+  | exchangeReply (hostKey serverKey signature : List UInt8) :
+      Encodes (.exchangeReply hostKey serverKey signature)
+        ([31] ++ sshString hostKey ++ sshString serverKey ++ sshString signature)
+  /- RFC 4253 section 7.3. -/
+  | newKeys : Encodes .newKeys [21]
+  /- RFC 4253 section 10. -/
+  | serviceAccept (name : String) : Encodes (.serviceAccept name) ([6] ++ sshString (utf8 name))
+  /- RFC 4252 section 5.1: SSH_MSG_USERAUTH_SUCCESS. -/
+  | success : Encodes (.authentication true) [52]
+  /- RFC 4252 section 5.1: USERAUTH_FAILURE with the methods that can
+     continue and partial success, which "MUST be FALSE if the request was
+     not successfully processed". Section 5.2: "none" is not listed. -/
+  | failure : Encodes (.authentication false) ([51] ++ nameList ["password"] ++ [boolean false])
+  /- RFC 4253 section 11.4. -/
+  | unimplemented (sequence : Nat) : Encodes (.unimplemented sequence) ([3] ++ be32 sequence)
+  /- RFC 4253 section 11.1: reason code, a UTF-8 description, a language tag. -/
+  | disconnect (reason : Reason) (description language : List UInt8)
+      (hd : Utf8 description) (hl : LanguageTag language) :
+      Encodes (.disconnect reason)
+        ([1] ++ be32 reason.code ++ sshString description ++ sshString language)
+  /- RFC 4254 section 5.1. -/
+  | openConfirmation (peer localId window packet : Nat) :
+      Encodes (.openConfirmation peer localId window packet)
+        ([91] ++ be32 peer ++ be32 localId ++ be32 window ++ be32 packet)
+  | openFailure (peer reason : Nat) (description language : List UInt8)
+      (hd : Utf8 description) (hl : LanguageTag language) :
+      Encodes (.openFailure peer reason)
+        ([92] ++ be32 peer ++ be32 reason ++ sshString description ++ sshString language)
+  /- RFC 4254 sections 5.1, 6.3.2 and 7.2: only types with fields here. -/
+  | channelOpen (localId window packet : Nat) (kind : OpenKind) (name rest : List UInt8)
+      (body : OpenBody name rest kind) (hk : kind ≠ .other) :
+      Encodes (.channelOpen localId window packet kind)
+        ([90] ++ sshString name ++ be32 localId ++ be32 window ++ be32 packet ++ rest)
+  /- RFC 4254 section 6.10: "exit-status" with want reply FALSE. -/
+  | exitStatus (peer status : Nat) :
+      Encodes (.exit peer (.status status))
+        ([98] ++ be32 peer ++ sshString (utf8 "exit-status") ++ [boolean false] ++ be32 status)
+  /- RFC 4254 section 6.10: "exit-signal" with want reply FALSE, the
+     signal name, core dumped, the message and its language tag. -/
+  | exitSignal (peer : Nat) (name : String) (core : Bool) (message language : List UInt8) :
+      Encodes (.exit peer (.signal name core message language))
+        ([98] ++ be32 peer ++ sshString (utf8 "exit-signal") ++ [boolean false] ++
+          sshString (utf8 name) ++ [boolean core] ++ sshString message ++ sshString language)
+  /- RFC 4254 sections 4 and 7.1: REQUEST_SUCCESS, with the bound port
+     only for a port-0 bind; REQUEST_FAILURE. -/
+  | bound (port : Nat) : Encodes (.globalReply true (some port)) ([81] ++ be32 port)
+  | accepted : Encodes (.globalReply true none) [81]
+  | refused : Encodes (.globalReply false none) [82]
+  /- RFC 4254 sections 5.2 and 6.6: the data is the application's bytes. -/
+  | data (peer : Nat) (d : List UInt8) :
+      Encodes (.data peer d.length) ([94] ++ be32 peer ++ sshString d)
+  | extendedData (peer code : Nat) (d : List UInt8) :
+      Encodes (.extendedData peer code d.length) ([95] ++ be32 peer ++ be32 code ++ sshString d)
+  | windowAdjust (peer bytes : Nat) :
+      Encodes (.windowAdjust peer bytes) ([93] ++ be32 peer ++ be32 bytes)
+  /- RFC 4254 section 5.3. -/
+  | eof (peer : Nat) : Encodes (.eof peer) ([96] ++ be32 peer)
+  | close (peer : Nat) : Encodes (.close peer) ([97] ++ be32 peer)
+  /- RFC 4254 section 5.4: CHANNEL_SUCCESS (99) or CHANNEL_FAILURE (100). -/
+  | requestReply (peer : Nat) (ok : Bool) :
+      Encodes (.requestReply peer ok) ([if ok then 99 else 100] ++ be32 peer)
+
 /- The primitives and codecs the specification takes as given. Each field
    names the document that defines it. -/
 structure Config where
@@ -1019,21 +1428,74 @@ structure Config where
   hostKey : List UInt8
   /- RFC 8709 section 6: the ssh-ed25519 signature blob over the given bytes. -/
   sign : List UInt8 → List UInt8
-  /- RFC 4253 sections 6 and 11, RFC 4254: the payload of each message. -/
+  /- The payload of each message the server sends. -/
   encode : Output → List UInt8
+  /- Every message with an RFC layout is written in it (`Encodes`). -/
+  encodes : ∀ o, (∃ p, Encodes o p) → Encodes o (encode o)
   /- The decoded input of a received payload, or none when it is malformed. -/
   decode : List UInt8 → Option Input
+  /- What decode returns is what the bytes encode. -/
+  decodeSound : ∀ p i, decode p = some i → Decodes p i
+  /- Every payload that fits the 32768 bytes of RFC 4253 section 6.1 and
+     encodes a message is decoded to it. -/
+  decodeComplete : ∀ p i, p.length ≤ 32768 → Decodes p i → decode p = some i
   /- RFC 4253 section 4.2: the fields of a received identification line. -/
   parseLine : List UInt8 → Option Identification
   /- RFC 5647 section 7 as aes128-gcm@openssh.com uses it: the frame of
      received bytes under the given keys and sequence number, or none when
      the tag does not verify. -/
   openFrame : Keys → Nat → List UInt8 → Option Frame
+
+/- RFC 4253 sections 7.1 and 8: the KEXINIT on the wire is exactly the
+   bytes that enter the exchange hash as I_S. -/
+theorem encode_kexinit (c : Config) (k : KexInit) :
+    c.encode (.algorithms k) = serverKexInitBytes k := by
+  have h := c.encodes _ ⟨_, .algorithms k⟩
+  generalize c.encode (.algorithms k) = p at h
+  cases h
+  rfl
+
+/- RFC 4253 section 11.4: a payload whose message number below 80 this
+   server does not read decodes as an unrecognized message, which
+   `TransportStep.unknown` answers with SSH_MSG_UNIMPLEMENTED. -/
+theorem unrecognized_decodes (c : Config) (n : UInt8) (rest : List UInt8)
+    (hn : n.toNat ∉ readNumbers) (h80 : n.toNat < 80) (hl : (n :: rest).length ≤ 32768) :
+    c.decode (n :: rest) = some (.transport .unknown) :=
+  c.decodeComplete _ _ hl (.unknown n rest hn h80)
+
+/- RFC 4252 section 6: a payload whose message number of 80 or more this
+   server does not read decodes as `lateUnknown`. -/
+theorem late_decodes (c : Config) (n : UInt8) (rest : List UInt8)
+    (hn : n.toNat ∉ readNumbers) (h80 : 80 ≤ n.toNat) (hl : (n :: rest).length ≤ 32768) :
+    c.decode (n :: rest) = some (.transport .lateUnknown) :=
+  c.decodeComplete _ _ hl (.lateUnknown n rest hn h80)
+
+/- Every decoded payload is a binary packet input. -/
+theorem decoded_wire (c : Config) (p : List UInt8) (i : Input) (h : c.decode p = some i) :
+    i.wire = true := by
+  cases c.decodeSound p i h <;> rfl
+
+/- RFC 4253 section 8: a decoded KEXINIT carries its own payload. -/
+theorem decoded_carries (c : Config) (p : List UInt8) (i : Input) (h : c.decode p = some i) :
+    i.Carries p := by
+  intro o q hi
+  have hs := c.decodeSound p i h
+  subst hi
+  cases hs
+  rfl
+
 /- RFC 4253 section 11.1: what a connection that fails may send before it
    closes. "All implementations ... SHOULD be able to send this message":
    sending DISCONNECT with the reason is allowed, closing silently too. -/
 def Farewell (reason : Reason) (outputs : List Output) : Prop :=
   outputs = [] ∨ outputs = [.disconnect reason]
+
+/- RFC 4253 section 4.2: "All packets following the identification string
+   SHALL use the binary packet protocol". Before this server's own line has
+   gone out, a binary packet would be read as a broken identification
+   line, so a failing connection then closes silently. -/
+def FarewellAfter (sent : Bool) (reason : Reason) (outputs : List Output) : Prop :=
+  outputs = [] ∨ (sent = true ∧ outputs = [.disconnect reason])
 
 /- RFC 8731 section 3: the shared secret every abort compares against. -/
 def zeroSecret : List UInt8 := List.replicate 32 0
@@ -1051,7 +1513,7 @@ def sharedSecret (c : Config) (scalar clientKey : List UInt8) : List UInt8 :=
    the mpint K (RFC 8731 section 3.1). -/
 def exchangeHash (c : Config) (t : Transport) (clientKey scalar : List UInt8) : List UInt8 :=
   c.sha256 (sshString t.clientLine ++ sshString t.serverLine ++ sshString t.clientKexInit ++
-    sshString ((t.serverKexInit.map (fun k => c.encode (.algorithms k))).getD []) ++
+    sshString ((t.serverKexInit.map serverKexInitBytes).getD []) ++
     sshString c.hostKey ++ sshString clientKey ++ sshString (serverKey c scalar) ++
     mpintUnsigned (sharedSecret c scalar clientKey))
 
@@ -1073,7 +1535,10 @@ def afterExchange (c : Config) (t : Transport) (clientKey scalar : List UInt8) :
 
 /- RFC 4253 sections 7.1, 9 and 10; RFC 8731 section 3. After KEXINIT,
    higher layer output is suspended until our NEWKEYS. This subset waits for
-   both NEWKEYS. NEWKEYS and the peer's identification are `Step` rules. -/
+   both NEWKEYS before it sends higher layer messages; the peer's NEWKEYS
+   always completes the switch, so higher layer input that follows it is
+   taken (`Step.receiveSendKeys`). NEWKEYS and the peer's identification
+   are `Step` rules. -/
 inductive TransportStep (c : Config) : Transport → Message → Transport → List Output → Prop where
   /- RFC 4253 section 4.2: KEXINIT follows the version exchange. Waiting for
      the client's line before sending it is a permitted order. -/
@@ -1140,6 +1605,35 @@ inductive TransportStep (c : Config) : Transport → Message → Transport → L
   | unknown (t) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
       (hd : t.discardGuess = false) :
       TransportStep c t .unknown t [.unimplemented t.receiveSequence]
+  /- RFC 4252 section 6: once authentication is complete, a number of 80 or
+     more that this server does not read is unrecognized and is answered
+     with SSH_MSG_UNIMPLEMENTED (RFC 4253 section 11.4). -/
+  | lateUnknown (t) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
+      (hd : t.discardGuess = false) (ha : t.phase = .connection ∨ t.resume = .connection) :
+      TransportStep c t .lateUnknown t [.unimplemented t.receiveSequence]
+  /- RFC 4252 section 6: "Message numbers of 80 and higher are reserved for
+     protocols running after this authentication protocol, so receiving one
+     of them before authentication is complete is an error, to which the
+     server MUST respond by disconnecting". The numbers this server reads
+     (80 and 90 to 98) have no step before authentication, so `Next`
+     disconnects on them; this rule covers the rest. -/
+  | lateEarly (t outputs) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
+      (hd : t.discardGuess = false) (ha : t.phase ≠ .connection ∧ t.resume ≠ .connection)
+      (hf : Farewell .protocolError outputs) :
+      TransportStep c t .lateUnknown { t with phase := .closed } outputs
+  /- RFC 4252 section 5.3: "All authentication related messages received
+     after sending [USERAUTH_SUCCESS] SHOULD be silently ignored". The
+     connection service runs (or resumes after a re-exchange) only after
+     success. -/
+  | authIgnored (t) (hc : t.phase ≠ .closed) (hd : t.discardGuess = false)
+      (ha : t.phase = .connection ∨ t.resume = .connection) :
+      TransportStep c t .authOther t []
+  /- RFC 4253 section 11.4: before success the server reads no
+     authentication message but USERAUTH_REQUEST, so these are
+     unrecognized. -/
+  | authUnknown (t) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
+      (hd : t.discardGuess = false) (ha : t.phase ≠ .connection ∧ t.resume ≠ .connection) :
+      TransportStep c t .authOther t [.unimplemented t.receiveSequence]
   /- RFC 4253 section 11.1: "the recipient MUST NOT accept any data after
      receiving this message". -/
   | disconnect (t) (hc : t.phase ≠ .closed) (hd : t.discardGuess = false) :
@@ -1150,6 +1644,13 @@ theorem transport_closed_stuck (c : Config) (t : Transport) (h : t.phase = .clos
     ¬∃ m u outputs, TransportStep c t m u outputs := by
   rintro ⟨m, u, outputs, hs⟩
   cases hs <;> simp_all [Phase.Established]
+
+/- RFC 4252 section 6: before authentication is complete, a number of 80
+   or more that this server does not read ends the connection. -/
+theorem late_before_auth_closes (c : Config) (t u : Transport) (o)
+    (h : TransportStep c t .lateUnknown u o)
+    (ha : t.phase ≠ .connection ∧ t.resume ≠ .connection) : u.phase = .closed := by
+  cases h <;> simp_all
 
 /- RFC 4253 section 7.3: NEWKEYS itself uses the previous outgoing keys. -/
 theorem newKeys_uses_old_keys (t : Transport) :
@@ -1184,7 +1685,7 @@ theorem reply_signs_hash (c : Config) (t : Transport) (clientKey scalar : List U
       .exchangeReply c.hostKey (c.x25519 scalar basepoint)
         (c.sign (c.sha256 (sshString t.clientLine ++ sshString t.serverLine ++
           sshString t.clientKexInit ++
-          sshString ((t.serverKexInit.map (fun k => c.encode (.algorithms k))).getD []) ++
+          sshString ((t.serverKexInit.map serverKexInitBytes).getD []) ++
           sshString c.hostKey ++ sshString clientKey ++ sshString (c.x25519 scalar basepoint) ++
           mpintUnsigned (c.x25519 scalar clientKey)))) := rfl
 
@@ -1220,6 +1721,7 @@ theorem kexinit_is_ours (c : Config) (t u : Transport) (m o) (h : TransportStep 
   case version => simp_all
   case algorithms => split_ifs at hk <;> simp_all
   case noAlgorithms hf => rcases hf with rfl | rfl <;> simp_all
+  case lateEarly hf => rcases hf with rfl | rfl <;> simp_all
   all_goals simp_all [exchangeReply]
 
 /- RFC 4254 sections 5.1 and 5.2. These resource choices describe this
@@ -1243,6 +1745,14 @@ structure State where
   receivePacket : Nat
   now : Nat
   timeout : Nat
+  /- RFC 4252 section 4: the time by which authentication must be
+     accepted, counted from the start of the connection (the RFC
+     recommends 10 minutes). -/
+  authTimeout : Nat
+  /- RFC 4252 section 4: the failed authentication attempts allowed (the
+     RFC recommends 20), and those made so far. -/
+  maxFailures : Nat
+  failures : Nat := 0
 
 /- RFC 4254 section 5.2: the largest maximum packet size this server may
    advertise (see `Channel.Valid`). -/
@@ -1252,7 +1762,7 @@ def maxReceivePacket : Nat := 32755
    selects bounded storage and a receive packet size, with no live channels.
    The configured packet size is clamped to what RFC 4254 section 5.2
    allows this server to advertise. -/
-def initialState (config : Config) (capacity window packet timeout : Nat) : State :=
+def initialState (config : Config) (capacity window packet timeout authTimeout maxFailures : Nat) : State :=
   {
     config,
     transport := initialTransport,
@@ -1264,7 +1774,9 @@ def initialState (config : Config) (capacity window packet timeout : Nat) : Stat
     receiveWindow := min window 4096,
     receivePacket := max 1 (min packet maxReceivePacket),
     now := 0,
-    timeout }
+    timeout,
+    authTimeout,
+    maxFailures }
 
 /- RFC 4254 sections 5.1 and 5.2: active names are unique and bounded;
    RFC 4253 sections 7.3 and 10: connection service follows key installation.
@@ -1291,8 +1803,8 @@ def Invariant (s : State) : Prop :=
    specification has an invariant-satisfying inhabitant for every
    configuration, including a configured packet size of zero or above the
    advertisable maximum. -/
-theorem initial_invariant (config : Config) (capacity window packet timeout : Nat) :
-    Invariant (initialState config capacity window packet timeout) := by
+theorem initial_invariant (config : Config) (capacity window packet timeout authTimeout maxFailures : Nat) :
+    Invariant (initialState config capacity window packet timeout authTimeout maxFailures) := by
   simp [Invariant, initialState, initialTransport, pendingBytes, modulus, maxReceivePacket]
 
 /- RFC 4254 sections 5.1, 5.3: remove only after the close handshake;
@@ -1329,16 +1841,34 @@ def refuseLapsed (now : Nat) (q : Pending) : Pending :=
   if q.question ≠ .password && q.lapsed now then { q with reported := true, answer := some false }
   else q
 
-/- RFC 4252 section 4 (the authentication timeout) as an engine policy:
-   an undecided password past its deadline ends the connection. -/
-def passwordExpired (pending : List Pending) (now : Nat) : Bool :=
-  pending.any (fun q => q.question == .password && q.lapsed now)
+/- RFC 4252 section 5.1: authentication is complete once USERAUTH_SUCCESS
+   has gone out; the connection service then runs, or resumes after a
+   re-exchange (RFC 4253 section 9). -/
+def Transport.authenticated (t : Transport) : Bool :=
+  t.phase == .connection || t.resume == .connection
+
+/- RFC 4252 section 4: "The server SHOULD have a timeout for
+   authentication and disconnect if the authentication has not been
+   accepted within the timeout period." Engine policy, inside that rule:
+   before authentication is accepted, an undecided password past its own
+   deadline also ends the connection. Once it is accepted, no timeout
+   applies. -/
+def authExpired (s : State) (now : Nat) : Bool :=
+  !s.transport.authenticated &&
+    (decide (s.authTimeout ≤ now) || s.pending.any (fun q => q.question == .password && q.lapsed now))
+
+/- RFC 4252 section 4: the timeout applies only while authentication has
+   not been accepted. -/
+theorem authenticated_no_timeout (s : State) (now : Nat) (h : s.transport.authenticated = true) :
+    authExpired s now = false := by
+  simp [authExpired, h]
 
 /- RFC 4253 section 11.1; RFC 4254 section 5.4: a timer refuses every
    lapsed decision in one tick; an authentication timeout ends the
-   transport. A tick sends nothing itself. -/
+   transport. A tick sends nothing itself (closing without DISCONNECT is
+   allowed, see `Farewell`). -/
 def tickState (s : State) (now : Nat) : State :=
-  if passwordExpired s.pending now then terminated { s with now } else
+  if authExpired s now then terminated { s with now } else
   { s with now, pending := s.pending.map (refuseLapsed now) }
 
 /- RFC 4254 section 5.2: the subset's two bounded channel byte queues;
@@ -1428,6 +1958,12 @@ def globalNotice (s : State) (id : Nat) (g : Global) (accepted : Bool) (bound : 
   if accepted && (forwardResult s.listeners s.capacity g accepted bound).isNone
   then [.globalRefused id] else []
 
+/- RFC 4253 sections 4.2 and 11.1: what the application's disconnect sends:
+   DISCONNECT with SSH_DISCONNECT_BY_APPLICATION once this server's
+   identification line is out, nothing before. -/
+def goodbye (t : Transport) : List Output :=
+  if t.sentIdentification then [.disconnect .byApplication] else []
+
 /- RFC 4253 sections 6.4, 7.1, 7.3, 10 and 11.1; RFC 4254 sections 4, 5, 6.
    The protocol steps on decoded inputs. A missing step is not permission
    for an unsafe one: `Next` ends the connection only on inputs with no step
@@ -1454,9 +1990,10 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         { s with transport := account s.transport t false outputs }
         (emissions s.transport outputs) []
   /- RFC 4253 section 7.3: "When this message is received, the new keys and
-     algorithms MUST be used for receiving." -/
+     algorithms MUST be used for receiving." Here this server's NEWKEYS has
+     already gone out (`sendKeys`). -/
   | receiveKeys (s) (hp : s.transport.phase = .newKeys)
-      (hr : s.transport.receivedNewKeys = false) :
+      (hr : s.transport.receivedNewKeys = false) (hs : s.transport.sentNewKeys = true) :
       Step s (.transport .newKeys) { s with
         transport := account s.transport { s.transport with
           receivedNewKeys := true,
@@ -1472,6 +2009,25 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           outgoing := s.transport.epoch,
           outgoingKeys := s.transport.next.map KeySet.send,
           phase := resumeAfterKeys { s.transport with sentNewKeys := true } } false [.newKeys] }
+        [emit s.transport .newKeys] []
+  /- RFC 4253 sections 7.1, 7.3 and 9: the peer may send higher layer
+     messages as soon as it has sent its NEWKEYS ("More application data
+     may be sent after the SSH_MSG_NEWKEYS packet has been sent"). So when
+     the peer's NEWKEYS arrives before this server has sent its own, this
+     server sends its NEWKEYS in the same step, under the old keys, and both
+     directions switch: the next packet from the peer finds the higher
+     service running. -/
+  | receiveSendKeys (s) (hp : s.transport.phase = .newKeys)
+      (hr : s.transport.receivedNewKeys = false) (hs : s.transport.sentNewKeys = false) :
+      Step s (.transport .newKeys) { s with
+        transport := account s.transport { s.transport with
+          receivedNewKeys := true,
+          sentNewKeys := true,
+          incoming := s.transport.epoch,
+          outgoing := s.transport.epoch,
+          incomingKeys := s.transport.next.map KeySet.receive,
+          outgoingKeys := s.transport.next.map KeySet.send,
+          phase := s.transport.resume } true [.newKeys] }
         [emit s.transport .newKeys] []
   | password (s bytes supported) (hp : s.transport.phase = .authentication)
       (hc : s.pending.length < s.capacity) (ht : 0 < s.timeout)
@@ -1502,13 +2058,42 @@ inductive Step : State → Input → State → List Emission → List Delivery �
       (h : ∀ q ∈ s.pending, q.id = id →
         q.question.decision ≠ kind ∨ q.reported = false ∨ q.answer ≠ none ∨ q.deadline ≤ s.now) :
       Step s (.decision kind id accepted port) s [] []
+  /- RFC 4252 sections 4 and 5.1: an answer goes out as USERAUTH_SUCCESS
+     or USERAUTH_FAILURE; each failure counts against the attempt limit.
+     Section 5: the client "MAY send several authentication requests
+     without waiting for responses", and the server processes them in
+     order. Section 5.1: "When SSH_MSG_USERAUTH_SUCCESS has been sent, any
+     further authentication requests received after that SHOULD be
+     silently ignored", so a success drops every other pending password. -/
   | passwordAnswer (s q accepted) (hp : s.transport.phase = .authentication)
       (hq : FirstPending q s.pending) (ho : q.question = .password)
-      (hr : q.reported = true) (ha : q.answer = some accepted) :
+      (hr : q.reported = true) (ha : q.answer = some accepted)
+      (hl : accepted = true ∨ s.failures < s.maxFailures) :
       Step s (.answer q.id) { s with
         transport := account s.transport { s.transport with phase := if accepted then .connection else .authentication } false [.authentication accepted],
-        pending := s.pending.filter (fun old => old.id ≠ q.id) }
+        failures := if accepted then s.failures else s.failures + 1,
+        pending := s.pending.filter (fun old =>
+          old.id ≠ q.id && !(accepted && old.question == .password)) }
         [emit s.transport (.authentication accepted)] []
+  /- RFC 4252 section 4: the implementation "SHOULD limit the number of
+     failed authentication attempts a client may perform in a single
+     session ... If the threshold is exceeded, the server SHOULD
+     disconnect." A failure past the limit ends the connection; RFC 4253
+     section 11.1 names the reason NO_MORE_AUTH_METHODS_AVAILABLE. -/
+  | passwordLimit (s q outputs) (hp : s.transport.phase = .authentication)
+      (hq : FirstPending q s.pending) (ho : q.question = .password)
+      (hr : q.reported = true) (ha : q.answer = some false)
+      (hl : s.maxFailures ≤ s.failures) (hf : Farewell .noMoreAuthMethodsAvailable outputs) :
+      Step s (.answer q.id)
+        (terminated { s with transport := account s.transport s.transport false outputs })
+        (emissions s.transport outputs) [.failed .noMoreAuthMethodsAvailable]
+  /- RFC 4252 section 5.1: "When SSH_MSG_USERAUTH_SUCCESS has been sent, any
+     further authentication requests received after that SHOULD be
+     silently ignored." -/
+  | passwordIgnored (s bytes supported) (hc : s.transport.phase ≠ .closed)
+      (ha : s.transport.authenticated = true) :
+      Step s (.password bytes supported)
+        { s with transport := account s.transport s.transport true [] } [] []
   /- RFC 4254 section 5.1: a session open. The peer's maximum packet size
      may be any uint32, zero included. -/
   | «open» (s peer window packet bytes) (hp : s.transport.phase = .connection)
@@ -1630,11 +2215,12 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           ((if d.sentClose && !c.sentClose then flushReplies s.pending c else []) ++ outputs))
         deliveries
   /- Engine policy: a write the channel cannot take aborts the channel. -/
-  | badWrite (s c bytes d outputs deliveries)
+  | badWrite (s c bytes kind d outputs deliveries)
       (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
-      (hclose : c.sentClose = false) (hbad : c.credit < bytes ∨ c.sentEof = true ∨ c.exited = true)
+      (hclose : c.sentClose = false)
+      (hbad : c.credit < bytes ∨ c.sentEof = true ∨ c.exited = true ∨ ∃ code ∈ kind, modulus ≤ code)
       (hr : ChannelStep c .reset d outputs deliveries) :
-      Step s (.channel c.localId (.send bytes)) { s with
+      Step s (.channel c.localId (.send bytes kind)) { s with
         transport := account s.transport s.transport false (flushReplies s.pending c ++ outputs),
         channels := replaceChannel s.channels d,
         pending := s.pending.filter (fun q => q.owner ≠ .channel c.localId) }
@@ -1649,6 +2235,16 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         channels := replaceChannel s.channels d,
         pending := s.pending.filter (fun q => q.owner ≠ .channel c.localId) }
         (emissions s.transport (flushReplies s.pending c ++ outputs)) deliveries
+  /- RFC 4254 section 5.2: data past the receive window is a peer error.
+     "Both parties MAY ignore all extra data" (`ChannelStep.dataExcess`);
+     ending the connection is the other permitted answer. -/
+  | windowExceeded (s c bytes kind outputs)
+      (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
+      (hclose : c.sentClose = false) (he : c.receivedEof = false)
+      (hw : c.receive < bytes) (hf : Farewell .protocolError outputs) :
+      Step s (.channel c.localId (.data bytes kind))
+        (terminated { s with transport := account s.transport s.transport true outputs })
+        (emissions s.transport outputs) [.failed .protocolError]
   /- RFC 4254 section 5.4: "If the request is not recognized or is not
      supported for the channel, SSH_MSG_CHANNEL_FAILURE is returned." Engine
      policy: a request that finds no room is not supported; with no earlier
@@ -1776,7 +2372,7 @@ inductive Step : State → Input → State → List Emission → List Delivery �
   | tick (s now) (hp : s.transport.phase ≠ .closed)
       (ht : s.now ≤ now) (hb : now < 2 ^ 64) :
       Step s (.tick now) (tickState s now) []
-        (if passwordExpired s.pending now then [.timedOut] else [])
+        (if authExpired s now then [.timedOut] else [])
   | retire (s c) (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
       (ht : c.Terminal) (hb : c.buffered = []) :
       Step s (.retire c.localId) { s with
@@ -1785,11 +2381,13 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         [] (if c.reset then [] else [.closed c.localId])
   /- RFC 4253 section 11.1: the application ends the connection with
      SSH_DISCONNECT_BY_APPLICATION; "The sender MUST NOT send or receive any
-     data after this message". -/
+     data after this message". RFC 4253 section 4.2: before this server's
+     identification line has gone out no binary packet may, so the
+     connection then closes without one. -/
   | disconnect (s) (hp : s.transport.phase ≠ .closed) :
       Step s .disconnect
-        (terminated { s with transport := account s.transport s.transport false [.disconnect .byApplication] })
-        [emit s.transport (.disconnect .byApplication)] [.disconnected]
+        (terminated { s with transport := account s.transport s.transport false (goodbye s.transport) })
+        (emissions s.transport (goodbye s.transport)) [.disconnected]
 
 /- RFC 4253 section 11.1: a closed connection takes no protocol step. -/
 theorem closed_stuck (s : State) (hp : s.transport.phase = .closed) :
@@ -1808,6 +2406,48 @@ theorem stuck_iff (s : State) :
     by_contra hp
     exact h ⟨.disconnect, _, _, _, Step.disconnect s hp⟩
   · exact closed_stuck s
+
+/- RFC 4253 section 4.2: before this server's identification line has gone
+   out, ending the connection sends no binary packet. -/
+theorem disconnect_before_line (s t : State) (es ds) (h : Step s .disconnect t es ds)
+    (hs : s.transport.sentIdentification = false) : es = [] := by
+  cases h
+  simp [goodbye, emissions, hs]
+
+/- RFC 4252 section 5.1: once authentication succeeded, a further
+   USERAUTH_REQUEST is ignored: it changes nothing but the packet count and
+   sends nothing. -/
+theorem auth_request_ignored (s : State) (bytes : Nat) (supported : Bool)
+    (hc : s.transport.phase ≠ .closed) (ha : s.transport.authenticated = true) :
+    Step s (.password bytes supported)
+      { s with transport := account s.transport s.transport true [] } [] [] :=
+  .passwordIgnored s bytes supported hc ha
+
+/- RFC 4252 section 4: a connection still unauthenticated at its
+   authentication deadline is ended by the next tick. -/
+theorem auth_timeout_ends (s : State) (now : Nat)
+    (ha : s.transport.authenticated = false) (ht : s.authTimeout ≤ now) :
+    (tickState s now).transport.phase = .closed := by
+  simp [tickState, authExpired, ha, ht, terminated]
+
+/- RFC 4252 section 4: a failure past the attempt limit never sends
+   another USERAUTH_FAILURE; the connection ends. -/
+theorem failure_limit_ends (s t : State) (id : Nat) (es ds) (h : Step s (.answer id) t es ds)
+    (hl : s.maxFailures ≤ s.failures)
+    (hf : ∃ e ∈ es, e.message = .authentication false) :
+    False := by
+  cases h with
+  | passwordAnswer q accepted hp hq ho hr ha hl' =>
+    rcases hl' with rfl | hl'
+    · simp [emit] at hf
+    · omega
+  | passwordLimit q outputs hp hq ho hr ha hl' hf' =>
+    rcases hf' with rfl | rfl <;> simp [emissions, emit] at hf
+  | requestAnswer => split at hf <;> simp_all [emit]
+  | openAnswer => split at hf <;> simp_all [emit]
+  | globalAnswer =>
+    split at hf <;> simp_all [emit, globalOutput]
+    split at hf <;> simp_all
 
 /- RFC 4253 sections 6.4 and 9: packet counters stay uint32-sized across
    receive, output and rekey; there is no special sequence reset at NEWKEYS. -/
@@ -1838,14 +2478,30 @@ theorem send_keys_switch (s t : State) (o a) (h : Step s .sendKeys t o a) :
   simp [account]
 
 /- RFC 4253 sections 7.2 and 7.3: the receive transition switches incoming
-   packets to the receive keys the exchange derived and leaves sending as
-   it was. -/
+   packets to the receive keys the exchange derived. If this server's
+   NEWKEYS has gone out, sending stays as it was; otherwise NEWKEYS goes
+   out now under the old keys and sending switches too. -/
 theorem receive_keys_switch (s t : State) (o a) (h : Step s (.transport .newKeys) t o a) :
     t.transport.incomingKeys = s.transport.next.map KeySet.receive ∧
-      t.transport.outgoingKeys = s.transport.outgoingKeys ∧
-      t.transport.outgoing = s.transport.outgoing := by
+      (s.transport.sentNewKeys = true →
+        t.transport.outgoingKeys = s.transport.outgoingKeys ∧
+        t.transport.outgoing = s.transport.outgoing ∧ o = []) ∧
+      (s.transport.sentNewKeys = false →
+        o = [emit s.transport .newKeys] ∧ t.transport.outgoing = s.transport.epoch ∧
+        t.transport.outgoingKeys = s.transport.next.map KeySet.send) := by
   cases h
-  case receiveKeys => simp [account]
+  case receiveKeys => simp_all [account]
+  case receiveSendKeys => simp_all [account]
+  case transport => rename_i h _; cases h; simp_all
+
+/- RFC 4253 sections 7.1, 7.3 and 9: the peer's NEWKEYS always resumes the
+   higher service, so higher layer messages the peer sends after its
+   NEWKEYS have their steps. -/
+theorem receive_keys_resumes (s t : State) (o a) (h : Step s (.transport .newKeys) t o a) :
+    t.transport.phase = s.transport.resume := by
+  cases h
+  case receiveKeys => simp_all [account, resumeAfterKeys]
+  case receiveSendKeys => simp [account]
   case transport => rename_i h _; cases h; simp_all
 /- RFC 4254 section 7.2: a forwarded-tcpip channel is opened toward the
    peer only for a listener the peer bound. -/
@@ -1982,6 +2638,9 @@ theorem global_reply_in_order (s t : State) (id : Nat) (o a)
     ∃ q, FirstPending q s.pending ∧ q.id = id ∧ q.owner = .global := by
   cases h with
   | passwordAnswer => simp [emit] at hr
+  | passwordLimit =>
+    rename_i hf
+    rcases hf with rfl | rfl <;> simp_all [emissions, emit]
   | requestAnswer =>
     split at hr <;> simp_all [emit]
   | openAnswer =>
@@ -1997,6 +2656,9 @@ theorem global_reply_after_owed (s t : State) (id : Nat) (o a)
     ∃ q ∈ s.pending, q.id = id ∧ q.before = 0 := by
   cases h with
   | passwordAnswer => simp [emit] at hr
+  | passwordLimit =>
+    rename_i hf
+    rcases hf with rfl | rfl <;> simp_all [emissions, emit]
   | requestAnswer =>
     split at hr <;> simp_all [emit]
   | openAnswer =>
@@ -2097,8 +2759,8 @@ theorem exit_after_data (c d : Channel) (o a) (h : ChannelStep c .sendExit d o a
 
 /- Engine policy (not RFC 4254 section 6.10): no data is taken once the
    program has ended. -/
-theorem no_write_after_exit (c d : Channel) (n : Nat) (o a)
-    (h : ChannelStep c (.send n) d o a) : c.exited = false := by
+theorem no_write_after_exit (c d : Channel) (n : Nat) (kind : Option Nat) (o a)
+    (h : ChannelStep c (.send n kind) d o a) : c.exited = false := by
   cases h
   assumption
 
@@ -2193,8 +2855,7 @@ theorem invalid_exit_closes_channel (s t : State) (localId : Nat) (e : Exit) (o 
     contradiction
   | badExit c e d outputs deliveries hp hc hs hclose hx hb hr =>
     refine ⟨c, hc, rfl, d, ?_, rfl⟩
-    cases hr
-    rfl
+    cases hr <;> rfl
 
 
 /- The machine on the wire. -/
@@ -2277,10 +2938,11 @@ inductive Next : State → Event → State → List Wire → List Delivery → P
       Next s (.line bytes) t ws ds
   /- RFC 4253 section 4.2: a line that is not a valid version 2.0
      identification ends the connection; the reason is
-     PROTOCOL_VERSION_NOT_SUPPORTED for another version. -/
+     PROTOCOL_VERSION_NOT_SUPPORTED for another version. A DISCONNECT may
+     go out only after this server's own line (`FarewellAfter`). -/
   | badLine (s bytes outputs ws) (hp : s.transport.phase = .version)
       (hbad : ∀ v, s.config.parseLine bytes = some v → ¬v.Valid)
-      (hf : Farewell (lineReason s.config bytes) outputs)
+      (hf : FarewellAfter s.transport.sentIdentification (lineReason s.config bytes) outputs)
       (hw : List.Forall₂ (Framed s.config) (emissions s.transport outputs) ws) :
       Next s (.line bytes) (fail s outputs) ws [.failed (lineReason s.config bytes)]
   | packet (s wire f i t es ds ws) (hp : s.transport.phase ≠ .version)
@@ -2326,18 +2988,21 @@ inductive Next : State → Event → State → List Wire → List Delivery → P
 
 /- RFC 4253 sections 6, 7, 11.1 and 11.4: every packet that reaches a live
    connection after the version exchange has a transition, provided every
-   message the server would send fits the section 6.1 payload size. -/
+   message a step from here would send fits the section 6.1 payload size. -/
 theorem receive_total (s : State) (hp : s.transport.phase ≠ .version)
-    (hc : s.transport.phase ≠ .closed) (hfit : ∀ o, (s.config.encode o).length ≤ 32768)
+    (hc : s.transport.phase ≠ .closed)
+    (hfit : ∀ i t es ds, Step s i t es ds → ∀ e ∈ es, (s.config.encode e.message).length ≤ 32768)
     (wire : List UInt8) : ∃ t ws ds, Next s (.packet wire) t ws ds := by
   classical
-  have frames : ∀ es : List Emission, ∃ ws, List.Forall₂ (Framed s.config) es ws := by
+  have frames : ∀ es : List Emission, (∀ e ∈ es, (s.config.encode e.message).length ≤ 32768) →
+      ∃ ws, List.Forall₂ (Framed s.config) es ws := by
     intro es
     induction es with
-    | nil => exact ⟨[], .nil⟩
+    | nil => intro _; exact ⟨[], .nil⟩
     | cons e es ih =>
-      obtain ⟨w, hw⟩ := framing_exists s.config e (hfit _)
-      obtain ⟨ws, hws⟩ := ih
+      intro hes
+      obtain ⟨w, hw⟩ := framing_exists s.config e (hes e (List.mem_cons_self ..))
+      obtain ⟨ws, hws⟩ := ih (fun x hx => hes x (List.mem_cons_of_mem _ hx))
       exact ⟨w :: ws, .cons hw hws⟩
   cases hf : s.transport.frameOf s.config wire with
   | none => exact ⟨_, [], _, .corrupt s wire [] [] hp hc hf (Or.inl rfl) .nil⟩
@@ -2350,7 +3015,7 @@ theorem receive_total (s : State) (hp : s.transport.phase ≠ .version)
           ∃ i, s.config.decode f.payload = some i ∧ i.wire = true ∧ i.Carries f.payload ∧
             ∃ t es ds, Step s i t es ds
       · obtain ⟨-, -, i, hi, hw, hcar, t, es, ds, h⟩ := good
-        obtain ⟨ws, hws⟩ := frames es
+        obtain ⟨ws, hws⟩ := frames es (hfit i t es ds h)
         exact ⟨t, ws, ds, .packet s wire f i t es ds ws hp hf hd hi hw hcar h hws⟩
       · refine ⟨_, [], _, .rejected s wire f [] [] hp hc hf hd ?_ (Or.inl rfl) .nil⟩
         by_cases ha : f.Aligned s.transport.incomingKeys.isSome
@@ -2431,21 +3096,33 @@ structure Channel.Sound (c : Channel) : Prop where
   segments : ∀ seg ∈ c.buffered, 0 < seg.2
   exitEnded : c.exit ≠ none → c.exited = true
   owed : c.closeOwed = true → c.exited = true ∧ c.exit = none ∧ c.confirmed = true ∧ c.queued = 0
+  outSum : (c.outgoing.map Prod.snd).sum = c.queued
+  outPos : ∀ seg ∈ c.outgoing, 0 < seg.2
 
 /- A new channel is sound. -/
 theorem fresh_sound (c : Channel) (hv : c.Valid) (hq : c.queued = 0) (hb : c.buffered = [])
-    (hx : c.exit = none) (ho : c.closeOwed = false) : c.Sound :=
-  ⟨hv, fun _ => hq, fun _ => hq, by simp [hb], by simp [hx], by simp [ho]⟩
+    (hx : c.exit = none) (ho : c.closeOwed = false) (hout : c.outgoing = []) : c.Sound :=
+  ⟨hv, fun _ => hq, fun _ => hq, by simp [hb], by simp [hx], by simp [ho], by simp [hout, hq],
+    by simp [hout]⟩
 
 /- RFC 4254 sections 5.2, 5.3 and 6.10: every channel step keeps soundness. -/
 theorem sound_preserved (c d : Channel) (m o a) (h : ChannelStep c m d o a) (hc : c.Sound) :
     d.Sound := by
-  obtain ⟨hv, he, hcl, hseg, hx, how⟩ := hc
-  refine ⟨channel_valid_preserved c d m o a h hv, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨hv, he, hcl, hseg, hx, how, hsum, hpos⟩ := hc
+  refine ⟨channel_valid_preserved c d m o a h hv, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · cases h <;> simp_all
   · cases h <;> simp_all
   · cases h
     case data =>
+      intro seg hm
+      simp only at hm
+      split_ifs at hm with hz
+      · exact hseg seg hm
+      · simp only [List.mem_append, List.mem_singleton] at hm
+        rcases hm with hm | hm
+        · exact hseg _ hm
+        · rw [hm]; simp only; omega
+    case dataExcess =>
       intro seg hm
       simp only at hm
       split_ifs at hm with hz
@@ -2468,9 +3145,46 @@ theorem sound_preserved (c d : Channel) (m o a) (h : ChannelStep c m d o a) (hc 
           omega
         · exact hseg seg (by rw [hb]; exact List.mem_cons_of_mem _ hm)
     case reset => simp
+    case resetUnconfirmed => simp
     all_goals exact hseg
   · cases h <;> simp_all
   · cases h <;> simp_all
+  · cases h
+    case send =>
+      simp only
+      split_ifs <;> simp_all
+    case emit =>
+      rename_i hs hseg' _ _
+      simp only
+      rw [hs] at hsum
+      simp only [List.map_cons, List.sum_cons] at hsum
+      split_ifs <;> simp_all <;> omega
+    all_goals simp_all
+  · cases h
+    case send =>
+      intro seg hm
+      simp only at hm
+      split_ifs at hm with hz
+      · exact hpos seg hm
+      · simp only [List.mem_append, List.mem_singleton] at hm
+        rcases hm with hm | hm
+        · exact hpos _ hm
+        · rw [hm]; simp only; omega
+    case emit =>
+      rename_i hs hseg' _ _
+      intro seg hm
+      simp only at hm
+      rw [hs] at hpos
+      split_ifs at hm with hb
+      · exact hpos seg (List.mem_cons_of_mem _ hm)
+      · simp only [List.mem_cons] at hm
+        rcases hm with hm | hm
+        · rw [hm]; simp only; omega
+        · exact hpos seg (List.mem_cons_of_mem _ hm)
+    case close => simp
+    case reset => simp
+    case resetUnconfirmed => simp
+    all_goals exact hpos
 
 theorem run_sound (states events) (run : ChannelRun states events) (start : Nat)
     (hs : (states start).Sound) : ∀ n, start ≤ n → (states n).Sound := by
@@ -2554,11 +3268,22 @@ theorem confirm_enabled (c : Channel) (h : c.confirmed = false) (hc : c.sentClos
 /- RFC 4254 section 5.2: a nonempty queue on a confirmed channel has an
    enabled one-byte emission unless EOF, CLOSE or reset intervened, provided
    the peer's maximum packet size is not zero. -/
-theorem queued_emission_enabled (c : Channel) (hq : 0 < c.queued) (hp : 0 < c.packet)
+theorem queued_emission_enabled (c : Channel) (hs : c.Sound) (hq : 0 < c.queued)
+    (hp : 0 < c.packet)
     (hc : c.confirmed = true) (hr : c.receivedClose = false) (ha : c.reset = false)
     (he : c.sentEof = false) (hclose : c.sentClose = false) :
-    ChannelEnabled c (.emit 1) :=
-  ⟨_, _, _, ChannelStep.emit c 1 hc hr he hclose ha (by omega) (by omega) (by omega) (by omega)⟩
+    ChannelEnabled c (.emit 1) := by
+  cases hout : c.outgoing with
+  | nil =>
+    have := hs.outSum
+    rw [hout] at this
+    simp at this
+    omega
+  | cons seg rest =>
+    have hpos := hs.outPos seg (by rw [hout]; exact List.mem_cons_self ..)
+    obtain ⟨kind, n⟩ := seg
+    exact ⟨_, _, _, ChannelStep.emit c 1 kind n rest hc hr he hclose ha (by omega) (by omega)
+      hout (by simp at hpos; omega) (by omega) (by cases kind <;> simp [chunkHeader])⟩
 
 /- RFC 4254 section 5.1: under weak fairness of the confirmation step, an
    admitted channel is confirmed or closed by this side. -/
@@ -2634,7 +3359,7 @@ theorem queued_prefix_progress (states events) (run : ChannelRun states events)
     intro n hn hk
     obtain ⟨m, hm, b, hb, he⟩ := fairEmit n fun j hj => by
       have hjs : start ≤ j := by omega
-      refine ⟨.emit 1, ⟨1, by omega, rfl⟩, queued_emission_enabled _ (queued j hjs) ?_ ?_
+      refine ⟨.emit 1, ⟨1, by omega, rfl⟩, queued_emission_enabled _ (sound j hjs) (queued j hjs) ?_ ?_
         (unres j hjs).2.2 (unres j hjs).2.1 (open_ j hjs).1 (open_ j hjs).2⟩
       · rw [(run_flags states events run start j hjs).2.2.2.2]; exact hp
       · exact (run_flags states events run c0 j (by omega)).1 hconf
@@ -2921,8 +3646,8 @@ structure Live (s : State) : Prop where
   requests : ∀ p ∈ s.pending, ∀ id r, p.question = .request id r →
     (∃ c ∈ s.channels, c.localId = id) ∧ ∀ c ∈ s.channels, c.localId = id → c.sentClose = false
 
-theorem initial_live (config : Config) (capacity window packet timeout : Nat) :
-    Live (initialState config capacity window packet timeout) :=
+theorem initial_live (config : Config) (capacity window packet timeout authTimeout maxFailures : Nat) :
+    Live (initialState config capacity window packet timeout authTimeout maxFailures) :=
   ⟨by simp [initialState], by simp [initialState], by simp [State.ids, initialState],
     by simp [State.ids, initialState], by simp [initialState]⟩
 
@@ -3173,6 +3898,8 @@ theorem step_live (s t : State) (i es ds) (h : Step s i t es ds) (hl : Live s) :
   case passwordAnswer => exact live_filter _ _ hl _ rfl rfl rfl rfl rfl rfl
   case globalAnswer => exact live_filter _ _ hl _ rfl rfl rfl rfl rfl rfl
   case disconnect => exact live_nil _ rfl rfl rfl rfl
+  case passwordLimit => exact live_nil _ rfl rfl rfl rfl
+  case windowExceeded => exact live_nil _ rfl rfl rfl rfl
   case «open» =>
     obtain ⟨hb, hs, -, -, hr⟩ := hl
     refine ⟨hb, hs, ?_, ?_, fun p hp id r hq => ?_⟩
@@ -3351,7 +4078,7 @@ theorem step_live (s t : State) (i es ds) (h : Step s i t es ds) (hl : Live s) :
       cases hds : d.sentClose <;> simp only [hds] at hp ⊢
       · exact ⟨hp, fun h => absurd h (by simp)⟩
       · exact (flush_owner_filter s.pending c p hp)
-  case badWrite c _ d _ _ hc _ _ hstep =>
+  case badWrite c _ _ d _ _ hc _ _ hstep =>
     obtain ⟨hb, hs, -, -, hr⟩ := hl
     have hid := (channel_flags c d _ _ _ hstep).2.2.2.2.2.1
     refine ⟨fun x hx => hb x (List.mem_filter.mp hx).1, hs.filter _, ?_, ?_, ?_⟩
@@ -3460,6 +4187,13 @@ theorem step_kex (s t : State) (i es ds) (h : Step s i t es ds) (hk : KexSound s
       split at hn
       · exact absurd hn (resume_not_newKeys _ hr)
       · simp_all
+  case receiveSendKeys =>
+    have hr := hk.resume
+    refine ⟨hr, fun he => ?_, fun hn => ?_⟩
+    · simp only [account] at he
+      exact absurd he (by rcases hr with h | h | h <;> simp [h])
+    · simp only [account] at hn
+      exact absurd hn (resume_not_newKeys _ hr)
   case passwordAnswer =>
     refine ⟨hk.resume, ?_, ?_⟩ <;> simp only [account] <;> split_ifs <;> simp
   case tick =>
@@ -3468,6 +4202,8 @@ theorem step_kex (s t : State) (i es ds) (h : Step s i t es ds) (hk : KexSound s
     · exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
     · exact hk
   case disconnect => exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
+  case passwordLimit => exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
+  case windowExceeded => exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
   all_goals exact ⟨hk.resume, hk.fresh, hk.pending⟩
 
 theorem next_kex (s t : State) (ev ws ds) (h : Next s ev t ws ds) (hk : KexSound s.transport) :
@@ -3498,7 +4234,9 @@ theorem next_command_step (s t : State) (i : Input) (ws ds) (h : Next s (.comman
 /- RFC 4254 sections 4 and 5.4: an answer removes the answered name. -/
 theorem answer_removes (s t : State) (id : Nat) (o a)
     (h : Step s (.answer id) t o a) : ∀ q ∈ t.pending, q.id ≠ id := by
-  cases h <;> simp_all
+  cases h <;> simp [terminated]
+  intro q _ hq _
+  exact hq
 
 theorem sorted_unique (l : List Pending) (hs : l.Pairwise (fun a b => a.id < b.id)) (a b : Pending)
     (ha : a ∈ l) (hb : b ∈ l) (h : a.id = b.id) : a = b := by
@@ -3556,6 +4294,10 @@ theorem step_connected (s t : State) (i es ds) (h : Step s i t es ds) (hc : Conn
     right
     simp only [account, resumeAfterKeys]
     split <;> simp_all
+  case receiveSendKeys hp _ _ =>
+    right
+    simp only [account]
+    simp_all
   case passwordAnswer hp _ _ _ _ => simp_all
   case tick =>
     unfold tickState
@@ -3563,6 +4305,8 @@ theorem step_connected (s t : State) (i es ds) (h : Step s i t es ds) (hc : Conn
     · exact Or.inl rfl
     · exact hc
   case disconnect => exact Or.inl rfl
+  case passwordLimit => exact Or.inl rfl
+  case windowExceeded => exact Or.inl rfl
   all_goals exact hc
 
 theorem next_connected (s t : State) (ev ws ds) (h : Next s ev t ws ds) (hc : Connected s) :
@@ -3594,12 +4338,16 @@ theorem step_newKeys (s t : State) (i es ds) (h : Step s i t es ds)
   case sendKeys =>
     simp only [account, resumeAfterKeys]
     split <;> simp_all
+  case receiveSendKeys => exact Or.inr (Or.inr (by simp [account]))
   case tick =>
     unfold tickState
     split
     · exact Or.inl rfl
     · simp_all
   case disconnect => exact Or.inl rfl
+  case passwordLimit => exact Or.inl rfl
+  case windowExceeded => exact Or.inl rfl
+  case passwordIgnored => exact Or.inr (Or.inl ⟨by simp [account, hp], fun h => by simp [account, h]⟩)
   all_goals simp_all
 
 theorem next_newKeys (s t : State) (ev ws ds) (h : Next s ev t ws ds)
@@ -3764,12 +4512,12 @@ theorem run_persist (states events) (run : Run states events) (n0 x : Nat)
       omega
 
 theorem run_invariants (states events) (run : Run states events) (config : Config)
-    (capacity window packet timeout : Nat)
-    (h0 : states 0 = initialState config capacity window packet timeout) :
+    (capacity window packet timeout authTimeout maxFailures : Nat)
+    (h0 : states 0 = initialState config capacity window packet timeout authTimeout maxFailures) :
     ∀ n, Live (states n) ∧ KexSound (states n).transport := by
   intro n
   induction n with
-  | zero => rw [h0]; exact ⟨initial_live config capacity window packet timeout, initial_kex⟩
+  | zero => rw [h0]; exact ⟨initial_live config capacity window packet timeout authTimeout maxFailures, initial_kex⟩
   | succ n ih =>
     rcases run n with ⟨ws, ds, h⟩ | ⟨_, h⟩
     · exact ⟨next_live _ _ _ _ _ h ih.1, next_kex _ _ _ _ _ h ih.2⟩
@@ -3804,8 +4552,8 @@ theorem reported_result (s t : State) (x : Nat) (ws ds)
    nothing of the application: an application that never decides is
    refused at the deadline. -/
 theorem request_answered (states events) (run : Run states events) (config : Config)
-    (capacity window packet timeout : Nat)
-    (h0 : states 0 = initialState config capacity window packet timeout)
+    (capacity window packet timeout authTimeout maxFailures : Nat)
+    (h0 : states 0 = initialState config capacity window packet timeout authTimeout maxFailures)
     (clock : Clock states events) (peer : PeerFinishesExchange states)
     (fairReported : ∀ x, StrongFair states events (.reported x))
     (fairAnswer : ∀ x, StrongFair states events (.answer x))
@@ -3815,7 +4563,7 @@ theorem request_answered (states events) (run : Run states events) (config : Con
     (hr : q.question = .request cid r) :
     ∃ n, start ≤ n ∧ ((states n).transport.phase = .closed ∨
       ∀ p ∈ (states n).pending, p.id ≠ q.id) := by
-  have inv := run_invariants states events run config capacity window packet timeout h0
+  have inv := run_invariants states events run config capacity window packet timeout authTimeout maxFailures h0
   have conn : ∀ n, start ≤ n → Connected (states n) := by
     intro n hn
     induction n, hn using Nat.le_induction with
@@ -4024,12 +4772,12 @@ theorem reply_never_dropped (s t : State) (i es ds) (h : Step s i t es ds) (hl :
   case refuseFirst =>
     refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
     split_ifs <;> rfl
-  case passwordAnswer q _ _ hqf hqp _ _ =>
+  case passwordAnswer q _ _ hqf hqp _ _ _ =>
     by_cases he : p.id = q.id
     · have := sorted_unique _ hl.sorted p q hp hqf.1 he
       rw [this, hqp] at hq
       simp at hq
-    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simp [he, hq]⟩) (fun h => hgone p h rfl)
   case openAnswer _ q _ _ _ _ hqf hqk _ _ =>
     by_cases he : p.id = q.id
     · have := sorted_unique _ hl.sorted p q hp hqf.1 he
@@ -4062,7 +4810,7 @@ theorem reply_never_dropped (s t : State) (i es ds) (h : Step s i t es ds) (hl :
       rw [emissions_messages]
       simp only [hcs, Bool.not_false, Bool.and_self, ite_true]
       exact List.mem_append_left _ (flush_has _ c p hp (hrep c hcid))
-  case badWrite c _ d outputs _ hc _ _ _ =>
+  case badWrite c _ _ d outputs _ hc _ _ _ =>
     simp only [List.mem_filter] at hgone
     have hcid : c.localId = cid := by
       by_contra hne
@@ -4094,5 +4842,7 @@ theorem reply_never_dropped (s t : State) (i es ds) (h : Step s i t es ds) (hl :
     exact absurd rfl (hgone p (List.mem_filter.mpr ⟨hp, by
       simpa [Pending.owner, hq, Question.owner] using fun h => hcid h.symm⟩))
   case disconnect => simp [terminated] at hopen
+  case passwordLimit => simp [terminated] at hopen
+  case windowExceeded => simp [terminated] at hopen
   all_goals exact absurd hp (fun h => hgone p (by simp_all) rfl)
 end SshSpec
