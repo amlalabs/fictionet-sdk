@@ -831,11 +831,12 @@ def protocolNameListG : Grammar (List Bytes) :=
 def statusTypeOcsp : UInt8 := 1
 
 /-- RFC 6066 section 8, importing RFC 2560's EXPLICIT ResponderID:
-byName wraps a DER Name; byKey wraps the twenty-octet SHA-1 KeyHash. -/
+byName wraps a DER Name; byKey wraps a DER OCTET STRING KeyHash. This is
+the wire syntax; responder identification is part of OCSP processing. -/
 def OcspResponderId (bytes : Bytes) : Prop :=
   (∃ name : X509Spec.DName, name.Syntax ∧ name.der.WF ∧
     (X509Spec.Der.cons (X509Spec.tC 1) [name.der]).encode = bytes) ∨
-  (∃ hash : Bytes, hash.length = 20 ∧
+  (∃ hash : Bytes,
     (X509Spec.Der.cons (X509Spec.tC 2) [X509Spec.octetsDer hash]).encode = bytes)
 
 /-- RFC 6066 section 8: an empty field means no request extensions;
