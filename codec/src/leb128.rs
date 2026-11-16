@@ -1,4 +1,5 @@
 //! Unsigned LEB128 numbers and zigzag mappings.
+use crate::parse::{Bytewise, pull};
 use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
 use fictionet_core::{SM, Source, Time};
@@ -29,7 +30,7 @@ impl Leb128 {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<Option<u64>, Leb128Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<u64>, Leb128Error> {
         if self.have >= self.most_bytes.min(10) || (self.have == 9 && byte > 1) {
             return Err(Leb128Error::Large);
         }
@@ -47,23 +48,27 @@ impl Leb128 {
         Ok(Some(self.value))
     }
 }
+impl Bytewise for Leb128 {
+    fn full(&self) -> bool {
+        self.given
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.out = match self.advance_byte(byte) {
+            Ok(None) => return,
+            Ok(Some(value)) => Some(Ok(Fed::Last(value))),
+            Err(error) => Some(Err(error)),
+        };
+        self.given = true;
+    }
+}
+
 impl SM<u8> for Leb128 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            self.out = match self.byte(byte) {
-                Ok(None) => continue,
-                Ok(Some(value)) => Some(Ok(Fed::Last(value))),
-                Err(error) => Some(Err(error)),
-            };
-            self.given = true;
-            break;
-        }
-        if did { Some(now) } else { None }
+        pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<u64>, Leb128Error>> for Leb128 {

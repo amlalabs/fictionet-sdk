@@ -3,7 +3,7 @@
 
 use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::Span;
+use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -228,7 +228,7 @@ pub struct GetHeader {
     out: Option<Result<Fed<Header>, Error>>,
 }
 impl GetHeader {
-    fn byte(&mut self, byte: u8) -> Result<Option<Header>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Header>, Error> {
         self.octets = self.octets.checked_add(1).ok_or(Error::TooLong)?;
         match self.phase {
             0 => {
@@ -246,7 +246,7 @@ impl GetHeader {
                 Ok(None)
             }
             1 => {
-                self.number.step(Time(0), &mut Piece::new([byte]));
+                self.number.byte(byte);
                 if let Some(value) = self.number.next() {
                     let n = value.map_err(|_| Error::Tag)?.found();
                     if n < 31 {
@@ -258,7 +258,7 @@ impl GetHeader {
                 Ok(None)
             }
             2 => {
-                self.length.step(Time(0), &mut Piece::new([byte]));
+                self.length.byte(byte);
                 let Some(value) = self.length.next() else {
                     return Ok(None);
                 };
@@ -287,25 +287,29 @@ impl GetHeader {
         }
     }
 }
+impl fictionet_codec::parse::Bytewise for GetHeader {
+    fn full(&self) -> bool {
+        self.phase == 3 || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.out = match self.advance_byte(byte) {
+            Ok(None) => None,
+            Ok(Some(header)) => Some(Ok(Fed::Last(header))),
+            Err(error) => {
+                self.phase = 3;
+                Some(Err(error))
+            }
+        };
+    }
+}
+
 impl SM<u8> for GetHeader {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.phase == 3 || self.out.is_some() {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            self.out = match self.byte(byte) {
-                Ok(None) => continue,
-                Ok(Some(h)) => Some(Ok(Fed::Last(h))),
-                Err(e) => {
-                    self.phase = 3;
-                    Some(Err(e))
-                }
-            };
-            break;
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Header>, Error>> for GetHeader {
@@ -439,7 +443,7 @@ impl Check {
             offset_digits: 0,
         }
     }
-    fn byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
         if self.tag.class != Class::Universal {
             return Ok(());
         }
@@ -785,7 +789,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         }
         Ok(None)
     }
-    pub(crate) fn byte(&mut self, byte: u8) -> Result<Option<Fed<Event>>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Fed<Event>>, Error> {
         if self.given {
             return Ok(None);
         }
@@ -797,10 +801,10 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         if let Some(top) = self.depth.checked_sub(1) {
             let frame = self.open.get_mut(top).ok_or(Error::TooDeep)?;
             if !frame.tag.constructed {
-                frame.check.byte(byte, self.rules)?;
+                frame.check.advance_byte(byte, self.rules)?;
                 for parent in self.open.iter_mut().take(top) {
                     if parent.tag.string() && parent.tag.number != 3 {
-                        parent.check.byte(byte, self.rules)?;
+                        parent.check.advance_byte(byte, self.rules)?;
                     }
                 }
                 return Ok(Some(Fed::More(Event::Contents(Span {
@@ -809,7 +813,8 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
                 }))));
             }
         }
-        let Some(header) = self.header.byte(byte)? else {
+        self.header.byte(byte);
+        let Some(header) = self.header.next().transpose()?.map(Fed::found) else {
             return Ok(None);
         };
         let start = self
@@ -906,11 +911,15 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
                     Err(Error::Unexpected)
                 };
             }
-            if self.step(Time(0), &mut piece).is_none() {
-                return Ok(());
-            }
-            if let Some(out) = self.next() {
+            let progress = self.step(Time(0), &mut piece).is_some();
+            let mut output = false;
+            while let Some(out) = self.next() {
+                output = true;
+
                 out?;
+            }
+            if !progress && !output {
+                return Ok(());
             }
         }
     }
@@ -941,38 +950,51 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         })
     }
 }
+impl<const U: u32, const O: bool> fictionet_codec::parse::Bytewise for Value<U, O> {
+    fn full(&self) -> bool {
+        self.given
+            || self.out.is_some()
+            || (self.header.octets == 0
+                && self
+                    .depth
+                    .checked_sub(1)
+                    .and_then(|n| self.open.get(n))
+                    .is_some_and(|frame| frame.end == Some(self.position)))
+            || self.position >= self.bound()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.out = match self.advance_byte(byte) {
+            Ok(None) => None,
+            Ok(Some(event)) => Some(Ok(event)),
+            Err(error) => {
+                self.given = true;
+                Some(Err(error))
+            }
+        };
+    }
+}
+
 impl<const U: u32, const O: bool> SM<u8> for Value<U, O> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given || self.out.is_some() {
-            return None;
-        }
-        let mut did = false;
-        loop {
-            let event = match self.pending() {
-                Ok(Some(event)) => Ok(Some(event)),
-                Err(e) => Err(e),
-                Ok(None) => {
-                    let Some(byte) = inputs.next() else {
-                        return if did { Some(now) } else { None };
-                    };
-                    did = true;
-                    self.byte(byte)
-                }
-            };
-            self.out = match event {
-                Ok(None) => continue,
-                Ok(Some(event)) => Some(Ok(event)),
-                Err(e) => {
-                    self.given = true;
-                    Some(Err(e))
-                }
-            };
-            return Some(now);
-        }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl<const U: u32, const O: bool> Source<Result<Fed<Event>, Error>> for Value<U, O> {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
+        if self.out.is_none() && !self.given {
+            self.out = match self.pending() {
+                Ok(Some(event)) => Some(Ok(event)),
+                Ok(None) => None,
+                Err(error) => {
+                    self.given = true;
+                    Some(Err(error))
+                }
+            };
+        }
         self.out.take()
     }
 }
@@ -1514,9 +1536,14 @@ mod tests {
             }
         }
         let mut rejected = false;
-        while parser.step(Time(0), &mut piece).is_some() {
-            if parser.next().is_some_and(|out| out.is_err()) {
-                rejected = true;
+        loop {
+            let progress = parser.step(Time(0), &mut piece).is_some();
+            let mut emitted = false;
+            while let Some(out) = parser.next() {
+                emitted = true;
+                rejected |= out.is_err();
+            }
+            if rejected || (!progress && !emitted) {
                 break;
             }
         }

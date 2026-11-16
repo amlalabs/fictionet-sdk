@@ -235,7 +235,7 @@ impl Frame {
         self.next = slot.checked_add(1).ok_or(Error::Length)?;
         Ok((kind, slot))
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.length == 0 {
             self.first = byte;
         }
@@ -445,7 +445,7 @@ impl Get {
                     .frames
                     .get_mut(self.depth.checked_sub(1).ok_or(Error::Shape)?)
                     .ok_or(Error::Shape)?;
-                frame.byte(byte.ok_or(Error::Shape)?)?;
+                frame.advance_byte(byte.ok_or(Error::Shape)?)?;
                 Event::Contents {
                     kind: frame.kind,
                     span,
@@ -477,48 +477,61 @@ impl Get {
                     Err(Error::Shape)
                 };
             }
-            if self.step(Time(0), &mut piece).is_none() {
-                return Ok(());
-            }
-            if let Some(out) = self.next() {
+            let progress = self.step(Time(0), &mut piece).is_some();
+            let mut output = false;
+            while let Some(out) = self.next() {
+                output = true;
+
                 out?;
+            }
+            if !progress && !output {
+                return Ok(());
             }
         }
     }
 }
-impl SM<u8> for Get {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done || self.out.is_some() {
-            return None;
+impl fictionet_codec::parse::Bytewise for Get {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some() || self.der.full()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        loop {
-            let (event, byte) = match self.der.pending() {
-                Err(e) => (Err(e), None),
-                Ok(Some(e)) => (Ok(Some(e)), None),
-                Ok(None) => {
-                    let Some(b) = inputs.next() else {
-                        return if did { Some(now) } else { None };
-                    };
-                    did = true;
-                    (self.der.byte(b), Some(b))
-                }
-            };
+        self.der.byte(byte);
+        if let Some(event) = self.der.next() {
             let out = match event {
-                Ok(None) => continue,
-                Ok(Some(e)) => self.event(e, byte),
-                Err(e) => Err(e.into()),
+                Ok(event) => self.event(event, Some(byte)),
+                Err(error) => Err(error.into()),
             };
             if out.is_err() {
                 self.done = true;
             }
             self.out = Some(out);
-            return Some(now);
         }
+    }
+}
+
+impl SM<u8> for Get {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
+        if self.out.is_none() && !self.done {
+            if let Some(event) = self.der.next() {
+                let out = match event {
+                    Ok(event) => self.event(event, None),
+                    Err(error) => Err(error.into()),
+                };
+                if out.is_err() {
+                    self.done = true;
+                }
+                self.out = Some(out);
+            }
+        }
         self.out.take()
     }
 }

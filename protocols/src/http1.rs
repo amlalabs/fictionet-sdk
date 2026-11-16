@@ -116,6 +116,28 @@ pub enum Event {
     End,
 }
 
+/// Whether both bytes are there and are the same, with or without case.
+fn same_byte(want: Option<&u8>, byte: Option<&u8>, insensitive: bool) -> bool {
+    match (want, byte) {
+        (Some(want), Some(byte)) => {
+            if insensitive {
+                byte.eq_ignore_ascii_case(want)
+            } else {
+                *byte == *want
+            }
+        }
+        _ => false,
+    }
+}
+
+/// The first `n` bytes, or none if there are fewer.
+fn first(bytes: &[u8], n: usize) -> &[u8] {
+    match bytes.get(..n) {
+        Some(bytes) => bytes,
+        None => &[],
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Matches {
     bits: u16,
@@ -128,26 +150,27 @@ impl Matches {
             len: 0,
         }
     }
-    fn byte<const N: usize>(&mut self, byte: u8, words: [Option<u8>; N], insensitive: bool) {
-        let mut i = 0usize;
-        while i < words.len() {
-            let want = words[i];
-            let same = match want {
-                Some(want) => {
-                    if insensitive {
-                        byte.eq_ignore_ascii_case(&want)
-                    } else {
-                        byte == want
-                    }
-                }
-                None => false,
-            };
-            if !same && i < 16 {
+    /// Drops candidate `i` unless `bytes` continue `word` after the bytes matched so far.
+    fn word(&mut self, i: u32, word: &[u8], bytes: &[u8], insensitive: bool) {
+        if i < 16 && self.bits & (1u16 << i) != 0 {
+            let mut same = bytes.len() <= word.len().saturating_sub(self.len);
+            let mut k = 0usize;
+            while same && k < bytes.len() {
+                same = same_byte(
+                    word.get(self.len.saturating_add(k)),
+                    bytes.get(k),
+                    insensitive,
+                );
+                k = k.wrapping_add(1);
+            }
+            if !same {
                 self.bits &= !(1u16 << i);
             }
-            i = i.saturating_add(1);
         }
-        self.len = self.len.saturating_add(1);
+    }
+    /// Counts `n` bytes as compared.
+    fn took(&mut self, n: usize) {
+        self.len = self.len.saturating_add(n);
     }
     fn is(&self, i: u32, word: &[u8]) -> bool {
         i < 16 && self.len == word.len() && self.bits & (1u16 << i) != 0
@@ -356,14 +379,11 @@ impl Target {
                     }
                     self.state = 4;
                 }
-                3 => self.scheme.byte(
-                    byte,
-                    [
-                        b"http".get(self.scheme.len).copied(),
-                        b"https".get(self.scheme.len).copied(),
-                    ],
-                    true,
-                ),
+                3 => {
+                    self.scheme.word(0, b"http", &[byte], true);
+                    self.scheme.word(1, b"https", &[byte], true);
+                    self.scheme.took(1);
+                }
                 4 | 5 if byte == b'/' => self.state = self.state.saturating_add(1),
                 4 | 5 => return Err(Error::StartLine),
                 6 if matches!(byte, b'/' | b'?') => {
@@ -464,6 +484,7 @@ pub struct Message<const CAP: usize> {
     close: bool,
     keep_alive: bool,
     hosts: u8,
+    body_span: Option<Span>,
     out: Option<Result<Fed<Event>, Error>>,
 }
 impl<const CAP: usize> Message<CAP> {
@@ -508,6 +529,7 @@ impl<const CAP: usize> Message<CAP> {
             close: false,
             keep_alive: false,
             hosts: 0,
+            body_span: None,
             out: None,
         }
     }
@@ -644,15 +666,10 @@ impl<const CAP: usize> Message<CAP> {
                         Error::Field
                     });
                 }
-                self.member.byte(
-                    byte,
-                    [
-                        b"chunked".get(self.member.len).copied(),
-                        b"close".get(self.member.len).copied(),
-                        b"keep-alive".get(self.member.len).copied(),
-                    ],
-                    true,
-                );
+                self.member.word(0, b"chunked", &[byte], true);
+                self.member.word(1, b"close", &[byte], true);
+                self.member.word(2, b"keep-alive", &[byte], true);
+                self.member.took(1);
             }
             Field::Host if ows => {
                 if self.authority.count != 0 {
@@ -712,6 +729,98 @@ impl<const CAP: usize> Message<CAP> {
         }
         Ok(())
     }
+    fn method_bytes(&mut self, bytes: &[u8]) {
+        self.matched.word(0, b"CONNECT", bytes, false);
+        self.matched.word(1, b"OPTIONS", bytes, false);
+        self.matched.took(bytes.len());
+    }
+    fn name_bytes(&mut self, bytes: &[u8]) {
+        self.matched.word(0, b"content-length", bytes, true);
+        self.matched.word(1, b"transfer-encoding", bytes, true);
+        self.matched.word(2, b"connection", bytes, true);
+        self.matched.word(3, b"host", bytes, true);
+        self.matched.took(bytes.len());
+    }
+    /// Places the value's span for field bytes that start at `at`.
+    fn value_bytes(&mut self, bytes: &[u8], at: usize) {
+        let lead = syntax::spaces(bytes);
+        if lead < bytes.len() {
+            if !self.value_started {
+                self.second.start = at.saturating_add(lead);
+                self.value_started = true;
+            }
+            self.second.end = at.saturating_add(syntax::trimmed(bytes));
+        } else if !self.value_started && !bytes.is_empty() {
+            self.second.start = at.saturating_add(lead);
+            self.second.end = self.second.start;
+        }
+    }
+    fn plain_method(&mut self, bytes: &[u8]) -> usize {
+        let n = fictionet_codec::ascii::leading_short::<fictionet_codec::ascii::Token>(bytes);
+        self.method_bytes(first(bytes, n));
+        n
+    }
+    fn plain_name(&mut self, bytes: &[u8]) -> usize {
+        let n = fictionet_codec::ascii::leading_short::<fictionet_codec::ascii::Token>(bytes);
+        self.name_bytes(first(bytes, n));
+        n
+    }
+    fn plain_target(&mut self, bytes: &[u8]) -> usize {
+        if !self.target.connect && self.target.state == 1 {
+            let n = syntax::target_bytes(bytes);
+            self.target.count = self.target.count.saturating_add(n);
+            n
+        } else {
+            0
+        }
+    }
+    fn plain_reason(&mut self, bytes: &[u8], at: usize) -> usize {
+        let n = syntax::field_bytes(bytes);
+        if n != 0 {
+            self.second.end = at.saturating_add(n);
+        }
+        n
+    }
+    fn plain_value(&mut self, bytes: &[u8], at: usize) -> usize {
+        if self.field == Field::Other {
+            let n = syntax::field_bytes(bytes);
+            self.value_bytes(first(bytes, n), at);
+            n
+        } else {
+            0
+        }
+    }
+    /// Takes the leading bytes that only lengthen the part being read.
+    /// Whatever byte comes after them is for `byte`.
+    fn plain(&mut self, bytes: &[u8]) -> usize {
+        let state = self.state;
+        if self.cr
+            || !matches!(
+                state,
+                State::Start | State::Fields | State::Trailers | State::ChunkSize
+            )
+        {
+            return 0;
+        }
+        let at = self.position;
+        let limit = CAP
+            .saturating_sub(at.saturating_sub(self.line_start))
+            .min(usize::MAX.saturating_sub(at))
+            .min(usize::MAX.saturating_sub(self.target.count))
+            .min(bytes.len());
+        let bytes = first(bytes, limit);
+        let n = match self.line {
+            Line::Method => self.plain_method(bytes),
+            Line::Name => self.plain_name(bytes),
+            Line::Target => self.plain_target(bytes),
+            Line::Reason => self.plain_reason(bytes, at),
+            Line::Extension => syntax::field_bytes(bytes),
+            Line::Value => self.plain_value(bytes, at),
+            _ => 0,
+        };
+        self.position = at.saturating_add(n);
+        n
+    }
     fn line_byte(&mut self, byte: u8, at: usize) -> Result<(), Error> {
         match self.line {
             Line::Method if byte == b' ' => {
@@ -733,14 +842,7 @@ impl<const CAP: usize> Message<CAP> {
                 if !is_tchar(byte) {
                     return Err(Error::StartLine);
                 }
-                self.matched.byte(
-                    byte,
-                    [
-                        b"CONNECT".get(self.matched.len).copied(),
-                        b"OPTIONS".get(self.matched.len).copied(),
-                    ],
-                    false,
-                );
+                self.method_bytes(&[byte]);
             }
             Line::Target if byte == b' ' => {
                 if !self.target.end() {
@@ -789,16 +891,7 @@ impl<const CAP: usize> Message<CAP> {
                 if !is_tchar(byte) {
                     return Err(Error::Field);
                 }
-                self.matched.byte(
-                    byte,
-                    [
-                        b"content-length".get(self.matched.len).copied(),
-                        b"transfer-encoding".get(self.matched.len).copied(),
-                        b"connection".get(self.matched.len).copied(),
-                        b"host".get(self.matched.len).copied(),
-                    ],
-                    true,
-                );
+                self.name_bytes(&[byte]);
             }
             Line::Value => self.value_byte(byte, at)?,
             Line::Size if byte == b';' => {
@@ -956,7 +1049,7 @@ impl<const CAP: usize> Message<CAP> {
         self.start_line();
         Ok(())
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn one(&mut self, byte: u8) -> Result<(), Error> {
         let at = self.position;
         self.position = match self.position.checked_add(1) {
             Some(position) => position,
@@ -991,97 +1084,109 @@ impl<const CAP: usize> Message<CAP> {
         }
         Ok(())
     }
-    fn body<I: Source<u8>>(&mut self, inputs: &mut I) -> Result<bool, Error> {
+    /// Counts up to `avail` body bytes past. Returns how many it took.
+    fn body(&mut self, avail: usize) -> (usize, Result<(), Error>) {
         let start = self.position;
-        let mut reading = true;
-        let mut result = Ok(());
-        while reading
-            && matches!(
-                self.state,
-                State::Length(1..) | State::ChunkData(1..) | State::ToEnd
-            )
-        {
-            if inputs.next().is_none() {
-                reading = false;
-            } else {
-                match self.position.checked_add(1) {
-                    Some(position) => {
-                        self.position = position;
-                        self.state = match self.state {
-                            State::Length(1) => State::Ending,
-                            State::Length(n) => State::Length(n.saturating_sub(1)),
-                            State::ChunkData(1) => State::ChunkCr,
-                            State::ChunkData(n) => State::ChunkData(n.saturating_sub(1)),
-                            other => other,
-                        };
-                    }
-                    None => {
-                        result = Err(Error::LineTooLong);
-                        reading = false;
-                    }
-                }
-            }
-        }
-        result?;
-        if self.position != start {
-            self.give(Event::Body(Span {
+        let want = match self.state {
+            State::Length(n) | State::ChunkData(n) => match usize::try_from(n) {
+                Ok(n) => n.min(avail),
+                Err(_) => avail,
+            },
+            State::ToEnd => avail,
+            _ => 0,
+        };
+        let take = want.min(usize::MAX.saturating_sub(start));
+        let took = match u64::try_from(take) {
+            Ok(took) => took,
+            Err(_) => u64::MAX,
+        };
+        self.position = start.saturating_add(take);
+        self.state = match self.state {
+            State::Length(n) if n == took => State::Ending,
+            State::Length(n) => State::Length(n.saturating_sub(took)),
+            State::ChunkData(n) if n == took => State::ChunkCr,
+            State::ChunkData(n) => State::ChunkData(n.saturating_sub(took)),
+            other => other,
+        };
+        if take != 0 {
+            let start = self.body_span.map_or(start, |span| span.start);
+            self.body_span = Some(Span {
                 start,
                 end: self.position,
-            }));
-            Ok(true)
-        } else {
-            Ok(false)
+            });
+        }
+        if want > take {
+            return (take.saturating_add(1), Err(Error::LineTooLong));
+        }
+        (take, Ok(()))
+    }
+    fn in_body(&self) -> bool {
+        matches!(
+            self.state,
+            State::Length(_) | State::ChunkData(_) | State::ToEnd
+        )
+    }
+    fn fail(&mut self, result: Result<(), Error>) {
+        if let Err(error) = result {
+            self.state = State::Done;
+            self.out = Some(Err(error));
         }
     }
 }
 impl<const CAP: usize> SM<u8> for Message<CAP> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.out.is_some() || self.state == State::Done {
-            return None;
-        }
-        if self.state == State::Ending {
-            self.state = State::Done;
-            self.out = Some(Ok(Fed::Last(Event::End)));
-            return Some(now);
-        }
-        let mut did = false;
-        let mut stepping = true;
-        while stepping {
-            let result = if matches!(
-                self.state,
-                State::Length(_) | State::ChunkData(_) | State::ToEnd
-            ) {
-                self.body(inputs)
-            } else if let Some(byte) = inputs.next() {
-                self.byte(byte).map(|()| true)
-            } else {
-                Ok(false)
-            };
-            match result {
-                Ok(false) => stepping = false,
-                Ok(true) => did = true,
-                Err(error) => {
-                    self.state = State::Done;
-                    self.out = Some(Err(error));
-                    did = true;
-                    stepping = false;
-                }
-            }
-            if self.out.is_some() {
-                stepping = false;
-            }
-            if stepping && self.state == State::Ending {
-                self.state = State::Done;
-                self.out = Some(Ok(Fed::Last(Event::End)));
-                stepping = false;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl<const CAP: usize> Source<Result<Fed<Event>, Error>> for Message<CAP> {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        self.out.take()
+        if let Some(span) = self.body_span.take() {
+            return Some(Ok(Fed::More(Event::Body(span))));
+        }
+        match self.out.take() {
+            Some(out) => Some(out),
+            None => {
+                if self.state == State::Ending {
+                    self.state = State::Done;
+                    Some(Ok(Fed::Last(Event::End)))
+                } else {
+                    None
+                }
+            }
+        }
+    }
+}
+impl<const CAP: usize> fictionet_codec::parse::Bytewise for Message<CAP> {
+    fn full(&self) -> bool {
+        self.out.is_some()
+            || matches!(
+                self.state,
+                State::Ending | State::Done | State::Length(0) | State::ChunkData(0)
+            )
+            || (self.body_span.is_some() && !self.in_body())
+    }
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        let result = if self.in_body() {
+            self.body(1).1
+        } else {
+            self.one(byte)
+        };
+        self.fail(result);
+    }
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if self.in_body() {
+            let (taken, result) = self.body(bytes.len());
+            self.fail(result);
+            taken
+        } else {
+            self.plain(bytes)
+        }
     }
 }
 impl<const CAP: usize> Parse for Message<CAP> {
@@ -1225,9 +1330,15 @@ mod tests {
         let mut used = 0usize;
         for bytes in [before, after] {
             let mut source = Piece::new(bytes);
-            while parser.step(Time(0), &mut source).is_some() {
-                if let Some(event) = parser.next() {
+            loop {
+                let progress = parser.step(Time(0), &mut source).is_some();
+                let mut output = false;
+                while let Some(event) = parser.next() {
+                    output = true;
                     events.push(event?.found());
+                }
+                if !progress && !output {
+                    break;
                 }
             }
             used = used.saturating_add(bytes.len().saturating_sub(source.as_ref().len()));

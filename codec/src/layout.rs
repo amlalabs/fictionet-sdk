@@ -10,7 +10,7 @@ pub use fictionet_core::{Piece, SM, Source, Time};
 
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
-use crate::parse::{Array, Endian, Fed, Parse, Seq, Span, Uint, UintError, rest};
+use crate::parse::{Array, Bytewise, Endian, Fed, Parse, Seq, Span, Uint, UintError, pull, rest};
 
 impl From<UintError> for Flaw {
     fn from(error: UintError) -> Flaw {
@@ -35,7 +35,7 @@ pub trait Layout {
     /// Each way bytes can fail to be a value, or a value to be written.
     type Error: From<Flaw>;
     /// The state machine that reads one value.
-    type Parser: Parse<Out = Self::Value, Error: Into<Self::Error>>;
+    type Parser: Parse<Out = Self::Value, Error: Into<Self::Error>> + crate::parse::Bytewise;
     /// The state machine that writes one value. It borrows the bytes that
     /// payload spans are counted in.
     type Emitter<'a>: Emit;
@@ -194,17 +194,15 @@ pub struct Counted<P: Layout> {
     out: Option<Result<Fed<Span>, Flaw>>,
 }
 
-impl<P: Layout<Error = Flaw>> SM<u8> for Counted<P>
+impl<P: Layout<Error = Flaw>> Counted<P>
 where
     P::Value: Into<u64> + TryFrom<u64>,
 {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn settle(&mut self) {
         if self.given {
-            return None;
+            return;
         }
-        let mut did = false;
         if self.left.is_none() {
-            did = self.length.step(now, inputs).is_some();
             match self.length.next() {
                 Some(Ok(Fed::Last(length))) => {
                     self.head = P::size(&P::EMPTY);
@@ -216,41 +214,78 @@ where
                         Err(_) => {
                             self.out = Some(Err(Flaw::Long));
                             self.given = true;
-                            return Some(now);
                         }
                     }
                 }
                 Some(Err(error)) => {
                     self.out = Some(Err(error.into()));
                     self.given = true;
-                    return Some(now);
                 }
-                _ => return if did { Some(now) } else { None },
+                _ => {}
             }
         }
-        while let Some(left) = self.left {
-            if left == 0 {
-                self.out = Some(match self.head.checked_add(self.count) {
-                    Some(end) => Ok(Fed::Last(Span {
-                        start: self.head,
-                        end,
-                    })),
-                    None => Err(Flaw::Long),
-                });
-                self.given = true;
-                return Some(now);
-            }
-            if inputs.next().is_none() {
-                break;
-            }
-            self.left = Some(left.saturating_sub(1));
-            did = true;
+        if !self.given && self.left == Some(0) {
+            self.out = Some(match self.head.checked_add(self.count) {
+                Some(end) => Ok(Fed::Last(Span {
+                    start: self.head,
+                    end,
+                })),
+                None => Err(Flaw::Long),
+            });
+            self.given = true;
         }
-        if did { Some(now) } else { None }
     }
 }
-impl<P: Layout> Source<Result<Fed<Span>, Flaw>> for Counted<P> {
+
+impl<P: Layout<Error = Flaw>> Bytewise for Counted<P>
+where
+    P::Value: Into<u64> + TryFrom<u64>,
+{
+    fn full(&self) -> bool {
+        self.given || self.left == Some(0) || (self.left.is_none() && self.length.full())
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        match self.left {
+            Some(left) => self.left = Some(left.saturating_sub(1)),
+            None => self.length.byte(byte),
+        }
+        self.settle();
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        match self.left {
+            Some(left) => {
+                let count = bytes.len().min(left);
+                self.left = Some(left.saturating_sub(count));
+                self.settle();
+                count
+            }
+            None => 0,
+        }
+    }
+}
+
+impl<P: Layout<Error = Flaw>> SM<u8> for Counted<P>
+where
+    P::Value: Into<u64> + TryFrom<u64>,
+{
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        pull(self, now, inputs)
+    }
+}
+impl<P: Layout<Error = Flaw>> Source<Result<Fed<Span>, Flaw>> for Counted<P>
+where
+    P::Value: Into<u64> + TryFrom<u64>,
+{
     fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
+        self.settle();
         self.out.take()
     }
 }
@@ -351,24 +386,37 @@ pub struct Tail {
     given: bool,
     out: Option<Result<Fed<Span>, Flaw>>,
 }
-impl SM<u8> for Tail {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
+impl Bytewise for Tail {
+    fn full(&self) -> bool {
+        self.given
+    }
+
+    fn byte(&mut self, _: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while inputs.next().is_some() {
-            did = true;
-            match self.len.checked_add(1) {
-                Some(len) => self.len = len,
-                None => {
-                    self.out = Some(Err(Flaw::Long));
-                    self.given = true;
-                    break;
-                }
+        match self.len.checked_add(1) {
+            Some(len) => self.len = len,
+            None => {
+                self.out = Some(Err(Flaw::Long));
+                self.given = true;
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let count = bytes.len().min(usize::MAX.saturating_sub(self.len));
+        self.len = self.len.saturating_add(count);
+        count
+    }
+}
+
+impl SM<u8> for Tail {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Span>, Flaw>> for Tail {
@@ -566,8 +614,6 @@ impl<T: Layout> Listed<T> {
                 self.finish();
                 return Ok(());
             }
-            let mut empty = Piece::new([]);
-            self.part.step(Time(0), &mut empty);
             match self.part.next() {
                 Some(Ok(Fed::Last(_))) => {
                     if self.inside == 0 {
@@ -583,48 +629,69 @@ impl<T: Layout> Listed<T> {
         }
     }
 }
+impl<T: Layout> Bytewise for Listed<T> {
+    fn full(&self) -> bool {
+        self.given || self.count.is_some_and(|count| self.done >= count) || self.part.full()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.part.byte(byte);
+        match (self.used.checked_add(1), self.inside.checked_add(1)) {
+            (Some(used), Some(inside)) => {
+                self.used = used;
+                self.inside = inside;
+                if let Err(error) = self.settle() {
+                    self.out = Some(Err(error));
+                    self.given = true;
+                }
+            }
+            _ => {
+                self.out = Some(Err(Flaw::Long.into()));
+                self.given = true;
+            }
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let available = bytes
+            .len()
+            .min(usize::MAX.saturating_sub(self.used))
+            .min(usize::MAX.saturating_sub(self.inside));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.part.run(bytes);
+        if count != 0 {
+            self.used = self.used.saturating_add(count);
+            self.inside = self.inside.saturating_add(count);
+            if let Err(error) = self.settle() {
+                self.given = true;
+                self.out = Some(Err(error));
+            }
+        }
+        count
+    }
+}
+
 impl<T: Layout> SM<u8> for Listed<T> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
-        }
-        let mut did = false;
-        loop {
-            if let Err(error) = self.settle() {
-                self.out = Some(Err(error));
-                self.given = true;
-                return Some(now);
-            }
-            if self.given {
-                return Some(now);
-            }
-            let Some(byte) = inputs.next() else {
-                return if did { Some(now) } else { None };
-            };
-            did = true;
-            let mut one = Piece::new([byte]);
-            self.part.step(now, &mut one);
-            if !one.is_empty() {
-                self.out = Some(Err(Flaw::Empty.into()));
-                self.given = true;
-                return Some(now);
-            }
-            match (self.used.checked_add(1), self.inside.checked_add(1)) {
-                (Some(used), Some(inside)) => {
-                    self.used = used;
-                    self.inside = inside;
-                }
-                _ => {
-                    self.out = Some(Err(Flaw::Long.into()));
-                    self.given = true;
-                    return Some(now);
-                }
-            }
-        }
+        pull(self, now, inputs)
     }
 }
 impl<T: Layout> Source<Result<Fed<List<T>>, T::Error>> for Listed<T> {
     fn next(&mut self) -> Option<Result<Fed<List<T>>, T::Error>> {
+        if !self.given {
+            if let Err(error) = self.settle() {
+                self.out = Some(Err(error));
+                self.given = true;
+            }
+        }
         self.out.take()
     }
 }
@@ -932,7 +999,7 @@ macro_rules! layout {
             use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
-            use $crate::parse::{Fed, Parse};
+            use $crate::parse::{Bytewise, Fed, Parse};
             use $crate::layout::{SM, Source};
 
             // The place of each field, in order.
@@ -976,8 +1043,6 @@ macro_rules! layout {
                     $(
                         if self.at == At::$field as usize {
                             $crate::layout!(@count $count self $field);
-                            let mut empty = $crate::layout::Piece::new([]);
-                            self.parts.$field.step($crate::layout::Time(0), &mut empty);
                             let boundary = $crate::layout!(@boundary $role self);
                             if ending || boundary {
                                 self.parts.$field.end().map_err(|error| {
@@ -1002,12 +1067,11 @@ macro_rules! layout {
                 }
 
                 /// One transition on the next message byte.
-                fn byte(&mut self, byte: u8) -> Result<(), $error> {
+                fn advance_byte(&mut self, byte: u8) -> Result<(), $error> {
                     $(
                         if self.at == At::$field as usize {
-                            let mut one = $crate::layout::Piece::new([byte]);
-                            self.parts.$field.step($crate::layout::Time(0), &mut one);
-                            if !one.is_empty() { return Err(Flaw::Empty.into()); }
+                            if self.parts.$field.full() { return Err(Flaw::Empty.into()); }
+                            self.parts.$field.byte(byte);
                             self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
                             let count = 1usize;
                             $crate::layout!(@spend $role self count);
@@ -1018,31 +1082,62 @@ macro_rules! layout {
                 }
             }
 
+            impl $crate::parse::Bytewise for Parser {
+                fn full(&self) -> bool {
+                    self.at >= DONE || self.out.is_some()
+                        $( || (self.at == At::$field as usize && self.parts.$field.full()) )+
+                }
+
+                fn byte(&mut self, byte: u8) {
+                    if self.full() { return; }
+                    if let Err(error) = self.advance_byte(byte) {
+                        self.at = DONE;
+                        self.out = Some(Err(error));
+                    }
+                }
+
+                fn run(&mut self, bytes: &[u8]) -> usize {
+                    if self.full() { return 0; }
+                    $(
+                        if self.at == At::$field as usize {
+                            let available = bytes.len().min(usize::MAX.saturating_sub(self.used));
+                            let available = $crate::layout!(@available $role self available);
+                            let Some(bytes) = bytes.get(..available) else { return 0; };
+                            let count = self.parts.$field.run(bytes);
+                            if count == 0 { return 0; }
+                            self.used = self.used.saturating_add(count);
+                            let result: Result<(), $error> = (|| {
+                                $crate::layout!(@spend $role self count);
+                                self.settle(false)
+                            })();
+                            if let Err(error) = result {
+                                self.at = DONE;
+                                self.out = Some(Err(error));
+                            }
+                            return count;
+                        }
+                    )+
+                    0
+                }
+            }
+
             impl $crate::layout::SM<u8> for Parser {
                 fn step<I: $crate::layout::Source<u8>>(
                     &mut self, now: $crate::layout::Time, inputs: &mut I,
                 ) -> Option<$crate::layout::Time> {
-                    if self.at >= DONE { return None; }
-                    if let Err(error) = self.settle(false) {
-                        self.at = DONE;
-                        self.out = Some(Err(error));
-                        return Some(now);
-                    }
-                    if self.at >= DONE { return Some(now); }
-                    let mut did = false;
-                    while self.at < DONE {
-                        let Some(byte) = inputs.next() else { break; };
-                        did = true;
-                        if let Err(error) = self.byte(byte) {
+                    $crate::parse::pull(self, now, inputs)
+                }
+            }
+            impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
+                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> {
+                    if self.out.is_none() {
+                        if let Err(error) = self.settle(false) {
                             self.at = DONE;
                             self.out = Some(Err(error));
                         }
                     }
-                    if did { Some(now) } else { None }
+                    self.out.take()
                 }
-            }
-            impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
-                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> { self.out.take() }
             }
             impl Parse for Parser {
                 type Out = $name;
@@ -1204,6 +1299,10 @@ macro_rules! layout {
     (@boundary opens $this:ident) => { false };
     (@boundary $covered:ident $this:ident) => { $this.left == 0 };
 
+    (@available plain $this:ident $count:ident) => { $count };
+    (@available opens $this:ident $count:ident) => { $count };
+    (@available $covered:ident $this:ident $count:ident) => { $count.min($this.left) };
+
     (@spend plain $this:ident $count:ident) => {};
     (@spend opens $this:ident $count:ident) => {};
     (@spend $covered:ident $this:ident $count:ident) => {
@@ -1301,7 +1400,7 @@ macro_rules! layout {
         const $name: () = {
             use $crate::error::Flaw;
             use $crate::layout::Layout;
-            use $crate::parse::{Fed, Parse};
+            use $crate::parse::{Bytewise, Fed, Parse};
             use $crate::layout::{SM, Source};
 
             const WIDTHS: &[u32] = &[$($width),+];
@@ -1334,9 +1433,8 @@ macro_rules! layout {
                     $( $crate::layout!(@check [$($rule)*] $field); )+
                     Ok($name { $($field,)+ })
                 }
-                fn byte(&mut self, byte: u8) {
-                    let mut one = $crate::layout::Piece::new([byte]);
-                    self.number.step($crate::layout::Time(0), &mut one);
+                fn advance_byte(&mut self, byte: u8) {
+                    self.number.byte(byte);
                     if let Some(out) = self.number.next() {
                         self.given = true;
                         self.out = Some(match out {
@@ -1347,16 +1445,20 @@ macro_rules! layout {
                     }
                 }
             }
+            impl $crate::parse::Bytewise for Parser {
+                fn full(&self) -> bool { self.given }
+
+                fn byte(&mut self, byte: u8) {
+                    if self.full() { return; }
+                    self.advance_byte(byte);
+                }
+            }
+
             impl $crate::layout::SM<u8> for Parser {
-                fn step<I: $crate::layout::Source<u8>>(&mut self, now: $crate::layout::Time, inputs: &mut I) -> Option<$crate::layout::Time> {
-                    if self.given { return None; }
-                    let mut did = false;
-                    while !self.given {
-                        let Some(byte) = inputs.next() else { break; };
-                        self.byte(byte);
-                        did = true;
-                    }
-                    if did { Some(now) } else { None }
+                fn step<I: $crate::layout::Source<u8>>(
+                    &mut self, now: $crate::layout::Time, inputs: &mut I,
+                ) -> Option<$crate::layout::Time> {
+                    $crate::parse::pull(self, now, inputs)
                 }
             }
             impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
@@ -1483,7 +1585,7 @@ macro_rules! layout {
             use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
-            use $crate::parse::{Fed, Parse};
+            use $crate::parse::{Bytewise, Fed, Parse};
             use $crate::layout::{SM, Source};
 
             type Tag = <$tag as Layout>::Value;
@@ -1543,8 +1645,6 @@ macro_rules! layout {
 
                     $(
                         if self.at == At::$choice as usize {
-                            let mut empty = $crate::layout::Piece::new([]);
-                            self.parts.$choice.step($crate::layout::Time(0), &mut empty);
                             if ending {
                                 self.parts.$choice.end().map_err(|error| <$error>::from(Into::<<$wire as Layout>::Error>::into(error)))?;
                             }
@@ -1564,8 +1664,6 @@ macro_rules! layout {
 
                     $(
                         if self.at == At::$flagged as usize {
-                            let mut empty = $crate::layout::Piece::new([]);
-                            self.parts.$flagged.step($crate::layout::Time(0), &mut empty);
                             if ending {
                                 self.parts.$flagged.end().map_err(|error| <$error>::from(Into::<<$fwire as Layout>::Error>::into(error)))?;
                             }
@@ -1585,8 +1683,6 @@ macro_rules! layout {
 
                     $(
                         if self.at == At::$other as usize {
-                            let mut empty = $crate::layout::Piece::new([]);
-                            self.parts.$other.step($crate::layout::Time(0), &mut empty);
                             if ending {
                                 self.parts.$other.end().map_err(|error| <$error>::from(Into::<<$owire as Layout>::Error>::into(error)))?;
                             }
@@ -1606,41 +1702,72 @@ macro_rules! layout {
 
                     Ok(())
                 }
-                fn byte(&mut self, byte: u8) -> Result<(), $error> {
-                    let mut one = $crate::layout::Piece::new([byte]);
+                fn advance_byte(&mut self, byte: u8) -> Result<(), $error> {
                     if self.at == At::Tag as usize {
-                        self.head.step($crate::layout::Time(0), &mut one);
+                        self.head.byte(byte);
                         self.base = self.base.checked_add(1).ok_or(Flaw::Long)?;
                     } else {
 
-                    $( if self.at == At::$choice as usize { self.parts.$choice.step($crate::layout::Time(0), &mut one); } )+
+                    $( if self.at == At::$choice as usize { self.parts.$choice.byte(byte); } )+
 
-                    $( if self.at == At::$flagged as usize { self.parts.$flagged.step($crate::layout::Time(0), &mut one); } )?
+                    $( if self.at == At::$flagged as usize { self.parts.$flagged.byte(byte); } )?
 
-                    $( if self.at == At::$other as usize { self.parts.$other.step($crate::layout::Time(0), &mut one); } )?
+                    $( if self.at == At::$other as usize { self.parts.$other.byte(byte); } )?
 
                     }
-                    if !one.is_empty() { return Err(Flaw::Empty.into()); }
                     self.settle(false)
                 }
             }
-            impl $crate::layout::SM<u8> for Parser {
-                fn step<I: $crate::layout::Source<u8>>(&mut self, now: $crate::layout::Time, inputs: &mut I) -> Option<$crate::layout::Time> {
-                    if self.at == DONE { return None; }
-                    let mut did = false;
-                    while self.at != DONE {
-                        let Some(byte) = inputs.next() else { break; };
-                        did = true;
-                        if let Err(error) = self.byte(byte) {
+            impl $crate::parse::Bytewise for Parser {
+                fn full(&self) -> bool {
+                    self.at == DONE || self.out.is_some()
+                        || (self.at == At::Tag as usize && self.head.full())
+                        $( || (self.at == At::$choice as usize && self.parts.$choice.full()) )+
+                        $( || (self.at == At::$flagged as usize && self.parts.$flagged.full()) )?
+                        $( || (self.at == At::$other as usize && self.parts.$other.full()) )?
+                }
+
+                fn byte(&mut self, byte: u8) {
+                    if self.full() { return; }
+                    if let Err(error) = self.advance_byte(byte) {
+                        self.at = DONE;
+                        self.out = Some(Err(error));
+                    }
+                }
+
+                fn run(&mut self, bytes: &[u8]) -> usize {
+                    if self.full() { return 0; }
+                    let mut count = 0;
+                    $( if self.at == At::$choice as usize { count = self.parts.$choice.run(bytes); } )+
+                    $( if self.at == At::$flagged as usize { count = self.parts.$flagged.run(bytes); } )?
+                    $( if self.at == At::$other as usize { count = self.parts.$other.run(bytes); } )?
+                    if count != 0 {
+                        if let Err(error) = self.settle(false) {
                             self.at = DONE;
                             self.out = Some(Err(error));
                         }
                     }
-                    if did { Some(now) } else { None }
+                    count
+                }
+            }
+
+            impl $crate::layout::SM<u8> for Parser {
+                fn step<I: $crate::layout::Source<u8>>(
+                    &mut self, now: $crate::layout::Time, inputs: &mut I,
+                ) -> Option<$crate::layout::Time> {
+                    $crate::parse::pull(self, now, inputs)
                 }
             }
             impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
-                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> { self.out.take() }
+                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> {
+                    if self.out.is_none() {
+                        if let Err(error) = self.settle(false) {
+                            self.at = DONE;
+                            self.out = Some(Err(error));
+                        }
+                    }
+                    self.out.take()
+                }
             }
             impl Parse for Parser {
                 type Out = $name;

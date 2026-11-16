@@ -7,6 +7,7 @@
 //! IPv6 the pseudo-header specified by RFC 4443 section 2.3. Unused fields
 //! are ignored on receipt and emitted as zero.
 
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::{Emit, Fed, Parse};
@@ -213,7 +214,7 @@ pub struct ReadHeader {
     out: Option<Result<Fed<Header>, Error>>,
 }
 impl ReadHeader {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.have {
             0 => {
                 check_code(self.family, byte, 0)?;
@@ -284,18 +285,24 @@ impl ReadHeader {
         Ok(())
     }
 }
+impl Bytewise for ReadHeader {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for ReadHeader {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Header>, Error>> for ReadHeader {
