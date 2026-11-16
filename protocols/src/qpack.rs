@@ -289,9 +289,15 @@ impl Words {
         } else {
             if self.coded {
                 self.decode.byte(byte);
-                while let Some(found) = self.decode.next() {
-                    found?;
+                let mut valid = Ok(());
+                let mut reading = true;
+                while reading && valid.is_ok() {
+                    match self.decode.next() {
+                        Some(found) => valid = found.map(|_| ()),
+                        None => reading = false,
+                    }
                 }
+                valid?;
             }
             self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
         }

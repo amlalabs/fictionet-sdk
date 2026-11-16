@@ -48,8 +48,7 @@ impl Bytewise for Internet {
     fn byte(&mut self, byte: u8) {
         match self.odd.take() {
             Some(high) => {
-                self.sum = fold_to_33(self.sum)
-                    .saturating_add(u64::from(u16::from_be_bytes([high, byte])));
+                self.sum = fold_to_33(self.sum) + u64::from(u16::from_be_bytes([high, byte]));
             }
             None => self.odd = Some(byte),
         }
@@ -57,22 +56,19 @@ impl Bytewise for Internet {
 
     #[inline]
     fn run(&mut self, bytes: &[u8]) -> usize {
+        let count = bytes.len();
         let mut at = 0usize;
-        if self.odd.is_some()
-            && let Some(&byte) = bytes.first()
-        {
+        if self.odd.is_some() {
+            let Some(&byte) = bytes.first() else {
+                return count;
+            };
             self.byte(byte);
             at = 1;
         }
-        let mut sum = fold_to_33(self.sum);
         let mut block = 0usize;
-        while let (Some(a), Some(b), Some(c), Some(d)) = (
-            bytes.get(at).copied(),
-            bytes.get(at.saturating_add(1)).copied(),
-            bytes.get(at.saturating_add(2)).copied(),
-            bytes.get(at.saturating_add(3)).copied(),
-        ) {
-            sum = sum.saturating_add(u64::from(u32::from_be_bytes([a, b, c, d])));
+        let mut sum = fold_to_33(self.sum);
+        while let Some(word) = word_at(bytes, at) {
+            sum = sum.saturating_add(u64::from(u32::from_be_bytes(word)));
             at = at.saturating_add(4);
             block = block.saturating_add(4);
             if block >= BLOCK {
@@ -81,11 +77,11 @@ impl Bytewise for Internet {
             }
         }
         self.sum = sum;
-        while let Some(byte) = bytes.get(at).copied() {
+        while let Some(&byte) = bytes.get(at) {
             self.byte(byte);
             at = at.saturating_add(1);
         }
-        at
+        count
     }
 }
 
@@ -231,4 +227,8 @@ pub fn crc32c(bytes: &[u8]) -> u32 {
     let mut state = Crc32c::new();
     state.step(Time(0), &mut Piece::new(bytes));
     state.value()
+}
+
+fn word_at(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
+    bytes.get(at..)?.first_chunk::<4>().copied()
 }
