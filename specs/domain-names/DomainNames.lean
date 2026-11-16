@@ -13,7 +13,7 @@ included when they constrain this interface.
 | RFC 4343 sections 4, 4.1 | Direct output preserves case; compression can refer to a case-equivalent suffix | `uncompressed`, `OutputCase` |
 | RFC 4343 section 4.2 | Preserve new input labels; existing nodes may retain old or new case or separate copies | `InputCase` |
 | RFC 1035 section 2.3.1 | Preferred labels start with a letter, end with a letter or digit, contain only letters, digits and hyphens; space is the grammar's empty alternative | `preferredLabel`, `preferredName` |
-| RFC 1123 section 2.1 | Host software accepts a digit as a label's first character | `hostLabel`, `hostName` |
+| RFC 1123 section 2.1 | Host software accepts a digit as a label's first character and supports valid hostnames through at least 63 characters; DNS wire limits still apply | `hostLabel`, `hostName` |
 | RFC 6066 section 3 | HostName is a nonempty ASCII DNS hostname, without trailing dot or literal IPv4/IPv6; A-labels are accepted | `sniHostName` |
 | RFC 6066 section 3 | Name payloads have a two-octet length, HostName is nonempty, list occupies 1 through 65535 octets, types do not repeat | `ServerName`, `sniListValid` |
 | RFC 5280 section 4.2.1.6 | A DNS identity is stored as dNSName, IA5String preferred syntax updated by RFC 1123; space and DNS-encoded mailboxes are forbidden | `DnsIdentity`, `SanEncoding`, `certificateDnsName` |
@@ -396,6 +396,8 @@ example : nameValid [] = true ∧ uncompressed [] = some [byte 0] ∧
 
 example : labelValid (List.replicate 63 (byte 97)) = true ∧
     labelValid (List.replicate 64 (byte 97)) = false := by decide +kernel
+
+example : hostName (List.replicate 63 (byte 97)) = true := by decide +kernel
 
 example : nameValid [List.replicate 63 (byte 97), List.replicate 63 (byte 97),
       List.replicate 63 (byte 97), List.replicate 61 (byte 97)] = true ∧
