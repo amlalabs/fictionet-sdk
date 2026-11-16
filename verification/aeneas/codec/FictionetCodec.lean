@@ -9411,7 +9411,7 @@ def layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool {T :
 }
 
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle]: loop 0:
-    Source: 'codec/src/layout.rs', lines 651:8-675:9 -/
+    Source: 'codec/src/layout.rs', lines 651:8-677:9 -/
 @[rust_loop]
 def layout.Listed.settle_loop
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9447,65 +9447,75 @@ def layout.Listed.settle_loop
           LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
           self1 false result
       else
-        let (o, t) ←
-          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+        let b2 ←
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst.full
             self.part
-        match o with
-        | none =>
-          layout.Listed.settle_loop
-            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-            { self with part := t } false result
-        | some r =>
-          match r with
-          | core.result.Result.Ok f =>
-            match f with
-            | parse.Fed.More _ =>
-              layout.Listed.settle_loop
-                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-                { self with part := t } false result
-            | parse.Fed.Last _ =>
-              if self.inside = 0#usize
-              then
-                let t1 ←
-                  core.convert.IntoFrom.into
-                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
-                    error.Flaw.Empty
+        if b2
+        then
+          let (o, t) ←
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+              self.part
+          match o with
+          | none =>
+            layout.Listed.settle_loop
+              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+              { self with part := t } false result
+          | some r =>
+            match r with
+            | core.result.Result.Ok f =>
+              match f with
+              | parse.Fed.More _ =>
                 layout.Listed.settle_loop
                   LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-                  { self with part := t } settling (core.result.Result.Err t1)
-              else
-                let o1 ← lift (Usize.checked_add self.done 1#usize)
-                match o1 with
-                | none =>
+                  { self with part := t } false result
+              | parse.Fed.Last _ =>
+                if self.inside = 0#usize
+                then
                   let t1 ←
                     core.convert.IntoFrom.into
                       LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
-                      error.Flaw.Long
+                      error.Flaw.Empty
                   layout.Listed.settle_loop
                     LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
                     { self with part := t } settling (core.result.Result.Err
                     t1)
-                | some done1 =>
-                  let t1 ←
-                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
-                      t
-                  layout.Listed.settle_loop
-                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-                    { self with part := t1, done := done1, inside := 0#usize }
-                    settling result
-          | core.result.Result.Err failure =>
-            let t1 ←
-              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
-                failure
-            layout.Listed.settle_loop
-              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-              { self with part := t } settling (core.result.Result.Err t1)
+                else
+                  let o1 ← lift (Usize.checked_add self.done 1#usize)
+                  match o1 with
+                  | none =>
+                    let t1 ←
+                      core.convert.IntoFrom.into
+                        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                        error.Flaw.Long
+                    layout.Listed.settle_loop
+                      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                      { self with part := t } settling (core.result.Result.Err
+                      t1)
+                  | some done1 =>
+                    let t1 ←
+                      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
+                        t
+                    layout.Listed.settle_loop
+                      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                      { self with part := t1, done := done1, inside := 0#usize
+                      } settling result
+            | core.result.Result.Err failure =>
+              let t1 ←
+                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+                  failure
+              layout.Listed.settle_loop
+                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                { self with part := t } settling (core.result.Result.Err t1)
+        else
+          layout.Listed.settle_loop
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+            self false result
     else ok (result, self)
   else ok (result, self)
 partial_fixpoint
 
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle]:
-    Source: 'codec/src/layout.rs', lines 648:4-677:5 -/
+    Source: 'codec/src/layout.rs', lines 648:4-679:5 -/
 @[reducible]
 def layout.Listed.settle
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9525,7 +9535,7 @@ def layout.Listed.settle
     self true (core.result.Result.Ok ())
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{closure}]
-    Source: 'codec/src/layout.rs', lines 681:45-681:71 -/
+    Source: 'codec/src/layout.rs', lines 683:45-683:71 -/
 @[reducible]
 def layout.BytewiseListed.full.closure (T : Type _) (Clause0_Value : Type _)
   (Clause0_Error : Type _) (Clause0_Parser : Type _) (Clause0_Emitter : Type _)
@@ -9534,7 +9544,7 @@ def layout.BytewiseListed.full.closure (T : Type _) (Clause0_Value : Type _)
   Clause0_Clause2_Error
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{closure}<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::call_once]:
-    Source: 'codec/src/layout.rs', lines 681:45-681:71 -/
+    Source: 'codec/src/layout.rs', lines 683:45-683:71 -/
 def
   layout.BytewiseListed.full.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9551,7 +9561,7 @@ def
   ok (c.done >= tupled_args)
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{closure}<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
-    Source: 'codec/src/layout.rs', lines 681:45-681:71 -/
+    Source: 'codec/src/layout.rs', lines 683:45-683:71 -/
 @[reducible]
 def
   layout.BytewiseListed.full.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
@@ -9569,7 +9579,7 @@ def
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full]:
-    Source: 'codec/src/layout.rs', lines 680:4-682:5
+    Source: 'codec/src/layout.rs', lines 682:4-684:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_codecParseBytewise.full
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9597,7 +9607,7 @@ def layout.Listed.Insts.Fictionet_codecParseBytewise.full
         self.part
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::run]:
-    Source: 'codec/src/layout.rs', lines 705:4-726:5
+    Source: 'codec/src/layout.rs', lines 707:4-728:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_codecParseBytewise.run
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9654,7 +9664,7 @@ def layout.Listed.Insts.Fictionet_codecParseBytewise.run
       else ok (count, { self with part := t })
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::byte]:
-    Source: 'codec/src/layout.rs', lines 684:4-703:5
+    Source: 'codec/src/layout.rs', lines 686:4-705:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_codecParseBytewise.byte
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9723,7 +9733,7 @@ def layout.Listed.Insts.Fictionet_codecParseBytewise.byte
             }
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
-    Source: 'codec/src/layout.rs', lines 679:0-727:1 -/
+    Source: 'codec/src/layout.rs', lines 681:0-729:1 -/
 @[reducible]
 def layout.Listed.Insts.Fictionet_codecParseBytewise {T : Type _}
   {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _}
@@ -9741,7 +9751,7 @@ def layout.Listed.Insts.Fictionet_codecParseBytewise {T : Type _}
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::step]:
-    Source: 'codec/src/layout.rs', lines 730:4-732:5
+    Source: 'codec/src/layout.rs', lines 732:4-734:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_coreSMU8.step
   {T : Type _} {I : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9762,7 +9772,7 @@ def layout.Listed.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
-    Source: 'codec/src/layout.rs', lines 729:0-733:1 -/
+    Source: 'codec/src/layout.rs', lines 731:0-735:1 -/
 @[reducible]
 def layout.Listed.Insts.Fictionet_coreSMU8 {T : Type _} {Clause0_Value :
   Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _} {Clause0_Emitter :
@@ -9779,7 +9789,7 @@ def layout.Listed.Insts.Fictionet_coreSMU8 {T : Type _} {Clause0_Value :
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::layout::List<T>>, Clause0_Error>> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::next]:
-    Source: 'codec/src/layout.rs', lines 735:4-743:5
+    Source: 'codec/src/layout.rs', lines 737:4-745:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error.next
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9816,7 +9826,7 @@ def layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error.next
   ok (o, { self1 with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::layout::List<T>>, Clause0_Error>> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
-    Source: 'codec/src/layout.rs', lines 734:0-744:1 -/
+    Source: 'codec/src/layout.rs', lines 736:0-746:1 -/
 @[reducible]
 def layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error {T :
   Type _} {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser :
@@ -9836,7 +9846,7 @@ def layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error {T :
 }
 
 /-- [fictionet_codec::layout::{fictionet_codec::layout::ListOf<T>}::show_fields]: loop 0:
-    Source: 'codec/src/layout.rs', lines 855:8-858:9 -/
+    Source: 'codec/src/layout.rs', lines 857:8-860:9 -/
 @[rust_loop]
 def layout.ListOf.show_fields_loop
   {T : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9872,7 +9882,7 @@ def layout.ListOf.show_fields_loop
 partial_fixpoint
 
 /-- [fictionet_codec::layout::{fictionet_codec::layout::ListOf<T>}::show_fields]:
-    Source: 'codec/src/layout.rs', lines 852:4-860:5 -/
+    Source: 'codec/src/layout.rs', lines 854:4-862:5 -/
 def layout.ListOf.show_fields
   {T : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
   {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
@@ -9903,7 +9913,7 @@ def layout.ListOf.show_fields
   viewViewInst.close output2
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::show]:
-    Source: 'codec/src/layout.rs', lines 790:4-798:5
+    Source: 'codec/src/layout.rs', lines 792:4-800:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.show
   {T : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9923,7 +9933,7 @@ def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.show
     viewViewInst found (view.Name.Is (toStr "list")) place.fed s output
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::reset]:
-    Source: 'codec/src/layout.rs', lines 781:4-789:5
+    Source: 'codec/src/layout.rs', lines 783:4-791:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.reset
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9952,7 +9962,7 @@ def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.reset
     }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}]
-    Source: 'codec/src/layout.rs', lines 757:36-757:60 -/
+    Source: 'codec/src/layout.rs', lines 759:36-759:60 -/
 @[reducible]
 def layout.ParseListedListClause0_Error.end.closure (T : Type _) (Clause0_Value
   : Type _) (Clause0_Error : Type _) (Clause0_Parser : Type _) (Clause0_Emitter
@@ -9960,7 +9970,7 @@ def layout.ParseListedListClause0_Error.end.closure (T : Type _) (Clause0_Value
 Unit
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{impl core::ops::function::FnOnce<(Clause0_Clause2_Error,), Clause0_Error> for fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}<'_0, '_1, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::call_once]:
-    Source: 'codec/src/layout.rs', lines 757:36-757:60 -/
+    Source: 'codec/src/layout.rs', lines 759:36-759:60 -/
 def
   layout.ParseListedListClause0_Error.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorClause0_Error.call_once
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -9978,7 +9988,7 @@ def
     tupled_args
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{impl core::ops::function::FnOnce<(Clause0_Clause2_Error,), Clause0_Error> for fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}<'_0, '_1, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
-    Source: 'codec/src/layout.rs', lines 757:36-757:60 -/
+    Source: 'codec/src/layout.rs', lines 759:36-759:60 -/
 @[reducible]
 def
   layout.ParseListedListClause0_Error.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorClause0_Error
@@ -9997,7 +10007,7 @@ def
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end]:
-    Source: 'codec/src/layout.rs', lines 748:4-780:5
+    Source: 'codec/src/layout.rs', lines 750:4-782:5
     Visibility: public -/
 def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end
   {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -10156,7 +10166,7 @@ def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end
       ok (r1, self1)
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
-    Source: 'codec/src/layout.rs', lines 745:0-799:1 -/
+    Source: 'codec/src/layout.rs', lines 747:0-801:1 -/
 @[reducible]
 def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error {T : Type _}
   {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _}
@@ -10182,7 +10192,7 @@ def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error {T : Type _}
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::show]:
-    Source: 'codec/src/layout.rs', lines 846:4-848:5
+    Source: 'codec/src/layout.rs', lines 848:4-850:5
     Visibility: public -/
 def
   layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
@@ -10201,7 +10211,7 @@ def
     viewViewInst value «name» «at» bytes output
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::shifted]:
-    Source: 'codec/src/layout.rs', lines 841:4-843:5
+    Source: 'codec/src/layout.rs', lines 843:4-845:5
     Visibility: public -/
 def
   layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.shifted
@@ -10224,7 +10234,7 @@ def
       (layout.List T) (core.convert.FromSame error.Flaw) residual
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::size]:
-    Source: 'codec/src/layout.rs', lines 837:4-839:5
+    Source: 'codec/src/layout.rs', lines 839:4-841:5
     Visibility: public -/
 def
   layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.size
@@ -10239,7 +10249,7 @@ def
   parse.Span.len value.span
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::parser]:
-    Source: 'codec/src/layout.rs', lines 808:4-818:5
+    Source: 'codec/src/layout.rs', lines 810:4-820:5
     Visibility: public -/
 def
   layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
@@ -10266,7 +10276,7 @@ def
     }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::emitter]:
-    Source: 'codec/src/layout.rs', lines 822:4-835:5
+    Source: 'codec/src/layout.rs', lines 824:4-837:5
     Visibility: public -/
 def
   layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.emitter
@@ -10357,7 +10367,7 @@ def
       residual
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 806:4-806:39
+    Source: 'codec/src/layout.rs', lines 808:4-808:39
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -10371,7 +10381,7 @@ def
   layout.List.EMPTY T
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}]
-    Source: 'codec/src/layout.rs', lines 801:0-849:1 -/
+    Source: 'codec/src/layout.rs', lines 803:0-851:1 -/
 @[reducible]
 def
   layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
@@ -10416,7 +10426,7 @@ def
 }
 
 /-- [fictionet_codec::layout::most_in]:
-    Source: 'codec/src/layout.rs', lines 884:0-889:1
+    Source: 'codec/src/layout.rs', lines 886:0-891:1
     Visibility: public -/
 def layout.most_in (width : Std.U32) : Result Std.U64 := do
   let o ← core.num.U64.checked_shl 1#u64 width
@@ -10425,7 +10435,7 @@ def layout.most_in (width : Std.U32) : Result Std.U64 := do
   | some above => ok (core.num.U64.wrapping_sub above 1#u64)
 
 /-- [fictionet_codec::layout::bits_of]:
-    Source: 'codec/src/layout.rs', lines 865:0-871:1
+    Source: 'codec/src/layout.rs', lines 867:0-873:1
     Visibility: public -/
 def layout.bits_of
   (number : Std.U64) (below : Std.U32) (width : Std.U32) : Result Std.U64 := do
@@ -10437,7 +10447,7 @@ def layout.bits_of
   ok (field &&& i)
 
 /-- [fictionet_codec::layout::bits_at]:
-    Source: 'codec/src/layout.rs', lines 875:0-880:1
+    Source: 'codec/src/layout.rs', lines 877:0-882:1
     Visibility: public -/
 def layout.bits_at (field : Std.U64) (below : Std.U32) : Result Std.U64 := do
   let o ← core.num.U64.checked_shl field below
