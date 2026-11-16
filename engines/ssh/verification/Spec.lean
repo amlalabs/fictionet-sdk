@@ -13,7 +13,8 @@ namespace SshSpec
    layout of every message the server sends (`Encodes`) and of every
    message it reads (`Decodes`) is stated here; numbers it does not
    implement decode as unrecognized and are answered with UNIMPLEMENTED
-   (RFC 4253 section 11.4). RFC 4254 sections 6.3 (X11 forwarding), 6.7 and 6.9
+   (RFC 4253 section 11.4), except that a number of 80 or more before
+   authentication is complete ends the connection (RFC 4252 section 6). RFC 4254 sections 6.3 (X11 forwarding), 6.7 and 6.9
    (window-change and signal notices from the client), 6.10 (exit
    notifications this server sends), and 7 (TCP/IP forwarding) are
    specified below.
@@ -384,6 +385,10 @@ inductive Message where
   /- RFC 4252 section 6: a user authentication message (numbers 51 to 79)
      other than USERAUTH_REQUEST; the server sends those, it reads none. -/
   | authOther
+  /- RFC 4252 section 6: a number of 80 or more that this server does not
+     read. Those numbers are "reserved for protocols running after this
+     authentication protocol". -/
+  | lateUnknown
 
 /- RFC 4254 sections 4 and 7.1. A global request binds or cancels a TCP/IP
    forwarding listener; other names are refused when a reply is wanted. -/
@@ -824,7 +829,25 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         adjust := 0,
         exit := none }
         (if c.sentClose then [] else [.close c.peer]) []
-  | reset (c) (hc : ¬c.Terminal) (hr : c.reset = false) :
+  /- RFC 4254 section 5.1: the recipient of CHANNEL_OPEN "responds with
+     either SSH_MSG_CHANNEL_OPEN_CONFIRMATION or SSH_MSG_CHANNEL_OPEN_FAILURE".
+     An abort before this side confirmed the peer's open is therefore an
+     OPEN_FAILURE, with a reason code of the engine's choice; the channel
+     never opened, so it is done at once and no CLOSE is exchanged. -/
+  | resetUnconfirmed (c reason) (h : c.confirmed = false) (hc : c.sentClose = false)
+      (hr : c.reset = false) (hreason : reason < modulus) :
+      ChannelStep c .reset { c with
+        sentClose := true,
+        receivedClose := true,
+        reset := true,
+        credit := 0,
+        queued := 0,
+        outgoing := [],
+        buffered := [],
+        adjust := 0,
+        exit := none }
+        [.openFailure c.peer reason] [.closed c.localId]
+  | reset (c) (hconfirm : c.confirmed = true) (hc : ¬c.Terminal) (hr : c.reset = false) :
       ChannelStep c .reset { c with
         sentClose := true,
         reset := true,
@@ -843,6 +866,16 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
   | sendExit (c e) (he : c.exit = some e) (hq : c.queued = 0)
       (hconfirm : c.confirmed = true) (hc : c.sentClose = false) (hr : c.reset = false) :
       ChannelStep c .sendExit { c with exit := none, closeOwed := true } [.exit c.peer e] []
+
+/- RFC 4254 section 5.1: an open this side has not confirmed is answered,
+   when aborted, with OPEN_FAILURE and never with CLOSE; a confirmed
+   channel is aborted with CLOSE, or with nothing when CLOSE is already out. -/
+theorem reset_answers_open (c d : Channel) (o a) (h : ChannelStep c .reset d o a) :
+    (c.confirmed = false → (∃ r, o = [.openFailure c.peer r]) ∧ d.Terminal) ∧
+      (c.confirmed = true → o = if c.sentClose then [] else [.close c.peer]) := by
+  cases h
+  case resetUnconfirmed r h _ _ _ => exact ⟨fun _ => ⟨⟨r, rfl⟩, rfl, rfl⟩, by simp [h]⟩
+  case reset h _ _ => exact ⟨by simp [h], fun _ => rfl⟩
 
 /- RFC 4254 section 5.2: window subtraction never wraps; extended data
    consumes precisely the same allowance as ordinary data, and extra data
@@ -1303,10 +1336,17 @@ inductive Decodes : List UInt8 → Input → Prop where
       (body : RequestBody name rest r) (h : localId < modulus)
       (hp : p = [98] ++ be32 localId ++ sshString name ++ [reply] ++ rest) :
       Decodes p (.request localId r (truth reply) p.length)
-  /- RFC 4253 section 11.4: a number this server does not read is an
-     unrecognized message, whatever follows it. -/
-  | unknown (n : UInt8) (rest : List UInt8) (h : n.toNat ∉ readNumbers) :
+  /- RFC 4253 section 11.4: a number below 80 this server does not read is
+     an unrecognized message, whatever follows it. -/
+  | unknown (n : UInt8) (rest : List UInt8) (h : n.toNat ∉ readNumbers) (hl : n.toNat < 80) :
       Decodes (n :: rest) (.transport .unknown)
+  /- RFC 4252 section 6: a number of 80 or more this server does not read,
+     whatever follows it. Whether it is an error or unrecognized depends on
+     whether authentication is complete (`TransportStep.lateEarly`,
+     `TransportStep.lateUnknown`). -/
+  | lateUnknown (n : UInt8) (rest : List UInt8) (h : n.toNat ∉ readNumbers)
+      (hl : 80 ≤ n.toNat) :
+      Decodes (n :: rest) (.transport .lateUnknown)
 
 /- The payload of each message the server sends, from its RFC section. A
    choice the RFC leaves (a description text, the data bytes) is a
@@ -1415,13 +1455,20 @@ theorem encode_kexinit (c : Config) (k : KexInit) :
   cases h
   rfl
 
-/- RFC 4253 section 11.4: a payload whose message number this server does
-   not read decodes as an unrecognized message, which `TransportStep.unknown`
-   answers with SSH_MSG_UNIMPLEMENTED. -/
+/- RFC 4253 section 11.4: a payload whose message number below 80 this
+   server does not read decodes as an unrecognized message, which
+   `TransportStep.unknown` answers with SSH_MSG_UNIMPLEMENTED. -/
 theorem unrecognized_decodes (c : Config) (n : UInt8) (rest : List UInt8)
-    (hn : n.toNat ∉ readNumbers) (hl : (n :: rest).length ≤ 32768) :
+    (hn : n.toNat ∉ readNumbers) (h80 : n.toNat < 80) (hl : (n :: rest).length ≤ 32768) :
     c.decode (n :: rest) = some (.transport .unknown) :=
-  c.decodeComplete _ _ hl (.unknown n rest hn)
+  c.decodeComplete _ _ hl (.unknown n rest hn h80)
+
+/- RFC 4252 section 6: a payload whose message number of 80 or more this
+   server does not read decodes as `lateUnknown`. -/
+theorem late_decodes (c : Config) (n : UInt8) (rest : List UInt8)
+    (hn : n.toNat ∉ readNumbers) (h80 : 80 ≤ n.toNat) (hl : (n :: rest).length ≤ 32768) :
+    c.decode (n :: rest) = some (.transport .lateUnknown) :=
+  c.decodeComplete _ _ hl (.lateUnknown n rest hn h80)
 
 /- Every decoded payload is a binary packet input. -/
 theorem decoded_wire (c : Config) (p : List UInt8) (i : Input) (h : c.decode p = some i) :
@@ -1488,7 +1535,10 @@ def afterExchange (c : Config) (t : Transport) (clientKey scalar : List UInt8) :
 
 /- RFC 4253 sections 7.1, 9 and 10; RFC 8731 section 3. After KEXINIT,
    higher layer output is suspended until our NEWKEYS. This subset waits for
-   both NEWKEYS. NEWKEYS and the peer's identification are `Step` rules. -/
+   both NEWKEYS before it sends higher layer messages; the peer's NEWKEYS
+   always completes the switch, so higher layer input that follows it is
+   taken (`Step.receiveSendKeys`). NEWKEYS and the peer's identification
+   are `Step` rules. -/
 inductive TransportStep (c : Config) : Transport → Message → Transport → List Output → Prop where
   /- RFC 4253 section 4.2: KEXINIT follows the version exchange. Waiting for
      the client's line before sending it is a permitted order. -/
@@ -1555,6 +1605,22 @@ inductive TransportStep (c : Config) : Transport → Message → Transport → L
   | unknown (t) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
       (hd : t.discardGuess = false) :
       TransportStep c t .unknown t [.unimplemented t.receiveSequence]
+  /- RFC 4252 section 6: once authentication is complete, a number of 80 or
+     more that this server does not read is unrecognized and is answered
+     with SSH_MSG_UNIMPLEMENTED (RFC 4253 section 11.4). -/
+  | lateUnknown (t) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
+      (hd : t.discardGuess = false) (ha : t.phase = .connection ∨ t.resume = .connection) :
+      TransportStep c t .lateUnknown t [.unimplemented t.receiveSequence]
+  /- RFC 4252 section 6: "Message numbers of 80 and higher are reserved for
+     protocols running after this authentication protocol, so receiving one
+     of them before authentication is complete is an error, to which the
+     server MUST respond by disconnecting". The numbers this server reads
+     (80 and 90 to 98) have no step before authentication, so `Next`
+     disconnects on them; this rule covers the rest. -/
+  | lateEarly (t outputs) (hp : t.phase ≠ .version) (hc : t.phase ≠ .closed)
+      (hd : t.discardGuess = false) (ha : t.phase ≠ .connection ∧ t.resume ≠ .connection)
+      (hf : Farewell .protocolError outputs) :
+      TransportStep c t .lateUnknown { t with phase := .closed } outputs
   /- RFC 4252 section 5.3: "All authentication related messages received
      after sending [USERAUTH_SUCCESS] SHOULD be silently ignored". The
      connection service runs (or resumes after a re-exchange) only after
@@ -1578,6 +1644,13 @@ theorem transport_closed_stuck (c : Config) (t : Transport) (h : t.phase = .clos
     ¬∃ m u outputs, TransportStep c t m u outputs := by
   rintro ⟨m, u, outputs, hs⟩
   cases hs <;> simp_all [Phase.Established]
+
+/- RFC 4252 section 6: before authentication is complete, a number of 80
+   or more that this server does not read ends the connection. -/
+theorem late_before_auth_closes (c : Config) (t u : Transport) (o)
+    (h : TransportStep c t .lateUnknown u o)
+    (ha : t.phase ≠ .connection ∧ t.resume ≠ .connection) : u.phase = .closed := by
+  cases h <;> simp_all
 
 /- RFC 4253 section 7.3: NEWKEYS itself uses the previous outgoing keys. -/
 theorem newKeys_uses_old_keys (t : Transport) :
@@ -1648,6 +1721,7 @@ theorem kexinit_is_ours (c : Config) (t u : Transport) (m o) (h : TransportStep 
   case version => simp_all
   case algorithms => split_ifs at hk <;> simp_all
   case noAlgorithms hf => rcases hf with rfl | rfl <;> simp_all
+  case lateEarly hf => rcases hf with rfl | rfl <;> simp_all
   all_goals simp_all [exchangeReply]
 
 /- RFC 4254 sections 5.1 and 5.2. These resource choices describe this
@@ -1776,10 +1850,18 @@ def Transport.authenticated (t : Transport) : Bool :=
 /- RFC 4252 section 4: "The server SHOULD have a timeout for
    authentication and disconnect if the authentication has not been
    accepted within the timeout period." Engine policy, inside that rule:
-   an undecided password past its own deadline also ends the connection. -/
+   before authentication is accepted, an undecided password past its own
+   deadline also ends the connection. Once it is accepted, no timeout
+   applies. -/
 def authExpired (s : State) (now : Nat) : Bool :=
-  (!s.transport.authenticated && decide (s.authTimeout ≤ now)) ||
-    s.pending.any (fun q => q.question == .password && q.lapsed now)
+  !s.transport.authenticated &&
+    (decide (s.authTimeout ≤ now) || s.pending.any (fun q => q.question == .password && q.lapsed now))
+
+/- RFC 4252 section 4: the timeout applies only while authentication has
+   not been accepted. -/
+theorem authenticated_no_timeout (s : State) (now : Nat) (h : s.transport.authenticated = true) :
+    authExpired s now = false := by
+  simp [authExpired, h]
 
 /- RFC 4253 section 11.1; RFC 4254 section 5.4: a timer refuses every
    lapsed decision in one tick; an authentication timeout ends the
@@ -1908,9 +1990,10 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         { s with transport := account s.transport t false outputs }
         (emissions s.transport outputs) []
   /- RFC 4253 section 7.3: "When this message is received, the new keys and
-     algorithms MUST be used for receiving." -/
+     algorithms MUST be used for receiving." Here this server's NEWKEYS has
+     already gone out (`sendKeys`). -/
   | receiveKeys (s) (hp : s.transport.phase = .newKeys)
-      (hr : s.transport.receivedNewKeys = false) :
+      (hr : s.transport.receivedNewKeys = false) (hs : s.transport.sentNewKeys = true) :
       Step s (.transport .newKeys) { s with
         transport := account s.transport { s.transport with
           receivedNewKeys := true,
@@ -1926,6 +2009,25 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           outgoing := s.transport.epoch,
           outgoingKeys := s.transport.next.map KeySet.send,
           phase := resumeAfterKeys { s.transport with sentNewKeys := true } } false [.newKeys] }
+        [emit s.transport .newKeys] []
+  /- RFC 4253 sections 7.1, 7.3 and 9: the peer may send higher layer
+     messages as soon as it has sent its NEWKEYS ("More application data
+     may be sent after the SSH_MSG_NEWKEYS packet has been sent"). So when
+     the peer's NEWKEYS arrives before this server has sent its own, this
+     server sends its NEWKEYS in the same step, under the old keys, and both
+     directions switch: the next packet from the peer finds the higher
+     service running. -/
+  | receiveSendKeys (s) (hp : s.transport.phase = .newKeys)
+      (hr : s.transport.receivedNewKeys = false) (hs : s.transport.sentNewKeys = false) :
+      Step s (.transport .newKeys) { s with
+        transport := account s.transport { s.transport with
+          receivedNewKeys := true,
+          sentNewKeys := true,
+          incoming := s.transport.epoch,
+          outgoing := s.transport.epoch,
+          incomingKeys := s.transport.next.map KeySet.receive,
+          outgoingKeys := s.transport.next.map KeySet.send,
+          phase := s.transport.resume } true [.newKeys] }
         [emit s.transport .newKeys] []
   | password (s bytes supported) (hp : s.transport.phase = .authentication)
       (hc : s.pending.length < s.capacity) (ht : 0 < s.timeout)
@@ -1957,7 +2059,12 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         q.question.decision ≠ kind ∨ q.reported = false ∨ q.answer ≠ none ∨ q.deadline ≤ s.now) :
       Step s (.decision kind id accepted port) s [] []
   /- RFC 4252 sections 4 and 5.1: an answer goes out as USERAUTH_SUCCESS
-     or USERAUTH_FAILURE; each failure counts against the attempt limit. -/
+     or USERAUTH_FAILURE; each failure counts against the attempt limit.
+     Section 5: the client "MAY send several authentication requests
+     without waiting for responses", and the server processes them in
+     order. Section 5.1: "When SSH_MSG_USERAUTH_SUCCESS has been sent, any
+     further authentication requests received after that SHOULD be
+     silently ignored", so a success drops every other pending password. -/
   | passwordAnswer (s q accepted) (hp : s.transport.phase = .authentication)
       (hq : FirstPending q s.pending) (ho : q.question = .password)
       (hr : q.reported = true) (ha : q.answer = some accepted)
@@ -1965,7 +2072,8 @@ inductive Step : State → Input → State → List Emission → List Delivery �
       Step s (.answer q.id) { s with
         transport := account s.transport { s.transport with phase := if accepted then .connection else .authentication } false [.authentication accepted],
         failures := if accepted then s.failures else s.failures + 1,
-        pending := s.pending.filter (fun old => old.id ≠ q.id) }
+        pending := s.pending.filter (fun old =>
+          old.id ≠ q.id && !(accepted && old.question == .password)) }
         [emit s.transport (.authentication accepted)] []
   /- RFC 4252 section 4: the implementation "SHOULD limit the number of
      failed authentication attempts a client may perform in a single
@@ -2370,14 +2478,30 @@ theorem send_keys_switch (s t : State) (o a) (h : Step s .sendKeys t o a) :
   simp [account]
 
 /- RFC 4253 sections 7.2 and 7.3: the receive transition switches incoming
-   packets to the receive keys the exchange derived and leaves sending as
-   it was. -/
+   packets to the receive keys the exchange derived. If this server's
+   NEWKEYS has gone out, sending stays as it was; otherwise NEWKEYS goes
+   out now under the old keys and sending switches too. -/
 theorem receive_keys_switch (s t : State) (o a) (h : Step s (.transport .newKeys) t o a) :
     t.transport.incomingKeys = s.transport.next.map KeySet.receive ∧
-      t.transport.outgoingKeys = s.transport.outgoingKeys ∧
-      t.transport.outgoing = s.transport.outgoing := by
+      (s.transport.sentNewKeys = true →
+        t.transport.outgoingKeys = s.transport.outgoingKeys ∧
+        t.transport.outgoing = s.transport.outgoing ∧ o = []) ∧
+      (s.transport.sentNewKeys = false →
+        o = [emit s.transport .newKeys] ∧ t.transport.outgoing = s.transport.epoch ∧
+        t.transport.outgoingKeys = s.transport.next.map KeySet.send) := by
   cases h
-  case receiveKeys => simp [account]
+  case receiveKeys => simp_all [account]
+  case receiveSendKeys => simp_all [account]
+  case transport => rename_i h _; cases h; simp_all
+
+/- RFC 4253 sections 7.1, 7.3 and 9: the peer's NEWKEYS always resumes the
+   higher service, so higher layer messages the peer sends after its
+   NEWKEYS have their steps. -/
+theorem receive_keys_resumes (s t : State) (o a) (h : Step s (.transport .newKeys) t o a) :
+    t.transport.phase = s.transport.resume := by
+  cases h
+  case receiveKeys => simp_all [account, resumeAfterKeys]
+  case receiveSendKeys => simp [account]
   case transport => rename_i h _; cases h; simp_all
 /- RFC 4254 section 7.2: a forwarded-tcpip channel is opened toward the
    peer only for a listener the peer bound. -/
@@ -2731,8 +2855,7 @@ theorem invalid_exit_closes_channel (s t : State) (localId : Nat) (e : Exit) (o 
     contradiction
   | badExit c e d outputs deliveries hp hc hs hclose hx hb hr =>
     refine ⟨c, hc, rfl, d, ?_, rfl⟩
-    cases hr
-    rfl
+    cases hr <;> rfl
 
 
 /- The machine on the wire. -/
@@ -3022,6 +3145,7 @@ theorem sound_preserved (c d : Channel) (m o a) (h : ChannelStep c m d o a) (hc 
           omega
         · exact hseg seg (by rw [hb]; exact List.mem_cons_of_mem _ hm)
     case reset => simp
+    case resetUnconfirmed => simp
     all_goals exact hseg
   · cases h <;> simp_all
   · cases h <;> simp_all
@@ -3059,6 +3183,7 @@ theorem sound_preserved (c d : Channel) (m o a) (h : ChannelStep c m d o a) (hc 
         · exact hpos seg (List.mem_cons_of_mem _ hm)
     case close => simp
     case reset => simp
+    case resetUnconfirmed => simp
     all_goals exact hpos
 
 theorem run_sound (states events) (run : ChannelRun states events) (start : Nat)
@@ -4062,6 +4187,13 @@ theorem step_kex (s t : State) (i es ds) (h : Step s i t es ds) (hk : KexSound s
       split at hn
       · exact absurd hn (resume_not_newKeys _ hr)
       · simp_all
+  case receiveSendKeys =>
+    have hr := hk.resume
+    refine ⟨hr, fun he => ?_, fun hn => ?_⟩
+    · simp only [account] at he
+      exact absurd he (by rcases hr with h | h | h <;> simp [h])
+    · simp only [account] at hn
+      exact absurd hn (resume_not_newKeys _ hr)
   case passwordAnswer =>
     refine ⟨hk.resume, ?_, ?_⟩ <;> simp only [account] <;> split_ifs <;> simp
   case tick =>
@@ -4103,6 +4235,8 @@ theorem next_command_step (s t : State) (i : Input) (ws ds) (h : Next s (.comman
 theorem answer_removes (s t : State) (id : Nat) (o a)
     (h : Step s (.answer id) t o a) : ∀ q ∈ t.pending, q.id ≠ id := by
   cases h <;> simp [terminated]
+  intro q _ hq _
+  exact hq
 
 theorem sorted_unique (l : List Pending) (hs : l.Pairwise (fun a b => a.id < b.id)) (a b : Pending)
     (ha : a ∈ l) (hb : b ∈ l) (h : a.id = b.id) : a = b := by
@@ -4160,6 +4294,10 @@ theorem step_connected (s t : State) (i es ds) (h : Step s i t es ds) (hc : Conn
     right
     simp only [account, resumeAfterKeys]
     split <;> simp_all
+  case receiveSendKeys hp _ _ =>
+    right
+    simp only [account]
+    simp_all
   case passwordAnswer hp _ _ _ _ => simp_all
   case tick =>
     unfold tickState
@@ -4200,6 +4338,7 @@ theorem step_newKeys (s t : State) (i es ds) (h : Step s i t es ds)
   case sendKeys =>
     simp only [account, resumeAfterKeys]
     split <;> simp_all
+  case receiveSendKeys => exact Or.inr (Or.inr (by simp [account]))
   case tick =>
     unfold tickState
     split
@@ -4638,7 +4777,7 @@ theorem reply_never_dropped (s t : State) (i es ds) (h : Step s i t es ds) (hl :
     · have := sorted_unique _ hl.sorted p q hp hqf.1 he
       rw [this, hqp] at hq
       simp at hq
-    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simp [he, hq]⟩) (fun h => hgone p h rfl)
   case openAnswer _ q _ _ _ _ hqf hqk _ _ =>
     by_cases he : p.id = q.id
     · have := sorted_unique _ hl.sorted p q hp hqf.1 he
