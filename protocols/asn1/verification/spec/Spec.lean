@@ -51,13 +51,30 @@ with SIZE constraints on strings and on SEQUENCE OF / SET OF.
   ObjectDescriptor, VideotexString, GraphicString, GeneralString, TIME, DATE,
   TIME-OF-DAY, DATE-TIME, DURATION and the two OID-IRI types (X.690 8.5,
   8.16-8.18, 8.20-8.22, 8.24, 8.26, 11.3, 11.9): no field of RFC 5280,
-  RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one of these types. X.690 11.4
-  is in scope: it covers every restricted character string type defined by
-  reference to the International Register, TeletexString among them, and is
-  stated in `teletexDerCoding`. When one
-  appears inside an open type, its TLV structure and its primitive or
-  constructed form are still checked (`OpenValid`), and its contents are
-  carried as bytes.
+  RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one of these types. Those
+  formats also have open type fields (X.509 AttributeValue, AlgorithmIdentifier
+  parameters, the OneAsymmetricKey extension additions), and X.690 8.15 lets
+  such a field hold a value of any type. But the type of each value there is
+  fixed by an object identifier, and the attribute types and algorithms the
+  formats in scope define (RFC 5280 4.1.2.4 and Appendix A, RFC 8017 A.1 and
+  A.2, RFC 5915, RFC 5958) give values of the types in scope only. So this
+  spec does not accept a value of a left-out type inside an open type: a
+  universal tag of one of these types there is rejected with `unexpectedTag`
+  (`leftOutUniversal`, `OpenContentFails.leftOut`), and its contents are never
+  passed on unchecked. X.690 11.4 is in scope: it covers every restricted
+  character string type defined by reference to the International Register,
+  TeletexString among them, and is stated in `teletexDerCoding`.
+* Extension markers on SET and CHOICE (X.680 27, 29, 52): no SET or CHOICE type
+  in RFC 5280, RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one. SEQUENCE
+  extension markers are in scope (RFC 5958 OneAsymmetricKey has one).
+* The X.509, PKCS #8, RSA and EC key structures themselves (RFC 5280 4.1,
+  RFC 5958 2, RFC 8017 A.1.2, RFC 5915 3): they are schemas written with this
+  file's `Schema` type by the specs of those formats. This file is the
+  encoding rules they share.
+* Value constraints other than SIZE (for example a version INTEGER limited to
+  certain numbers): X.690 8.1.1.4 says constraints do not change encodings,
+  and those checks belong to the format that sets them. SIZE is kept because
+  X.509 uses SIZE (1..MAX) to forbid empty lists.
 * Two cells of registration 165 (TeletexString). The register entry says the
   set has 8446 characters, 128 of them half-width (its 1.10). Its published
   scan cuts off the last column of every chart section (columns 19, 38, 57
@@ -80,17 +97,6 @@ with SIZE constraints on strings and on SEQUENCE OF / SET OF.
   and the final bytes it allocates (Tables 3 and 4).
 * CCITT Rec. T.61 (11/88), which ISO-IR 103 note 3 refers to for the
   diacritical mark combinations (4.1.3.1 and Annex B, Figure B-1).
-* Extension markers on SET and CHOICE (X.680 27, 29, 52): no SET or CHOICE type
-  in RFC 5280, RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one. SEQUENCE
-  extension markers are in scope (RFC 5958 OneAsymmetricKey has one).
-* The X.509, PKCS #8, RSA and EC key structures themselves (RFC 5280 4.1,
-  RFC 5958 2, RFC 8017 A.1.2, RFC 5915 3): they are schemas written with this
-  file's `Schema` type by the specs of those formats. This file is the
-  encoding rules they share.
-* Value constraints other than SIZE (for example a version INTEGER limited to
-  certain numbers): X.690 8.1.1.4 says constraints do not change encodings,
-  and those checks belong to the format that sets them. SIZE is kept because
-  X.509 uses SIZE (1..MAX) to forbid empty lists.
 -/
 
 namespace Asn1Spec
@@ -214,7 +220,9 @@ inductive Error where
   | lengthReserved
   /-- Definite length not in the fewest octets (X.690 10.1). -/
   | lengthNotMinimal
-  /-- The tag is not one the schema allows at this point. -/
+  /-- The tag is not one the schema allows at this point. In an open type,
+  this includes a universal tag of a type this spec leaves out
+  (`leftOutUniversal`). -/
   | unexpectedTag
   /-- Primitive where the type requires constructed, or the reverse
   (X.690 8.1.2.5 with 8.2.1, 8.3.1, 8.8.1, 8.9.1, 8.10.1, 8.11.1, 8.12.1,
@@ -1369,25 +1377,22 @@ def TagsDisjoint (a b : Schema) : Prop := ∀ t, HasTag a t → ¬ HasTag b t
 /-! ## Open types
 
 An open type holds one complete encoding of a value of some type
-(X.690 8.15). The bytes alone do not say which type; an encoding is valid when
-some type makes it valid DER. For universal tags in scope that means the
-content rules of the type; for universal SET (tag 17), whose components may
-be a SET or a SET OF, one of the two orders; for other classes, an implicitly
-tagged OCTET STRING or SEQUENCE accepts any primitive contents or any list of
-valid encodings. -/
+(X.690 8.15), and under DER that encoding meets clauses 10 and 11 as well. The
+bytes alone do not say which type; an encoding is valid when some type in
+scope makes it valid DER. For universal tags in scope that means the content
+rules of the type; for universal SET (tag 17), whose components may be a SET
+or a SET OF, one of the two orders; for other classes, an implicitly tagged
+OCTET STRING or SEQUENCE accepts any primitive contents or any list of valid
+encodings. A universal tag of a type left out of scope is rejected (see the
+header), so no contents are accepted without their type's rules. -/
 
-/-- Universal tags of out-of-scope types whose DER encoding is primitive:
-ObjectDescriptor 7 (a GraphicString, X.690 10.2), REAL 9 (8.5.1),
-RELATIVE-OID 13 (8.20.1), TIME 14 (8.26.1.1), VideotexString 21,
-GraphicString 25 and GeneralString 27 (10.2), DATE, TIME-OF-DAY, DATE-TIME
-and DURATION 31 to 34 (8.26), OID-IRI 35 (8.21.1), relative OID-IRI 36
-(8.22.1). -/
-def opaquePrimitiveUniversal : List Nat := [7, 9, 13, 14, 21, 25, 27, 31, 32, 33, 34, 35, 36]
-
-/-- Universal tags of out-of-scope types whose encoding is constructed:
-EXTERNAL and INSTANCE OF 8 (8.16, 8.18), EMBEDDED PDV 11 (8.17), CHARACTER
-STRING 29 (8.24); each is the encoding of a SEQUENCE. -/
-def opaqueConstructedUniversal : List Nat := [8, 11, 29]
+/-- Universal tags of the types this spec leaves out (X.680 8.4 Table 1):
+ObjectDescriptor 7, EXTERNAL and INSTANCE OF 8, REAL 9, EMBEDDED PDV 11,
+RELATIVE-OID 13, TIME 14, VideotexString 21, GraphicString 25,
+GeneralString 27, CHARACTER STRING 29, DATE 31, TIME-OF-DAY 32, DATE-TIME 33,
+DURATION 34, OID-IRI 35 and RELATIVE-OID-IRI 36. -/
+def leftOutUniversal : List Nat :=
+  [7, 8, 9, 11, 13, 14, 21, 25, 27, 29, 31, 32, 33, 34, 35, 36]
 
 /-- X.680 8.4 Table 1: universal 0 is reserved for the encoding rules, 15 for
 future editions, 37 and up for addenda. -/
@@ -1404,15 +1409,10 @@ def SetOrderAnyType (cs : List Node) : Prop :=
 inductive OpenValid : Node → Prop where
   | univPrim {n : Nat} {k : PrimKind} {c : Bytes} {v : Value} :
       PrimKind.ofUniversal n = some k → PrimDecodes k c v → OpenValid (.prim (Tag.univ n) c)
-  | univPrimOpaque {n : Nat} {c : Bytes} :
-      n ∈ opaquePrimitiveUniversal → OpenValid (.prim (Tag.univ n) c)
   | sequence {cs : List Node} :
       (∀ x, x ∈ cs → OpenValid x) → OpenValid (.cons (Tag.univ 16) cs)
   | set {cs : List Node} :
       (∀ x, x ∈ cs → OpenValid x) → SetOrderAnyType cs → OpenValid (.cons (Tag.univ 17) cs)
-  | univConsOpaque {n : Nat} {cs : List Node} :
-      n ∈ opaqueConstructedUniversal → (∀ x, x ∈ cs → OpenValid x) →
-      OpenValid (.cons (Tag.univ n) cs)
   | otherPrim {t : Tag} {c : Bytes} : t.cls ≠ .universal → OpenValid (.prim t c)
   | otherCons {t : Tag} {cs : List Node} :
       t.cls ≠ .universal → (∀ x, x ∈ cs → OpenValid x) → OpenValid (.cons t cs)
@@ -1778,15 +1778,19 @@ inductive OpenContentFails : Header → Bytes → Error → Prop where
   | reserved {h : Header} {c : Bytes} :
       h.tag.cls = .universal → ReservedUniversal h.tag.number →
       OpenContentFails h c .reservedUniversalTag
+  /-- A universal tag of a type this spec leaves out (see the header). -/
+  | leftOut {h : Header} {c : Bytes} :
+      h.tag.cls = .universal → h.tag.number ∈ leftOutUniversal →
+      OpenContentFails h c .unexpectedTag
   /-- A universal type whose DER encoding is primitive, sent constructed. -/
   | univConstructed {h : Header} {c : Bytes} :
       h.tag.cls = .universal → h.constructed = true →
-      ((PrimKind.ofUniversal h.tag.number).isSome ∨ h.tag.number ∈ opaquePrimitiveUniversal) →
+      (PrimKind.ofUniversal h.tag.number).isSome →
       OpenContentFails h c .wrongForm
   /-- A universal type whose encoding is constructed, sent primitive. -/
   | univPrimitive {h : Header} {c : Bytes} :
       h.tag.cls = .universal → h.constructed = false →
-      (h.tag.number = 16 ∨ h.tag.number = 17 ∨ h.tag.number ∈ opaqueConstructedUniversal) →
+      (h.tag.number = 16 ∨ h.tag.number = 17) →
       OpenContentFails h c .wrongForm
   | univContent {h : Header} {c : Bytes} {k : PrimKind} {e : Error} :
       h.tag.cls = .universal → h.constructed = false →
