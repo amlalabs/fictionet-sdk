@@ -962,7 +962,10 @@ def oversized (c : Connection) (id : Nat) (s : Stream) (next : State) :
    A successfully established CONNECT permits only DATA and extensions.
    4.2.2: a field section is measured decompressed; a HEADERS frame too large
    to hold is too large to process. A receive half that has ended early
-   (`stopped`) discards what arrives. -/
+   (`stopped`) discards what arrives. 5.2: once a GOAWAY went out, a request
+   at or above its identifier is rejected (H3_REQUEST_REJECTED, 4.1.1)
+   instead of being passed on; the bound `processedBelow` records every
+   request that was passed on. -/
 def requestFrame (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
     (payloadLength : Nat) (f : Frame) : Connection × List Output := by
   classical
@@ -1128,7 +1131,13 @@ def classifyPrefix (c : Connection) (id : Nat) (s : Stream) (kind : Nat) :
    the sole local stream is control. 6.2.1: "Each side MUST initiate a single
    control stream at the beginning of the connection and send its SETTINGS
    frame as the first frame on this stream"; the stream type and SETTINGS go
-   out in the same step that QUIC reports the stream open. -/
+   out in the same step that QUIC reports the stream open. 5.2: "Upon sending
+   a GOAWAY frame, the endpoint SHOULD explicitly cancel ... any requests
+   ... that have identifiers greater than or equal to the one indicated
+   ... The endpoint SHOULD continue to do so as more requests ... arrive";
+   a request stream opened at or above a GOAWAY sent is reset with
+   H3_REQUEST_REJECTED. One opened earlier and not yet passed on is
+   rejected when its headers arrive or its timer expires. -/
 def opened (limits : Limits) (c : Connection) (id : Nat) (isLocal : Bool) :
     Connection × List Output := by
   classical
@@ -1436,21 +1445,63 @@ def RequestProgress (limits : Limits) : Prop :=
     s.request.delivered = true →
     Eventually start (fun n => Settled (run.state n) id)
 
-/- RFC 9114 sections 4.1 and 4.1.1: response completion additionally needs
-   application service fairness after final headers. Finishing with a wrong
-   declared length produces a stream error rather than a malformed response. -/
-def ResponseFair {limits : Limits} (run : Run limits) : Prop :=
+/- RFC 9114 section 4.1: a response whose final headers went out and whose
+   content is still being sent, with the request row satisfying P. -/
+def BodyOpen (c : Connection) (id : Nat) (P : Request → Prop) : Prop :=
+  c.state = .open ∧ ∃ s, c.streams id = some s ∧ s.kind = .request ∧
+    s.request.answered = true ∧ s.request.response = .body ∧
+    s.request.state ≠ .resetting ∧ P s.request
+
+/- RFC 9114 section 4.1.2 and RFC 9110 sections 8.6 and 9.3.2: the response
+   may carry no more content, because it may carry none at all or because its
+   declared Content-Length has been sent. -/
+def Complete (r : Request) : Prop :=
+  r.bodyAllowed = false ∨ r.responseLength = some r.written
+
+/- RFC 9114 section 4.1: "After sending a final response, the server MUST
+   close the stream for sending." The HTTP layer closes the stream when the
+   application ends the response (finishResponse); when the application ends
+   it is the application's choice, and HTTP allows content of any length
+   (4.1.2: "absent length permits streaming content"), so response
+   completion holds only for an application that meets this contract:
+   - its content on each stream is finite: some bound covers every byte it
+     writes there;
+   - while the response may carry more content and it holds send credit, it
+     eventually writes some of that content or ends the response (finishing
+     or rejecting);
+   - once the response may carry no more content, it eventually ends it.
+   Sending a body also needs credit, which RFC 9000 section 4 puts in the
+   peer's hands; that is CreditFair below. -/
+def AppFair {limits : Limits} (run : Run limits) : Prop :=
+  ∀ id,
+    (∃ bound, ∀ n s, (run.state n).streams id = some s → s.request.written ≤ bound) ∧
+    WeakFair (fun n => BodyOpen (run.state n) id fun r => ¬ Complete r ∧ 0 < r.writeCredit)
+      (fun n => (∃ bs, run.event n = .write id bs ∧ bs ≠ []) ∨
+        run.event n = .finishResponse id ∨ run.event n = .reject id) ∧
+    WeakFair (fun n => BodyOpen (run.state n) id Complete)
+      (fun n => run.event n = .finishResponse id ∨ run.event n = .reject id)
+
+/- RFC 9000 sections 4.1 and 4.2 (through RFC 9114 section 6): stream data
+   is limited by the peer's flow-control credit, which the peer raises with
+   MAX_STREAM_DATA and MAX_DATA as its application reads; "A receiver MUST
+   NOT wait for a STREAM_DATA_BLOCKED or DATA_BLOCKED frame before sending a
+   MAX_STREAM_DATA or MAX_DATA frame". The environment contract: while a
+   response that may carry more content has no send credit, the transport
+   eventually grants some (`writable`), or the peer abandons the response
+   with STOP_SENDING, or the stream or connection goes away. A peer
+   RESET_STREAM ends only the peer's sending half, so it does not count. -/
+def CreditFair {limits : Limits} (run : Run limits) : Prop :=
   ∀ id, WeakFair
-    (fun n => (run.state n).state = .open ∧ ∃ s,
-      (run.state n).streams id = some s ∧ s.kind = .request ∧
-      s.request.answered = true ∧ s.request.response = .body ∧ s.request.state ≠ .resetting)
-    (fun n => run.event n = .finishResponse id ∨ run.event n = .reject id)
+    (fun n => BodyOpen (run.state n) id fun r => ¬ Complete r ∧ r.writeCredit = 0)
+    (fun n => (∃ more, run.event n = .writable id more ∧ 0 < more) ∨
+      (∃ e, run.event n = .stopSending id e) ∨ run.event n = .transportClosed id ∨
+      run.event n = .connectionClosed)
 
 /- RFC 9114 sections 4.1, 4.1.1 and 5.3: a request eventually gets an
-   entire response or an error, conditional on both timer and application
-   fairness. HTTP does not guarantee application termination by itself. -/
+   entire response or an error, conditional on timer fairness, the
+   application contract and the transport's credit contract. -/
 def ResponseProgress (limits : Limits) : Prop :=
-  ∀ run : Run limits, TimerFair run → ResponseFair run → ∀ start id s,
+  ∀ run : Run limits, TimerFair run → AppFair run → CreditFair run → ∀ start id s,
     (run.state start).streams id = some s → s.kind = .request →
     s.request.delivered = true → Eventually start (fun n =>
       (run.state n).state = .closed ∨ (run.state n).streams id = none ∨
@@ -2615,10 +2666,223 @@ theorem row_kind (limits : Limits) (c a : Connection) (e : Event) (o : List Outp
       exact (next kind).1.trans kind
   · rw [found] at none; cases none
 
+/- RFC 9114 sections 4.1 and 4.1.2: how a response in progress may change in
+   one step while it stays in progress. Whether it may carry content and its
+   declared length stay; content only grows, and only a nonempty write makes
+   it grow (by exactly what was written); credit shrinks only when content
+   grows, and `writable` adds exactly what it reports. -/
+def BodyNext (e : Event) (id : Nat) (r r' : Request) : Prop :=
+  r'.bodyAllowed = r.bodyAllowed ∧ r'.responseLength = r.responseLength ∧
+  r.written ≤ r'.written ∧ (r'.written = r.written → r.writeCredit ≤ r'.writeCredit) ∧
+  (∀ bs, e = .write id bs → bs ≠ [] → r'.written = r.written + bs.length) ∧
+  (r'.written ≠ r.written → ∃ bs, e = .write id bs ∧ bs ≠ []) ∧
+  (∀ more, e = .writable id more → r.bodyAllowed = true → r'.writeCredit = r.writeCredit + more)
+
+/- Closing tactic for one branch of a stream event on a response in progress:
+   a closed connection, a removed, reset or finished row contradicts the
+   hypotheses; any other row is compared field by field. -/
+set_option hygiene false in
+macro "body_tac" : tactic => `(tactic| (
+  simp only [put, fail, ↓reduceIte, Option.some.injEq, found, reduceCtorEq] at row' open'
+  all_goals (try subst row')
+  all_goals first
+    | (simp only [pending, Bool.false_eq_true, false_and, and_false, not_true_eq_false] at *; done)
+    | (simp [resetRequest] at alive'; done)
+    | (simp at body'; done)
+    | (refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+       · (try dsimp only) <;> omega
+       · intro hw; (try dsimp only at hw ⊢) <;> omega
+       · intro bs hw ne
+         first
+           | (cases hw; done)
+           | (simp only [Event.write.injEq] at hw; obtain ⟨_, rfl⟩ := hw; rfl)
+       · intro hw
+         first
+           | (exact absurd rfl hw)
+           | (exact ⟨_, rfl, fun empty => hw (by simp [empty])⟩)
+       · intro more hw allowed
+         first
+           | (cases hw; done)
+           | (simp only [Event.writable.injEq] at hw; obtain ⟨_, rfl⟩ := hw; rfl)
+           | (simp only [Event.writable.injEq] at hw; obtain ⟨_, rfl⟩ := hw
+              exfalso; simp_all))))
+
+theorem bodyNext_self (e : Event) (id : Nat) (r : Request)
+    (notWrite : ∀ bs, e = .write id bs → bs = [])
+    (notWritable : ∀ more, e = .writable id more → r.bodyAllowed = true → more = 0) :
+    BodyNext e id r r :=
+  ⟨rfl, rfl, Nat.le_refl _, fun _ => Nat.le_refl _,
+    fun bs h ne => absurd (notWrite bs h) ne, fun h => absurd rfl h,
+    fun more h allowed => by rw [notWritable more h allowed]; rfl⟩
+
+/- RFC 9114 sections 4.1 and 4.1.2: one stream event on a response in
+   progress that leaves it in progress moves it as BodyNext allows. -/
+set_option maxHeartbeats 4000000 in
+theorem body_streamEvent (limits : Limits) (c : Connection) (id : Nat) (s : Stream) (e : Event)
+    (j : Nat) (named : eventStream e = some j) (same : j = id)
+    (kind : s.kind = .request)
+    (alive : s.request.state ≠ .resetting)
+    (pending : s.request.pending = false) (found : c.streams id = some s) (s' : Stream)
+    (row' : (streamEvent limits c id s e).1.streams id = some s')
+    (open' : (streamEvent limits c id s e).1.state = .open)
+    (body' : s'.request.response = .body) (alive' : s'.request.state ≠ .resetting) :
+    BodyNext e id s.request s'.request := by
+  subst same
+  cases e <;> simp only [eventStream, Option.some.injEq, reduceCtorEq] at named <;> subst named
+  case frame size f =>
+    cases f <;> rcases phase : s.request.state with _ | _ | _ | _ | _ <;>
+      simp only [streamEvent, requestFrame, oversized, cancel, cancelWith, respondEarly, fail,
+        kind, phase, transition, reduceCtorEq, false_or, true_and, false_and,
+        ↓reduceIte] at row' open' <;>
+      (repeat' split at row') <;> body_tac
+  all_goals simp only [streamEvent, finishRequest, answer, write, finishResponse, classifyPrefix,
+    cancel, cancelWith, fail, kind] at row' open'
+  all_goals (repeat' split at row') <;> body_tac
+
+/- RFC 9114 sections 4 through 8: an event naming a stream goes to that
+   stream's row, if it has one. -/
+theorem step_stream (limits : Limits) (c : Connection) (e : Event) (j : Nat)
+    (named : eventStream e = some j) (notClosed : c.state ≠ .closed) :
+    step limits c e = some (match c.streams j with
+      | none => (c, [])
+      | some s => streamEvent limits c j s e) := by
+  cases e <;> simp only [eventStream, reduceCtorEq, Option.some.injEq] at named <;>
+    subst named <;> simp only [step, notClosed, ↓reduceIte, eventStream]
+
+/- An event on another stream leaves a row's response as it was. -/
+theorem bodyNext_other (e : Event) (id : Nat) (r : Request) (other : eventStream e ≠ some id) :
+    BodyNext e id r r :=
+  bodyNext_self e id r (fun bs h => absurd (by rw [h]; rfl) other)
+    (fun more h _ => absurd (by rw [h]; rfl) other)
+
+/- RFC 9114 sections 6.1 and 6.2: opening a stream either fails the
+   connection or leaves every existing row as it was. -/
+theorem opened_keeps (limits : Limits) (c : Connection) (j : Nat) (isLocal : Bool) :
+    (opened limits c j isLocal).1.state = .closed ∨
+    ∀ id, c.streams id ≠ none → (opened limits c j isLocal).1.streams id = c.streams id := by
+  simp only [opened]
+  (repeat' split) <;> first
+    | (left; simp [fail]; done)
+    | (right
+       intro id present
+       simp only [put]
+       split
+       · simp_all
+       · rfl)
+
+/- RFC 9114 section 4.1: what a request row may stay as during a response. -/
+theorem body_step (limits : Limits) (c a : Connection) (e : Event) (o : List Output) (id : Nat)
+    (s s' : Stream) (live : c.state = .open) (h : Step limits c e a o)
+    (found : c.streams id = some s) (kind : s.kind = .request)
+    (alive : s.request.state ≠ .resetting) (pending : s.request.pending = false)
+    (open' : a.state = .open) (row' : a.streams id = some s')
+    (body' : s'.request.response = .body) (alive' : s'.request.state ≠ .resetting) :
+    BodyNext e id s.request s'.request := by
+  have keep : a.streams id = c.streams id → eventStream e ≠ some id →
+      BodyNext e id s.request s'.request := by
+    intro rows other
+    rw [rows, found] at row'
+    cases row'
+    exact bodyNext_other e id _ other
+  rcases step_after limits c a e o h with ⟨o', engine⟩ |
+      ⟨j, s0, e', rfl, _, found0, _, _, _, rfl⟩ | ⟨n, rfl, _, rfl⟩
+  · have notClosed : c.state ≠ .closed := by simp [live]
+    cases named : eventStream e with
+    | some j =>
+      rw [step_stream limits c e j named notClosed] at engine
+      cases hj : c.streams j with
+      | none =>
+        simp only [hj, Option.some.injEq] at engine
+        have ha := congrArg Prod.fst engine
+        simp only at ha
+        subst ha
+        refine keep rfl ?_
+        rw [named]
+        intro eq
+        cases eq
+        rw [found] at hj
+        cases hj
+      | some s0 =>
+        simp only [hj, Option.some.injEq] at engine
+        have ha := congrArg Prod.fst engine
+        simp only at ha
+        subst ha
+        by_cases same : j = id
+        · subst same
+          rw [found] at hj
+          cases hj
+          exact body_streamEvent limits c j s e j named rfl kind alive pending found s' row'
+            open' body' alive'
+        · refine keep ((facts_streamEvent limits c j s0 e hj).2.1 id (Ne.symm same)) ?_
+          rw [named]
+          intro eq
+          cases eq
+          exact same rfl
+    | none =>
+      cases e <;> simp only [eventStream, reduceCtorEq] at named <;>
+        simp only [step, notClosed, ↓reduceIte, Option.some.injEq] at engine <;>
+        have ha := congrArg Prod.fst engine <;> simp only at ha <;> subst ha
+      case start =>
+        apply keep _ (by simp [eventStream])
+        split <;> rfl
+      case opened j isLocal =>
+        rcases opened_keeps limits c j isLocal with closed | rows
+        · rw [closed] at open'; cases open'
+        · exact keep (rows id (by simp [found])) (by simp [eventStream])
+      case connectionClosed => simp [fail] at open'
+      case tick now => exact keep rfl (by simp [eventStream])
+      case shutdown => exact keep (congrFun (shutdown_fields c).1 id) (by simp [eventStream])
+  · by_cases same : j = id
+    · subst same
+      rw [found] at found0
+      cases found0
+      simp only [keepResponding, put, ↓reduceIte, Option.some.injEq] at row'
+      subst row'
+      refine ⟨rfl, rfl, Nat.le_refl _, fun _ => Nat.le_refl _, ?_, fun h => absurd rfl h, ?_⟩
+      · intro bs h; cases h
+      · intro more h; cases h
+    · exact keep ((facts_keepResponding c j s0 e' (by assumption)).2.1 id (Ne.symm same))
+        (by simp [eventStream]; omega)
+  · exact keep (congrFun (sendGoaway_fields c n).1 id) (by simp [eventStream])
+
+/- RFC 9114 section 4.1 and RFC 9000 section 3.5: a peer STOP_SENDING on a
+   response in progress resets it; a stream or connection that goes away
+   takes the response with it. -/
+theorem credit_service (limits : Limits) (c a : Connection) (o : List Output) (id : Nat)
+    (s : Stream) (e : Event) (opened : c.state = .open) (found : c.streams id = some s)
+    (kind : s.kind = .request) (body : s.request.response = .body)
+    (alive : s.request.state ≠ .resetting)
+    (taken : (∃ x, e = .stopSending id x) ∨ e = .transportClosed id ∨ e = .connectionClosed)
+    (h : Step limits c e a o) : Responded a id := by
+  have notClosed : c.state ≠ .closed := by simp [opened]
+  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩ | ⟨_, ev, _⟩
+  · rcases taken with ⟨x, rfl⟩ | rfl | rfl
+    · rw [step_stream limits c _ id rfl notClosed] at engine
+      simp only [found, streamEvent, kind, alive, body, reduceCtorEq, ne_eq, not_false_eq_true,
+        and_self, ↓reduceIte, Option.some.injEq] at engine
+      have ha := congrArg Prod.fst engine
+      simp only at ha
+      subst ha
+      exact Or.inr (Or.inr ⟨{ s with request := resetRequest s.request (Cancellation s.request) },
+        by simp [cancelWith, put], Or.inr rfl⟩)
+    · rw [step_stream limits c _ id rfl notClosed] at engine
+      simp only [found, streamEvent, kind, Critical, reduceCtorEq, ↓reduceIte,
+        Option.some.injEq, List.mem_cons, List.not_mem_nil, or_self] at engine
+      have ha := congrArg Prod.fst engine
+      simp only at ha
+      subst ha
+      exact Or.inr (Or.inl (by simp [put]))
+    · simp only [step, notClosed, ↓reduceIte, Option.some.injEq] at engine
+      have ha := congrArg Prod.fst engine
+      simp only at ha
+      subst ha
+      exact Or.inl (by simp [fail])
+  all_goals (rcases taken with ⟨_, rfl⟩ | rfl | rfl <;> cases ev)
+
 /- RFC 9114 sections 4.1, 4.1.1 and 5.3: a request eventually gets an entire
-   response or an error, under TimerFair and ResponseFair. -/
+   response or an error, under TimerFair, AppFair and CreditFair. -/
 theorem response_progress (limits : Limits) : ResponseProgress limits := by
-  intro run tfair rfair start id s found kind delivered
+  intro run tfair afair cfair start id s found kind delivered
   obtain ⟨m, le, settled⟩ := request_progress limits run tfair start id s found kind delivered
   by_cases done : Eventually start (fun n => Responded (run.state n) id)
   · exact done
@@ -2677,13 +2941,139 @@ theorem response_progress (limits : Limits) : ResponseProgress limits := by
     intro n le'
     have := track (n - m)
     rwa [Nat.add_sub_of_le le'] at this
-  obtain ⟨k, le', taken⟩ := rfair id m (fun n le' => by
+  -- The request row at each time from m on.
+  let req : Nat → Request := fun n => match (run.state n).streams id with
+    | some r => r.request
+    | none => {}
+  have rowAt : ∀ n, m ≤ n → ∃ s', (run.state n).streams id = some s' ∧ s'.request = req n ∧
+      s'.kind = .request ∧ s'.request.answered = true ∧ s'.request.response = .body ∧
+      s'.request.state ≠ .resetting ∧ s'.request.pending = false := by
+    intro n le'
     obtain ⟨s', row, kind', answered', body', alive'⟩ := tracked n le'
-    exact ⟨openAt n (by omega), s', row, kind', answered', body', alive'⟩)
-  obtain ⟨s', row, kind', answered', body', alive'⟩ := tracked k le'
-  have live := openAt k (by omega)
-  exact absurd (response_service limits _ _ _ id s' _ live row kind' answered' body' alive'
-    taken (run.live k live)) (stays (k + 1) (by omega))
+    have good := run_good run n (openAt n (by omega)) id s' row kind' alive'
+    exact ⟨s', row, by simp only [req, row], kind', answered', body', alive', (good.2 answered').1⟩
+  have next : ∀ n, m ≤ n → BodyNext (run.event n) id (req n) (req (n + 1)) := by
+    intro n le'
+    obtain ⟨s0, row0, eq0, kind0, _, _, alive0, pending0⟩ := rowAt n le'
+    obtain ⟨s1, row1, eq1, _, _, body1, alive1, _⟩ := rowAt (n + 1) (by omega)
+    rw [← eq0, ← eq1]
+    exact body_step limits _ _ _ _ id s0 s1 (openAt n (by omega))
+      (run.live n (openAt n (by omega))) row0 kind0 alive0 pending0 (openAt (n + 1) (by omega))
+      row1 body1 alive1
+  have open_with : ∀ n, m ≤ n → ∀ P : Request → Prop, P (req n) → BodyOpen (run.state n) id P := by
+    intro n le' P hp
+    obtain ⟨s', row, eq, kind', answered', body', alive', _⟩ := rowAt n le'
+    exact ⟨openAt n (by omega), s', row, kind', answered', body', alive', eq ▸ hp⟩
+  have ended : ∀ n, m ≤ n → run.event n = .finishResponse id ∨ run.event n = .reject id →
+      False := by
+    intro n le' taken
+    obtain ⟨s', row, _, kind', answered', body', alive', _⟩ := rowAt n le'
+    exact stays (n + 1) (by omega) (response_service limits _ _ _ id s' _ (openAt n (by omega))
+      row kind' answered' body' alive' taken (run.live n (openAt n (by omega))))
+  -- Whether content may follow, and the declared length, never change.
+  have fixed : ∀ k, (req (m + k)).bodyAllowed = (req m).bodyAllowed ∧
+      (req (m + k)).responseLength = (req m).responseLength := by
+    intro k
+    induction k with
+    | zero => exact ⟨rfl, rfl⟩
+    | succ k ih =>
+      have step := next (m + k) (by omega)
+      rw [← Nat.add_assoc, step.1, step.2.1]
+      exact ih
+  have fixedAt : ∀ n, m ≤ n → (req n).bodyAllowed = (req m).bodyAllowed ∧
+      (req n).responseLength = (req m).responseLength := by
+    intro n le'
+    have := fixed (n - m)
+    rwa [Nat.add_sub_of_le le'] at this
+  -- Content only grows.
+  have grows : ∀ n k, m ≤ n → (req n).written ≤ (req (n + k)).written := by
+    intro n k le'
+    induction k with
+    | zero => exact Nat.le_refl _
+    | succ k ih => exact Nat.le_trans ih (next (n + k) (by omega)).2.2.1
+  -- From any time on, the response eventually carries more content.
+  have more : ∀ n, m ≤ n → ∃ n', n ≤ n' ∧ (req n).written < (req n').written := by
+    intro n le'
+    apply Classical.byContradiction
+    intro none
+    have flat : ∀ k, n ≤ k → (req k).written = (req n).written := by
+      intro k lek
+      have up := grows n (k - n) le'
+      rw [Nat.add_sub_of_le lek] at up
+      apply Nat.le_antisymm _ up
+      apply Classical.byContradiction
+      intro gt
+      exact none ⟨k, lek, by omega⟩
+    -- With content flat, credit never shrinks.
+    have credit : ∀ k j, n ≤ k → (req k).writeCredit ≤ (req (k + j)).writeCredit := by
+      intro k j lek
+      induction j with
+      | zero => exact Nat.le_refl _
+      | succ j ih =>
+        refine Nat.le_trans ih ((next (k + j) (by omega)).2.2.2.1 ?_)
+        rw [flat (k + j + 1) (by omega), flat (k + j) (by omega)]
+    have same : ∀ k, n ≤ k → (Complete (req k) ↔ Complete (req n)) := by
+      intro k lek
+      unfold Complete
+      rw [(fixedAt k (by omega)).1, (fixedAt k (by omega)).2, flat k lek,
+        (fixedAt n le').1, (fixedAt n le').2]
+    by_cases complete : Complete (req n)
+    · obtain ⟨k, lek, taken⟩ := (afair id).2.2 n (fun k lek =>
+        open_with k (by omega) _ ((same k lek).mpr complete))
+      exact ended k (by omega) taken
+    · by_cases funded : ∃ k, n ≤ k ∧ 0 < (req k).writeCredit
+      · obtain ⟨k, lek, pos⟩ := funded
+        obtain ⟨k', lek', taken⟩ := (afair id).2.1 k (fun j lej => by
+          refine open_with j (by omega) _ ⟨fun c => complete ((same j (by omega)).mp c), ?_⟩
+          have := credit k (j - k) lek
+          rw [Nat.add_sub_of_le lej] at this
+          omega)
+        rcases taken with ⟨bs, ev, nonempty⟩ | ended'
+        · have grew := (next k' (by omega)).2.2.2.2.1 bs ev nonempty
+          have h1 := flat (k' + 1) (by omega)
+          have h2 := flat k' (by omega)
+          have : bs.length ≠ 0 := fun z => nonempty (List.eq_nil_of_length_eq_zero z)
+          omega
+        · exact ended k' (by omega) ended'
+      · have dry : ∀ k, n ≤ k → (req k).writeCredit = 0 := fun k lek =>
+          Nat.eq_zero_of_not_pos fun pos => funded ⟨k, lek, pos⟩
+        obtain ⟨k, lek, taken⟩ := cfair id n (fun k lek =>
+          open_with k (by omega) _ ⟨fun c => complete ((same k lek).mp c), dry k lek⟩)
+        rcases taken with ⟨amount, ev, pos⟩ | ⟨e, ev⟩ | ev | ev
+        · have allowed : (req k).bodyAllowed = true := by
+            cases h : (req k).bodyAllowed
+            · exact absurd ((same k lek).mp (Or.inl h)) complete
+            · rfl
+          have := (next k (by omega)).2.2.2.2.2.2 amount ev allowed
+          rw [dry k lek, dry (k + 1) (by omega)] at this
+          omega
+        · obtain ⟨s', row, _, kind', _, body', alive', _⟩ := rowAt k (by omega)
+          exact stays (k + 1) (by omega) (credit_service limits _ _ _ id s' _
+            (openAt k (by omega)) row kind' body' alive' (Or.inl ⟨e, ev⟩)
+            (run.live k (openAt k (by omega))))
+        · obtain ⟨s', row, _, kind', _, body', alive', _⟩ := rowAt k (by omega)
+          exact stays (k + 1) (by omega) (credit_service limits _ _ _ id s' _
+            (openAt k (by omega)) row kind' body' alive' (Or.inr (Or.inl ev))
+            (run.live k (openAt k (by omega))))
+        · obtain ⟨s', row, _, kind', _, body', alive', _⟩ := rowAt k (by omega)
+          exact stays (k + 1) (by omega) (credit_service limits _ _ _ id s' _
+            (openAt k (by omega)) row kind' body' alive' (Or.inr (Or.inr ev))
+            (run.live k (openAt k (by omega))))
+  -- So content grows past the application's bound, which it cannot.
+  obtain ⟨bound, bounded⟩ := (afair id).1
+  have reach : ∀ j, ∃ n, m ≤ n ∧ j ≤ (req n).written := by
+    intro j
+    induction j with
+    | zero => exact ⟨m, Nat.le_refl _, Nat.zero_le _⟩
+    | succ j ih =>
+      obtain ⟨n, le', hj⟩ := ih
+      obtain ⟨n', le'', lt⟩ := more n le'
+      exact ⟨n', by omega, by omega⟩
+  obtain ⟨n, le', over⟩ := reach (bound + 1)
+  obtain ⟨s', row, eq, _⟩ := rowAt n le'
+  have := bounded n s' row
+  rw [eq] at this
+  omega
 
 /- RFC 9114 sections 5.3 and 6: servicing a transport acknowledgment or
    abort removes the particular outstanding prefix on the very next step. -/
@@ -2998,6 +3388,21 @@ theorem settings_progress (limits : Limits) : SettingsProgress limits := by
 #print axioms opened_fresh_step
 #print axioms first_flip
 #print axioms settings_progress
+#print axioms uriChars_mem
+#print axioms query_char_visible
+#print axioms path_visible
+#print axioms scheme_starts_alpha
+#print axioms goaway_unprocessed
+#print axioms shutdown_permitted
+#print axioms sendGoaway_fields
+#print axioms shutdown_fields
+#print axioms bodyNext_self
+#print axioms body_streamEvent
+#print axioms step_stream
+#print axioms bodyNext_other
+#print axioms opened_keeps
+#print axioms body_step
+#print axioms credit_service
 
 end
 end Http3Spec
