@@ -1,6 +1,95 @@
 /-!
 # HTTP/3: stream types, frames, settings and error codes (RFC 9114)
 
+## MUST and MUST NOT requirements
+
+Sections below are RFC 9114 unless another RFC is named. Sender predicates and
+receiver checks are listed separately where the same requirement binds both.
+The scope and exclusions below apply to this table; a name denotes the existing
+rule, not a claim that the Rust implementation has proved it.
+
+| Section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 3.2, 6.2.1, 7.2.4 | Send SETTINGS first on the single control stream at connection startup. | `ConnectionSendOk`, `CanOpenControlStream`, `CanSendControlFrame`, `InitialSendState` |
+| 4.1 | Send only one request per request stream; reject multiple requests or a response after a final response as malformed. | `headerSection`, `CanSendMessageFrame`, `MessageSendHistoryOk` |
+| 4.1 | Reject DATA before HEADERS and HEADERS or DATA after trailers with H3_FRAME_UNEXPECTED. | `msgFrame`, `CanSendMessageFrame` |
+| 4.1 | Reject PUSH_PROMISE on a push stream with H3_FRAME_UNEXPECTED. | `messageFrame`, `CanSendMessageFrame` |
+| 4.1 | Never use Transfer-Encoding. | `isConnectionSpecific`, `requestHeaderCheck`, `responseHeaderCheck`, `trailersCheck` |
+| 4.1 | Close sending after a request or final response; do not wait for a response to close a non-CONNECT request. | `MessageSendHistoryOk`, `RequestClosureIndependent` |
+| 4.1 | Do not discard a complete response merely because the request was abruptly terminated. | `streamStep`, `messageFinish` |
+| 4.1.1 | A server cannot send H3_REQUEST_REJECTED for any processed request. | `CanSendCode` |
+| 4.1.1 | A client cannot send H3_REQUEST_REJECTED except as an echo of the server's closure request. | `CanSendCode` |
+| 4.1.2 | Detected malformed messages require stream H3_MESSAGE_ERROR; clients cannot accept malformed responses. | `headerSection`, `endOfMessage`, `Allowed`, `CanSendMessageFrame` |
+| 4.1.2 | A content-bearing message with Content-Length differing from its total DATA length is malformed. | `contentLengthRule`, `endOfMessage`, `messageFinish` |
+| 4.2 | Encode lowercase field names; treat uppercase names as malformed. | `validFieldName`, `badFieldLines`, `requestHeaderCheck`, `responseHeaderCheck`, `trailersCheck`, `CanSendMessageFrame` |
+| 4.2 | Do not generate connection-specific fields; treat their receipt as malformed. | `isConnectionSpecific`, `requestHeaderCheck`, `responseHeaderCheck`, `trailersCheck`, `CanSendMessageFrame` |
+| 4.2 | TE is restricted to the value trailers in request headers. | `teBad`, `requestHeaderCheck`, `responseHeaderCheck`, `trailersCheck` |
+| 4.3 | Do not generate undefined pseudo-headers. | `requestPseudo`, `requestHeaderCheck`, `responseHeaderCheck`, `trailersCheck`, `CanSendMessageFrame` |
+| 4.3 | Request pseudo-headers cannot occur in responses, response pseudo-headers in requests, or any pseudo-header in trailers; invalid or undefined ones make the message malformed. | `requestHeaderCheck`, `responseHeaderCheck`, `trailersCheck` |
+| 4.3 | Put pseudo-headers before regular fields; reject the reverse ordering as malformed. | `pseudoAfterRegular`, `requestHeaderCheck`, `responseHeaderCheck`, `trailersCheck` |
+| 4.3.1 | HTTP and HTTPS authority cannot contain userinfo. | `isAuthority`, `requestHeaderCheck` |
+| 4.3.1 | HTTP and HTTPS path cannot be empty; use slash for an absent path, with the OPTIONS asterisk exception. | `validPath`, `requestHeaderCheck` |
+| 4.3.1 | Non-CONNECT requests contain exactly one method, scheme and path. | `requestHeaderCheck` |
+| 4.3.1 | Schemes with mandatory authority require authority or Host; present authority and Host are nonempty and agree when both occur. Scheme-dependent errors outside HTTP and HTTPS are conditional (`may`). | `requestHeaderCheck` |
+| 4.3.1 | Without target authority, a scheme that does not require it forbids authority and Host. Target matching is an upper-layer obligation. | `Http3Engine.TargetMatches` (engine boundary) |
+| 4.3.2 | Every response includes status. | `responseHeaderCheck` |
+| 4.4 | CONNECT uses method CONNECT, omits scheme and path, and carries host and explicit port in authority. | `isAuthorityForm`, `requestHeaderCheck` |
+| 4.4 | After CONNECT succeeds reject other known frame types with H3_FRAME_UNEXPECTED. | `msgFrame`, `CanSendMessageFrame`, `MessageSendHistoryOk` |
+| 4.6 | Reject push streams without a permitted push ID with connection H3_ID_ERROR. | `beyondMaxPushId`, `step` |
+| 4.6, 7.2.5 | Repeated promises for an ID have identical ordered names and values. | `messageFrame`, `CanSendPushPromise` |
+| 4.6 | Push only for an authority served by the server. | `PushableRequest` |
+| 4.6 | Do not use pushed responses to unsafe, uncacheable, or content-bearing promised requests. | `pushedRequestUsable`, `pushUnusable`, `deferredPushCheck`, `CanAcceptPush` |
+| 5.2 | Do not initiate requests or promise pushes after receiving GOAWAY. | `CanOpenRequest`, `CanSendPushPromise` |
+| 5.2 | Successive sent GOAWAY identifiers cannot increase; increasing received identifiers require connection H3_ID_ERROR. | `CanSendControlFrame`, `controlFrame` |
+| 5.4 | Without GOAWAY, assume outstanding requests might have been processed. | `goawayFate` |
+| 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `step` |
+| 6.2 | Permit at least three peer unidirectional streams. | `TransportParamsOk` |
+| 6.2 | Discard or stop unknown streams; their type cannot cause a connection error of any kind. | `step`, `streamStep` |
+| 6.2, 9 | Do not send a stream type that changes existing semantics before support is known. | `CanOpenUnknownStream` |
+| 6.2 | Tolerate closure or reset before the unidirectional header arrives. | `streamStep` |
+| 6.2.1 | A non-SETTINGS first control frame requires connection H3_MISSING_SETTINGS. | `controlFrame` |
+| 6.2.1 | A second peer control stream requires connection H3_STREAM_CREATION_ERROR. | `step` |
+| 6.2.1 | Do not close the control stream or request peer closure. | `CanCloseControlStream`, `CanAbortReadingPeerControlStream` |
+| 6.2.1 | Control-stream closure requires connection H3_CLOSED_CRITICAL_STREAM. | `streamStep` |
+| 6.2.2 | A client-initiated push stream requires connection H3_STREAM_CREATION_ERROR. | `step`, `CanOpenPushStream` |
+| 6.2.2 | Use each push ID in only one push-stream header; duplicate receipt requires connection H3_ID_ERROR. | `CanOpenPushStream`, `step` |
+| 6.2.3 | Reserved streams have no meaning on receipt. | `step`, `streamStep` |
+| 7.1 | Payloads contain exactly their specified fields; missing or extra bytes require connection H3_FRAME_ERROR. | `checkPayload`, `PayloadEncoding`, `EncodesFrame` |
+| 7.1, 10.8 | Check redundant lengths for agreement. | `splitFrame`, `checkPayload`, `EncodesFrame` |
+| 7.1 | Clean stream termination inside a frame requires connection H3_FRAME_ERROR. | `streamStep` |
+| 7.2.1 | Associate DATA with a request or response; DATA on control requires connection H3_FRAME_UNEXPECTED. | `controlFrame`, `msgFrame`, `CanSendControlFrame`, `CanSendMessageFrame` |
+| 7.2.2 | HEADERS on control requires connection H3_FRAME_UNEXPECTED. | `controlFrame`, `CanSendControlFrame` |
+| 7.2.3 | CANCEL_PUSH off control requires connection H3_FRAME_UNEXPECTED. | `messageFrame`, `CanSendMessageFrame` |
+| 7.2.3 | CANCEL_PUSH beyond the permitted maximum requires connection H3_ID_ERROR. | `controlFrame`, `CanSendControlFrame` |
+| 7.2.3 | An unpromised CANCEL_PUSH received by a server requires connection H3_ID_ERROR. | `controlFrame`, `CanSendControlFrame` |
+| 7.2.4 | Never send a subsequent SETTINGS; receipt requires connection H3_FRAME_UNEXPECTED. | `CanSendControlFrame`, `controlFrame` |
+| 7.2.4 | Never send SETTINGS off control; receipt requires connection H3_FRAME_UNEXPECTED. | `CanSendMessageFrame`, `messageFrame` |
+| 7.2.4 | Do not repeat a setting identifier; receiver rejection remains optional. | `SendableFrame`, `checkPayload` |
+| 7.2.4 | Ignore unknown setting identifiers. | `SettingsValues.ofParams` |
+| 7.2.4.1 | Reserved grease settings have no meaning. | `SettingsValues.ofParams` |
+| 7.2.4.1 | Never send reserved HTTP/2 settings; receipt requires connection H3_SETTINGS_ERROR. | `SendableFrame`, `checkPayload` |
+| 7.2.4.2 | All sends obey the current understanding of peer settings. | `SendState.peerSettings`, `CanSendControlFrame`, `CanSendMessageFrame` |
+| 7.2.4.2 | SETTINGS never depends on peer data and is sent at the first transport opportunity. | `SettingsWithoutPeerData` |
+| 7.2.4.2 | A 0-RTT client obeys remembered settings or defaults, then newly received settings. | `SendState.peerSettings`, `CanSendMessageFrame` |
+| 7.2.4.2 | Reject 0-RTT when remembered settings cannot be established compatible. | `rememberedCompatible`, `CanAcceptZeroRtt` |
+| 7.2.4.2 | Accepted 0-RTT forbids incompatible new settings; include every nondefault setting. | `CanSendControlFrame` |
+| 7.2.4.2 | Incompatible settings or omission of an understood nondefault remembered setting after accepting 0-RTT require connection H3_SETTINGS_ERROR. | `zeroRttSettingsViolation`, `controlFrame` |
+| 7.2.5 | Never promise above the allowed push ID; receipt requires connection H3_ID_ERROR. | `CanSendPushPromise`, `messageFrame` |
+| 7.2.5 | A detected mismatch in repeated promises requires connection H3_GENERAL_PROTOCOL_ERROR. | `messageFrame` |
+| 7.2.5 | PUSH_PROMISE on control requires connection H3_FRAME_UNEXPECTED. | `controlFrame`, `CanSendControlFrame` |
+| 7.2.5 | Clients never send PUSH_PROMISE; servers reject it with connection H3_FRAME_UNEXPECTED. | `CanSendPushPromise`, `messageFrame` |
+| 7.2.6 | A server GOAWAY uses a client bidirectional stream ID; other types require connection H3_ID_ERROR. | `CanSendControlFrame`, `controlFrame` |
+| 7.2.6 | GOAWAY off control requires connection H3_FRAME_UNEXPECTED. | `messageFrame`, `CanSendMessageFrame` |
+| 7.2.7 | MAX_PUSH_ID off control requires connection H3_FRAME_UNEXPECTED. | `messageFrame`, `CanSendMessageFrame` |
+| 7.2.7 | Servers never send MAX_PUSH_ID; clients reject it with connection H3_FRAME_UNEXPECTED. | `CanSendControlFrame`, `controlFrame` |
+| 7.2.7 | A decreasing MAX_PUSH_ID requires connection H3_ID_ERROR. | `controlFrame`, `CanSendControlFrame` |
+| 7.2.8 | Grease frames have no meaning. | `checkPayload`, `controlFrame`, `messageFrame` |
+| 7.2.8 | Never send reserved HTTP/2 frame types; receipt requires connection H3_FRAME_UNEXPECTED. | `SendableFrame`, `checkPayload` |
+| 8 | Unknown error codes have H3_NO_ERROR semantics. | `interpretErrorCode`, `codeMeanings` |
+| 9 | Ignore unknown extensible values and discard or stop streams of unknown type. | `checkPayload`, `SettingsValues.ofParams`, `interpretErrorCode`, `step`, `streamStep` |
+| 10.3 | Invalid field names and values make messages malformed. | `validFieldName`, `validFieldValue`, `badFieldLines` |
+| 10.4 | Push authority excludes resources belonging to another tenant. Authority checking is an upper-layer input. | `PushableRequest` |
+
 This file states RFC 9114 Sections 6, 7 and 8 in Lean. It is written from the RFC
 text alone and imports no translation of any implementation, so it can be used to
 judge one.
@@ -2674,6 +2763,29 @@ def TransportParamsOk (initialMaxStreamsUni : Nat) : Prop := 3 ≤ initialMaxStr
 
 /-! ## 10. Checks of the definitions against RFC text -/
 
+/-- RFC 9114 Section 5.2 gives these maximum GOAWAY identifiers for the
+two-stage shutdown example. The server value denotes a client bidirectional
+stream, while the client value is the largest push ID. -/
+example : maxGoawayId .server = 4611686018427387900 ∧
+    maxGoawayId .client = 4611686018427387903 ∧
+    isClientBidi (maxGoawayId .server) = true := by decide
+
+/-- Instances of RFC 9114 Figures 3 and 7: an empty SETTINGS frame and a
+SETTINGS frame advertising a field-section limit of 64. Unlike QUIC frame
+types, the HTTP/3 type may use a nonminimal varint (RFC 9000 Section 16). -/
+example : splitFrame [0x04, 0x00] = some (⟨0x04, []⟩, []) ∧
+    splitFrame [0x40, 0x04, 0x03, 0x06, 0x40, 0x40] =
+      some (⟨0x04, [0x06, 0x40, 0x40]⟩, []) ∧
+    (checkPayload ⟨0x04, [0x06, 0x40, 0x40]⟩).frame =
+      some (.settings [⟨0x06, 64⟩]) := by decide
+
+/-- RFC 9114 Sections 7.1 and 6.2.1: a truncated frame waits while the stream
+is open. Clean control-stream closure requires both the truncation error and
+the independently required critical-stream error. -/
+example : splitFrame [0x04, 0x02, 0x06] = none ∧
+    (step { role := .client } (.control false) (.finish [0x04, 0x02, 0x06])).must =
+      [.conn .closedCriticalStream, .conn .frameError] := by decide
+
 /-- A SETTINGS frame with a reserved HTTP/2 identifier (0x02 = ENABLE_PUSH, value 1)
 requires H3_SETTINGS_ERROR (§7.2.4.1, Appendix A.3). -/
 example : (checkPayload ⟨0x04, [0x02, 0x01]⟩).must = [.conn .settingsError] := by decide +kernel
@@ -2928,5 +3040,45 @@ example : Allowed
       next := ({ role := .client }, .response {}) }
     (.streamErrors (some .messageError) [(0, .messageError)]) := by
   simp [Allowed, msgErr, Err.isConn]
+
+/-! Named sender histories check the startup relation itself, in addition to
+the wire and receiver checks above (RFC 9114 Sections 6.2.1 and 7.2.4). -/
+
+namespace Examples
+
+def fresh : SendState := { role := .client }
+def opened : SendState := { fresh with controlOpened := true }
+def started : SendState := opened.afterFrame (.settings []) []
+def startupRun : List SendAction := [.openControl, .control (.settings [])]
+def missingSettingsRun : List SendAction := [.openControl, .control (.goaway 0)]
+
+example : InitialSendState fresh := by
+  simp [InitialSendState, fresh]
+
+example : SendTransitions fresh startupRun started := by
+  apply SendTransitions.cons (mid := opened)
+  · exact ⟨rfl, rfl⟩
+  · apply SendTransitions.cons
+    · refine ⟨rfl, ?_, rfl⟩
+      have encoding : ∃ bytes, EncodesFrame (.settings []) bytes := by
+        refine ⟨[4, 0], [4], [0], [], ?_, SettingsEncoding.nil, ?_, rfl⟩
+        · exact ⟨0, by decide, rfl, by decide, by decide⟩
+        · exact ⟨0, by decide, rfl, by decide, by decide⟩
+      simpa [CanSendControlFrame, SendableFrame, opened, fresh, Frame.type,
+        FrameType.settings, FrameType.data, FrameType.headers, FrameType.pushPromise,
+        hasDup, SettingsValues.ofParams, lookupSetting] using encoding
+    · exact SendTransitions.nil _
+
+example (final : SendState) : ¬ SendTransitions fresh missingSettingsRun final := by
+  intro history
+  cases history with
+  | cons openedStep rest =>
+    rcases openedStep with ⟨_, rfl⟩
+    cases rest with
+    | cons sent _ =>
+      have firstSettings := sent.2.1.2.2.1 rfl
+      cases firstSettings
+
+end Examples
 
 end Http3Spec
