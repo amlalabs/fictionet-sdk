@@ -747,9 +747,10 @@ impl Lines {
     }
 
     pub fn emitter<'a>(value: &Line, input: &'a [u8]) -> Result<PutLine<'a>, Error> {
-        match *value {
-            Line::Banner(text) => {
-                let text = text.of(input).ok_or(Flaw::Short)?;
+        let (protocol, software, comments, prefix_len, separator_len, space_len, skip) = match value
+        {
+            Line::Banner(span) => {
+                let text = span.of(input).ok_or(Flaw::Short)?;
                 if text.starts_with(b"SSH-")
                     || text.len().saturating_add(1) > MAX_BANNER_LINE
                     || !line_text(text)
@@ -757,17 +758,7 @@ impl Lines {
                     return Err(Error::Line);
                 }
                 let skip = usize::from(text.len().saturating_add(2) > MAX_BANNER_LINE);
-                let ending = b"\r\n".get(skip..).ok_or(Flaw::Short)?;
-                Ok(PutLine {
-                    first: PutBytes::new(text),
-                    second: PutBytes::new(b""),
-                    third: PutBytes::new(b""),
-                    fourth: PutBytes::new(b""),
-                    fifth: PutBytes::new(b""),
-                    sixth: PutBytes::new(b""),
-                    seventh: PutBytes::new(ending),
-                    at: 0,
-                })
+                (*span, Span::EMPTY, Span::EMPTY, 0, 0, 0, skip)
             }
             Line::Version(id) => {
                 let proto = id.protocol.of(input).ok_or(Flaw::Short)?;
@@ -795,20 +786,21 @@ impl Lines {
                     return Err(Error::Length);
                 }
                 let skip = usize::from(size > MAX_VERSION_LINE);
-                let ending = b"\r\n".get(skip..).ok_or(Flaw::Short)?;
-                let space = b" ".get(..space_len).ok_or(Flaw::Short)?;
-                Ok(PutLine {
-                    first: PutBytes::new(b"SSH-"),
-                    second: PutBytes::new(proto),
-                    third: PutBytes::new(b"-"),
-                    fourth: PutBytes::new(software),
-                    fifth: PutBytes::new(space),
-                    sixth: PutBytes::new(comments),
-                    seventh: PutBytes::new(ending),
-                    at: 0,
-                })
+                (id.protocol, id.software, span, 4, 1, space_len, skip)
             }
-        }
+        };
+        Ok(PutLine {
+            input,
+            protocol,
+            software,
+            comments,
+            prefix_len,
+            separator_len,
+            space_len,
+            skip,
+            at: 0,
+            offset: 0,
+        })
     }
 }
 
@@ -942,41 +934,52 @@ impl Parse for Lines {
     }
     fn show<V: View>(&self, found: &Line, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("SSH line"), place.at);
-        match *found {
+        match found {
             Line::Banner(span) => {
                 let at = span_at(place.at.start.saturating_add(span.start), span.len());
                 view.field(Name::Is("banner"), at, place.bytes(at));
+                view.close();
             }
             Line::Version(id) => {
                 let protocol = span_at(
                     place.at.start.saturating_add(id.protocol.start),
                     id.protocol.len(),
                 );
-                view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
                 let software = span_at(
                     place.at.start.saturating_add(id.software.start),
                     id.software.len(),
                 );
-                view.field(Name::Is("software"), software, place.bytes(software));
-                if let Some(span) = id.comments {
-                    let at = span_at(place.at.start.saturating_add(span.start), span.len());
-                    view.field(Name::Is("comments"), at, place.bytes(at));
+                match id.comments {
+                    Some(span) => {
+                        let comments =
+                            span_at(place.at.start.saturating_add(span.start), span.len());
+                        view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
+                        view.field(Name::Is("software"), software, place.bytes(software));
+                        view.field(Name::Is("comments"), comments, place.bytes(comments));
+                        view.close();
+                    }
+                    None => {
+                        view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
+                        view.field(Name::Is("software"), software, place.bytes(software));
+                        view.close();
+                    }
                 }
             }
         }
-        view.close();
     }
 }
 
 pub struct PutLine<'a> {
-    first: PutBytes<'a>,
-    second: PutBytes<'a>,
-    third: PutBytes<'a>,
-    fourth: PutBytes<'a>,
-    fifth: PutBytes<'a>,
-    sixth: PutBytes<'a>,
-    seventh: PutBytes<'a>,
+    input: &'a [u8],
+    protocol: Span,
+    software: Span,
+    comments: Span,
+    prefix_len: usize,
+    separator_len: usize,
+    space_len: usize,
+    skip: usize,
     at: usize,
+    offset: usize,
 }
 
 impl Emit for PutLine<'_> {
@@ -984,21 +987,60 @@ impl Emit for PutLine<'_> {
         let mut used = 0usize;
         let mut stopped = false;
         while self.at < 7 && !stopped {
-            let room = room(out, used);
-            let (count, done) = match self.at {
-                0 => self.first.emit(room),
-                1 => self.second.emit(room),
-                2 => self.third.emit(room),
-                3 => self.fourth.emit(room),
-                4 => self.fifth.emit(room),
-                5 => self.sixth.emit(room),
-                6 => self.seventh.emit(room),
-                _ => (0, true),
+            let (span, literal) = match self.at {
+                0 => (
+                    Span {
+                        start: 0,
+                        end: self.prefix_len,
+                    },
+                    true,
+                ),
+                1 => (self.protocol, false),
+                2 => (
+                    Span {
+                        start: 4,
+                        end: 4usize.saturating_add(self.separator_len),
+                    },
+                    true,
+                ),
+                3 => (self.software, false),
+                4 => (
+                    Span {
+                        start: 5,
+                        end: 5usize.saturating_add(self.space_len),
+                    },
+                    true,
+                ),
+                5 => (self.comments, false),
+                _ => (
+                    Span {
+                        start: 6usize.saturating_add(self.skip),
+                        end: 8,
+                    },
+                    true,
+                ),
+            };
+            let remaining = Span {
+                start: span.start.saturating_add(self.offset),
+                end: span.end,
+            };
+            let (count, done) = if literal {
+                match remaining.of(b"SSH-- \r\n") {
+                    Some(bytes) => PutBytes::new(bytes).emit(room(out, used)),
+                    None => (0, true),
+                }
+            } else {
+                match remaining.of(self.input) {
+                    Some(bytes) => PutBytes::new(bytes).emit(room(out, used)),
+                    None => (0, true),
+                }
             };
             used = used.saturating_add(count);
             if done {
                 self.at = self.at.saturating_add(1);
+                self.offset = 0;
             } else {
+                self.offset = self.offset.saturating_add(count);
                 stopped = true;
             }
         }
