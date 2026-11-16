@@ -205,35 +205,6 @@ def Never.Insts.CoreErrorError : core.error.Error Never := {
   fmtDisplayInst := Never.Insts.CoreFmtDisplay
 }
 
-/-- [core::fmt::builders::DebugStruct]
-    Source: '/rustc/library/core/src/fmt/builders.rs'
-    Name pattern: [core::fmt::builders::DebugStruct]
-    Visibility: public -/
-@[rust_type "core::fmt::builders::DebugStruct" (mutRegions := #[0])]
-axiom core.fmt.builders.DebugStruct : Type
-
-/-- [core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive]:
-    Source: '/rustc/library/core/src/fmt/builders.rs'
-    Name pattern: [core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive]
-    Visibility: public -/
-@[rust_fun
-  "core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive"]
-axiom core.fmt.builders.DebugStruct.finish_non_exhaustive
-  :
-  core.fmt.builders.DebugStruct → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.builders.DebugStruct ×
-    (core.fmt.builders.DebugStruct → core.fmt.builders.DebugStruct))
-
-/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_struct]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_struct]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_struct"]
-axiom core.fmt.Formatter.debug_struct
-  :
-  core.fmt.Formatter → Str → Result (core.fmt.builders.DebugStruct ×
-    (core.fmt.builders.DebugStruct → core.fmt.Formatter))
-
 /-- [core::hash::impls::{impl core::hash::Hash for u8}::hash]:
     Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u8>}::hash]
@@ -276,6 +247,13 @@ axiom Slice.Insts.CoreHashHash.hash
   {T : Type _} {H : Type _} (HashInst : core.hash.Hash T) (HasherInst :
   core.hash.Hasher H) :
   Slice T → H → Result H
+
+/-- [core::marker::PhantomData]
+    Source: '/rustc/library/core/src/marker.rs'
+    Name pattern: [core::marker::PhantomData]
+    Visibility: public -/
+@[reducible, rust_type "core::marker::PhantomData"]
+def core.marker.PhantomData (T : Type _) := Unit
 
 /-- [core::f64::{f64}::from_bits]:
     Source: '/rustc/library/core/src/num/f64.rs'
@@ -992,29 +970,6 @@ def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
     rand_coreseedable_rngSeedableRngRArrayU832Inst
 }
 
-/-- [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}::fmt]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.CoreFmtDebug.fmt
-  {R : Type _} (self : entropy.Stream R) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let (ds, debug_struct_back) ←
-    core.fmt.Formatter.debug_struct f (toStr "Stream")
-  let (r, ds1, finish_non_exhaustive_back) ←
-    core.fmt.builders.DebugStruct.finish_non_exhaustive ds
-  let ds2 := finish_non_exhaustive_back ds1
-  let f1 := debug_struct_back ds2
-  ok (r, f1)
-
-/-- Trait implementation: [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
-  (entropy.Stream R) := {
-  fmt := entropy.Stream.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}::eq]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
@@ -1113,23 +1068,6 @@ def Time.Insts.CoreCloneClone : core.clone.Clone Time := {
 @[reducible]
 def Time.Insts.CoreMarkerCopy : core.marker.Copy Time := {
   cloneInst := Time.Insts.CoreCloneClone
-}
-
-/-- [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}::fmt]:
-    Source: 'core/src/lib.rs'
-    Visibility: public -/
-def Time.Insts.CoreFmtDebug.fmt
-  (self : Time) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
-
-/-- Trait implementation: [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}]
-    Source: 'core/src/lib.rs' -/
-@[reducible]
-def Time.Insts.CoreFmtDebug : core.fmt.Debug Time := {
-  fmt := Time.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::StructuralPartialEq for fictionet_core::Time}]
@@ -1309,28 +1247,6 @@ def piece.Piece.Insts.CoreCloneClone.clone
 def piece.Piece.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (piece.Piece B) := {
   clone := piece.Piece.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
-/-- [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}::fmt]:
-    Source: 'core/src/piece.rs'
-    Visibility: public -/
-def piece.Piece.Insts.CoreFmtDebug.fmt
-  {B : Type _} (corefmtDebugInst : core.fmt.Debug B) (self : piece.Piece B)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.bytes
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.start
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.end
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Piece") (toStr
-    "bytes") dyn (toStr "start") dyn1 (toStr "end") dyn2
-
-/-- Trait implementation: [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs' -/
-@[reducible]
-def piece.Piece.Insts.CoreFmtDebug {B : Type _} (corefmtDebugInst :
-  core.fmt.Debug B) : core.fmt.Debug (piece.Piece B) := {
-  fmt := piece.Piece.Insts.CoreFmtDebug.fmt corefmtDebugInst
 }
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::new]:
@@ -1710,120 +1626,379 @@ def queue.Queue.pop
       let a := index_mut_back o1
       ok (item, { slots := a, head := i1, len := i2 })
 
-/-- [fictionet_core::settle::example::Evens]
-    Source: 'core/src/settle/example.rs' -/
-structure settle.example.Evens where
-  held : Option Std.U8
+/-- [fictionet_core::stack::example::Evens]
+    Source: 'core/src/stack/example.rs' -/
+structure stack.example.Evens where
+  up : Option Std.U8
+  down : Option Std.U8
 
-/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}::step]:
-    Source: 'core/src/settle/example.rs'
+/-- [fictionet_core::stack::example::{fictionet_core::stack::example::Evens}::new]:
+    Source: 'core/src/stack/example.rs' -/
+def stack.example.Evens.new : Result stack.example.Evens := do
+  ok { up := none, down := none }
+
+/-- [fictionet_core::stack::Up]
+    Source: 'core/src/stack.rs'
     Visibility: public -/
-def settle.example.Evens.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Evens)
-  (now : Time) (inputs : I) :
-  Result ((Option Time) × settle.example.Evens × I)
+@[reducible]
+def stack.Up (T : Type _) := T
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::step]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSMUpU8.step
+  {I : Type _} (SourceIUpU8Inst : Source I (stack.Up Std.U8))
+  (self : stack.example.Evens) (now : Time) (inputs : I) :
+  Result ((Option Time) × stack.example.Evens × I)
   := do
-  let b := core.option.Option.is_some self.held
+  let b := core.option.Option.is_some self.up
   if b
   then ok (none, self, inputs)
   else
-    let (o, inputs1) ← SourceIU8Inst.next inputs
+    let (o, inputs1) ← SourceIUpU8Inst.next inputs
     match o with
     | none => ok (none, self, inputs1)
-    | some byte =>
-      let i ← lift (byte &&& 1#u8)
+    | some u =>
+      let i ← lift (u &&& 1#u8)
       if i = 0#u8
-      then ok (some now, { held := o }, inputs1)
+      then ok (some now, { self with up := (some u) }, inputs1)
       else ok (some now, self, inputs1)
 
-/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}]
-    Source: 'core/src/settle/example.rs' -/
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def settle.example.Evens.Insts.Fictionet_coreSMU8 : SM settle.example.Evens
-  Std.U8 := {
-  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
-    settle.example.Evens.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+def stack.example.Evens.Insts.Fictionet_coreSMUpU8 : SM stack.example.Evens
+  (stack.Up Std.U8) := {
+  step := fun {I : Type} (SourcePUpU8Inst : Source I (stack.Up Std.U8)) =>
+    stack.example.Evens.Insts.Fictionet_coreSMUpU8.step SourcePUpU8Inst
 }
 
-/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}::next]:
-    Source: 'core/src/settle/example.rs'
+/-- [fictionet_core::stack::Down]
+    Source: 'core/src/stack.rs'
     Visibility: public -/
-def settle.example.Evens.Insts.Fictionet_coreSourceU8.next
-  (self : settle.example.Evens) :
-  Result ((Option Std.U8) × settle.example.Evens)
-  := do
-  ok (self.held, { held := none })
-
-/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}]
-    Source: 'core/src/settle/example.rs' -/
 @[reducible]
-def settle.example.Evens.Insts.Fictionet_coreSourceU8 : Source
-  settle.example.Evens Std.U8 := {
-  next := settle.example.Evens.Insts.Fictionet_coreSourceU8.next
-  ready := Source.ready.default Std.U8
-  skip := Source.skip.default Std.U8
-}
+def stack.Down (T : Type _) := T
 
-/-- [fictionet_core::settle::example::Slot]
-    Source: 'core/src/settle/example.rs' -/
-structure settle.example.Slot where
-  held : Option Std.U8
-
-/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}::step]:
-    Source: 'core/src/settle/example.rs'
+/-- [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::step]:
+    Source: 'core/src/stack/example.rs'
     Visibility: public -/
-def settle.example.Slot.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Slot)
-  (now : Time) (inputs : I) :
-  Result ((Option Time) × settle.example.Slot × I)
+def stack.example.Evens.Insts.Fictionet_coreSMDownU8.step
+  {I : Type _} (SourceIDownU8Inst : Source I (stack.Down Std.U8))
+  (self : stack.example.Evens) (now : Time) (inputs : I) :
+  Result ((Option Time) × stack.example.Evens × I)
   := do
-  let b := core.option.Option.is_some self.held
+  let b := core.option.Option.is_some self.down
   if b
   then ok (none, self, inputs)
   else
-    let (o, inputs1) ← SourceIU8Inst.next inputs
+    let (o, inputs1) ← SourceIDownU8Inst.next inputs
     match o with
     | none => ok (none, self, inputs1)
-    | some _ => ok (some now, { held := o }, inputs1)
+    | some d => ok (some now, { self with down := (some d) }, inputs1)
 
-/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}]
-    Source: 'core/src/settle/example.rs' -/
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def settle.example.Slot.Insts.Fictionet_coreSMU8 : SM settle.example.Slot
-  Std.U8 := {
-  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
-    settle.example.Slot.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+def stack.example.Evens.Insts.Fictionet_coreSMDownU8 : SM stack.example.Evens
+  (stack.Down Std.U8) := {
+  step := fun {I : Type} (SourcePDownU8Inst : Source I (stack.Down Std.U8)) =>
+    stack.example.Evens.Insts.Fictionet_coreSMDownU8.step SourcePDownU8Inst
 }
 
-/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}::next]:
-    Source: 'core/src/settle/example.rs'
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::next]:
+    Source: 'core/src/stack/example.rs'
     Visibility: public -/
-def settle.example.Slot.Insts.Fictionet_coreSourceU8.next
-  (self : settle.example.Slot) :
-  Result ((Option Std.U8) × settle.example.Slot)
+def stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next
+  (self : stack.example.Evens) :
+  Result ((Option (stack.Up Std.U8)) × stack.example.Evens)
   := do
-  ok (self.held, { held := none })
+  match self.up with
+  | none => ok (none, self)
+  | some byte => ok (some byte, { self with up := none })
 
-/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}]
-    Source: 'core/src/settle/example.rs' -/
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def settle.example.Slot.Insts.Fictionet_coreSourceU8 : Source
-  settle.example.Slot Std.U8 := {
-  next := settle.example.Slot.Insts.Fictionet_coreSourceU8.next
-  ready := Source.ready.default Std.U8
-  skip := Source.skip.default Std.U8
+def stack.example.Evens.Insts.Fictionet_coreSourceUpU8 : Source
+  stack.example.Evens (stack.Up Std.U8) := {
+  next := stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next
+  ready := Source.ready.default (stack.Up Std.U8)
+  skip := Source.skip.default (stack.Up Std.U8)
 }
 
-/-- [fictionet_core::settle::busy]:
-    Source: 'core/src/settle.rs' -/
-def settle.busy (answer : Option Time) (now : Time) : Result Bool := do
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::next]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next
+  (self : stack.example.Evens) :
+  Result ((Option (stack.Down Std.U8)) × stack.example.Evens)
+  := do
+  match self.down with
+  | none => ok (none, self)
+  | some byte => ok (some byte, { self with down := none })
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreSourceDownU8 : Source
+  stack.example.Evens (stack.Down Std.U8) := {
+  next := stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next
+  ready := Source.ready.default (stack.Down Std.U8)
+  skip := Source.skip.default (stack.Down Std.U8)
+}
+
+/-- [fictionet_core::stack::example::Slot]
+    Source: 'core/src/stack/example.rs' -/
+structure stack.example.Slot where
+  up : Option Std.U8
+  down : Option Std.U8
+
+/-- [fictionet_core::stack::example::{fictionet_core::stack::example::Slot}::new]:
+    Source: 'core/src/stack/example.rs' -/
+def stack.example.Slot.new : Result stack.example.Slot := do
+  ok { up := none, down := none }
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::step]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSMUpU8.step
+  {I : Type _} (SourceIUpU8Inst : Source I (stack.Up Std.U8))
+  (self : stack.example.Slot) (now : Time) (inputs : I) :
+  Result ((Option Time) × stack.example.Slot × I)
+  := do
+  let b := core.option.Option.is_some self.up
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIUpU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some u => ok (some now, { self with up := (some u) }, inputs1)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreSMUpU8 : SM stack.example.Slot
+  (stack.Up Std.U8) := {
+  step := fun {I : Type} (SourcePUpU8Inst : Source I (stack.Up Std.U8)) =>
+    stack.example.Slot.Insts.Fictionet_coreSMUpU8.step SourcePUpU8Inst
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}::step]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSMDownU8.step
+  {I : Type _} (SourceIDownU8Inst : Source I (stack.Down Std.U8))
+  (self : stack.example.Slot) (now : Time) (inputs : I) :
+  Result ((Option Time) × stack.example.Slot × I)
+  := do
+  let b := core.option.Option.is_some self.down
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIDownU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some d => ok (some now, { self with down := (some d) }, inputs1)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreSMDownU8 : SM stack.example.Slot
+  (stack.Down Std.U8) := {
+  step := fun {I : Type} (SourcePDownU8Inst : Source I (stack.Down Std.U8)) =>
+    stack.example.Slot.Insts.Fictionet_coreSMDownU8.step SourcePDownU8Inst
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::next]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next
+  (self : stack.example.Slot) :
+  Result ((Option (stack.Up Std.U8)) × stack.example.Slot)
+  := do
+  match self.up with
+  | none => ok (none, self)
+  | some byte => ok (some byte, { self with up := none })
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreSourceUpU8 : Source
+  stack.example.Slot (stack.Up Std.U8) := {
+  next := stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next
+  ready := Source.ready.default (stack.Up Std.U8)
+  skip := Source.skip.default (stack.Up Std.U8)
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}::next]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next
+  (self : stack.example.Slot) :
+  Result ((Option (stack.Down Std.U8)) × stack.example.Slot)
+  := do
+  match self.down with
+  | none => ok (none, self)
+  | some byte => ok (some byte, { self with down := none })
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreSourceDownU8 : Source
+  stack.example.Slot (stack.Down Std.U8) := {
+  next := stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next
+  ready := Source.ready.default (stack.Down Std.U8)
+  skip := Source.skip.default (stack.Down Std.U8)
+}
+
+/-- [fictionet_core::stack::example::Clear]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Clear := Unit
+
+/-- Trait declaration: [fictionet_core::stack::Adapter]
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+structure stack.Adapter (Self : Type _) (Self_LowerGives : Type _)
+  (Self_UpperTakes : Type _) (Self_UpperGives : Type _) (Self_LowerTakes :
+  Type _) where
+  up : Self_LowerGives → Result Self_UpperTakes
+  down : Self_UpperGives → Result Self_LowerTakes
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::stack::Adapter<u8, u8, u8, u8> for fictionet_core::stack::example::Clear}::down]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8.down
+  (item : Std.U8) : Result Std.U8 := do
+  ok (item &&& 254#u8)
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::stack::Adapter<u8, u8, u8, u8> for fictionet_core::stack::example::Clear}::up]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8.up
+  (item : Std.U8) : Result Std.U8 := do
+  ok (item &&& 254#u8)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::stack::Adapter<u8, u8, u8, u8> for fictionet_core::stack::example::Clear}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8 :
+  stack.Adapter stack.example.Clear Std.U8 Std.U8 Std.U8 Std.U8 := {
+  up := stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8.up
+  down := stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8.down
+}
+
+/-- [fictionet_core::stack::Side]
+    Source: 'core/src/stack.rs' -/
+structure stack.Side (M : Type _) (A : Type _) where
+  machine : M
+  adapter : core.marker.PhantomData A
+
+/-- [fictionet_core::stack::Stack]
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+structure stack.Stack (L : Type _) (U : Type _) (A : Type _) where
+  lower : stack.Side L A
+  upper : stack.Side U A
+
+/-- [fictionet_core::stack::Convert]
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+@[reducible]
+def stack.Convert (LG : Type _) (UT : Type _) (UG : Type _) (LT : Type _) :=
+  core.marker.PhantomData (LG × UT × UG × LT)
+
+/-- [fictionet_core::stack::{fictionet_core::stack::Stack<L, U, A>}::with_adapter]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.with_adapter
+  {L : Type _} {U : Type _} {A : Type _} (lower : L) (upper : U) (adapter : A)
+  :
+  Result (stack.Stack L U A)
+  := do
+  ok
+    {
+      lower := { machine := lower, adapter := () },
+      upper := { machine := upper, adapter := () }
+    }
+
+/-- [fictionet_core::stack::{fictionet_core::stack::Stack<L, U, fictionet_core::stack::Convert<LG, UT, UG, LT>>}::new]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.StackLUConvert.new
+  {L : Type _} {U : Type _} (LG : Type _) (UT : Type _) (UG : Type _) (LT :
+  Type _) (lower : L) (upper : U) :
+  Result (stack.Stack L U (stack.Convert LG UT UG LT))
+  := do
+  stack.Stack.with_adapter lower upper ()
+
+/-- [fictionet_core::stack::example::three]:
+    Source: 'core/src/stack/example.rs' -/
+def stack.example.three
+  :
+  Result (stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
+    (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
+    stack.example.Clear)
+  := do
+  let e ← stack.example.Evens.new
+  let s ← stack.example.Slot.new
+  let s1 ← stack.StackLUConvert.new Std.U8 Std.U8 Std.U8 Std.U8 e s
+  stack.Stack.with_adapter s1 s ()
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::Stack<L, U, A>}::skip]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSourceUp.skip
+  {O : Type _} {L : Type _} {U : Type _} {A : Type _} (SourceUUpInst : Source U
+  (stack.Up O)) (self : stack.Stack L U A) (n : Std.Usize) :
+  Result (stack.Stack L U A)
+  := do
+  let t ← SourceUUpInst.skip self.upper.machine n
+  ok { self with upper := { self.upper with machine := t } }
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::Stack<L, U, A>}::ready]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSourceUp.ready
+  {O : Type _} {L : Type _} {U : Type _} {A : Type _} (SourceUUpInst : Source U
+  (stack.Up O)) (self : stack.Stack L U A) :
+  Result (Slice (stack.Up O))
+  := do
+  SourceUUpInst.ready self.upper.machine
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::Stack<L, U, A>}::next]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSourceUp.next
+  {O : Type _} {L : Type _} {U : Type _} {A : Type _} (SourceUUpInst : Source U
+  (stack.Up O)) (self : stack.Stack L U A) :
+  Result ((Option (stack.Up O)) × (stack.Stack L U A))
+  := do
+  let (o, t) ← SourceUUpInst.next self.upper.machine
+  ok (o, { self with upper := { self.upper with machine := t } })
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::Stack<L, U, A>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Stack.Insts.Fictionet_coreSourceUp {O : Type _} (L : Type _) {U :
+  Type _} (A : Type _) (SourceUUpInst : Source U (stack.Up O)) : Source
+  (stack.Stack L U A) (stack.Up O) := {
+  next := stack.Stack.Insts.Fictionet_coreSourceUp.next SourceUUpInst
+  ready := stack.Stack.Insts.Fictionet_coreSourceUp.ready SourceUUpInst
+  skip := stack.Stack.Insts.Fictionet_coreSourceUp.skip SourceUUpInst
+}
+
+/-- [fictionet_core::stack::busy]:
+    Source: 'core/src/stack.rs' -/
+def stack.busy (answer : Option Time) (now : Time) : Result Bool := do
   match answer with
   | none => ok false
   | some «at» => ok («at» = now)
 
-/-- [fictionet_core::settle::earliest]:
-    Source: 'core/src/settle.rs' -/
-def settle.earliest
+/-- [fictionet_core::stack::earliest]:
+    Source: 'core/src/stack.rs' -/
+def stack.earliest
   (a : Option Time) (b : Option Time) : Result (Option Time) := do
   match a with
   | none => ok b
@@ -1834,77 +2009,431 @@ def settle.earliest
                 then ok a
                 else ok b
 
-/-- [fictionet_core::settle::round]:
-    Source: 'core/src/settle.rs' -/
-def settle.round
-  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
-  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
-  (now : Time) (inputs : S) (lower : L) (upper : U) :
-  Result ((Option Time) × S × L × U)
+/-- [fictionet_core::stack::round]:
+    Source: 'core/src/stack.rs' -/
+def stack.round
+  {I : Type _} {T : Type _} {B : Type _} {S : Type _} {F : Type _} {G : Type _}
+  {A : Type _} (SourceInst : Source S I) (SMInst : SM F I) (SMInst1 : SM F B)
+  (SourceSideTInst : Source (stack.Side F A) T) (SMInst2 : SM G T)
+  (SourceSideBInst : Source (stack.Side G A) B) (now : Time) (inputs : S)
+  (first : stack.Side F A) (second : stack.Side G A) :
+  Result ((Option Time) × S × (stack.Side F A) × (stack.Side G A))
   := do
-  let (below, lower1, inputs1) ← SMInst.step SourceInst lower now inputs
-  let (above, upper1, lower2) ← SMInst1.step SourceInst1 upper now lower1
-  let b ← settle.busy below now
+  let (ahead, t, inputs1) ← SMInst.step SourceInst first.machine now inputs
+  let (across, t1, first1) ←
+    SMInst2.step SourceSideTInst second.machine now { first with machine := t }
+  let (back, t2, second1) ←
+    SMInst1.step SourceSideBInst first1.machine now
+      { second with machine := t1 }
+  let b ← stack.busy ahead now
   if b
-  then ok (some now, inputs1, lower2, upper1)
+  then ok (some now, inputs1, { first1 with machine := t2 }, second1)
   else
-    let b1 ← settle.busy above now
+    let b1 ← stack.busy across now
     if b1
-    then ok (some now, inputs1, lower2, upper1)
-    else let o ← settle.earliest below above
-         ok (o, inputs1, lower2, upper1)
+    then ok (some now, inputs1, { first1 with machine := t2 }, second1)
+    else
+      let b2 ← stack.busy back now
+      if b2
+      then ok (some now, inputs1, { first1 with machine := t2 }, second1)
+      else
+        let o ← stack.earliest ahead across
+        let o1 ← stack.earliest o back
+        ok (o1, inputs1, { first1 with machine := t2 }, second1)
 
-/-- [fictionet_core::settle::settle]: loop body 0:
-    Source: 'core/src/settle.rs'
-    Visibility: public -/
+/-- [fictionet_core::stack::settle]: loop body 0:
+    Source: 'core/src/stack.rs' -/
 @[rust_loop_body]
-def settle.settle_loop.body
-  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
-  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
-  (now : Time) (inputs : S) (lower : L) (upper : U) :
-  Result (ControlFlow (S × L × U) (S × L × U))
+def stack.settle_loop.body
+  {I : Type _} {T : Type _} {B : Type _} {S : Type _} {F : Type _} {G : Type _}
+  {A : Type _} (SourceInst : Source S I) (SMInst : SM F I) (SMInst1 : SM F B)
+  (SourceSideTInst : Source (stack.Side F A) T) (SMInst2 : SM G T)
+  (SourceSideBInst : Source (stack.Side G A) B) (now : Time) (inputs : S)
+  (first : stack.Side F A) (second : stack.Side G A) :
+  Result (ControlFlow (S × (stack.Side F A) × (stack.Side G A)) (S ×
+    (stack.Side F A) × (stack.Side G A)))
   := do
-  let (o, inputs1, lower1, upper1) ←
-    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
-  let b ← settle.busy o now
+  let (o, inputs1, first1, second1) ←
+    stack.round SourceInst SMInst SMInst1 SourceSideTInst SMInst2
+      SourceSideBInst now inputs first second
+  let b ← stack.busy o now
   if b
-  then ok (cont (inputs1, lower1, upper1))
-  else ok (done (inputs1, lower1, upper1))
+  then ok (cont (inputs1, first1, second1))
+  else ok (done (inputs1, first1, second1))
 
-/-- [fictionet_core::settle::settle]: loop 0:
-    Source: 'core/src/settle.rs'
-    Visibility: public -/
+/-- [fictionet_core::stack::settle]: loop 0:
+    Source: 'core/src/stack.rs' -/
 @[rust_loop]
-def settle.settle_loop
-  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
-  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
-  (now : Time) (inputs : S) (lower : L) (upper : U) :
-  Result (S × L × U)
+def stack.settle_loop
+  {I : Type _} {T : Type _} {B : Type _} {S : Type _} {F : Type _} {G : Type _}
+  {A : Type _} (SourceInst : Source S I) (SMInst : SM F I) (SMInst1 : SM F B)
+  (SourceSideTInst : Source (stack.Side F A) T) (SMInst2 : SM G T)
+  (SourceSideBInst : Source (stack.Side G A) B) (now : Time) (inputs : S)
+  (first : stack.Side F A) (second : stack.Side G A) :
+  Result (S × (stack.Side F A) × (stack.Side G A))
   := do
   loop
-    (fun (inputs1, lower1, upper1) => settle.settle_loop.body SourceInst SMInst
-      SourceInst1 SMInst1 now inputs1 lower1 upper1)
-    (inputs, lower, upper)
+    (fun (inputs1, first1, second1) => stack.settle_loop.body SourceInst SMInst
+      SMInst1 SourceSideTInst SMInst2 SourceSideBInst now inputs1 first1
+      second1)
+    (inputs, first, second)
 
-/-- [fictionet_core::settle::settle]:
-    Source: 'core/src/settle.rs'
-    Visibility: public -/
-def settle.settle
-  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
-  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
-  (now : Time) (inputs : S) (lower : L) (upper : U) :
-  Result ((Option Time) × S × L × U)
+/-- [fictionet_core::stack::settle]:
+    Source: 'core/src/stack.rs' -/
+def stack.settle
+  {I : Type _} {T : Type _} {B : Type _} {S : Type _} {F : Type _} {G : Type _}
+  {A : Type _} (SourceInst : Source S I) (SMInst : SM F I) (SMInst1 : SM F B)
+  (SourceSideTInst : Source (stack.Side F A) T) (SMInst2 : SM G T)
+  (SourceSideBInst : Source (stack.Side G A) B) (now : Time) (inputs : S)
+  (first : stack.Side F A) (second : stack.Side G A) :
+  Result ((Option Time) × S × (stack.Side F A) × (stack.Side G A))
   := do
-  let (first, inputs1, lower1, upper1) ←
-    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
-  let b ← settle.busy first now
+  let (wake, inputs1, first1, second1) ←
+    stack.round SourceInst SMInst SMInst1 SourceSideTInst SMInst2
+      SourceSideBInst now inputs first second
+  let b ← stack.busy wake now
   if b
   then
-    let (inputs2, lower2, upper2) ←
-      settle.settle_loop SourceInst SMInst SourceInst1 SMInst1 now inputs1
-        lower1 upper1
-    ok (some now, inputs2, lower2, upper2)
-  else ok (first, inputs1, lower1, upper1)
+    let (inputs2, first2, second2) ←
+      stack.settle_loop SourceInst SMInst SMInst1 SourceSideTInst SMInst2
+        SourceSideBInst now inputs1 first1 second1
+    ok (some now, inputs2, first2, second2)
+  else ok (wake, inputs1, first1, second1)
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Down<Clause0_LowerTakes>> for fictionet_core::stack::Side<M, A>}::next]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Side.Insts.Fictionet_coreSourceDown.next
+  {M : Type _} {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes :
+  Type _} {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _}
+  (AdapterInst : stack.Adapter A Clause0_LowerGives Clause0_UpperTakes
+  Clause0_UpperGives Clause0_LowerTakes) (SourceMDownInst : Source M
+  (stack.Down Clause0_UpperGives)) (self : stack.Side M A) :
+  Result ((Option (stack.Down Clause0_LowerTakes)) × (stack.Side M A))
+  := do
+  let (o, t) ← SourceMDownInst.next self.machine
+  match o with
+  | none => ok (none, { self with machine := t })
+  | some d =>
+    let t1 ← AdapterInst.down d
+    ok (some t1, { self with machine := t })
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Down<Clause0_LowerTakes>> for fictionet_core::stack::Side<M, A>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Side.Insts.Fictionet_coreSourceDown {M : Type _} {A : Type _}
+  {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
+  {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
+  stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
+  Clause0_LowerTakes) (SourceMDownInst : Source M (stack.Down
+  Clause0_UpperGives)) : Source (stack.Side M A) (stack.Down
+  Clause0_LowerTakes) := {
+  next := stack.Side.Insts.Fictionet_coreSourceDown.next AdapterInst
+    SourceMDownInst
+  ready := Source.ready.default (stack.Down Clause0_LowerTakes)
+  skip := Source.skip.default (stack.Down Clause0_LowerTakes)
+}
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}::next]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Side.Insts.Fictionet_coreSourceUp.next
+  {M : Type _} {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes :
+  Type _} {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _}
+  (AdapterInst : stack.Adapter A Clause0_LowerGives Clause0_UpperTakes
+  Clause0_UpperGives Clause0_LowerTakes) (SourceMUpInst : Source M (stack.Up
+  Clause0_LowerGives)) (self : stack.Side M A) :
+  Result ((Option (stack.Up Clause0_UpperTakes)) × (stack.Side M A))
+  := do
+  let (o, t) ← SourceMUpInst.next self.machine
+  match o with
+  | none => ok (none, { self with machine := t })
+  | some u =>
+    let t1 ← AdapterInst.up u
+    ok (some t1, { self with machine := t })
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Side.Insts.Fictionet_coreSourceUp {M : Type _} {A : Type _}
+  {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
+  {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
+  stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
+  Clause0_LowerTakes) (SourceMUpInst : Source M (stack.Up Clause0_LowerGives))
+  : Source (stack.Side M A) (stack.Up Clause0_UpperTakes) := {
+  next := stack.Side.Insts.Fictionet_coreSourceUp.next AdapterInst
+    SourceMUpInst
+  ready := Source.ready.default (stack.Up Clause0_UpperTakes)
+  skip := Source.skip.default (stack.Up Clause0_UpperTakes)
+}
+
+/-- [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Down<I>> for fictionet_core::stack::Stack<L, U, A>}::step]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSMDown.step
+  {I : Type _} {L : Type _} {U : Type _} {A : Type _} {S : Type _}
+  {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
+  {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
+  stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
+  Clause0_LowerTakes) (SMUDownInst : SM U (stack.Down I)) (SourceUDownInst :
+  Source U (stack.Down Clause0_UpperGives)) (SMUUpInst : SM U (stack.Up
+  Clause0_UpperTakes)) (SMLDownInst : SM L (stack.Down Clause0_LowerTakes))
+  (SourceLUpInst : Source L (stack.Up Clause0_LowerGives)) (SourceSDownInst :
+  Source S (stack.Down I)) (self : stack.Stack L U A) (now : Time) (inputs : S)
+  :
+  Result ((Option Time) × (stack.Stack L U A) × S)
+  := do
+  let (o, inputs1, s, s1) ←
+    stack.settle SourceSDownInst SMUDownInst SMUUpInst
+      (stack.Side.Insts.Fictionet_coreSourceDown AdapterInst SourceUDownInst)
+      SMLDownInst (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst
+      SourceLUpInst) now inputs self.upper self.lower
+  ok (o, { lower := s1, upper := s }, inputs1)
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Down<I>> for fictionet_core::stack::Stack<L, U, A>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Stack.Insts.Fictionet_coreSMDown {I : Type _} {L : Type _} {U :
+  Type _} {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes :
+  Type _} {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _}
+  (AdapterInst : stack.Adapter A Clause0_LowerGives Clause0_UpperTakes
+  Clause0_UpperGives Clause0_LowerTakes) (SMUDownInst : SM U (stack.Down I))
+  (SourceUDownInst : Source U (stack.Down Clause0_UpperGives)) (SMUUpInst : SM
+  U (stack.Up Clause0_UpperTakes)) (SMLDownInst : SM L (stack.Down
+  Clause0_LowerTakes)) (SourceLUpInst : Source L (stack.Up Clause0_LowerGives))
+  : SM (stack.Stack L U A) (stack.Down I) := {
+  step := fun {I1 : Type} (SourcePDownInst : Source I1 (stack.Down I)) =>
+    stack.Stack.Insts.Fictionet_coreSMDown.step AdapterInst SMUDownInst
+    SourceUDownInst SMUUpInst SMLDownInst SourceLUpInst SourcePDownInst
+}
+
+/-- [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Up<I>> for fictionet_core::stack::Stack<L, U, A>}::step]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSMUp.step
+  {I : Type _} {L : Type _} {U : Type _} {A : Type _} {S : Type _}
+  {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
+  {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
+  stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
+  Clause0_LowerTakes) (SMLUpInst : SM L (stack.Up I)) (SourceLUpInst : Source L
+  (stack.Up Clause0_LowerGives)) (SMLDownInst : SM L (stack.Down
+  Clause0_LowerTakes)) (SMUUpInst : SM U (stack.Up Clause0_UpperTakes))
+  (SourceUDownInst : Source U (stack.Down Clause0_UpperGives)) (SourceSUpInst :
+  Source S (stack.Up I)) (self : stack.Stack L U A) (now : Time) (inputs : S) :
+  Result ((Option Time) × (stack.Stack L U A) × S)
+  := do
+  let (o, inputs1, s, s1) ←
+    stack.settle SourceSUpInst SMLUpInst SMLDownInst
+      (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst SourceLUpInst)
+      SMUUpInst (stack.Side.Insts.Fictionet_coreSourceDown AdapterInst
+      SourceUDownInst) now inputs self.lower self.upper
+  ok (o, { lower := s, upper := s1 }, inputs1)
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Up<I>> for fictionet_core::stack::Stack<L, U, A>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Stack.Insts.Fictionet_coreSMUp {I : Type _} {L : Type _} {U : Type _}
+  {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
+  {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
+  stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
+  Clause0_LowerTakes) (SMLUpInst : SM L (stack.Up I)) (SourceLUpInst : Source L
+  (stack.Up Clause0_LowerGives)) (SMLDownInst : SM L (stack.Down
+  Clause0_LowerTakes)) (SMUUpInst : SM U (stack.Up Clause0_UpperTakes))
+  (SourceUDownInst : Source U (stack.Down Clause0_UpperGives)) : SM
+  (stack.Stack L U A) (stack.Up I) := {
+  step := fun {I1 : Type} (SourcePUpInst : Source I1 (stack.Up I)) =>
+    stack.Stack.Insts.Fictionet_coreSMUp.step AdapterInst SMLUpInst
+    SourceLUpInst SMLDownInst SMUUpInst SourceUDownInst SourcePUpInst
+}
+
+/-- [fictionet_core::stack::{impl fictionet_core::stack::Adapter<LG, UT, UG, LT> for fictionet_core::stack::Convert<LG, UT, UG, LT>}::down]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Convert.Insts.Fictionet_coreStackAdapter.down
+  {LG : Type _} {UT : Type _} {UG : Type _} {LT : Type _} (coreconvertFromInst
+  : core.convert.From UT LG) (coreconvertFromInst1 : core.convert.From LT UG)
+  (item : UG) :
+  Result LT
+  := do
+  coreconvertFromInst1.«from» item
+
+/-- [fictionet_core::stack::{impl fictionet_core::stack::Adapter<LG, UT, UG, LT> for fictionet_core::stack::Convert<LG, UT, UG, LT>}::up]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Convert.Insts.Fictionet_coreStackAdapter.up
+  {LG : Type _} {UT : Type _} {UG : Type _} {LT : Type _} (coreconvertFromInst
+  : core.convert.From UT LG) (coreconvertFromInst1 : core.convert.From LT UG)
+  (item : LG) :
+  Result UT
+  := do
+  coreconvertFromInst.«from» item
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::stack::Adapter<LG, UT, UG, LT> for fictionet_core::stack::Convert<LG, UT, UG, LT>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Convert.Insts.Fictionet_coreStackAdapter {LG : Type _} {UT : Type _}
+  {UG : Type _} {LT : Type _} (coreconvertFromInst : core.convert.From UT LG)
+  (coreconvertFromInst1 : core.convert.From LT UG) : stack.Adapter
+  (stack.Convert LG UT UG LT) LG UT UG LT := {
+  up := stack.Convert.Insts.Fictionet_coreStackAdapter.up coreconvertFromInst
+    coreconvertFromInst1
+  down := stack.Convert.Insts.Fictionet_coreStackAdapter.down
+    coreconvertFromInst coreconvertFromInst1
+}
+
+/-- [fictionet_core::stack::example::below]:
+    Source: 'core/src/stack/example.rs' -/
+def stack.example.below
+  {S : Type _} (SourceSUpU8Inst : Source S (stack.Up Std.U8))
+  (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
+  (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
+  stack.example.Clear) (now : Time) (inputs : S) :
+  Result ((Option Time) × (stack.Stack (stack.Stack stack.example.Evens
+    stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8))
+    stack.example.Slot stack.example.Clear) × S)
+  := do
+  stack.Stack.Insts.Fictionet_coreSMUp.step
+    stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8
+    (stack.Stack.Insts.Fictionet_coreSMUp
+    (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
+    Std.U8) (core.convert.FromSame Std.U8))
+    stack.example.Evens.Insts.Fictionet_coreSMUpU8
+    stack.example.Evens.Insts.Fictionet_coreSourceUpU8
+    stack.example.Evens.Insts.Fictionet_coreSMDownU8
+    stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8)
+    (stack.Stack.Insts.Fictionet_coreSourceUp stack.example.Evens
+    (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Slot.Insts.Fictionet_coreSourceUpU8)
+    (stack.Stack.Insts.Fictionet_coreSMDown
+    (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
+    Std.U8) (core.convert.FromSame Std.U8))
+    stack.example.Slot.Insts.Fictionet_coreSMDownU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    stack.example.Evens.Insts.Fictionet_coreSMDownU8
+    stack.example.Evens.Insts.Fictionet_coreSourceUpU8)
+    stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8 SourceSUpU8Inst layers
+    now inputs
+
+/-- [fictionet_core::stack::example::above]:
+    Source: 'core/src/stack/example.rs' -/
+def stack.example.above
+  {S : Type _} (SourceSDownU8Inst : Source S (stack.Down Std.U8))
+  (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
+  (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
+  stack.example.Clear) (now : Time) (inputs : S) :
+  Result ((Option Time) × (stack.Stack (stack.Stack stack.example.Evens
+    stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8))
+    stack.example.Slot stack.example.Clear) × S)
+  := do
+  stack.Stack.Insts.Fictionet_coreSMDown.step
+    stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8
+    stack.example.Slot.Insts.Fictionet_coreSMDownU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    (stack.Stack.Insts.Fictionet_coreSMDown
+    (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
+    Std.U8) (core.convert.FromSame Std.U8))
+    stack.example.Slot.Insts.Fictionet_coreSMDownU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    stack.example.Evens.Insts.Fictionet_coreSMDownU8
+    stack.example.Evens.Insts.Fictionet_coreSourceUpU8)
+    (stack.Stack.Insts.Fictionet_coreSourceUp stack.example.Evens
+    (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Slot.Insts.Fictionet_coreSourceUpU8) SourceSDownU8Inst layers
+    now inputs
+
+/-- [fictionet_core::stack::example::up]:
+    Source: 'core/src/stack/example.rs' -/
+def stack.example.up
+  (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
+  (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
+  stack.example.Clear) :
+  Result ((Option (stack.Up Std.U8)) × (stack.Stack (stack.Stack
+    stack.example.Evens stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8
+    Std.U8)) stack.example.Slot stack.example.Clear))
+  := do
+  stack.Stack.Insts.Fictionet_coreSourceUp.next
+    stack.example.Slot.Insts.Fictionet_coreSourceUpU8 layers
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::Stack<L, U, A>}::next]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSourceDown.next
+  {O : Type _} {L : Type _} {U : Type _} {A : Type _} (SourceLDownInst : Source
+  L (stack.Down O)) (self : stack.Stack L U A) :
+  Result ((Option (stack.Down O)) × (stack.Stack L U A))
+  := do
+  let (o, t) ← SourceLDownInst.next self.lower.machine
+  ok (o, { self with lower := { self.lower with machine := t } })
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::Stack<L, U, A>}::skip]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSourceDown.skip
+  {O : Type _} {L : Type _} {U : Type _} {A : Type _} (SourceLDownInst : Source
+  L (stack.Down O)) (self : stack.Stack L U A) (n : Std.Usize) :
+  Result (stack.Stack L U A)
+  := do
+  let t ← SourceLDownInst.skip self.lower.machine n
+  ok { self with lower := { self.lower with machine := t } }
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::Stack<L, U, A>}::ready]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.Insts.Fictionet_coreSourceDown.ready
+  {O : Type _} {L : Type _} {U : Type _} {A : Type _} (SourceLDownInst : Source
+  L (stack.Down O)) (self : stack.Stack L U A) :
+  Result (Slice (stack.Down O))
+  := do
+  SourceLDownInst.ready self.lower.machine
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::Stack<L, U, A>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Stack.Insts.Fictionet_coreSourceDown {O : Type _} {L : Type _} (U :
+  Type _) (A : Type _) (SourceLDownInst : Source L (stack.Down O)) : Source
+  (stack.Stack L U A) (stack.Down O) := {
+  next := stack.Stack.Insts.Fictionet_coreSourceDown.next SourceLDownInst
+  ready := stack.Stack.Insts.Fictionet_coreSourceDown.ready SourceLDownInst
+  skip := stack.Stack.Insts.Fictionet_coreSourceDown.skip SourceLDownInst
+}
+
+/-- [fictionet_core::stack::example::down]:
+    Source: 'core/src/stack/example.rs' -/
+def stack.example.down
+  (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
+  (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
+  stack.example.Clear) :
+  Result ((Option (stack.Down Std.U8)) × (stack.Stack (stack.Stack
+    stack.example.Evens stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8
+    Std.U8)) stack.example.Slot stack.example.Clear))
+  := do
+  stack.Stack.Insts.Fictionet_coreSourceDown.next
+    (stack.Stack.Insts.Fictionet_coreSourceDown stack.example.Slot
+    (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Evens.Insts.Fictionet_coreSourceDownU8) layers
+
+/-- [fictionet_core::stack::{fictionet_core::stack::Stack<L, U, A>}::lower]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.impl.lower
+  {L : Type _} {U : Type _} {A : Type _} (self : stack.Stack L U A) :
+  Result L
+  := do
+  ok self.lower.machine
+
+/-- [fictionet_core::stack::{fictionet_core::stack::Stack<L, U, A>}::upper]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Stack.impl.upper
+  {L : Type _} {U : Type _} {A : Type _} (self : stack.Stack L U A) :
+  Result U
+  := do
+  ok self.upper.machine
 
 /-- Trait declaration: [fictionet_core::table::Matches]
     Source: 'core/src/table.rs'
