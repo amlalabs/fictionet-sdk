@@ -1,11 +1,11 @@
 //! Encoder validation uses the same target grammar as the byte reader.
 
 use super::Target;
-use fictionet_codec::ascii::is_tchar;
+use fictionet_codec::ascii::{Token, leading};
 use fictionet_core::SM;
 
 pub(super) fn token(bytes: &[u8]) -> bool {
-    !bytes.is_empty() && bytes.iter().all(|&byte| is_tchar(byte))
+    !bytes.is_empty() && leading::<Token>(bytes) == bytes.len()
 }
 
 pub(super) fn field_byte(byte: u8) -> bool {

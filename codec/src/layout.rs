@@ -11,7 +11,7 @@ pub use fictionet_core::{Piece, SM, Source, Time};
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
 use crate::parse::{
-    Bytewise, Endian, Fed, Parse, Array, Seq, Span, Uint, UintError, pull, rest,
+    Bytewise, Endian, Fed, Parse, ReadArray, Seq, Span, Uint, UintError, pull, rest,
 };
 
 impl From<UintError> for Flaw {
@@ -151,12 +151,12 @@ ints!(u16 = 2, u32 = 4, u64 = 8);
 impl<'a, const N: usize> Layout<'a> for [u8; N] {
     type Value = [u8; N];
     type Error = Flaw;
-    type Parser = Array<N>;
+    type Parser = ReadArray<N>;
     type Emitter = PutArray<N>;
     const EMPTY: [u8; N] = [0; N];
 
     fn parser() -> Self::Parser {
-        Array::new()
+        ReadArray::new()
     }
 
     fn emitter(value: &[u8; N], _: &'a [u8]) -> Result<Self::Emitter, Flaw> {

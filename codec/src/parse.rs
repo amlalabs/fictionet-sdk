@@ -262,13 +262,13 @@ where
 
 /// A short fixed field represented by its numeric octets.
 #[derive(Clone, Copy, Debug)]
-pub struct Array<const N: usize> {
+pub struct ReadArray<const N: usize> {
     held: [u8; N],
     have: usize,
     given: bool,
     out: Option<Result<Fed<[u8; N]>, Cut>>,
 }
-impl<const N: usize> Array<N> {
+impl<const N: usize> ReadArray<N> {
     pub const fn new() -> Self {
         Self {
             held: [0; N],
@@ -278,12 +278,12 @@ impl<const N: usize> Array<N> {
         }
     }
 }
-impl<const N: usize> Default for Array<N> {
+impl<const N: usize> Default for ReadArray<N> {
     fn default() -> Self {
         Self::new()
     }
 }
-impl<const N: usize> Bytewise for Array<N> {
+impl<const N: usize> Bytewise for ReadArray<N> {
     fn full(&self) -> bool {
         self.given || self.have >= N
     }
@@ -308,12 +308,12 @@ impl<const N: usize> Bytewise for Array<N> {
         }
     }
 }
-impl<const N: usize> SM<u8> for Array<N> {
+impl<const N: usize> SM<u8> for ReadArray<N> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         pull(self, now, inputs)
     }
 }
-impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for Array<N> {
+impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for ReadArray<N> {
     fn next(&mut self) -> Option<Result<Fed<[u8; N]>, Cut>> {
         if !self.given && N == 0 {
             self.given = true;
@@ -322,7 +322,7 @@ impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for Array<N> {
         self.out.take()
     }
 }
-impl<const N: usize> Parse for Array<N> {
+impl<const N: usize> Parse for ReadArray<N> {
     type Out = [u8; N];
     type Error = Cut;
     fn end(&mut self) -> Result<(), Cut> {
@@ -437,11 +437,10 @@ impl<const DELIM: u8> Parse for Until<DELIM> {
     }
     fn show<V: View>(&self, found: &Span, place: Place<'_>, output: &mut V) {
         let span = place.span(*found);
-        let value = match span.of(place.input) {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
-        };
-        output.field(Name::Is("line"), span, value);
+        match span.of(place.input) {
+            Some(bytes) => output.field(Name::Is("line"), span, Value::Text(bytes)),
+            None => output.field(Name::Is("line"), span, Value::Missing),
+        }
     }
 }
 
@@ -670,7 +669,7 @@ impl<P: Parse + Bytewise> Parse for Repeat<P> {
         if self.done >= self.count {
             return Ok(());
         }
-        self.part.end().map_err(RepeatError::Item)?;
+        self.part.end().map_err(|error| RepeatError::Item(error))?;
         if self.done == 0 {
             Ok(())
         } else {

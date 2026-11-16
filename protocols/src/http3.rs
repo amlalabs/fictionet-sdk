@@ -110,7 +110,7 @@ fn allowed_length(kind: u64, length: u64) -> bool {
         0x0f0700 | 0x0f0701 => MAX_PRIORITY_BYTES + 8,
         _ => MAX_FRAME_PAYLOAD,
     };
-    length <= limit as u64 && (!matches!(kind, 3 | 7 | 0x0d) || (1..=8).contains(&length))
+    length <= limit as u64 && (!matches!(kind, 3 | 7 | 0x0d) || (length >= 1 && length <= 8))
 }
 
 layout! {
@@ -223,7 +223,13 @@ impl Parse for ReadSettings {
         *self = Settings::parser();
     }
     fn show<V: View>(&self, found: &Settings, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Settings, V>(found, Name::Is("settings"), place, view);
+        Settings::show_fields(
+            found,
+            Name::Is("settings"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
 impl<'a> Layout<'a> for Settings {
@@ -260,7 +266,7 @@ impl<'a> Layout<'a> for Settings {
     }
 
     fn size(value: &Self) -> usize {
-        value.entries.span.len()
+        Self::wire_size(value)
     }
 
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
@@ -270,6 +276,14 @@ impl<'a> Layout<'a> for Settings {
     }
 
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl Settings {
+    fn wire_size(value: &Self) -> usize {
+        value.entries.span.len()
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
         ListOf::<Setting>::show(&value.entries, name, at, bytes, view);
     }
 }
@@ -538,7 +552,13 @@ impl Parse for ReadFrame {
         *self = Frame::parser();
     }
     fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Frame, V>(found, Name::Is("frame"), place, view);
+        Frame::show_fields(
+            *found,
+            Name::Is("frame"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
 pub enum PutPayload<'a> {
@@ -606,9 +626,14 @@ impl<'a> Layout<'a> for Frame {
             Payload::PushPromise(p) => PutPayload::PushPromise(PushPromise::emitter(p, bytes)?),
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
                 let text = p.value.of(bytes).ok_or(Flaw::Span)?;
-                if text.len() > MAX_PRIORITY_BYTES
-                    || text.iter().any(|b| !matches!(b, b'\t' | 0x20..=0x7e))
-                {
+                if text.len() > MAX_PRIORITY_BYTES {
+                    return Err(Error::Priority);
+                }
+                let mut valid = true;
+                for &byte in text {
+                    valid &= matches!(byte, b'\t' | 0x20..=0x7e);
+                }
+                if !valid {
                     return Err(Error::Priority);
                 }
                 PutPayload::PriorityUpdate(PriorityUpdate::emitter(p, bytes)?)
@@ -618,7 +643,7 @@ impl<'a> Layout<'a> for Frame {
     }
 
     fn size(value: &Self) -> usize {
-        FrameHeader::size(&value.header).saturating_add(value.payload.size())
+        Self::wire_size(value)
     }
 
     fn shifted(mut value: Self, by: usize) -> Result<Self, Flaw> {
@@ -637,25 +662,51 @@ impl<'a> Layout<'a> for Frame {
     }
 
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(*value, name, at, bytes, view);
+    }
+}
+impl Frame {
+    fn wire_size(value: &Self) -> usize {
+        FrameHeader::size(&value.header).saturating_add(value.payload.size())
+    }
+    fn show_fields<V: View>(value: Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        let size = Self::wire_size(&value);
+        let header_size = FrameHeader::size(&value.header);
+        view.open(name, span_at(at, size));
         FrameHeader::show(&value.header, Name::Is("header"), at, bytes, view);
-        let at = at.saturating_add(FrameHeader::size(&value.header));
-        match &value.payload {
-            Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => view.field(
-                Name::Is("payload"),
-                span_at(at, s.len()),
-                s.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
-            ),
-            Payload::CancelPush(n) | Payload::Goaway(n) | Payload::MaxPushId(n) => {
-                VarInt::show(n, Name::Is("id"), at, bytes, view)
+        let at = at.saturating_add(header_size);
+        match value.payload {
+            Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => {
+                view.field(
+                    Name::Is("payload"),
+                    span_at(at, s.len()),
+                    s.of(bytes)
+                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                );
+                view.close();
+                return;
             }
-            Payload::Settings(s) => Settings::show(s, Name::Is("settings"), at, bytes, view),
-            Payload::PushPromise(p) => PushPromise::show(p, Name::Is("promise"), at, bytes, view),
+            Payload::CancelPush(n) | Payload::Goaway(n) | Payload::MaxPushId(n) => {
+                VarInt::show(&n, Name::Is("id"), at, bytes, view);
+                view.close();
+                return;
+            }
+            Payload::Settings(s) => {
+                Settings::show(&s, Name::Is("settings"), at, bytes, view);
+                view.close();
+                return;
+            }
+            Payload::PushPromise(p) => {
+                PushPromise::show(&p, Name::Is("promise"), at, bytes, view);
+                view.close();
+                return;
+            }
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
-                PriorityUpdate::show(p, Name::Is("priority update"), at, bytes, view)
+                PriorityUpdate::show(&p, Name::Is("priority update"), at, bytes, view);
+                view.close();
+                return;
             }
         }
-        view.close();
     }
 }
 
@@ -751,10 +802,11 @@ impl Parse for ReadStreamHeader {
         *self = Self::default();
     }
     fn show<V: View>(&self, found: &StreamHeader, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<StreamHeader, V>(
+        StreamHeader::show_fields(
             found,
             Name::Is("stream header"),
-            place,
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
             view,
         );
     }
@@ -790,7 +842,7 @@ impl<'a> Layout<'a> for StreamHeader {
     }
 
     fn size(value: &Self) -> usize {
-        VarInt::size(&value.kind).saturating_add(value.push_id.as_ref().map_or(0, VarInt::size))
+        Self::wire_size(value)
     }
 
     fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
@@ -798,7 +850,16 @@ impl<'a> Layout<'a> for StreamHeader {
     }
 
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl StreamHeader {
+    fn wire_size(value: &Self) -> usize {
+        VarInt::size(&value.kind)
+            .saturating_add(value.push_id.as_ref().map_or(0, |id| VarInt::size(id)))
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         VarInt::show(&value.kind, Name::Is("type"), at, bytes, view);
         if let Some(id) = value.push_id {
             VarInt::show(
@@ -930,205 +991,215 @@ impl ReadPriority {
     /// A state may finish before this byte, in which case the next state
     /// reads that same byte. Every such transition advances the grammar.
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        loop {
-            match self.at {
-                DictAt::Start if byte == b' ' => {}
-                DictAt::Start | DictAt::Comma => {
-                    if matches!(self.at, DictAt::Comma) && matches!(byte, b' ' | b'\t') {
-                        return Ok(());
-                    }
-                    self.site = Site::Member;
-                    self.key(byte)?;
+        let mut again = true;
+        let mut result = Ok(());
+        while again && result.is_ok() {
+            match self.transition(byte) {
+                Ok(reuse) => again = reuse,
+                Err(error) => result = Err(error),
+            }
+        }
+        result
+    }
+
+    fn transition(&mut self, byte: u8) -> Result<bool, Error> {
+        match self.at {
+            DictAt::Start if byte == b' ' => {}
+            DictAt::Start | DictAt::Comma => {
+                if matches!(self.at, DictAt::Comma) && matches!(byte, b' ' | b'\t') {
+                    return Ok(false);
                 }
-                DictAt::Key { first, single } => {
-                    if key_rest(byte) {
-                        self.at = DictAt::Key {
-                            first,
-                            single: false,
-                        };
+                self.site = Site::Member;
+                self.key(byte)?;
+            }
+            DictAt::Key { first, single } => {
+                if key_rest(byte) {
+                    self.at = DictAt::Key {
+                        first,
+                        single: false,
+                    };
+                } else {
+                    if self.site == Site::Member {
+                        self.key = if single { first } else { 0 };
+                    }
+                    if byte == b'=' {
+                        self.at = DictAt::Value;
                     } else {
-                        if self.site == Site::Member {
-                            self.key = if single { first } else { 0 };
-                        }
-                        if byte == b'=' {
-                            self.at = DictAt::Value;
-                        } else {
-                            self.scalar(Scalar::Boolean(true));
-                            continue;
-                        }
+                        self.scalar(Scalar::Boolean(true));
+                        return Ok(true);
                     }
                 }
-                DictAt::Parameter if byte == b' ' => {}
-                DictAt::Parameter => self.key(byte)?,
-                DictAt::Value => match byte {
-                    b'(' if self.site == Site::Member => {
-                        self.scalar(Scalar::Other);
-                        self.at = DictAt::InnerSpace;
-                    }
-                    b'?' => self.at = DictAt::Boolean,
-                    b'-' => self.at = DictAt::Sign,
-                    b'0'..=b'9' => {
-                        self.at = DictAt::Number {
-                            negative: false,
-                            digits: 1,
-                            whole: i64::from(byte - b'0'),
-                            fraction: None,
-                        }
-                    }
-                    b'"' => self.at = DictAt::Quote,
-                    b':' => {
-                        self.at = DictAt::Binary {
-                            remainder: 0,
-                            padding: 0,
-                        }
-                    }
-                    b'a'..=b'z' | b'A'..=b'Z' | b'*' => self.at = DictAt::Token,
-                    _ => return Err(Error::Priority),
-                },
-                DictAt::Sign => {
-                    if !byte.is_ascii_digit() {
-                        return Err(Error::Priority);
-                    }
+            }
+            DictAt::Parameter if byte == b' ' => {}
+            DictAt::Parameter => self.key(byte)?,
+            DictAt::Value => match byte {
+                b'(' if self.site == Site::Member => {
+                    self.scalar(Scalar::Other);
+                    self.at = DictAt::InnerSpace;
+                }
+                b'?' => self.at = DictAt::Boolean,
+                b'-' => self.at = DictAt::Sign,
+                b'0'..=b'9' => {
                     self.at = DictAt::Number {
-                        negative: true,
+                        negative: false,
                         digits: 1,
                         whole: i64::from(byte - b'0'),
                         fraction: None,
-                    };
-                }
-                DictAt::Number {
-                    negative,
-                    digits,
-                    whole,
-                    fraction,
-                } => {
-                    if byte.is_ascii_digit() {
-                        let (digits, whole, fraction) = if let Some(fraction) = fraction {
-                            if fraction >= 3 {
-                                return Err(Error::Priority);
-                            }
-                            (digits, whole, Some(fraction.saturating_add(1)))
-                        } else {
-                            if digits >= 15 {
-                                return Err(Error::Priority);
-                            }
-                            (
-                                digits.saturating_add(1),
-                                whole
-                                    .checked_mul(10)
-                                    .and_then(|n| n.checked_add(i64::from(byte - b'0')))
-                                    .ok_or(Error::Priority)?,
-                                None,
-                            )
-                        };
-                        self.at = DictAt::Number {
-                            negative,
-                            digits,
-                            whole,
-                            fraction,
-                        };
-                    } else if byte == b'.' && fraction.is_none() && digits <= 12 {
-                        self.at = DictAt::Number {
-                            negative,
-                            digits,
-                            whole,
-                            fraction: Some(0),
-                        };
-                    } else {
-                        self.number(negative, whole, fraction)?;
-                        continue;
                     }
                 }
-                DictAt::Boolean => match byte {
-                    b'0' | b'1' => self.scalar(Scalar::Boolean(byte == b'1')),
-                    _ => return Err(Error::Priority),
-                },
-                DictAt::Token => {
-                    if !fictionet_codec::ascii::is_tchar(byte) && !matches!(byte, b':' | b'/') {
-                        self.scalar(Scalar::Other);
-                        continue;
+                b'"' => self.at = DictAt::Quote,
+                b':' => {
+                    self.at = DictAt::Binary {
+                        remainder: 0,
+                        padding: 0,
                     }
                 }
-                DictAt::Quote => match byte {
-                    b'"' => self.scalar(Scalar::Other),
-                    b'\\' => self.at = DictAt::Escape,
-                    0x20..=0x7e => {}
-                    _ => return Err(Error::Priority),
-                },
-                DictAt::Escape => {
-                    if !matches!(byte, b'"' | b'\\') {
-                        return Err(Error::Priority);
-                    }
-                    self.at = DictAt::Quote;
+                b'a'..=b'z' | b'A'..=b'Z' | b'*' => self.at = DictAt::Token,
+                _ => return Err(Error::Priority),
+            },
+            DictAt::Sign => {
+                if !byte.is_ascii_digit() {
+                    return Err(Error::Priority);
                 }
-                DictAt::Binary { remainder, padding } => {
-                    if byte == b':' {
-                        let allowed = match remainder {
-                            0 => 0,
-                            2 => 2,
-                            3 => 1,
-                            _ => return Err(Error::Priority),
-                        };
-                        if padding > allowed {
+                self.at = DictAt::Number {
+                    negative: true,
+                    digits: 1,
+                    whole: i64::from(byte - b'0'),
+                    fraction: None,
+                };
+            }
+            DictAt::Number {
+                negative,
+                digits,
+                whole,
+                fraction,
+            } => {
+                if byte.is_ascii_digit() {
+                    let (digits, whole, fraction) = if let Some(fraction) = fraction {
+                        if fraction >= 3 {
                             return Err(Error::Priority);
                         }
-                        self.scalar(Scalar::Other);
-                    } else if byte == b'=' && padding < 2 {
-                        self.at = DictAt::Binary {
-                            remainder,
-                            padding: padding.saturating_add(1),
-                        };
-                    } else if padding == 0
-                        && (byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
-                    {
-                        self.at = DictAt::Binary {
-                            remainder: remainder.saturating_add(1) % 4,
-                            padding,
-                        };
+                        (digits, whole, Some(fraction.saturating_add(1)))
                     } else {
+                        if digits >= 15 {
+                            return Err(Error::Priority);
+                        }
+                        (
+                            digits.saturating_add(1),
+                            whole
+                                .checked_mul(10)
+                                .and_then(|n| n.checked_add(i64::from(byte - b'0')))
+                                .ok_or(Error::Priority)?,
+                            None,
+                        )
+                    };
+                    self.at = DictAt::Number {
+                        negative,
+                        digits,
+                        whole,
+                        fraction,
+                    };
+                } else if byte == b'.' && fraction.is_none() && digits <= 12 {
+                    self.at = DictAt::Number {
+                        negative,
+                        digits,
+                        whole,
+                        fraction: Some(0),
+                    };
+                } else {
+                    self.number(negative, whole, fraction)?;
+                    return Ok(true);
+                }
+            }
+            DictAt::Boolean => match byte {
+                b'0' | b'1' => self.scalar(Scalar::Boolean(byte == b'1')),
+                _ => return Err(Error::Priority),
+            },
+            DictAt::Token => {
+                if !fictionet_codec::ascii::is_tchar(byte) && !matches!(byte, b':' | b'/') {
+                    self.scalar(Scalar::Other);
+                    return Ok(true);
+                }
+            }
+            DictAt::Quote => match byte {
+                b'"' => self.scalar(Scalar::Other),
+                b'\\' => self.at = DictAt::Escape,
+                0x20..=0x7e => {}
+                _ => return Err(Error::Priority),
+            },
+            DictAt::Escape => {
+                if !matches!(byte, b'"' | b'\\') {
+                    return Err(Error::Priority);
+                }
+                self.at = DictAt::Quote;
+            }
+            DictAt::Binary { remainder, padding } => {
+                if byte == b':' {
+                    let allowed = match remainder {
+                        0 => 0,
+                        2 => 2,
+                        3 => 1,
+                        _ => return Err(Error::Priority),
+                    };
+                    if padding > allowed {
                         return Err(Error::Priority);
                     }
+                    self.scalar(Scalar::Other);
+                } else if byte == b'=' && padding < 2 {
+                    self.at = DictAt::Binary {
+                        remainder,
+                        padding: padding.saturating_add(1),
+                    };
+                } else if padding == 0
+                    && (byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+                {
+                    self.at = DictAt::Binary {
+                        remainder: remainder.saturating_add(1) % 4,
+                        padding,
+                    };
+                } else {
+                    return Err(Error::Priority);
                 }
-                DictAt::AfterMember => match byte {
-                    b';' => {
-                        self.site = Site::Parameter;
-                        self.at = DictAt::Parameter;
-                    }
-                    b',' => self.at = DictAt::Comma,
-                    b' ' | b'\t' => self.at = DictAt::Ows,
-                    _ => return Err(Error::Priority),
-                },
-                DictAt::Ows => match byte {
-                    b' ' | b'\t' => {}
-                    b',' => self.at = DictAt::Comma,
-                    _ => return Err(Error::Priority),
-                },
-                DictAt::InnerSpace => match byte {
-                    b' ' => {}
-                    b')' => self.at = DictAt::AfterMember,
-                    _ => {
-                        self.items = self.items.checked_add(1).ok_or(Error::Limit)?;
-                        if self.items > MAX_PRIORITY_ITEMS {
-                            return Err(Error::Limit);
-                        }
-                        self.site = Site::Item;
-                        self.at = DictAt::Value;
-                        continue;
-                    }
-                },
-                DictAt::AfterItem => match byte {
-                    b';' => {
-                        self.site = Site::ItemParameter;
-                        self.at = DictAt::Parameter;
-                    }
-                    b' ' => self.at = DictAt::InnerSpace,
-                    b')' => self.at = DictAt::AfterMember,
-                    _ => return Err(Error::Priority),
-                },
-                DictAt::Done => return Err(Error::Priority),
             }
-            return Ok(());
+            DictAt::AfterMember => match byte {
+                b';' => {
+                    self.site = Site::Parameter;
+                    self.at = DictAt::Parameter;
+                }
+                b',' => self.at = DictAt::Comma,
+                b' ' | b'\t' => self.at = DictAt::Ows,
+                _ => return Err(Error::Priority),
+            },
+            DictAt::Ows => match byte {
+                b' ' | b'\t' => {}
+                b',' => self.at = DictAt::Comma,
+                _ => return Err(Error::Priority),
+            },
+            DictAt::InnerSpace => match byte {
+                b' ' => {}
+                b')' => self.at = DictAt::AfterMember,
+                _ => {
+                    self.items = self.items.checked_add(1).ok_or(Error::Limit)?;
+                    if self.items > MAX_PRIORITY_ITEMS {
+                        return Err(Error::Limit);
+                    }
+                    self.site = Site::Item;
+                    self.at = DictAt::Value;
+                    return Ok(true);
+                }
+            },
+            DictAt::AfterItem => match byte {
+                b';' => {
+                    self.site = Site::ItemParameter;
+                    self.at = DictAt::Parameter;
+                }
+                b' ' => self.at = DictAt::InnerSpace,
+                b')' => self.at = DictAt::AfterMember,
+                _ => return Err(Error::Priority),
+            },
+            DictAt::Done => return Err(Error::Priority),
         }
+        Ok(false)
     }
 
     fn number(&mut self, negative: bool, whole: i64, fraction: Option<u8>) -> Result<(), Error> {
@@ -1351,7 +1422,10 @@ mod tests {
         }
         Ok(found)
     }
-    fn check<L: Layout<'static>>(value: L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error>
+    fn check<'wire, L: Layout<'wire>>(
+        value: L::Value,
+        bytes: &'wire [u8],
+    ) -> Result<Vec<u8>, L::Error>
     where
         L::Value: PartialEq + core::fmt::Debug,
         L::Error: From<Flaw>,
@@ -1362,7 +1436,7 @@ mod tests {
         let mut first = None;
         for cut in 0..=wire.len() {
             let found = read(L::parser(), &wire, cut)
-                .map_err(Into::into)?
+                .map_err(|error| Into::into(error))?
                 .ok_or(Flaw::Short)?;
             if let Some(expected) = &first {
                 assert!(&found == expected);

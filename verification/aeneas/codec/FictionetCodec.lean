@@ -23,12 +23,284 @@ noncomputable section
 
 namespace fictionet_codec
 
+/-- [core::char::convert::{impl core::convert::From<u8> for char}::from]:
+    Source: '/rustc/library/core/src/char/convert.rs', lines 229:4-229:26
+    Name pattern: [core::char::convert::{core::convert::From<char, u8>}::from]
+    Visibility: public -/
+@[rust_fun "core::char::convert::{core::convert::From<char, u8>}::from"]
+axiom Char.Insts.CoreConvertFromU8.from : Std.U8 → Result Char
+
+/-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
+    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
+    Visibility: public -/
+@[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
+axiom Shared0T.Insts.CoreConvertAsRef.as_ref
+  {T : Type _} {U : Type _} (AsRefInst : core.convert.AsRef T U) :
+  T → Result U
+
+/-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
+    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
+@[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
+def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
+  core.convert.AsRef T U) : core.convert.AsRef T U := {
+  as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
+}
+
+/-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
+    Source: '/rustc/library/core/src/convert/mod.rs', lines 821:4-821:44
+    Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
+    Visibility: public -/
+@[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
+axiom core.convert.TryFromTUNever.Blanket.try_from
+  {T : Type _} {U : Type _} (IntoInst : core.convert.Into U T) :
+  U → Result (core.result.Result T Never)
+
+/-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
+    Source: '/rustc/library/core/src/convert/mod.rs', lines 814:0-816:23
+    Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
+@[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
+def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
+  core.convert.Into U T) : core.convert.TryFrom T U Never := {
+  try_from := core.convert.TryFromTUNever.Blanket.try_from IntoInst
+}
+
+/-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
+    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
+    Visibility: public -/
+@[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
+axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
+  {T : Type _} : Slice T → Result (Slice T)
+
+/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
+    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
+@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
+def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
+  T) (Slice T) := {
+  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
+}
+
+/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
+    Visibility: public -/
+@[rust_fun
+  "core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from"]
+axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  :
+  Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
+
+/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
+    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
+@[reducible, rust_trait_impl
+  "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
+def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
+  Std.U64 core.num.error.TryFromIntError := {
+  try_from := U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+}
+
+/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
+    Visibility: public -/
+@[rust_fun
+  "core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from"]
+axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  :
+  Std.U64 → Result (core.result.Result Std.U16
+    core.num.error.TryFromIntError)
+
+/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
+    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
+@[reducible, rust_trait_impl
+  "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
+def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
+  Std.U16 Std.U64 core.num.error.TryFromIntError := {
+  try_from := U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+}
+
+/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from]
+    Visibility: public -/
+@[rust_fun
+  "core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from"]
+axiom U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  :
+  Std.U64 → Result (core.result.Result Std.U32
+    core.num.error.TryFromIntError)
+
+/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}]
+    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Name pattern: [core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>] -/
+@[reducible, rust_trait_impl
+  "core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>"]
+def U32.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
+  Std.U32 Std.U64 core.num.error.TryFromIntError := {
+  try_from := U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+}
+
+/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 562:4-562:48
+    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
+    Visibility: public -/
+@[rust_fun
+  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from"]
+axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
+  :
+  Std.Usize → Result (core.result.Result Std.U64
+    core.num.error.TryFromIntError)
+
+/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
+    Visibility: public -/
+@[rust_fun
+  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from"]
+axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  :
+  Std.U64 → Result (core.result.Result Std.Usize
+    core.num.error.TryFromIntError)
+
+/-- [core::fmt::{impl core::fmt::Debug for core::fmt::Error}::fmt]:
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 110:22-110:27
+    Name pattern: [core::fmt::{core::fmt::Debug<core::fmt::Error>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::fmt::{core::fmt::Debug<core::fmt::Error>}::fmt"]
+axiom core.fmt.Error.Insts.CoreFmtDebug.fmt
+  :
+  core.fmt.Error → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for core::fmt::Error}]
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 110:22-110:27
+    Name pattern: [core::fmt::Debug<core::fmt::Error>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<core::fmt::Error>"]
+def core.fmt.Error.Insts.CoreFmtDebug : core.fmt.Debug core.fmt.Error := {
+  fmt := core.fmt.Error.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait declaration: [core::fmt::Write]
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 123:0-123:15
+    Name pattern: [core::fmt::Write]
+    Visibility: public -/
+@[rust_trait "core::fmt::Write"]
+structure core.fmt.Write (Self : Type _) where
+  write_str : Self → Str → Result ((core.result.Result Unit core.fmt.Error)
+    × Self)
+  write_char : Self → Char → Result ((core.result.Result Unit
+    core.fmt.Error) × Self)
+
+/-- [core::fmt::Write::write_char]:
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 185:4-185:47
+    Name pattern: [core::fmt::Write::write_char]
+    Visibility: public -/
+@[trait_default, rust_fun "core::fmt::Write::write_char"]
+axiom core.fmt.Write.write_char.default
+  {Self : Type _} (WriteInst : core.fmt.Write Self) :
+  Self → Char → Result ((core.result.Result Unit core.fmt.Error) × Self)
+
+/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2627:4-2632:15
+    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]
+    Visibility: public -/
+@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish"]
+axiom core.fmt.Formatter.debug_tuple_field2_finish
+  :
+  core.fmt.Formatter → Str → Dyn (fun _dyn => core.fmt.Debug _dyn) → Dyn
+    (fun _dyn => core.fmt.Debug _dyn) → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- [core::fmt::{impl core::fmt::Debug for str}::fmt]:
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2917:4-2917:50
+    Name pattern: [core::fmt::{core::fmt::Debug<str>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::fmt::{core::fmt::Debug<str>}::fmt"]
+axiom Str.Insts.CoreFmtDebug.fmt
+  :
+  Str → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3127:4-3127:50
+    Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
+axiom Slice.Insts.CoreFmtDebug.fmt
+  {T : Type _} (DebugInst : core.fmt.Debug T) :
+  Slice T → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3126:0-3126:28
+    Name pattern: [core::fmt::Debug<[@T]>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
+def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
+  core.fmt.Debug (Slice T) := {
+  fmt := Slice.Insts.CoreFmtDebug.fmt DebugInst
+}
+
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs', lines 811:0-811:39
     Name pattern: [core::marker::PhantomData]
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
+
+/-- [core::fmt::{impl core::fmt::Debug for core::marker::PhantomData<T>}::fmt]:
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3141:4-3141:50
+    Name pattern: [core::fmt::{core::fmt::Debug<core::marker::PhantomData<@T>>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::fmt::{core::fmt::Debug<core::marker::PhantomData<@T>>}::fmt"]
+axiom core.marker.PhantomData.Insts.CoreFmtDebug.fmt
+  {T : Type _} :
+  core.marker.PhantomData T → core.fmt.Formatter → Result
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for core::marker::PhantomData<T>}]
+    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3140:0-3140:40
+    Name pattern: [core::fmt::Debug<core::marker::PhantomData<@T>>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<core::marker::PhantomData<@T>>"]
+def core.marker.PhantomData.Insts.CoreFmtDebug (T : Type _) : core.fmt.Debug
+  (core.marker.PhantomData T) := {
+  fmt := core.marker.PhantomData.Insts.CoreFmtDebug.fmt
+}
+
+/-- [core::marker::{impl core::clone::Clone for core::marker::PhantomData<T>}::clone]:
+    Source: '/rustc/library/core/src/marker.rs', lines 848:4-848:27
+    Name pattern: [core::marker::{core::clone::Clone<core::marker::PhantomData<@T>>}::clone]
+    Visibility: public -/
+@[rust_fun
+  "core::marker::{core::clone::Clone<core::marker::PhantomData<@T>>}::clone"]
+axiom core.marker.PhantomData.Insts.CoreCloneClone.clone
+  {T : Type _} :
+  core.marker.PhantomData T → Result (core.marker.PhantomData T)
+
+/-- [core::num::{u8}::is_ascii_alphanumeric]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 930:4-930:53
+    Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
+axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
+
+/-- [core::num::{u8}::is_ascii_digit]:
+    Source: '/rustc/library/core/src/num/mod.rs', lines 964:4-964:46
+    Name pattern: [core::num::{u8}::is_ascii_digit]
+    Visibility: public -/
+@[rust_fun "core::num::{u8}::is_ascii_digit"]
+axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
+
+/-- [core::num::{u16}::saturating_mul]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1236:4-1260:5
+    Name pattern: [core::num::{u16}::saturating_mul]
+    Visibility: public -/
+@[rust_fun "core::num::{u16}::saturating_mul"]
+axiom core.num.U16.saturating_mul : Std.U16 → Std.U16 → Result Std.U16
 
 /-- [core::num::{u32}::saturating_mul]:
     Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
@@ -37,6 +309,14 @@ def core.marker.PhantomData (T : Type _) := Unit
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
+/-- [core::num::{u64}::checked_shr]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Name pattern: [core::num::{u64}::checked_shr]
+    Visibility: public -/
+@[rust_fun "core::num::{u64}::checked_shr"]
+axiom core.num.U64.checked_shr
+  : Std.U64 → Std.U32 → Result (Option Std.U64)
+
 /-- [core::num::{u64}::checked_shl]:
     Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
     Name pattern: [core::num::{u64}::checked_shl]
@@ -44,6 +324,41 @@ axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 @[rust_fun "core::num::{u64}::checked_shl"]
 axiom core.num.U64.checked_shl
   : Std.U64 → Std.U32 → Result (Option Std.U64)
+
+/-- [core::num::{u128}::checked_shr]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1356:4-1382:5
+    Name pattern: [core::num::{u128}::checked_shr]
+    Visibility: public -/
+@[rust_fun "core::num::{u128}::checked_shr"]
+axiom core.num.U128.checked_shr
+  : Std.U128 → Std.U32 → Result (Option Std.U128)
+
+/-- [core::num::{usize}::saturating_mul]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1454:4-1478:5
+    Name pattern: [core::num::{usize}::saturating_mul]
+    Visibility: public -/
+@[rust_fun "core::num::{usize}::saturating_mul"]
+axiom core.num.Usize.saturating_mul
+  : Std.Usize → Std.Usize → Result Std.Usize
+
+/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
+    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
+axiom core.option.Option.Insts.CoreFmtDebug.fmt
+  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
+  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
+    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
+def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
+  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
+}
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
     Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
@@ -65,6 +380,35 @@ axiom core.option.Option.filter
   core.ops.function.FnOnce P T Bool) :
   Option T → P → Result (Option T)
 
+/-- [core::option::{core::option::Option<&'_0 T>}::copied]:
+    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
+    Visibility: public -/
+@[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
+axiom core.option.OptionShared0T.copied
+  {T : Type _} (markerCopyInst : core.marker.Copy T) :
+  Option T → Result (Option T)
+
+/-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
+    Source: '/rustc/library/core/src/option.rs', lines 2278:4-2278:27
+    Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::clone::Clone<core::option::Option<@T>>}::clone"]
+axiom core.option.Option.Insts.CoreCloneClone.clone
+  {T : Type _} (cloneCloneInst : core.clone.Clone T) :
+  Option T → Result (Option T)
+
+/-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
+    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq"]
+axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
+  {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
+  Option T → Option T → Result Bool
+
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
     Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
@@ -85,6 +429,226 @@ axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
 
+/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
+    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
+    Visibility: public -/
+@[rust_fun
+  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
+axiom core.result.Result.Insts.CoreFmtDebug.fmt
+  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
+  core.fmt.Debug E) :
+  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
+    Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
+    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
+def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
+  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
+  core.fmt.Debug (core.result.Result T E) := {
+  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
+}
+
+/-- [core::result::{core::result::Result<T, E>}::ok]:
+    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
+    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
+    Visibility: public -/
+@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
+axiom core.result.Result.ok
+  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
+
+/-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
+    Source: '/rustc/library/core/src/result.rs', lines 1896:4-1896:27
+    Name pattern: [core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone]
+    Visibility: public -/
+@[rust_fun
+  "core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone"]
+axiom core.result.Result.Insts.CoreCloneClone.clone
+  {T : Type _} {E : Type _} (cloneCloneInst : core.clone.Clone T)
+  (cloneCloneInst1 : core.clone.Clone E) :
+  core.result.Result T E → Result (core.result.Result T E)
+
+/-- Trait implementation: [core::result::{impl core::clone::Clone for core::result::Result<T, E>}]
+    Source: '/rustc/library/core/src/result.rs', lines 1890:0-1893:13
+    Name pattern: [core::clone::Clone<core::result::Result<@T, @E>>] -/
+@[reducible, rust_trait_impl
+  "core::clone::Clone<core::result::Result<@T, @E>>"]
+def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
+  (cloneCloneInst : core.clone.Clone T) (cloneCloneInst1 : core.clone.Clone E)
+  : core.clone.Clone (core.result.Result T E) := {
+  clone := core.result.Result.Insts.CoreCloneClone.clone cloneCloneInst
+    cloneCloneInst1
+}
+
+/-- [core::slice::{[T]}::first]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 157:4-157:43
+    Name pattern: [core::slice::{[@T]}::first]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::first"]
+axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
+
+/-- [core::slice::{[T]}::first_mut]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 180:4-180:55
+    Name pattern: [core::slice::{[@T]}::first_mut]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::first_mut"]
+axiom core.slice.Slice.first_mut
+  {T : Type _} : Slice T → Result ((Option T) × (Option T → Slice T))
+
+/-- [core::slice::{[T]}::split_first]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 200:4-200:57
+    Name pattern: [core::slice::{[@T]}::split_first]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::split_first"]
+axiom core.slice.Slice.split_first
+  {T : Type _} : Slice T → Result (Option (T × (Slice T)))
+
+/-- [core::slice::{[T]}::last]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 283:4-283:42
+    Name pattern: [core::slice::{[@T]}::last]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::last"]
+axiom core.slice.Slice.last {T : Type _} : Slice T → Result (Option T)
+
+/-- [core::slice::{[T]}::first_chunk]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 329:4-329:70
+    Name pattern: [core::slice::{[@T]}::first_chunk]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::first_chunk"]
+axiom core.slice.Slice.first_chunk
+  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
+
+/-- [core::slice::{[T]}::as_chunks]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 1399:4-1399:96
+    Name pattern: [core::slice::{[@T]}::as_chunks]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::as_chunks"]
+axiom core.slice.Slice.as_chunks
+  {T : Type _} (N : Std.Usize) :
+  Slice T → Result ((Slice (Array T N)) × (Slice T))
+
+/-- [core::slice::{[T]}::split_at_checked]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Name pattern: [core::slice::{[@T]}::split_at_checked]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::split_at_checked"]
+axiom core.slice.Slice.split_at_checked
+  {T : Type _} :
+  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
+
+/-- [core::str::{str}::len]:
+    Source: '/rustc/library/core/src/str/mod.rs', lines 155:4-155:36
+    Name pattern: [core::str::{str}::len]
+    Visibility: public -/
+@[rust_fun "core::str::{str}::len"]
+axiom core.str.Str.len : Str → Result Std.Usize
+
+/-- [core::str::{str}::as_bytes]:
+    Source: '/rustc/library/core/src/str/mod.rs', lines 514:4-514:41
+    Name pattern: [core::str::{str}::as_bytes]
+    Visibility: public -/
+@[rust_fun "core::str::{str}::as_bytes"]
+axiom core.str.Str.as_bytes : Str → Result (Slice Std.U8)
+
+/-- [core::str::{str}::get]:
+    Source: '/rustc/library/core/src/str/mod.rs', lines 635:4-635:83
+    Name pattern: [core::str::{str}::get]
+    Visibility: public -/
+@[rust_fun "core::str::{str}::get"]
+axiom core.str.Str.get
+  {I : Type _} {Clause0_Output : Type _}
+  (sliceindexSliceIndexIStrClause0_OutputInst : core.slice.index.SliceIndex I
+  Str Clause0_Output) :
+  Str → I → Result (Option Clause0_Output)
+
+/-- [core::str::traits::{impl core::cmp::PartialEq<str> for str}::eq]:
+    Source: '/rustc/library/core/src/str/traits.rs', lines 29:4-29:37
+    Name pattern: [core::str::traits::{core::cmp::PartialEq<str, str>}::eq]
+    Visibility: public -/
+@[rust_fun "core::str::traits::{core::cmp::PartialEq<str, str>}::eq"]
+axiom Str.Insts.CoreCmpPartialEqStr.eq : Str → Str → Result Bool
+
+/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::index_mut]:
+    Source: '/rustc/library/core/src/str/traits.rs', lines 251:4-251:60
+    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index_mut]
+    Visibility: public -/
+@[rust_fun
+  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index_mut"]
+axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index_mut
+  : core.ops.range.Range Std.Usize → Str → Result (Str × (Str → Str))
+
+/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::index]:
+    Source: '/rustc/library/core/src/str/traits.rs', lines 247:4-247:48
+    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index]
+    Visibility: public -/
+@[rust_fun
+  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index"]
+axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index
+  : core.ops.range.Range Std.Usize → Str → Result Str
+
+/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get_unchecked_mut]:
+    Source: '/rustc/library/core/src/str/traits.rs', lines 227:4-227:75
+    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked_mut]
+    Visibility: public -/
+@[rust_fun
+  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked_mut"]
+axiom
+  core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked_mut
+  : core.ops.range.Range Std.Usize → MutRawPtr Str → Result (MutRawPtr Str)
+
+/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get_unchecked]:
+    Source: '/rustc/library/core/src/str/traits.rs', lines 199:4-199:75
+    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked]
+    Visibility: public -/
+@[rust_fun
+  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked"]
+axiom
+  core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked
+  :
+  core.ops.range.Range Std.Usize → ConstRawPtr Str → Result (ConstRawPtr
+    Str)
+
+/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get_mut]:
+    Source: '/rustc/library/core/src/str/traits.rs', lines 194:4-194:66
+    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_mut]
+    Visibility: public -/
+@[rust_fun
+  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_mut"]
+axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_mut
+  :
+  core.ops.range.Range Std.Usize → Str → Result ((Option Str) × (Option
+    Str → Str))
+
+/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get]:
+    Source: '/rustc/library/core/src/str/traits.rs', lines 190:4-190:54
+    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get]
+    Visibility: public -/
+@[rust_fun
+  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get"]
+axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get
+  : core.ops.range.Range Std.Usize → Str → Result (Option Str)
+
+/-- Trait implementation: [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}]
+    Source: '/rustc/library/core/src/str/traits.rs', lines 187:0-187:55
+    Name pattern: [core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>] -/
+@[reducible, rust_trait_impl
+  "core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>"]
+def core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr :
+  core.slice.index.SliceIndex (core.ops.range.Range Std.Usize) Str Str := {
+  get := core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get
+  get_mut :=
+    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_mut
+  get_unchecked :=
+    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked
+  get_unchecked_mut :=
+    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked_mut
+  index := core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index
+  index_mut :=
+    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index_mut
+}
+
 /-- [fictionet_core::Time]
     Source: 'core/src/lib.rs', lines 16:0-16:15
     Name pattern: [fictionet_core::Time]
@@ -99,9 +663,31 @@ def fictionet_core.Time := Std.U64
 @[rust_trait "fictionet_core::Source"]
 structure fictionet_core.Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
+  ready : Self → Result (Slice T)
+  skip : Self → Std.Usize → Result Self
+
+/-- [fictionet_core::Source::ready]:
+    Source: 'core/src/lib.rs', lines 23:4-23:27
+    Name pattern: [fictionet_core::Source::ready]
+    Visibility: public -/
+@[trait_default, rust_fun "fictionet_core::Source::ready"]
+def fictionet_core.Source.ready.default
+  {Self : Type _} (T : Type _) (self : Self) : Result (Slice T) := do
+  ok (Array.to_slice (Std.Array.empty T))
+
+/-- [fictionet_core::Source::skip]:
+    Source: 'core/src/lib.rs', lines 28:4-28:32
+    Name pattern: [fictionet_core::Source::skip]
+    Visibility: public -/
+@[trait_default, rust_fun "fictionet_core::Source::skip"]
+def fictionet_core.Source.skip.default
+  {Self : Type _} (T : Type _) (self : Self) (n : Std.Usize) :
+  Result Self
+  := do
+  ok self
 
 /-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 24:0-24:15
+    Source: 'core/src/lib.rs', lines 34:0-34:15
     Name pattern: [fictionet_core::SM]
     Visibility: public -/
 @[rust_trait "fictionet_core::SM"]
@@ -110,8 +696,2566 @@ structure fictionet_core.SM (Self : Type _) (T : Type _) where
     fictionet_core.Time → I → Result ((Option fictionet_core.Time) × Self
     × I)
 
+/-- [fictionet_core::piece::Piece]
+    Source: 'core/src/piece.rs', lines 7:0-7:19
+    Name pattern: [fictionet_core::piece::Piece]
+    Visibility: public -/
+@[rust_type "fictionet_core::piece::Piece"]
+structure fictionet_core.piece.Piece (B : Type _) where
+  bytes : B
+  start : Std.Usize
+  «end» : Std.Usize
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::new]:
+    Source: 'core/src/piece.rs', lines 15:4-15:32
+    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::new]
+    Visibility: public -/
+@[rust_fun "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::new"]
+def fictionet_core.piece.Piece.new
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (bytes : B) :
+  Result (fictionet_core.piece.Piece B)
+  := do
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
+  let «end» := Slice.len s
+  ok { bytes, start := 0#usize, «end» }
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::len]:
+    Source: 'core/src/piece.rs', lines 25:4-25:30
+    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::len]
+    Visibility: public -/
+@[rust_fun "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::len"]
+def fictionet_core.piece.Piece.len
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : fictionet_core.piece.Piece B) :
+  Result Std.Usize
+  := do
+  ok (core.num.Usize.saturating_sub self.end self.start)
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::is_empty]:
+    Source: 'core/src/piece.rs', lines 30:4-30:34
+    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::is_empty]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::is_empty"]
+def fictionet_core.piece.Piece.is_empty
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : fictionet_core.piece.Piece B) :
+  Result Bool
+  := do
+  ok (self.start >= self.end)
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::start]:
+    Source: 'core/src/piece.rs', lines 35:4-35:32
+    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::start]
+    Visibility: public -/
+@[rust_fun "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::start"]
+def fictionet_core.piece.Piece.impl.start
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : fictionet_core.piece.Piece B) :
+  Result Std.Usize
+  := do
+  ok self.start
+
+/-- [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}::as_ref]:
+    Source: 'core/src/piece.rs', lines 53:4-53:29
+    Name pattern: [fictionet_core::piece::{core::convert::AsRef<fictionet_core::piece::Piece<@B>, [u8]>}::as_ref]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::piece::{core::convert::AsRef<fictionet_core::piece::Piece<@B>, [u8]>}::as_ref"]
+def fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : fictionet_core.piece.Piece B) :
+  Result (Slice Std.U8)
+  := do
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.bytes
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
+      { start := self.start, «end» := self.end }
+  match o with
+  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
+  | some bytes => ok bytes
+
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::skip]:
+    Source: 'core/src/piece.rs', lines 87:4-87:32
+    Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::skip]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::skip"]
+def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : fictionet_core.piece.Piece B) (n : Std.Usize) :
+  Result (fictionet_core.piece.Piece B)
+  := do
+  let i ← fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst self
+  let i1 ← lift (core.cmp.impls.OrdUsize.min n i)
+  let i2 ← lift (core.num.Usize.saturating_add self.start i1)
+  ok { self with start := i2 }
+
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::ready]:
+    Source: 'core/src/piece.rs', lines 83:4-83:28
+    Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::ready]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::ready"]
+def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : fictionet_core.piece.Piece B) :
+  Result (Slice Std.U8)
+  := do
+  fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+    coreconvertAsRefBSliceU8Inst self
+
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
+    Source: 'core/src/piece.rs', lines 74:4-74:36
+    Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::next]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::next"]
+def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : fictionet_core.piece.Piece B) :
+  Result ((Option Std.U8) × (fictionet_core.piece.Piece B))
+  := do
+  let b ←
+    fictionet_core.piece.Piece.is_empty coreconvertAsRefBSliceU8Inst self
+  if b
+  then ok (none, self)
+  else
+    let s ← coreconvertAsRefBSliceU8Inst.as_ref self.bytes
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+        self.start
+    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let o1 ← lift (Usize.checked_add self.start 1#usize)
+      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        ok (some val, { self with start := val1 })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let o2 ←
+          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+            Std.U8 residual
+        ok (o2, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let o1 ←
+        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+          Std.U8 residual
+      ok (o1, self)
+
+/-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
+    Source: 'core/src/piece.rs', lines 73:0-73:44
+    Name pattern: [fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>] -/
+@[reducible, rust_trait_impl
+  "fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>"]
+def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
+  fictionet_core.Source (fictionet_core.piece.Piece B) Std.U8 := {
+  next := fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
+    coreconvertAsRefBSliceU8Inst
+  ready := fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready
+    coreconvertAsRefBSliceU8Inst
+  skip := fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip
+    coreconvertAsRefBSliceU8Inst
+}
+
+/-- [fictionet_codec::ascii::BadEscape]
+    Source: 'codec/src/ascii.rs', lines 6:0-6:21
+    Visibility: public -/
+@[reducible]
+def ascii.BadEscape := Unit
+
+/-- [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::BadEscape}::clone]:
+    Source: 'codec/src/ascii.rs', lines 5:9-5:14
+    Visibility: public -/
+def ascii.BadEscape.Insts.CoreCloneClone.clone
+  (self : ascii.BadEscape) : Result ascii.BadEscape := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::BadEscape}]
+    Source: 'codec/src/ascii.rs', lines 5:9-5:14 -/
+@[reducible]
+def ascii.BadEscape.Insts.CoreCloneClone : core.clone.Clone ascii.BadEscape
+  := {
+  clone := ascii.BadEscape.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::Copy for fictionet_codec::ascii::BadEscape}]
+    Source: 'codec/src/ascii.rs', lines 5:16-5:20 -/
+@[reducible]
+def ascii.BadEscape.Insts.CoreMarkerCopy : core.marker.Copy ascii.BadEscape
+  := {
+  cloneInst := ascii.BadEscape.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::BadEscape}::fmt]:
+    Source: 'codec/src/ascii.rs', lines 5:22-5:27
+    Visibility: public -/
+def ascii.BadEscape.Insts.CoreFmtDebug.fmt
+  (self : ascii.BadEscape) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "BadEscape")
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::BadEscape}]
+    Source: 'codec/src/ascii.rs', lines 5:22-5:27 -/
+@[reducible]
+def ascii.BadEscape.Insts.CoreFmtDebug : core.fmt.Debug ascii.BadEscape := {
+  fmt := ascii.BadEscape.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::StructuralPartialEq for fictionet_codec::ascii::BadEscape}]
+    Source: 'codec/src/ascii.rs', lines 5:29-5:38 -/
+@[reducible]
+def ascii.BadEscape.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq ascii.BadEscape := {
+}
+
+/-- [fictionet_codec::ascii::{impl core::cmp::PartialEq<fictionet_codec::ascii::BadEscape> for fictionet_codec::ascii::BadEscape}::eq]:
+    Source: 'codec/src/ascii.rs', lines 5:29-5:38
+    Visibility: public -/
+def ascii.BadEscape.Insts.CoreCmpPartialEqBadEscape.eq
+  (self : ascii.BadEscape) (other : ascii.BadEscape) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::cmp::PartialEq<fictionet_codec::ascii::BadEscape> for fictionet_codec::ascii::BadEscape}]
+    Source: 'codec/src/ascii.rs', lines 5:29-5:38 -/
+@[reducible]
+impl_def ascii.BadEscape.Insts.CoreCmpPartialEqBadEscape : core.cmp.PartialEq
+  ascii.BadEscape ascii.BadEscape := {
+  eq := ascii.BadEscape.Insts.CoreCmpPartialEqBadEscape.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ascii.BadEscape.Insts.CoreCmpPartialEqBadEscape
+}
+
+/-- [fictionet_codec::ascii::{impl core::cmp::Eq for fictionet_codec::ascii::BadEscape}::assert_fields_are_eq]:
+    Source: 'codec/src/ascii.rs', lines 5:40-5:42
+    Visibility: public -/
+def ascii.BadEscape.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : ascii.BadEscape) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::cmp::Eq for fictionet_codec::ascii::BadEscape}]
+    Source: 'codec/src/ascii.rs', lines 5:40-5:42 -/
+@[reducible]
+def ascii.BadEscape.Insts.CoreCmpEq : core.cmp.Eq ascii.BadEscape := {
+  partialEqInst := ascii.BadEscape.Insts.CoreCmpPartialEqBadEscape
+  assert_fields_are_eq := ascii.BadEscape.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::ascii::hex_value]:
+    Source: 'codec/src/ascii.rs', lines 8:0-15:1
+    Visibility: public -/
+def ascii.hex_value (c : Std.U8) : Result (Option Std.U8) := do
+  if 48#u8 <= c
+  then
+    if c <= 57#u8
+    then let i ← lift (core.num.U8.wrapping_sub c 48#u8)
+         ok (some i)
+    else
+      if 97#u8 <= c
+      then
+        if c <= 102#u8
+        then
+          let i ← lift (core.num.U8.wrapping_sub c 97#u8)
+          let i1 ← lift (core.num.U8.wrapping_add i 10#u8)
+          ok (some i1)
+        else
+          if 65#u8 <= c
+          then
+            if c <= 70#u8
+            then
+              let i ← lift (core.num.U8.wrapping_sub c 65#u8)
+              let i1 ← lift (core.num.U8.wrapping_add i 10#u8)
+              ok (some i1)
+            else ok none
+          else ok none
+      else
+        if 65#u8 <= c
+        then
+          if c <= 70#u8
+          then
+            let i ← lift (core.num.U8.wrapping_sub c 65#u8)
+            let i1 ← lift (core.num.U8.wrapping_add i 10#u8)
+            ok (some i1)
+          else ok none
+        else ok none
+  else
+    if 97#u8 <= c
+    then
+      if c <= 102#u8
+      then
+        let i ← lift (core.num.U8.wrapping_sub c 97#u8)
+        let i1 ← lift (core.num.U8.wrapping_add i 10#u8)
+        ok (some i1)
+      else
+        if 65#u8 <= c
+        then
+          if c <= 70#u8
+          then
+            let i ← lift (core.num.U8.wrapping_sub c 65#u8)
+            let i1 ← lift (core.num.U8.wrapping_add i 10#u8)
+            ok (some i1)
+          else ok none
+        else ok none
+    else
+      if 65#u8 <= c
+      then
+        if c <= 70#u8
+        then
+          let i ← lift (core.num.U8.wrapping_sub c 65#u8)
+          let i1 ← lift (core.num.U8.wrapping_add i 10#u8)
+          ok (some i1)
+        else ok none
+      else ok none
+
+/-- [fictionet_codec::ascii::hex_lower]:
+    Source: 'codec/src/ascii.rs', lines 17:0-22:1
+    Visibility: public -/
+def ascii.hex_lower (value : Std.U8) : Result Std.U8 := do
+  let v ← lift (value &&& 15#u8)
+  if 0#u8 <= v
+  then
+    if v <= 9#u8
+    then ok (core.num.U8.wrapping_add 48#u8 v)
+    else
+      let i ← lift (core.num.U8.wrapping_sub v 10#u8)
+      ok (core.num.U8.wrapping_add 97#u8 i)
+  else
+    let i ← lift (core.num.U8.wrapping_sub v 10#u8)
+    ok (core.num.U8.wrapping_add 97#u8 i)
+
+/-- [fictionet_codec::ascii::hex_upper]:
+    Source: 'codec/src/ascii.rs', lines 24:0-29:1
+    Visibility: public -/
+def ascii.hex_upper (value : Std.U8) : Result Std.U8 := do
+  let v ← lift (value &&& 15#u8)
+  if 0#u8 <= v
+  then
+    if v <= 9#u8
+    then ok (core.num.U8.wrapping_add 48#u8 v)
+    else
+      let i ← lift (core.num.U8.wrapping_sub v 10#u8)
+      ok (core.num.U8.wrapping_add 65#u8 i)
+  else
+    let i ← lift (core.num.U8.wrapping_sub v 10#u8)
+    ok (core.num.U8.wrapping_add 65#u8 i)
+
+/-- [fictionet_codec::ascii::is_tchar]:
+    Source: 'codec/src/ascii.rs', lines 31:0-50:1
+    Visibility: public -/
+def ascii.is_tchar (c : Std.U8) : Result Bool := do
+  let b ← core.num.U8.is_ascii_alphanumeric c
+  if b
+  then ok true
+  else
+    match c with
+    | 33#uscalar => ok true
+    | 35#uscalar => ok true
+    | 36#uscalar => ok true
+    | 37#uscalar => ok true
+    | 38#uscalar => ok true
+    | 39#uscalar => ok true
+    | 42#uscalar => ok true
+    | 43#uscalar => ok true
+    | 45#uscalar => ok true
+    | 46#uscalar => ok true
+    | 94#uscalar => ok true
+    | 95#uscalar => ok true
+    | 96#uscalar => ok true
+    | 124#uscalar => ok true
+    | 126#uscalar => ok true
+    | _ => ok false
+
+/-- [fictionet_codec::ascii::is_sip_token_byte]:
+    Source: 'codec/src/ascii.rs', lines 52:0-58:1
+    Visibility: public -/
+def ascii.is_sip_token_byte (c : Std.U8) : Result Bool := do
+  let b ← core.num.U8.is_ascii_alphanumeric c
+  if b
+  then ok true
+  else
+    match c with
+    | 45#uscalar => ok true
+    | 46#uscalar => ok true
+    | 33#uscalar => ok true
+    | 37#uscalar => ok true
+    | 42#uscalar => ok true
+    | 95#uscalar => ok true
+    | 43#uscalar => ok true
+    | 96#uscalar => ok true
+    | 39#uscalar => ok true
+    | 126#uscalar => ok true
+    | _ => ok false
+
+/-- [fictionet_codec::parse::rest]:
+    Source: 'codec/src/parse.rs', lines 110:0-115:1
+    Visibility: public -/
+def parse.rest
+  (input : Slice Std.U8) (used : Std.Usize) : Result (Slice Std.U8) := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
+      Std.U8) input { start := used }
+  match o with
+  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
+  | some bytes => ok bytes
+
+/-- [fictionet_codec::ascii::trim_ows::{closure#1}]
+    Source: 'codec/src/ascii.rs', lines 64:35-64:64 -/
+@[reducible]
+def ascii.trim_ows.closure_1 := Unit
+
+/-- [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure#1}<'_0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 64:35-64:64 -/
+def
+  ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+  (c : ascii.trim_ows.closure_1) (tupled_args : Std.U8) : Result Bool := do
+  if tupled_args = 32#u8
+  then ok true
+  else ok (tupled_args = 9#u8)
+
+/-- Trait implementation: [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure#1}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 64:35-64:64 -/
+@[reducible]
+def ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool :
+  core.ops.function.FnOnce ascii.trim_ows.closure_1 Std.U8 Bool := {
+  call_once :=
+    ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+}
+
+/-- [fictionet_codec::ascii::trim_ows::{closure}]
+    Source: 'codec/src/ascii.rs', lines 61:36-61:65 -/
+@[reducible]
+def ascii.trim_ows.closure := Unit
+
+/-- [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure}<'_0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 61:36-61:65 -/
+def
+  ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+  (c : ascii.trim_ows.closure) (tupled_args : Std.U8) : Result Bool := do
+  if tupled_args = 32#u8
+  then ok true
+  else ok (tupled_args = 9#u8)
+
+/-- Trait implementation: [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 61:36-61:65 -/
+@[reducible]
+def ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool :
+  core.ops.function.FnOnce ascii.trim_ows.closure Std.U8 Bool := {
+  call_once :=
+    ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+}
+
+/-- [fictionet_codec::ascii::trim_ows]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 61:4-63:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.trim_ows_loop0 (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
+  let o ← core.slice.Slice.first bytes
+  let b ←
+    core.option.Option.is_some_and
+      ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool o ()
+  if b
+  then let bytes1 ← parse.rest bytes 1#usize
+       ascii.trim_ows_loop0 bytes1
+  else ok bytes
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::trim_ows]: loop 1:
+    Source: 'codec/src/ascii.rs', lines 64:4-69:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.trim_ows_loop1 (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
+  let o ← core.slice.Slice.last bytes
+  let b ←
+    core.option.Option.is_some_and
+      ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool o
+      ()
+  if b
+  then
+    let i := Slice.len bytes
+    let i1 ← lift (core.num.Usize.saturating_sub i 1#usize)
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
+        Std.U8) bytes { «end» := i1 }
+    match o1 with
+    | none =>
+      let bytes1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      ascii.trim_ows_loop1 bytes1
+    | some rest => ascii.trim_ows_loop1 rest
+  else ok bytes
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::trim_ows]:
+    Source: 'codec/src/ascii.rs', lines 60:0-71:1
+    Visibility: public -/
+def ascii.trim_ows (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
+  let bytes1 ← ascii.trim_ows_loop0 bytes
+  ascii.trim_ows_loop1 bytes1
+
+/-- [fictionet_codec::ascii::trim_ows_str::{closure#1}]
+    Source: 'codec/src/ascii.rs', lines 81:35-81:64 -/
+@[reducible]
+def ascii.trim_ows_str.closure_1 := Unit
+
+/-- [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure#1}<'_0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 81:35-81:64 -/
+def
+  ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+  (c : ascii.trim_ows_str.closure_1) (tupled_args : Std.U8) : Result Bool := do
+  if tupled_args = 32#u8
+  then ok true
+  else ok (tupled_args = 9#u8)
+
+/-- Trait implementation: [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure#1}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 81:35-81:64 -/
+@[reducible]
+def ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+  : core.ops.function.FnOnce ascii.trim_ows_str.closure_1 Std.U8 Bool := {
+  call_once :=
+    ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+}
+
+/-- [fictionet_codec::ascii::trim_ows_str::{closure}]
+    Source: 'codec/src/ascii.rs', lines 77:36-77:65 -/
+@[reducible]
+def ascii.trim_ows_str.closure := Unit
+
+/-- [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure}<'_0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 77:36-77:65 -/
+def
+  ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+  (c : ascii.trim_ows_str.closure) (tupled_args : Std.U8) : Result Bool := do
+  if tupled_args = 32#u8
+  then ok true
+  else ok (tupled_args = 9#u8)
+
+/-- Trait implementation: [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 77:36-77:65 -/
+@[reducible]
+def ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool :
+  core.ops.function.FnOnce ascii.trim_ows_str.closure Std.U8 Bool := {
+  call_once :=
+    ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+}
+
+/-- [fictionet_codec::ascii::trim_ows_str]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 77:4-80:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.trim_ows_str_loop0
+  (start : Std.Usize) (bytes : Slice Std.U8) :
+  Result (Std.Usize × (Slice Std.U8))
+  := do
+  let o ← core.slice.Slice.first bytes
+  let b ←
+    core.option.Option.is_some_and
+      ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+      o ()
+  if b
+  then
+    let start1 ← lift (core.num.Usize.saturating_add start 1#usize)
+    let bytes1 ← parse.rest bytes 1#usize
+    ascii.trim_ows_str_loop0 start1 bytes1
+  else ok (start, bytes)
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::trim_ows_str]: loop 1:
+    Source: 'codec/src/ascii.rs', lines 81:4-87:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.trim_ows_str_loop1
+  («end» : Std.Usize) (bytes : Slice Std.U8) : Result Std.Usize := do
+  let o ← core.slice.Slice.last bytes
+  let b ←
+    core.option.Option.is_some_and
+      ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+      o ()
+  if b
+  then
+    let end1 ← lift (core.num.Usize.saturating_sub «end» 1#usize)
+    let i := Slice.len bytes
+    let i1 ← lift (core.num.Usize.saturating_sub i 1#usize)
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
+        Std.U8) bytes { «end» := i1 }
+    match o1 with
+    | none =>
+      let bytes1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      ascii.trim_ows_str_loop1 end1 bytes1
+    | some rest => ascii.trim_ows_str_loop1 end1 rest
+  else ok «end»
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::trim_ows_str]:
+    Source: 'codec/src/ascii.rs', lines 73:0-92:1
+    Visibility: public -/
+def ascii.trim_ows_str (text : Str) : Result Str := do
+  let «end» ← core.str.Str.len text
+  let bytes ← core.str.Str.as_bytes text
+  let (start, bytes1) ← ascii.trim_ows_str_loop0 0#usize bytes
+  let end1 ← ascii.trim_ows_str_loop1 «end» bytes1
+  let o ←
+    core.str.Str.get
+      core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr text
+      { start, «end» := end1 }
+  match o with
+  | none => ok (toStr "")
+  | some trimmed => ok trimmed
+
+/-- [fictionet_codec::ascii::trim_cr]:
+    Source: 'codec/src/ascii.rs', lines 94:0-103:1
+    Visibility: public -/
+def ascii.trim_cr (line : Slice Std.U8) : Result (Slice Std.U8) := do
+  let o ← core.slice.Slice.last line
+  let b ←
+    core.option.Option.Insts.CoreCmpPartialEqOption.eq
+      (core.cmp.PartialEqShared core.cmp.PartialEqU8) o (some 13#u8)
+  if b
+  then
+    let i := Slice.len line
+    let i1 ← lift (core.num.Usize.saturating_sub i 1#usize)
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
+        Std.U8) line { «end» := i1 }
+    match o1 with
+    | none => ok (Array.to_slice (Std.Array.empty Std.U8))
+    | some rest => ok rest
+  else ok line
+
+/-- [fictionet_codec::ascii::decimal::{closure}]
+    Source: 'codec/src/ascii.rs', lines 117:34-117:69 -/
+@[reducible]
+def ascii.decimal.closure := Std.U8
+
+/-- [fictionet_codec::ascii::decimal::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_codec::ascii::decimal::{closure}<'_0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 117:34-117:69 -/
+def
+  ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+  (c : ascii.decimal.closure) (tupled_args : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  let i ← lift (core.convert.num.FromU64U8.from c)
+  ok (U64.checked_add tupled_args i)
+
+/-- Trait implementation: [fictionet_codec::ascii::decimal::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_codec::ascii::decimal::{closure}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 117:34-117:69 -/
+@[reducible]
+def ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
+  core.ops.function.FnOnce ascii.decimal.closure Std.U64 (Option Std.U64) := {
+  call_once :=
+    ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+}
+
+/-- [fictionet_codec::ascii::decimal]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 111:4-129:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.decimal_loop
+  (iter : core.slice.iter.Iter Std.U8) (most : Std.U64) (valid : Bool)
+  (number : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (valid, number)
+  | some c =>
+    if valid
+    then
+      let o1 ← lift (U8.checked_sub c 48#u8)
+      match o1 with
+      | none => ascii.decimal_loop iter1 most false number
+      | some digit =>
+        if digit < 10#u8
+        then
+          let o2 ← lift (U64.checked_mul number 10#u64)
+          let o3 ←
+            core.option.Option.and_then
+              ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64
+              o2 digit
+          match o3 with
+          | none => ascii.decimal_loop iter1 most false number
+          | some n => ascii.decimal_loop iter1 most (n <= most) n
+        else ascii.decimal_loop iter1 most false number
+    else ascii.decimal_loop iter1 most valid number
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::decimal]:
+    Source: 'codec/src/ascii.rs', lines 105:0-131:1
+    Visibility: public -/
+def ascii.decimal
+  (digits : Slice Std.U8) (most_digits : Std.Usize) (most : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  let b ← core.slice.Slice.is_empty digits
+  let valid ←
+    if b
+    then ok false
+    else
+      let i := Slice.len digits
+      if i > most_digits
+      then ok false
+      else ok true
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      digits
+  let (valid1, number) ← ascii.decimal_loop iter most valid 0#u64
+  if valid1
+  then ok (some number)
+  else ok none
+
+/-- [fictionet_codec::ascii::is_percent_encoded::{closure#1}]
+    Source: 'codec/src/ascii.rs', lines 142:39-142:66 -/
+@[reducible]
+def ascii.is_percent_encoded.closure_1 (T0 : Type _) := Unit
+
+/-- [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure#1}<'_0, T0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 142:39-142:66 -/
+def
+  ascii.is_percent_encoded.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+  {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0
+  Std.U8 Bool) (c : ascii.is_percent_encoded.closure_1 T0)
+  (tupled_args : Std.U8) :
+  Result Bool
+  := do
+  let o ← ascii.hex_value tupled_args
+  ok (core.option.Option.is_some o)
+
+/-- Trait implementation: [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure#1}<'_0, T0>}]
+    Source: 'codec/src/ascii.rs', lines 142:39-142:66 -/
+@[reducible]
+def
+  ascii.is_percent_encoded.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+  {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0
+  Std.U8 Bool) : core.ops.function.FnOnce (ascii.is_percent_encoded.closure_1
+  T0) Std.U8 Bool := {
+  call_once :=
+    ascii.is_percent_encoded.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+    coreopsfunctionFnT0TupleU8BoolInst
+}
+
+/-- [fictionet_codec::ascii::is_percent_encoded::{closure}]
+    Source: 'codec/src/ascii.rs', lines 141:41-141:68 -/
+@[reducible]
+def ascii.is_percent_encoded.closure (T0 : Type _) := Unit
+
+/-- [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure}<'_0, T0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 141:41-141:68 -/
+def
+  ascii.is_percent_encoded.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+  {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0
+  Std.U8 Bool) (c : ascii.is_percent_encoded.closure T0) (tupled_args : Std.U8)
+  :
+  Result Bool
+  := do
+  let o ← ascii.hex_value tupled_args
+  ok (core.option.Option.is_some o)
+
+/-- Trait implementation: [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure}<'_0, T0>}]
+    Source: 'codec/src/ascii.rs', lines 141:41-141:68 -/
+@[reducible]
+def
+  ascii.is_percent_encoded.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+  {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0
+  Std.U8 Bool) : core.ops.function.FnOnce (ascii.is_percent_encoded.closure T0)
+  Std.U8 Bool := {
+  call_once :=
+    ascii.is_percent_encoded.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
+    coreopsfunctionFnT0TupleU8BoolInst
+}
+
+/-- [fictionet_codec::ascii::is_percent_encoded]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 136:4-151:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.is_percent_encoded_loop
+  {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0
+  Std.U8 Bool) (bytes : Slice Std.U8) (allowed : T0) (valid : Bool)
+  («at» : Std.Usize) :
+  Result Bool
+  := do
+  if valid
+  then
+    let i := Slice.len bytes
+    if «at» < i
+    then
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes «at»
+      match o with
+      | none =>
+        ascii.is_percent_encoded_loop coreopsfunctionFnT0TupleU8BoolInst bytes
+          allowed false «at»
+      | some byte =>
+        match byte with
+        | 37#uscalar =>
+          let i1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+          let high ←
+            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              bytes i1
+          let i2 ← lift (core.num.Usize.saturating_add «at» 2#usize)
+          let low ←
+            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              bytes i2
+          let b ←
+            core.option.Option.is_some_and
+              (ascii.is_percent_encoded.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+              coreopsfunctionFnT0TupleU8BoolInst) high ()
+          let valid1 ←
+            if b
+            then
+              core.option.Option.is_some_and
+                (ascii.is_percent_encoded.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+                coreopsfunctionFnT0TupleU8BoolInst) low ()
+            else ok false
+          let at1 ← lift (core.num.Usize.saturating_add «at» 3#usize)
+          ascii.is_percent_encoded_loop coreopsfunctionFnT0TupleU8BoolInst
+            bytes allowed valid1 at1
+        | _ =>
+          let valid1 ← coreopsfunctionFnT0TupleU8BoolInst.call allowed byte
+          let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+          ascii.is_percent_encoded_loop coreopsfunctionFnT0TupleU8BoolInst
+            bytes allowed valid1 at1
+    else ok valid
+  else ok valid
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::is_percent_encoded]:
+    Source: 'codec/src/ascii.rs', lines 133:0-153:1
+    Visibility: public -/
+@[reducible]
+def ascii.is_percent_encoded
+  {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0
+  Std.U8 Bool) (bytes : Slice Std.U8) (allowed : T0) :
+  Result Bool
+  := do
+  ascii.is_percent_encoded_loop coreopsfunctionFnT0TupleU8BoolInst bytes
+    allowed true 0#usize
+
+/-- [fictionet_codec::ascii::is_uri_reg_name_char]:
+    Source: 'codec/src/ascii.rs', lines 155:0-174:1
+    Visibility: public -/
+def ascii.is_uri_reg_name_char (c : Std.U8) : Result Bool := do
+  let b ← core.num.U8.is_ascii_alphanumeric c
+  if b
+  then ok true
+  else
+    match c with
+    | 45#uscalar => ok true
+    | 46#uscalar => ok true
+    | 95#uscalar => ok true
+    | 126#uscalar => ok true
+    | 33#uscalar => ok true
+    | 36#uscalar => ok true
+    | 38#uscalar => ok true
+    | 39#uscalar => ok true
+    | 40#uscalar => ok true
+    | 41#uscalar => ok true
+    | 42#uscalar => ok true
+    | 43#uscalar => ok true
+    | 44#uscalar => ok true
+    | 59#uscalar => ok true
+    | 61#uscalar => ok true
+    | _ => ok false
+
+/-- [fictionet_codec::ascii::is_uri_component::{closure}]
+    Source: 'codec/src/ascii.rs', lines 177:30-177:79 -/
+@[reducible]
+def ascii.is_uri_component.closure := Slice Std.U8
+
+/-- [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::Fn<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}::call]:
+    Source: 'codec/src/ascii.rs', lines 177:30-177:79 -/
+def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
+  (c : ascii.is_uri_component.closure) (tupled_args : Std.U8) :
+  Result Bool
+  := do
+  let b ← ascii.is_uri_reg_name_char tupled_args
+  if b
+  then ok true
+  else core.slice.Slice.contains core.cmp.PartialEqU8 c tupled_args
+
+/-- [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnMut<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}::call_mut]:
+    Source: 'codec/src/ascii.rs', lines 177:30-177:79 -/
+def
+  ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool.call_mut
+  (state : ascii.is_uri_component.closure) (args : Std.U8) :
+  Result (Bool × ascii.is_uri_component.closure)
+  := do
+  let b ←
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
+      state args
+  ok (b, state)
+
+/-- [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 177:30-177:79 -/
+def
+  ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
+  (c : ascii.is_uri_component.closure) (i : Std.U8) : Result Bool := do
+  let (b, _) ←
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool.call_mut
+      c i
+  ok b
+
+/-- Trait implementation: [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 177:30-177:79 -/
+@[reducible]
+def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool :
+  core.ops.function.FnOnce ascii.is_uri_component.closure Std.U8 Bool := {
+  call_once :=
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnMut<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 177:30-177:79 -/
+@[reducible]
+def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool :
+  core.ops.function.FnMut ascii.is_uri_component.closure Std.U8 Bool := {
+  FnOnceInst :=
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool
+  call_mut :=
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool.call_mut
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::Fn<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 177:30-177:79 -/
+@[reducible]
+def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnTupleU8Bool :
+  core.ops.function.Fn ascii.is_uri_component.closure Std.U8 Bool := {
+  FnMutInst :=
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool
+  call :=
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
+}
+
+/-- [fictionet_codec::ascii::is_uri_component]:
+    Source: 'codec/src/ascii.rs', lines 176:0-178:1
+    Visibility: public -/
+def ascii.is_uri_component
+  (bytes : Slice Std.U8) (extra : Slice Std.U8) : Result Bool := do
+  ascii.is_percent_encoded
+    ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnTupleU8Bool bytes
+    extra
+
+/-- [fictionet_codec::ascii::ipv4]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 186:4-203:5 -/
+@[rust_loop]
+def ascii.ipv4_loop
+  (iter : core.slice.iter.Iter Std.U8) (groups : Std.Usize)
+  (digits : Std.Usize) (value : Std.U16) (zero : Bool) (valid : Bool) :
+  Result (Std.Usize × Std.Usize × Bool)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (groups, digits, valid)
+  | some byte =>
+    if byte = 46#u8
+    then
+      let valid1 ← if valid
+                     then ok (digits != 0#usize)
+                     else ok false
+      let groups1 ← lift (core.num.Usize.saturating_add groups 1#usize)
+      ascii.ipv4_loop iter1 groups1 0#usize 0#u16 zero valid1
+    else
+      let b ← core.num.U8.is_ascii_digit byte
+      if b
+      then
+        let (iter2, valid1) ←
+          if valid
+          then
+            do
+            let b1 ← if zero
+                       then ok (digits != 0#usize)
+                       else ok false
+            ok (iter1, ¬ b1)
+          else ok (iter1, false)
+        let zero1 ← if digits = 0#usize
+                      then ok (byte = 48#u8)
+                      else ok false
+        let digits1 ← lift (core.num.Usize.saturating_add digits 1#usize)
+        let i ← core.num.U16.saturating_mul value 10#u16
+        let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+        let i2 ← lift (core.convert.num.FromU16U8.from i1)
+        let value1 ← lift (core.num.U16.saturating_add i i2)
+        if valid1
+        then
+          if digits1 <= 3#usize
+          then
+            ascii.ipv4_loop iter2 groups digits1 value1 zero1 (value1 <=
+              255#u16)
+          else ascii.ipv4_loop iter2 groups digits1 value1 zero1 false
+        else ascii.ipv4_loop iter2 groups digits1 value1 zero1 false
+      else ascii.ipv4_loop iter1 groups digits value zero false
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::ipv4]:
+    Source: 'codec/src/ascii.rs', lines 180:0-205:1 -/
+def ascii.ipv4 (bytes : Slice Std.U8) : Result Bool := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      bytes
+  let (groups, digits, valid) ←
+    ascii.ipv4_loop iter 0#usize 0#usize 0#u16 false true
+  if valid
+  then if groups = 3#usize
+       then ok (digits != 0#usize)
+       else ok false
+  else ok false
+
+/-- [fictionet_codec::ascii::ipv6]: loop 1:
+    Source: 'codec/src/ascii.rs', lines 219:8-225:9 -/
+@[rust_loop]
+def ascii.ipv6_loop0_loop0
+  (bytes : Slice Std.U8) («end» : Std.Usize) (hex : Bool) :
+  Result (Std.Usize × Bool)
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «end»
+  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+  match o1 with
+  | none => ok («end», hex)
+  | some byte =>
+    if byte = 58#u8
+    then ok («end», hex)
+    else
+      let hex1 ←
+        if hex
+        then
+          do
+          let o2 ← ascii.hex_value byte
+          ok (core.option.Option.is_some o2)
+        else ok false
+      let end1 ← lift (core.num.Usize.saturating_add «end» 1#usize)
+      ascii.ipv6_loop0_loop0 bytes end1 hex1
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::ipv6]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 216:4-247:5 -/
+@[rust_loop]
+def ascii.ipv6_loop0
+  (bytes : Slice Std.U8) (compressed : Bool) (groups : Std.Usize)
+  (valid : Bool) («at» : Std.Usize) :
+  Result (Bool × Std.Usize × Bool)
+  := do
+  if valid
+  then
+    let i := Slice.len bytes
+    if «at» < i
+    then
+      let («end», hex) ← ascii.ipv6_loop0_loop0 bytes «at» true
+      if hex
+      then
+        let size ← lift (core.num.Usize.saturating_sub «end» «at»)
+        let valid1 ←
+          if size != 0#usize
+          then ok (size <= 4#usize)
+          else ok false
+        let groups1 ← lift (core.num.Usize.saturating_add groups 1#usize)
+        let i1 := Slice.len bytes
+        if «end» = i1
+        then ascii.ipv6_loop0 bytes compressed groups1 valid1 «end»
+        else
+          let at1 ← lift (core.num.Usize.saturating_add «end» 1#usize)
+          let o ←
+            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              bytes at1
+          let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+          let b ←
+            core.option.Option.Insts.CoreCmpPartialEqOption.eq
+              core.cmp.PartialEqU8 o1 (some 58#u8)
+          if b
+          then
+            let valid2 ← if valid1
+                           then ok (¬ compressed)
+                           else ok false
+            let at2 ← lift (core.num.Usize.saturating_add at1 1#usize)
+            ascii.ipv6_loop0 bytes true groups1 valid2 at2
+          else
+            if valid1
+            then
+              let i2 := Slice.len bytes
+              ascii.ipv6_loop0 bytes compressed groups1 (at1 < i2) at1
+            else ascii.ipv6_loop0 bytes compressed groups1 false at1
+      else
+        let s ← parse.rest bytes «at»
+        let valid1 ← ascii.ipv4 s
+        let groups1 ← lift (core.num.Usize.saturating_add groups 2#usize)
+        let at1 := Slice.len bytes
+        ascii.ipv6_loop0 bytes compressed groups1 valid1 at1
+    else ok (compressed, groups, valid)
+  else ok (compressed, groups, valid)
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::ipv6]:
+    Source: 'codec/src/ascii.rs', lines 207:0-249:1 -/
+def ascii.ipv6 (bytes : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty bytes
+  let o ← core.slice.Slice.first bytes
+  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+  let b1 ←
+    core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU8 o1
+      (some 58#u8)
+  let (compressed, «at») ←
+    if b1
+    then
+      do
+      let o2 ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 1#usize
+      let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+      let b2 ←
+        core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU8
+          o3 (some 58#u8)
+      let i ← if b2
+                then ok 2#usize
+                else ok 0#usize
+      ok (b2, i)
+    else ok (false, 0#usize)
+  let (compressed1, groups, valid) ←
+    ascii.ipv6_loop0 bytes compressed 0#usize (¬ b) «at»
+  if valid
+  then if compressed1
+       then ok (groups < 8#usize)
+       else ok (groups = 8#usize)
+  else ok false
+
+/-- [fictionet_codec::ascii::ipvfuture]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 255:4-262:5 -/
+@[rust_loop]
+def ascii.ipvfuture_loop0
+  (bytes : Slice Std.U8) (valid : Bool) («at» : Std.Usize) (dotted : Bool) :
+  Result (Bool × Std.Usize × Bool)
+  := do
+  if valid
+  then
+    if dotted
+    then ok (valid, «at», dotted)
+    else
+      let i := Slice.len bytes
+      if «at» < i
+      then
+        let o ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            bytes «at»
+        let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+        let (valid1, dotted1) ←
+          match o1 with
+          | none => ok (false, dotted)
+          | some byte =>
+            match byte with
+            | 46#uscalar => ok (valid, true)
+            | _ =>
+              do
+              let o2 ← ascii.hex_value byte
+              let valid2 := core.option.Option.is_some o2
+              ok (valid2, dotted)
+        let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+        ascii.ipvfuture_loop0 bytes valid1 at1 dotted1
+      else ok (valid, «at», dotted)
+  else ok (valid, «at», dotted)
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::ipvfuture]: loop 1:
+    Source: 'codec/src/ascii.rs', lines 266:4-272:5 -/
+@[rust_loop]
+def ascii.ipvfuture_loop1
+  (bytes : Slice Std.U8) (valid : Bool) («at» : Std.Usize) :
+  Result Bool
+  := do
+  if valid
+  then
+    let i := Slice.len bytes
+    if «at» < i
+    then
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes «at»
+      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+      let valid1 ←
+        match o1 with
+        | none => ok false
+        | some byte =>
+          do
+          let b ← ascii.is_uri_reg_name_char byte
+          if b
+          then ok true
+          else ok (byte = 58#u8)
+      let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+      ascii.ipvfuture_loop1 bytes valid1 at1
+    else ok valid
+  else ok valid
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::ipvfuture]:
+    Source: 'codec/src/ascii.rs', lines 251:0-274:1 -/
+def ascii.ipvfuture (bytes : Slice Std.U8) : Result Bool := do
+  let (valid, «at», dotted) ←
+    ascii.ipvfuture_loop0 bytes true 0#usize false
+  if valid
+  then
+    if dotted
+    then
+      if «at» <= 1#usize
+      then ok false
+      else
+        let i := Slice.len bytes
+        if «at» >= i
+        then ok false
+        else ascii.ipvfuture_loop1 bytes valid «at»
+    else ok false
+  else ok false
+
+/-- [fictionet_codec::ascii::is_uri_ip_literal]:
+    Source: 'codec/src/ascii.rs', lines 276:0-283:1
+    Visibility: public -/
+def ascii.is_uri_ip_literal (text : Str) : Result Bool := do
+  let bytes ← core.str.Str.as_bytes text
+  let o ← core.slice.Slice.first bytes
+  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+  let b ←
+    match o1 with
+    | none => ok false
+    | some i =>
+      match i with
+      | 118#uscalar => ok true
+      | 86#uscalar => ok true
+      | _ => ok false
+  if b
+  then let s ← parse.rest bytes 1#usize
+       ascii.ipvfuture s
+  else ascii.ipv6 bytes
+
+/-- [fictionet_codec::ascii::PercentDecode]
+    Source: 'codec/src/ascii.rs', lines 286:0-289:1
+    Visibility: public -/
+structure ascii.PercentDecode where
+  rest : Slice Std.U8
+  plus_is_space : Bool
+
+/-- [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::PercentDecode<'a>}::clone]:
+    Source: 'codec/src/ascii.rs', lines 285:9-285:14
+    Visibility: public -/
+def ascii.PercentDecode.Insts.CoreCloneClone.clone
+  (self : ascii.PercentDecode) : Result ascii.PercentDecode := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::PercentDecode<'a>}]
+    Source: 'codec/src/ascii.rs', lines 285:9-285:14 -/
+@[reducible]
+def ascii.PercentDecode.Insts.CoreCloneClone : core.clone.Clone
+  ascii.PercentDecode := {
+  clone := ascii.PercentDecode.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::Copy for fictionet_codec::ascii::PercentDecode<'a>}]
+    Source: 'codec/src/ascii.rs', lines 285:16-285:20 -/
+@[reducible]
+def ascii.PercentDecode.Insts.CoreMarkerCopy : core.marker.Copy
+  ascii.PercentDecode := {
+  cloneInst := ascii.PercentDecode.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::PercentDecode<'a>}::fmt]:
+    Source: 'codec/src/ascii.rs', lines 285:22-285:27
+    Visibility: public -/
+def ascii.PercentDecode.Insts.CoreFmtDebug.fmt
+  (self : ascii.PercentDecode) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
+      self.rest
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.plus_is_space
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PercentDecode")
+    (toStr "rest") dyn (toStr "plus_is_space") dyn1
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::PercentDecode<'a>}]
+    Source: 'codec/src/ascii.rs', lines 285:22-285:27 -/
+@[reducible]
+def ascii.PercentDecode.Insts.CoreFmtDebug : core.fmt.Debug ascii.PercentDecode
+  := {
+  fmt := ascii.PercentDecode.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::lenient]:
+    Source: 'codec/src/ascii.rs', lines 292:4-297:5
+    Visibility: public -/
+def ascii.PercentDecode.lenient
+  (bytes : Slice Std.U8) (plus_is_space : Bool) :
+  Result ascii.PercentDecode
+  := do
+  ok { rest := bytes, plus_is_space }
+
+/-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}]
+    Source: 'codec/src/ascii.rs', lines 299:37-299:45 -/
+@[reducible]
+def ascii.PercentDecode.strict.closure := Unit
+
+/-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{impl core::ops::function::Fn<(u8,), bool> for fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}<'a, '_1>}::call]:
+    Source: 'codec/src/ascii.rs', lines 299:37-299:45 -/
+def ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
+  (c : ascii.PercentDecode.strict.closure) (tupled_args : Std.U8) :
+  Result Bool
+  := do
+  ok true
+
+/-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{impl core::ops::function::FnMut<(u8,), bool> for fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}<'a, '_1>}::call_mut]:
+    Source: 'codec/src/ascii.rs', lines 299:37-299:45 -/
+def
+  ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool.call_mut
+  (state : ascii.PercentDecode.strict.closure) (args : Std.U8) :
+  Result (Bool × ascii.PercentDecode.strict.closure)
+  := do
+  let b ←
+    ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
+      () args
+  ok (b, ())
+
+/-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}<'a, '_1>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 299:37-299:45 -/
+def
+  ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
+  (c : ascii.PercentDecode.strict.closure) (i : Std.U8) : Result Bool := do
+  let (b, _) ←
+    ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool.call_mut
+      () i
+  ok b
+
+/-- Trait implementation: [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}<'a, '_1>}]
+    Source: 'codec/src/ascii.rs', lines 299:37-299:45 -/
+@[reducible]
+def ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool :
+  core.ops.function.FnOnce ascii.PercentDecode.strict.closure Std.U8 Bool := {
+  call_once :=
+    ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{impl core::ops::function::FnMut<(u8,), bool> for fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}<'a, '_1>}]
+    Source: 'codec/src/ascii.rs', lines 299:37-299:45 -/
+@[reducible]
+def ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool :
+  core.ops.function.FnMut ascii.PercentDecode.strict.closure Std.U8 Bool := {
+  FnOnceInst :=
+    ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool
+  call_mut :=
+    ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool.call_mut
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{impl core::ops::function::Fn<(u8,), bool> for fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}<'a, '_1>}]
+    Source: 'codec/src/ascii.rs', lines 299:37-299:45 -/
+@[reducible]
+def ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnTupleU8Bool :
+  core.ops.function.Fn ascii.PercentDecode.strict.closure Std.U8 Bool := {
+  FnMutInst :=
+    ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool
+  call :=
+    ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
+}
+
+/-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict]:
+    Source: 'codec/src/ascii.rs', lines 298:4-304:5
+    Visibility: public -/
+def ascii.PercentDecode.strict
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result ascii.PercentDecode ascii.BadEscape)
+  := do
+  let b ←
+    ascii.is_percent_encoded
+      ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnTupleU8Bool
+      bytes ()
+  if b
+  then
+    let pd ← ascii.PercentDecode.lenient bytes false
+    ok (core.result.Result.Ok pd)
+  else ok (core.result.Result.Err ())
+
+/-- Trait declaration: [fictionet_codec::emit::Emit]
+    Source: 'codec/src/emit.rs', lines 15:0-20:1
+    Visibility: public -/
+structure emit.Emit (Self : Type _) where
+  emit : Self → Slice Std.U8 → Result ((Std.Usize × Bool) × Self ×
+    (Slice Std.U8))
+
+/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure#1}]
+    Source: 'codec/src/ascii.rs', lines 316:61-316:77 -/
+@[reducible]
+def ascii.EmitPercentDecode.emit.closure_1 := Unit
+
+/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure#1}<'_0, '_1>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 316:61-316:77 -/
+def
+  ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
+  (c : ascii.EmitPercentDecode.emit.closure_1) (tupled_args : Std.U8) :
+  Result (Option Std.U8)
+  := do
+  ascii.hex_value tupled_args
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure#1}<'_0, '_1>}]
+    Source: 'codec/src/ascii.rs', lines 316:61-316:77 -/
+@[reducible]
+def
+  ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
+  : core.ops.function.FnOnce ascii.EmitPercentDecode.emit.closure_1 Std.U8
+  (Option Std.U8) := {
+  call_once :=
+    ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
+}
+
+/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure}]
+    Source: 'codec/src/ascii.rs', lines 315:62-315:78 -/
+@[reducible]
+def ascii.EmitPercentDecode.emit.closure := Unit
+
+/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure}<'_0, '_1>}::call_once]:
+    Source: 'codec/src/ascii.rs', lines 315:62-315:78 -/
+def
+  ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
+  (c : ascii.EmitPercentDecode.emit.closure) (tupled_args : Std.U8) :
+  Result (Option Std.U8)
+  := do
+  ascii.hex_value tupled_args
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure}<'_0, '_1>}]
+    Source: 'codec/src/ascii.rs', lines 315:62-315:78 -/
+@[reducible]
+def
+  ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
+  : core.ops.function.FnOnce ascii.EmitPercentDecode.emit.closure Std.U8
+  (Option Std.U8) := {
+  call_once :=
+    ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
+}
+
+/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 310:8-336:9
+    Visibility: public -/
+@[rust_loop]
+def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit_loop
+  (s : Slice Std.U8) (b : Bool) (out : Slice Std.U8) (written : Std.Usize) :
+  Result ((Slice Std.U8) × (Slice Std.U8) × Std.Usize)
+  := do
+  let i := Slice.len out
+  if written < i
+  then
+    let b1 ← core.slice.Slice.is_empty s
+    if b1
+    then ok (s, out, written)
+    else
+      let o ← core.slice.Slice.first s
+      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+      match o1 with
+      | none => ok (s, out, written)
+      | some first =>
+        let (byte, used) ←
+          if first = 37#u8
+          then
+            do
+            let o2 ←
+              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                Std.U8) s 1#usize
+            let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+            let high ←
+              core.option.Option.and_then
+                ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
+                o3 ()
+            let o4 ←
+              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                Std.U8) s 2#usize
+            let o5 ← core.option.OptionShared0T.copied core.marker.CopyU8 o4
+            let low ←
+              core.option.Option.and_then
+                ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
+                o5 ()
+            match high with
+            | none => ok (37#u8, 1#usize)
+            | some high1 =>
+              match low with
+              | none => ok (37#u8, 1#usize)
+              | some low1 =>
+                let i1 ← high1 <<< 4#i32
+                let i2 ← lift (i1 ||| low1)
+                ok (i2, 3#usize)
+          else
+            do
+            let i1 ←
+              if first = 43#u8
+              then if b
+                   then ok 32#u8
+                   else ok first
+              else ok first
+            ok (i1, 1#usize)
+        let (o2, get_mut_back) ←
+          core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+            Std.U8) out written
+        let out1 ←
+          match o2 with
+          | none => ok (get_mut_back none)
+          | some _ => ok (get_mut_back (some byte))
+        let s1 ← parse.rest s used
+        let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
+        ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit_loop s1 b out1
+          written1
+  else ok (s, out, written)
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit]:
+    Source: 'codec/src/ascii.rs', lines 308:4-338:5
+    Visibility: public -/
+def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit
+  (self : ascii.PercentDecode) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × ascii.PercentDecode × (Slice Std.U8))
+  := do
+  let (s, out1, written) ←
+    ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit_loop self.rest
+      self.plus_is_space out 0#usize
+  let b ← core.slice.Slice.is_empty s
+  ok ((written, b), { self with rest := s }, out1)
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}]
+    Source: 'codec/src/ascii.rs', lines 307:0-339:1 -/
+@[reducible]
+def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit : emit.Emit
+  ascii.PercentDecode := {
+  emit := ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit
+}
+
+/-- Trait declaration: [fictionet_codec::ascii::Class]
+    Source: 'codec/src/ascii.rs', lines 391:0-396:1
+    Visibility: public -/
+structure ascii.Class (Self : Type _) where
+  has : Std.U8 → Result Bool
+
+/-- [fictionet_codec::ascii::in_class]:
+    Source: 'codec/src/ascii.rs', lines 400:0-405:1 -/
+def ascii.in_class
+  {C : Type _} (ClassInst : ascii.Class C) (byte : Option Std.U8) :
+  Result Bool
+  := do
+  match byte with
+  | none => ok false
+  | some byte1 => ClassInst.has byte1
+
+/-- [fictionet_codec::ascii::WIDE]
+    Source: 'codec/src/ascii.rs', lines 408:0-408:23 -/
+@[global_simps, irreducible] def ascii.WIDE : Std.Usize := 64#usize
+
+/-- [fictionet_codec::ascii::wide]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 425:12-427:13 -/
+@[rust_loop]
+def ascii.wide_loop
+  {C : Type _} (ClassInst : ascii.Class C) (window : Array Std.U8 64#usize)
+  (i : Std.Usize) :
+  Result Std.Usize
+  := do
+  let s ← lift (Array.to_slice window)
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s i
+  let b ← ascii.in_class ClassInst o
+  if b
+  then
+    let i1 ← lift (core.num.Usize.wrapping_add i 1#usize)
+    ascii.wide_loop ClassInst window i1
+  else ok i
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::wide]:
+    Source: 'codec/src/ascii.rs', lines 415:0-432:1 -/
+def ascii.wide
+  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
+  («from» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let o ← lift (Usize.checked_add «from» ascii.WIDE)
+  let part ←
+    match o with
+    | none => ok none
+    | some «end» =>
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+        bytes { start := «from», «end» }
+  match part with
+  | none => ok none
+  | some part1 =>
+    let window := Array.repeat 64#usize 0#u8
+    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut window)
+    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s part1
+    let window1 := to_slice_mut_back s1
+    let i ← ascii.wide_loop ClassInst window1 0#usize
+    ok (some i)
+
+/-- [fictionet_codec::ascii::leading]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 440:4-450:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.leading_loop0
+  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
+  (n : Std.Usize) (whole : Bool) (found : Bool) :
+  Result (Std.Usize × Bool)
+  := do
+  if whole
+  then
+    let o ← ascii.wide ClassInst bytes n
+    match o with
+    | none => ascii.leading_loop0 ClassInst bytes n false found
+    | some count =>
+      let n1 ← lift (core.num.Usize.wrapping_add n count)
+      if count = ascii.WIDE
+      then ascii.leading_loop0 ClassInst bytes n1 true found
+      else ascii.leading_loop0 ClassInst bytes n1 false true
+  else ok (n, found)
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::leading]: loop 1:
+    Source: 'codec/src/ascii.rs', lines 452:4-457:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.leading_loop1
+  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
+  (n : Std.Usize) (going : Bool) :
+  Result Std.Usize
+  := do
+  if going
+  then
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+        n
+    let going1 ← ascii.in_class ClassInst o
+    if going1
+    then
+      let n1 ← lift (core.num.Usize.wrapping_add n 1#usize)
+      ascii.leading_loop1 ClassInst bytes n1 going1
+    else ascii.leading_loop1 ClassInst bytes n going1
+  else ok n
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::leading]:
+    Source: 'codec/src/ascii.rs', lines 436:0-459:1
+    Visibility: public -/
+def ascii.leading
+  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8) :
+  Result Std.Usize
+  := do
+  let (n, found) ← ascii.leading_loop0 ClassInst bytes 0#usize true false
+  ascii.leading_loop1 ClassInst bytes n (¬ found)
+
+/-- [fictionet_codec::ascii::leading_short]: loop 0:
+    Source: 'codec/src/ascii.rs', lines 467:4-472:5
+    Visibility: public -/
+@[rust_loop]
+def ascii.leading_short_loop
+  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
+  (n : Std.Usize) (going : Bool) :
+  Result Std.Usize
+  := do
+  if going
+  then
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+        n
+    let going1 ← ascii.in_class ClassInst o
+    if going1
+    then
+      let n1 ← lift (core.num.Usize.wrapping_add n 1#usize)
+      ascii.leading_short_loop ClassInst bytes n1 going1
+    else ascii.leading_short_loop ClassInst bytes n going1
+  else ok n
+partial_fixpoint
+
+/-- [fictionet_codec::ascii::leading_short]:
+    Source: 'codec/src/ascii.rs', lines 464:0-474:1
+    Visibility: public -/
+@[reducible]
+def ascii.leading_short
+  {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8) :
+  Result Std.Usize
+  := do
+  ascii.leading_short_loop ClassInst bytes 0#usize true
+
+/-- [fictionet_codec::ascii::Token]
+    Source: 'codec/src/ascii.rs', lines 478:0-478:17
+    Visibility: public -/
+@[reducible]
+def ascii.Token := Unit
+
+/-- [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::Token}::clone]:
+    Source: 'codec/src/ascii.rs', lines 477:9-477:14
+    Visibility: public -/
+def ascii.Token.Insts.CoreCloneClone.clone
+  (self : ascii.Token) : Result ascii.Token := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::Token}]
+    Source: 'codec/src/ascii.rs', lines 477:9-477:14 -/
+@[reducible]
+def ascii.Token.Insts.CoreCloneClone : core.clone.Clone ascii.Token := {
+  clone := ascii.Token.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::Copy for fictionet_codec::ascii::Token}]
+    Source: 'codec/src/ascii.rs', lines 477:16-477:20 -/
+@[reducible]
+def ascii.Token.Insts.CoreMarkerCopy : core.marker.Copy ascii.Token := {
+  cloneInst := ascii.Token.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::Token}::fmt]:
+    Source: 'codec/src/ascii.rs', lines 477:22-477:27
+    Visibility: public -/
+def ascii.Token.Insts.CoreFmtDebug.fmt
+  (self : ascii.Token) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "Token")
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::Token}]
+    Source: 'codec/src/ascii.rs', lines 477:22-477:27 -/
+@[reducible]
+def ascii.Token.Insts.CoreFmtDebug : core.fmt.Debug ascii.Token := {
+  fmt := ascii.Token.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::ascii::{impl fictionet_codec::ascii::Class for fictionet_codec::ascii::Token}::has]:
+    Source: 'codec/src/ascii.rs', lines 481:4-483:5
+    Visibility: public -/
+def ascii.Token.Insts.Fictionet_codecAsciiClass.has
+  (byte : Std.U8) : Result Bool := do
+  ascii.is_tchar byte
+
+/-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::ascii::Class for fictionet_codec::ascii::Token}]
+    Source: 'codec/src/ascii.rs', lines 479:0-484:1 -/
+@[reducible]
+def ascii.Token.Insts.Fictionet_codecAsciiClass : ascii.Class ascii.Token := {
+  has := ascii.Token.Insts.Fictionet_codecAsciiClass.has
+}
+
+/-- [fictionet_codec::base64::NotBase64]
+    Source: 'codec/src/base64.rs', lines 6:0-6:21
+    Visibility: public -/
+@[reducible]
+def base64.NotBase64 := Unit
+
+/-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::NotBase64}::clone]:
+    Source: 'codec/src/base64.rs', lines 5:9-5:14
+    Visibility: public -/
+def base64.NotBase64.Insts.CoreCloneClone.clone
+  (self : base64.NotBase64) : Result base64.NotBase64 := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::NotBase64}]
+    Source: 'codec/src/base64.rs', lines 5:9-5:14 -/
+@[reducible]
+def base64.NotBase64.Insts.CoreCloneClone : core.clone.Clone base64.NotBase64
+  := {
+  clone := base64.NotBase64.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::NotBase64}]
+    Source: 'codec/src/base64.rs', lines 5:16-5:20 -/
+@[reducible]
+def base64.NotBase64.Insts.CoreMarkerCopy : core.marker.Copy base64.NotBase64
+  := {
+  cloneInst := base64.NotBase64.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::NotBase64}::fmt]:
+    Source: 'codec/src/base64.rs', lines 5:22-5:27
+    Visibility: public -/
+def base64.NotBase64.Insts.CoreFmtDebug.fmt
+  (self : base64.NotBase64) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "NotBase64")
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::NotBase64}]
+    Source: 'codec/src/base64.rs', lines 5:22-5:27 -/
+@[reducible]
+def base64.NotBase64.Insts.CoreFmtDebug : core.fmt.Debug base64.NotBase64 := {
+  fmt := base64.NotBase64.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::marker::StructuralPartialEq for fictionet_codec::base64::NotBase64}]
+    Source: 'codec/src/base64.rs', lines 5:29-5:38 -/
+@[reducible]
+def base64.NotBase64.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq base64.NotBase64 := {
+}
+
+/-- [fictionet_codec::base64::{impl core::cmp::PartialEq<fictionet_codec::base64::NotBase64> for fictionet_codec::base64::NotBase64}::eq]:
+    Source: 'codec/src/base64.rs', lines 5:29-5:38
+    Visibility: public -/
+def base64.NotBase64.Insts.CoreCmpPartialEqNotBase64.eq
+  (self : base64.NotBase64) (other : base64.NotBase64) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::cmp::PartialEq<fictionet_codec::base64::NotBase64> for fictionet_codec::base64::NotBase64}]
+    Source: 'codec/src/base64.rs', lines 5:29-5:38 -/
+@[reducible]
+impl_def base64.NotBase64.Insts.CoreCmpPartialEqNotBase64 : core.cmp.PartialEq
+  base64.NotBase64 base64.NotBase64 := {
+  eq := base64.NotBase64.Insts.CoreCmpPartialEqNotBase64.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    base64.NotBase64.Insts.CoreCmpPartialEqNotBase64
+}
+
+/-- [fictionet_codec::base64::{impl core::cmp::Eq for fictionet_codec::base64::NotBase64}::assert_fields_are_eq]:
+    Source: 'codec/src/base64.rs', lines 5:40-5:42
+    Visibility: public -/
+def base64.NotBase64.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : base64.NotBase64) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::cmp::Eq for fictionet_codec::base64::NotBase64}]
+    Source: 'codec/src/base64.rs', lines 5:40-5:42 -/
+@[reducible]
+def base64.NotBase64.Insts.CoreCmpEq : core.cmp.Eq base64.NotBase64 := {
+  partialEqInst := base64.NotBase64.Insts.CoreCmpPartialEqNotBase64
+  assert_fields_are_eq := base64.NotBase64.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::base64::digit]:
+    Source: 'codec/src/base64.rs', lines 9:0-18:1
+    Visibility: public -/
+def base64.digit (c : Std.U8) : Result (Option Std.U8) := do
+  if 65#u8 <= c
+  then
+    if c <= 90#u8
+    then let i ← lift (core.num.U8.wrapping_sub c 65#u8)
+         ok (some i)
+    else
+      if 97#u8 <= c
+      then
+        if c <= 122#u8
+        then
+          let i ← lift (core.num.U8.wrapping_sub c 97#u8)
+          let i1 ← lift (core.num.U8.wrapping_add i 26#u8)
+          ok (some i1)
+        else
+          if 48#u8 <= c
+          then
+            if c <= 57#u8
+            then
+              let i ← lift (core.num.U8.wrapping_sub c 48#u8)
+              let i1 ← lift (core.num.U8.wrapping_add i 52#u8)
+              ok (some i1)
+            else
+              match c with
+              | 43#uscalar => ok (some 62#u8)
+              | 47#uscalar => ok (some 63#u8)
+              | _ => ok none
+          else
+            match c with
+            | 43#uscalar => ok (some 62#u8)
+            | 47#uscalar => ok (some 63#u8)
+            | _ => ok none
+      else
+        if 48#u8 <= c
+        then
+          if c <= 57#u8
+          then
+            let i ← lift (core.num.U8.wrapping_sub c 48#u8)
+            let i1 ← lift (core.num.U8.wrapping_add i 52#u8)
+            ok (some i1)
+          else
+            match c with
+            | 43#uscalar => ok (some 62#u8)
+            | 47#uscalar => ok (some 63#u8)
+            | _ => ok none
+        else
+          match c with
+          | 43#uscalar => ok (some 62#u8)
+          | 47#uscalar => ok (some 63#u8)
+          | _ => ok none
+  else
+    if 97#u8 <= c
+    then
+      if c <= 122#u8
+      then
+        let i ← lift (core.num.U8.wrapping_sub c 97#u8)
+        let i1 ← lift (core.num.U8.wrapping_add i 26#u8)
+        ok (some i1)
+      else
+        if 48#u8 <= c
+        then
+          if c <= 57#u8
+          then
+            let i ← lift (core.num.U8.wrapping_sub c 48#u8)
+            let i1 ← lift (core.num.U8.wrapping_add i 52#u8)
+            ok (some i1)
+          else
+            match c with
+            | 43#uscalar => ok (some 62#u8)
+            | 47#uscalar => ok (some 63#u8)
+            | _ => ok none
+        else
+          match c with
+          | 43#uscalar => ok (some 62#u8)
+          | 47#uscalar => ok (some 63#u8)
+          | _ => ok none
+    else
+      if 48#u8 <= c
+      then
+        if c <= 57#u8
+        then
+          let i ← lift (core.num.U8.wrapping_sub c 48#u8)
+          let i1 ← lift (core.num.U8.wrapping_add i 52#u8)
+          ok (some i1)
+        else
+          match c with
+          | 43#uscalar => ok (some 62#u8)
+          | 47#uscalar => ok (some 63#u8)
+          | _ => ok none
+      else
+        match c with
+        | 43#uscalar => ok (some 62#u8)
+        | 47#uscalar => ok (some 63#u8)
+        | _ => ok none
+
+/-- [fictionet_codec::base64::symbol]:
+    Source: 'codec/src/base64.rs', lines 21:0-29:1
+    Visibility: public -/
+def base64.symbol (value : Std.U8) : Result Std.U8 := do
+  let v ← lift (value &&& 63#u8)
+  if 0#u8 <= v
+  then
+    if v <= 25#u8
+    then ok (core.num.U8.wrapping_add 65#u8 v)
+    else
+      if 26#u8 <= v
+      then
+        if v <= 51#u8
+        then
+          let i ← lift (core.num.U8.wrapping_sub v 26#u8)
+          ok (core.num.U8.wrapping_add 97#u8 i)
+        else
+          if 52#u8 <= v
+          then
+            if v <= 61#u8
+            then
+              let i ← lift (core.num.U8.wrapping_sub v 52#u8)
+              ok (core.num.U8.wrapping_add 48#u8 i)
+            else match v with
+                 | 62#uscalar => ok 43#u8
+                 | _ => ok 47#u8
+          else match v with
+               | 62#uscalar => ok 43#u8
+               | _ => ok 47#u8
+      else
+        if 52#u8 <= v
+        then
+          if v <= 61#u8
+          then
+            let i ← lift (core.num.U8.wrapping_sub v 52#u8)
+            ok (core.num.U8.wrapping_add 48#u8 i)
+          else match v with
+               | 62#uscalar => ok 43#u8
+               | _ => ok 47#u8
+        else match v with
+             | 62#uscalar => ok 43#u8
+             | _ => ok 47#u8
+  else
+    if 26#u8 <= v
+    then
+      if v <= 51#u8
+      then
+        let i ← lift (core.num.U8.wrapping_sub v 26#u8)
+        ok (core.num.U8.wrapping_add 97#u8 i)
+      else
+        if 52#u8 <= v
+        then
+          if v <= 61#u8
+          then
+            let i ← lift (core.num.U8.wrapping_sub v 52#u8)
+            ok (core.num.U8.wrapping_add 48#u8 i)
+          else match v with
+               | 62#uscalar => ok 43#u8
+               | _ => ok 47#u8
+        else match v with
+             | 62#uscalar => ok 43#u8
+             | _ => ok 47#u8
+    else
+      if 52#u8 <= v
+      then
+        if v <= 61#u8
+        then
+          let i ← lift (core.num.U8.wrapping_sub v 52#u8)
+          ok (core.num.U8.wrapping_add 48#u8 i)
+        else match v with
+             | 62#uscalar => ok 43#u8
+             | _ => ok 47#u8
+      else match v with
+           | 62#uscalar => ok 43#u8
+           | _ => ok 47#u8
+
+/-- [fictionet_codec::base64::Padding]
+    Source: 'codec/src/base64.rs', lines 32:0-36:1
+    Visibility: public -/
+@[discriminant isize]
+inductive base64.Padding where
+| Optional : base64.Padding
+| Required : base64.Padding
+| Canonical : base64.Padding
+
+/-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Padding}::clone]:
+    Source: 'codec/src/base64.rs', lines 31:9-31:14
+    Visibility: public -/
+def base64.Padding.Insts.CoreCloneClone.clone
+  (self : base64.Padding) : Result base64.Padding := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Padding}]
+    Source: 'codec/src/base64.rs', lines 31:9-31:14 -/
+@[reducible]
+def base64.Padding.Insts.CoreCloneClone : core.clone.Clone base64.Padding := {
+  clone := base64.Padding.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::Padding}]
+    Source: 'codec/src/base64.rs', lines 31:16-31:20 -/
+@[reducible]
+def base64.Padding.Insts.CoreMarkerCopy : core.marker.Copy base64.Padding := {
+  cloneInst := base64.Padding.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Padding}::fmt]:
+    Source: 'codec/src/base64.rs', lines 31:22-31:27
+    Visibility: public -/
+def base64.Padding.Insts.CoreFmtDebug.fmt
+  (self : base64.Padding) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | base64.Padding.Optional =>
+    core.fmt.Formatter.write_str f (toStr "Optional")
+  | base64.Padding.Required =>
+    core.fmt.Formatter.write_str f (toStr "Required")
+  | base64.Padding.Canonical =>
+    core.fmt.Formatter.write_str f (toStr "Canonical")
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Padding}]
+    Source: 'codec/src/base64.rs', lines 31:22-31:27 -/
+@[reducible]
+def base64.Padding.Insts.CoreFmtDebug : core.fmt.Debug base64.Padding := {
+  fmt := base64.Padding.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::marker::StructuralPartialEq for fictionet_codec::base64::Padding}]
+    Source: 'codec/src/base64.rs', lines 31:29-31:38 -/
+@[reducible]
+def base64.Padding.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq base64.Padding := {
+}
+
+/-- [fictionet_codec::base64::{impl core::cmp::PartialEq<fictionet_codec::base64::Padding> for fictionet_codec::base64::Padding}::eq]:
+    Source: 'codec/src/base64.rs', lines 31:29-31:38
+    Visibility: public -/
+def base64.Padding.Insts.CoreCmpPartialEqPadding.eq
+  (self : base64.Padding) (other : base64.Padding) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::cmp::PartialEq<fictionet_codec::base64::Padding> for fictionet_codec::base64::Padding}]
+    Source: 'codec/src/base64.rs', lines 31:29-31:38 -/
+@[reducible]
+impl_def base64.Padding.Insts.CoreCmpPartialEqPadding : core.cmp.PartialEq
+  base64.Padding base64.Padding := {
+  eq := base64.Padding.Insts.CoreCmpPartialEqPadding.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    base64.Padding.Insts.CoreCmpPartialEqPadding
+}
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::cmp::Eq for fictionet_codec::base64::Padding}]
+    Source: 'codec/src/base64.rs', lines 31:40-31:42 -/
+@[reducible]
+impl_def base64.Padding.Insts.CoreCmpEq : core.cmp.Eq base64.Padding := {
+  partialEqInst := base64.Padding.Insts.CoreCmpPartialEqPadding
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    base64.Padding.Insts.CoreCmpEq
+}
+
+/-- [fictionet_codec::base64::body]:
+    Source: 'codec/src/base64.rs', lines 38:0-50:1 -/
+def base64.body (text : Slice Std.U8) : Result (Slice Std.U8) := do
+  let «end» := Slice.len text
+  let o ← core.slice.Slice.last text
+  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+  let b ←
+    core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU8 o1
+      (some 61#u8)
+  let end1 ←
+    if b
+    then
+      do
+      let end2 ← lift (core.num.Usize.saturating_sub «end» 1#usize)
+      if end2 != 0#usize
+      then
+        let i ← lift (core.num.Usize.saturating_sub end2 1#usize)
+        let o2 ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            text i
+        let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+        let b1 ←
+          core.option.Option.Insts.CoreCmpPartialEqOption.eq
+            core.cmp.PartialEqU8 o3 (some 61#u8)
+        if b1
+        then ok (core.num.Usize.saturating_sub end2 1#usize)
+        else ok end2
+      else ok end2
+    else ok «end»
+  let o2 ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+      text { «end» := end1 }
+  match o2 with
+  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
+  | some body => ok body
+
+/-- [fictionet_codec::base64::is_valid]: loop 0:
+    Source: 'codec/src/base64.rs', lines 58:4-60:5
+    Visibility: public -/
+@[rust_loop]
+def base64.is_valid_loop
+  (iter : core.slice.iter.Iter Std.U8) (valid : Bool) : Result Bool := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok valid
+  | some c =>
+    if valid
+    then
+      let o1 ← base64.digit c
+      let valid1 := core.option.Option.is_some o1
+      base64.is_valid_loop iter1 valid1
+    else base64.is_valid_loop iter1 false
+partial_fixpoint
+
+/-- [fictionet_codec::base64::is_valid]:
+    Source: 'codec/src/base64.rs', lines 53:0-74:1
+    Visibility: public -/
+def base64.is_valid
+  (text : Slice Std.U8) (padding : base64.Padding) : Result Bool := do
+  let body ← base64.body text
+  let i := Slice.len body
+  let i1 := Slice.len text
+  let i2 := Slice.len body
+  let i3 ← i2 % 4#usize
+  let valid ←
+    if i3 != 1#usize
+    then
+      if i != i1
+      then let i4 := Slice.len text
+           core.num.Usize.is_multiple_of i4 4#usize
+      else
+        do
+        let b ←
+          core.cmp.PartialEq.ne.trait_default
+            base64.Padding.Insts.CoreCmpPartialEqPadding padding
+            base64.Padding.Optional
+        if b
+        then let i4 := Slice.len text
+             core.num.Usize.is_multiple_of i4 4#usize
+        else ok true
+    else ok false
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      body
+  let valid1 ← base64.is_valid_loop iter valid
+  let b ←
+    base64.Padding.Insts.CoreCmpPartialEqPadding.eq padding
+      base64.Padding.Canonical
+  if b
+  then
+    let i4 := Slice.len body
+    let i5 ← i4 % 4#usize
+    let unused ←
+      match i5.val with
+      | 2 => ok 15#u8
+      | 3 => ok 3#u8
+      | _ => ok 0#u8
+    let o ← core.slice.Slice.last body
+    match o with
+    | none => ok valid1
+    | some c =>
+      let o1 ← base64.digit c
+      match o1 with
+      | none => ok valid1
+      | some last =>
+        if valid1
+        then let i6 ← lift (last &&& unused)
+             ok (i6 = 0#u8)
+        else ok false
+  else ok valid1
+
+/-- [fictionet_codec::base64::Encode]
+    Source: 'codec/src/base64.rs', lines 77:0-81:1
+    Visibility: public -/
+structure base64.Encode where
+  rest : Slice Std.U8
+  group : Array Std.U8 4#usize
+  «at» : Std.U8
+
+/-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Encode<'a>}::clone]:
+    Source: 'codec/src/base64.rs', lines 76:9-76:14
+    Visibility: public -/
+def base64.Encode.Insts.CoreCloneClone.clone
+  (self : base64.Encode) : Result base64.Encode := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Encode<'a>}]
+    Source: 'codec/src/base64.rs', lines 76:9-76:14 -/
+@[reducible]
+def base64.Encode.Insts.CoreCloneClone : core.clone.Clone base64.Encode := {
+  clone := base64.Encode.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::Encode<'a>}]
+    Source: 'codec/src/base64.rs', lines 76:16-76:20 -/
+@[reducible]
+def base64.Encode.Insts.CoreMarkerCopy : core.marker.Copy base64.Encode := {
+  cloneInst := base64.Encode.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Encode<'a>}::fmt]:
+    Source: 'codec/src/base64.rs', lines 76:22-76:27
+    Visibility: public -/
+def base64.Encode.Insts.CoreFmtDebug.fmt
+  (self : base64.Encode) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
+      self.rest
+  let dyn1 :=
+    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.group
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.at
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Encode") (toStr
+    "rest") dyn (toStr "group") dyn1 (toStr "at") dyn2
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Encode<'a>}]
+    Source: 'codec/src/base64.rs', lines 76:22-76:27 -/
+@[reducible]
+def base64.Encode.Insts.CoreFmtDebug : core.fmt.Debug base64.Encode := {
+  fmt := base64.Encode.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::base64::{fictionet_codec::base64::Encode<'a>}::new]:
+    Source: 'codec/src/base64.rs', lines 84:4-90:5
+    Visibility: public -/
+def base64.Encode.new (data : Slice Std.U8) : Result base64.Encode := do
+  let a := Array.repeat 4#usize 0#u8
+  ok { rest := data, group := a, «at» := 4#u8 }
+
+/-- [fictionet_codec::base64::{fictionet_codec::base64::Encode<'a>}::encoded_len]:
+    Source: 'codec/src/base64.rs', lines 92:4-94:5
+    Visibility: public -/
+def base64.Encode.encoded_len
+  (len : Std.Usize) : Result (Option Std.Usize) := do
+  let i ← core.num.Usize.div_ceil len 3#usize
+  ok (Usize.checked_mul i 4#usize)
+
+/-- [fictionet_codec::base64::padded_byte]:
+    Source: 'codec/src/base64.rs', lines 135:0-140:1 -/
+def base64.padded_byte
+  (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «at»
+  match o with
+  | none => ok 0#u8
+  | some byte => ok byte
+
+/-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Encode<'_0>}::emit]: loop 0:
+    Source: 'codec/src/base64.rs', lines 101:8-130:9
+    Visibility: public -/
+@[rust_loop]
+def base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop
+  (s : Slice Std.U8) (a : Array Std.U8 4#usize) (i : Std.U8)
+  (out : Slice Std.U8) (written : Std.Usize) (exhausted : Bool) :
+  Result ((Slice Std.U8) × (Array Std.U8 4#usize) × Std.U8 × (Slice Std.U8)
+    × Std.Usize)
+  := do
+  let i1 := Slice.len out
+  if written < i1
+  then
+    if exhausted
+    then ok (s, a, i, out, written)
+    else
+      let (s1, a1, i2, exhausted1) ←
+        if i >= 4#u8
+        then
+          do
+          let o ← core.slice.Slice.first s
+          let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+          match o1 with
+          | none => ok (s, a, i, true)
+          | some a2 =>
+            let b ← base64.padded_byte s 1#usize
+            let c ← base64.padded_byte s 2#usize
+            let i3 := Slice.len s
+            let i4 ← lift (core.cmp.impls.OrdUsize.min i3 3#usize)
+            let digits ← lift (core.num.Usize.saturating_add i4 1#usize)
+            let third ←
+              if digits > 2#usize
+              then
+                do
+                let i5 ← b <<< 2#i32
+                let i6 ← c >>> 6#i32
+                let i7 ← lift (i5 ||| i6)
+                base64.symbol i7
+              else ok 61#u8
+            let fourth ←
+              if digits > 3#usize
+              then base64.symbol c
+              else ok 61#u8
+            let i5 ← a2 >>> 2#i32
+            let i6 ← base64.symbol i5
+            let i7 ← a2 <<< 4#i32
+            let i8 ← b >>> 4#i32
+            let i9 ← lift (i7 ||| i8)
+            let i10 ← base64.symbol i9
+            let i11 := Slice.len s
+            let i12 ← lift (core.cmp.impls.OrdUsize.min i11 3#usize)
+            let s2 ← parse.rest s i12
+            ok (s2, (Array.make 4#usize [ i6, i10, third, fourth ] : Array
+              Std.U8 4#usize), 0#u8, exhausted)
+        else ok (s, a, i, exhausted)
+      if exhausted1
+      then
+        base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop s1 a1 i2 out
+          written exhausted1
+      else
+        let s2 ← lift (Array.to_slice a1)
+        let i3 ← lift (core.convert.num.FromUsizeU8.from i2)
+        let o ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            s2 i3
+        match o with
+        | none =>
+          base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop s1 a1 i2 out
+            written exhausted1
+        | some _ =>
+          let (o1, get_mut_back) ←
+            core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+              Std.U8) out written
+          match o1 with
+          | none =>
+            let out1 := get_mut_back none
+            base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop s1 a1 i2 out1
+              written exhausted1
+          | some _ =>
+            let i4 ← lift (core.num.U8.saturating_add i2 1#u8)
+            let written1 ←
+              lift (core.num.Usize.saturating_add written 1#usize)
+            let out1 := get_mut_back o
+            base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop s1 a1 i4 out1
+              written1 exhausted1
+  else ok (s, a, i, out, written)
+partial_fixpoint
+
+/-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Encode<'_0>}::emit]:
+    Source: 'codec/src/base64.rs', lines 98:4-132:5
+    Visibility: public -/
+def base64.Encode.Insts.Fictionet_codecEmitEmit.emit
+  (self : base64.Encode) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × base64.Encode × (Slice Std.U8))
+  := do
+  let (s, a, i, out1, written) ←
+    base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop self.rest self.group
+      self.at out 0#usize false
+  if i >= 4#u8
+  then
+    let b ← core.slice.Slice.is_empty s
+    ok ((written, b), { rest := s, group := a, «at» := i }, out1)
+  else ok ((written, false), { rest := s, group := a, «at» := i }, out1)
+
+/-- Trait implementation: [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Encode<'_0>}]
+    Source: 'codec/src/base64.rs', lines 97:0-133:1 -/
+@[reducible]
+def base64.Encode.Insts.Fictionet_codecEmitEmit : emit.Emit base64.Encode := {
+  emit := base64.Encode.Insts.Fictionet_codecEmitEmit.emit
+}
+
+/-- [fictionet_codec::base64::Decode]
+    Source: 'codec/src/base64.rs', lines 143:0-148:1
+    Visibility: public -/
+structure base64.Decode where
+  rest : Slice Std.U8
+  bits : Std.U32
+  «have» : Std.U32
+  left : Std.Usize
+
+/-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Decode<'a>}::clone]:
+    Source: 'codec/src/base64.rs', lines 142:9-142:14
+    Visibility: public -/
+def base64.Decode.Insts.CoreCloneClone.clone
+  (self : base64.Decode) : Result base64.Decode := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Decode<'a>}]
+    Source: 'codec/src/base64.rs', lines 142:9-142:14 -/
+@[reducible]
+def base64.Decode.Insts.CoreCloneClone : core.clone.Clone base64.Decode := {
+  clone := base64.Decode.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::Decode<'a>}]
+    Source: 'codec/src/base64.rs', lines 142:16-142:20 -/
+@[reducible]
+def base64.Decode.Insts.CoreMarkerCopy : core.marker.Copy base64.Decode := {
+  cloneInst := base64.Decode.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Decode<'a>}::fmt]:
+    Source: 'codec/src/base64.rs', lines 142:22-142:27
+    Visibility: public -/
+def base64.Decode.Insts.CoreFmtDebug.fmt
+  (self : base64.Decode) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
+      self.rest
+  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.bits
+  let dyn2 := Dyn.mk _ core.fmt.DebugU32 self.have
+  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.left
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Decode") (toStr
+    "rest") dyn (toStr "bits") dyn1 (toStr "have") dyn2 (toStr "left") dyn3
+
+/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Decode<'a>}]
+    Source: 'codec/src/base64.rs', lines 142:22-142:27 -/
+@[reducible]
+def base64.Decode.Insts.CoreFmtDebug : core.fmt.Debug base64.Decode := {
+  fmt := base64.Decode.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::new]:
+    Source: 'codec/src/base64.rs', lines 151:4-169:5
+    Visibility: public -/
+def base64.Decode.new
+  (text : Slice Std.U8) (padding : base64.Padding) :
+  Result (core.result.Result base64.Decode base64.NotBase64)
+  := do
+  let b ← base64.is_valid text padding
+  if b
+  then
+    let s ← base64.body text
+    let digits := Slice.len s
+    let i ← digits / 4#usize
+    let i1 ← core.num.Usize.saturating_mul i 3#usize
+    let i2 ← digits % 4#usize
+    let i3 ←
+      match i2.val with
+      | 2 => ok 1#usize
+      | 3 => ok 2#usize
+      | _ => ok 0#usize
+    let left ← lift (core.num.Usize.saturating_add i1 i3)
+    ok (core.result.Result.Ok
+      { rest := text, bits := 0#u32, «have» := 0#u32, left })
+  else ok (core.result.Result.Err ())
+
+/-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::len]:
+    Source: 'codec/src/base64.rs', lines 171:4-173:5
+    Visibility: public -/
+def base64.Decode.len (self : base64.Decode) : Result Std.Usize := do
+  ok self.left
+
+/-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::is_empty]:
+    Source: 'codec/src/base64.rs', lines 175:4-177:5
+    Visibility: public -/
+def base64.Decode.is_empty (self : base64.Decode) : Result Bool := do
+  ok (self.left = 0#usize)
+
+/-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}::emit]: loop 0:
+    Source: 'codec/src/base64.rs', lines 184:8-204:9
+    Visibility: public -/
+@[rust_loop]
+def base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop
+  (s : Slice Std.U8) (i : Std.U32) (i1 : Std.U32) (i2 : Std.Usize)
+  (out : Slice Std.U8) (written : Std.Usize) (exhausted : Bool) :
+  Result ((Slice Std.U8) × Std.U32 × Std.U32 × Std.Usize × (Slice Std.U8)
+    × Std.Usize × Bool)
+  := do
+  let i3 := Slice.len out
+  if written < i3
+  then
+    if i2 != 0#usize
+    then
+      if exhausted
+      then ok (s, i, i1, i2, out, written, exhausted)
+      else
+        if i1 >= 8#u32
+        then
+          let i4 ← lift (core.num.U32.saturating_sub i1 8#u32)
+          let (o, get_mut_back) ←
+            core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+              Std.U8) out written
+          match o with
+          | none =>
+            let out1 := get_mut_back none
+            base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop s i i4 i2
+              out1 written exhausted
+          | some _ =>
+            let i5 ← lift (i4 &&& 7#u32)
+            let i6 ← i >>> i5
+            let slot ← lift (UScalar.cast .U8 i6)
+            let i7 ← lift (core.num.Usize.saturating_sub i2 1#usize)
+            let written1 ←
+              lift (core.num.Usize.saturating_add written 1#usize)
+            let out1 := get_mut_back (some slot)
+            base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop s i i4 i7
+              out1 written1 exhausted
+        else
+          let o ← core.slice.Slice.split_first s
+          match o with
+          | none =>
+            base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop s i i1 i2 out
+              written true
+          | some p =>
+            let (c, rest) := p
+            let o1 ← base64.digit c
+            match o1 with
+            | none =>
+              base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop rest i i1
+                i2 out written exhausted
+            | some value =>
+              let i4 ← i <<< 6#i32
+              let i5 ← lift (core.convert.num.FromU32U8.from value)
+              let i6 ← lift (i4 ||| i5)
+              let i7 ← lift (i6 &&& 4095#u32)
+              let i8 ← lift (core.num.U32.saturating_add i1 6#u32)
+              base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop rest i7 i8
+                i2 out written exhausted
+    else ok (s, i, i1, i2, out, written, exhausted)
+  else ok (s, i, i1, i2, out, written, exhausted)
+partial_fixpoint
+
+/-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}::emit]:
+    Source: 'codec/src/base64.rs', lines 181:4-206:5
+    Visibility: public -/
+def base64.Decode.Insts.Fictionet_codecEmitEmit.emit
+  (self : base64.Decode) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × base64.Decode × (Slice Std.U8))
+  := do
+  let (s, i, i1, i2, out1, written, exhausted) ←
+    base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop self.rest self.bits
+      self.have self.left out 0#usize false
+  if exhausted
+  then
+    ok ((written, true), { rest := s, bits := i, «have» := i1, left := i2 },
+      out1)
+  else
+    ok ((written, i2 = 0#usize),
+      { rest := s, bits := i, «have» := i1, left := i2 }, out1)
+
+/-- Trait implementation: [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}]
+    Source: 'codec/src/base64.rs', lines 180:0-207:1 -/
+@[reducible]
+def base64.Decode.Insts.Fictionet_codecEmitEmit : emit.Emit base64.Decode := {
+  emit := base64.Decode.Insts.Fictionet_codecEmitEmit.emit
+}
+
 /-- [fictionet_codec::ber::Extent]
-    Source: 'codec/src/ber.rs', lines 7:0-10:1
+    Source: 'codec/src/ber.rs', lines 8:0-11:1
     Visibility: public -/
 @[discriminant isize]
 inductive ber.Extent where
@@ -119,35 +3263,57 @@ inductive ber.Extent where
 | Indefinite : ber.Extent
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Extent}::clone]:
-    Source: 'codec/src/ber.rs', lines 6:9-6:14
+    Source: 'codec/src/ber.rs', lines 7:9-7:14
     Visibility: public -/
 def ber.Extent.Insts.CoreCloneClone.clone
   (self : ber.Extent) : Result ber.Extent := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Extent}]
-    Source: 'codec/src/ber.rs', lines 6:9-6:14 -/
+    Source: 'codec/src/ber.rs', lines 7:9-7:14 -/
 @[reducible]
 def ber.Extent.Insts.CoreCloneClone : core.clone.Clone ber.Extent := {
   clone := ber.Extent.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Extent}]
-    Source: 'codec/src/ber.rs', lines 6:16-6:20 -/
+    Source: 'codec/src/ber.rs', lines 7:16-7:20 -/
 @[reducible]
 def ber.Extent.Insts.CoreMarkerCopy : core.marker.Copy ber.Extent := {
   cloneInst := ber.Extent.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Extent}::fmt]:
+    Source: 'codec/src/ber.rs', lines 7:22-7:27
+    Visibility: public -/
+def ber.Extent.Insts.CoreFmtDebug.fmt
+  (self : ber.Extent) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | ber.Extent.Definite __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Definite") __self_01
+  | ber.Extent.Indefinite =>
+    core.fmt.Formatter.write_str f (toStr "Indefinite")
+
+/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Extent}]
+    Source: 'codec/src/ber.rs', lines 7:22-7:27 -/
+@[reducible]
+def ber.Extent.Insts.CoreFmtDebug : core.fmt.Debug ber.Extent := {
+  fmt := ber.Extent.Insts.CoreFmtDebug.fmt
+}
+
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::Extent}]
-    Source: 'codec/src/ber.rs', lines 6:29-6:38 -/
+    Source: 'codec/src/ber.rs', lines 7:29-7:38 -/
 @[reducible]
 def ber.Extent.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ber.Extent := {
 }
 
 /-- [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Extent> for fictionet_codec::ber::Extent}::eq]:
-    Source: 'codec/src/ber.rs', lines 6:29-6:38
+    Source: 'codec/src/ber.rs', lines 7:29-7:38
     Visibility: public -/
 def ber.Extent.Insts.CoreCmpPartialEqExtent.eq
   (self : ber.Extent) (other : ber.Extent) : Result Bool := do
@@ -165,22 +3331,24 @@ def ber.Extent.Insts.CoreCmpPartialEqExtent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Extent> for fictionet_codec::ber::Extent}]
-    Source: 'codec/src/ber.rs', lines 6:29-6:38 -/
+    Source: 'codec/src/ber.rs', lines 7:29-7:38 -/
 @[reducible]
-def ber.Extent.Insts.CoreCmpPartialEqExtent : core.cmp.PartialEq ber.Extent
-  ber.Extent := {
+impl_def ber.Extent.Insts.CoreCmpPartialEqExtent : core.cmp.PartialEq
+  ber.Extent ber.Extent := {
   eq := ber.Extent.Insts.CoreCmpPartialEqExtent.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ber.Extent.Insts.CoreCmpPartialEqExtent
 }
 
 /-- [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::Extent}::assert_fields_are_eq]:
-    Source: 'codec/src/ber.rs', lines 6:40-6:42
+    Source: 'codec/src/ber.rs', lines 7:40-7:42
     Visibility: public -/
 def ber.Extent.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ber.Extent) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::Extent}]
-    Source: 'codec/src/ber.rs', lines 6:40-6:42 -/
+    Source: 'codec/src/ber.rs', lines 7:40-7:42 -/
 @[reducible]
 def ber.Extent.Insts.CoreCmpEq : core.cmp.Eq ber.Extent := {
   partialEqInst := ber.Extent.Insts.CoreCmpPartialEqExtent
@@ -188,7 +3356,7 @@ def ber.Extent.Insts.CoreCmpEq : core.cmp.Eq ber.Extent := {
 }
 
 /-- [fictionet_codec::ber::LengthError]
-    Source: 'codec/src/ber.rs', lines 12:0-18:1
+    Source: 'codec/src/ber.rs', lines 13:0-19:1
     Visibility: public -/
 @[discriminant isize]
 inductive ber.LengthError where
@@ -199,14 +3367,14 @@ inductive ber.LengthError where
 | Cut : ber.LengthError
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::LengthError}::clone]:
-    Source: 'codec/src/ber.rs', lines 11:9-11:14
+    Source: 'codec/src/ber.rs', lines 12:9-12:14
     Visibility: public -/
 def ber.LengthError.Insts.CoreCloneClone.clone
   (self : ber.LengthError) : Result ber.LengthError := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::LengthError}]
-    Source: 'codec/src/ber.rs', lines 11:9-11:14 -/
+    Source: 'codec/src/ber.rs', lines 12:9-12:14 -/
 @[reducible]
 def ber.LengthError.Insts.CoreCloneClone : core.clone.Clone ber.LengthError
   := {
@@ -214,22 +3382,44 @@ def ber.LengthError.Insts.CoreCloneClone : core.clone.Clone ber.LengthError
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::LengthError}]
-    Source: 'codec/src/ber.rs', lines 11:16-11:20 -/
+    Source: 'codec/src/ber.rs', lines 12:16-12:20 -/
 @[reducible]
 def ber.LengthError.Insts.CoreMarkerCopy : core.marker.Copy ber.LengthError
   := {
   cloneInst := ber.LengthError.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::LengthError}::fmt]:
+    Source: 'codec/src/ber.rs', lines 12:22-12:27
+    Visibility: public -/
+def ber.LengthError.Insts.CoreFmtDebug.fmt
+  (self : ber.LengthError) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | ber.LengthError.Reserved =>
+    core.fmt.Formatter.write_str f (toStr "Reserved")
+  | ber.LengthError.Octets => core.fmt.Formatter.write_str f (toStr "Octets")
+  | ber.LengthError.Large => core.fmt.Formatter.write_str f (toStr "Large")
+  | ber.LengthError.Padded => core.fmt.Formatter.write_str f (toStr "Padded")
+  | ber.LengthError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::LengthError}]
+    Source: 'codec/src/ber.rs', lines 12:22-12:27 -/
+@[reducible]
+def ber.LengthError.Insts.CoreFmtDebug : core.fmt.Debug ber.LengthError := {
+  fmt := ber.LengthError.Insts.CoreFmtDebug.fmt
+}
+
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::LengthError}]
-    Source: 'codec/src/ber.rs', lines 11:29-11:38 -/
+    Source: 'codec/src/ber.rs', lines 12:29-12:38 -/
 @[reducible]
 def ber.LengthError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ber.LengthError := {
 }
 
 /-- [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::LengthError> for fictionet_codec::ber::LengthError}::eq]:
-    Source: 'codec/src/ber.rs', lines 11:29-11:38
+    Source: 'codec/src/ber.rs', lines 12:29-12:38
     Visibility: public -/
 def ber.LengthError.Insts.CoreCmpPartialEqLengthError.eq
   (self : ber.LengthError) (other : ber.LengthError) : Result Bool := do
@@ -238,15 +3428,17 @@ def ber.LengthError.Insts.CoreCmpPartialEqLengthError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::LengthError> for fictionet_codec::ber::LengthError}]
-    Source: 'codec/src/ber.rs', lines 11:29-11:38 -/
+    Source: 'codec/src/ber.rs', lines 12:29-12:38 -/
 @[reducible]
-def ber.LengthError.Insts.CoreCmpPartialEqLengthError : core.cmp.PartialEq
+impl_def ber.LengthError.Insts.CoreCmpPartialEqLengthError : core.cmp.PartialEq
   ber.LengthError ber.LengthError := {
   eq := ber.LengthError.Insts.CoreCmpPartialEqLengthError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ber.LengthError.Insts.CoreCmpPartialEqLengthError
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::LengthError}]
-    Source: 'codec/src/ber.rs', lines 11:40-11:42 -/
+    Source: 'codec/src/ber.rs', lines 12:40-12:42 -/
 @[reducible]
 impl_def ber.LengthError.Insts.CoreCmpEq : core.cmp.Eq ber.LengthError := {
   partialEqInst := ber.LengthError.Insts.CoreCmpPartialEqLengthError
@@ -263,7 +3455,7 @@ inductive parse.Fed (T : Type _) where
 | Last : T → parse.Fed T
 
 /-- [fictionet_codec::ber::Length]
-    Source: 'codec/src/ber.rs', lines 21:0-29:1
+    Source: 'codec/src/ber.rs', lines 22:0-30:1
     Visibility: public -/
 structure ber.Length where
   most_octets : Std.U8
@@ -275,28 +3467,88 @@ structure ber.Length where
   out : Option (core.result.Result (parse.Fed ber.Extent) ber.LengthError)
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Length}::clone]:
-    Source: 'codec/src/ber.rs', lines 20:9-20:14
+    Source: 'codec/src/ber.rs', lines 21:9-21:14
     Visibility: public -/
 def ber.Length.Insts.CoreCloneClone.clone
   (self : ber.Length) : Result ber.Length := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Length}]
-    Source: 'codec/src/ber.rs', lines 20:9-20:14 -/
+    Source: 'codec/src/ber.rs', lines 21:9-21:14 -/
 @[reducible]
 def ber.Length.Insts.CoreCloneClone : core.clone.Clone ber.Length := {
   clone := ber.Length.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Length}]
-    Source: 'codec/src/ber.rs', lines 20:16-20:20 -/
+    Source: 'codec/src/ber.rs', lines 21:16-21:20 -/
 @[reducible]
 def ber.Length.Insts.CoreMarkerCopy : core.marker.Copy ber.Length := {
   cloneInst := ber.Length.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Fed<T>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 9:22-9:27
+    Visibility: public -/
+def parse.Fed.Insts.CoreFmtDebug.fmt
+  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : parse.Fed T)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | parse.Fed.More __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "More") __self_01
+  | parse.Fed.Last __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Last") __self_01
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Fed<T>}]
+    Source: 'codec/src/parse.rs', lines 9:22-9:27 -/
+@[reducible]
+def parse.Fed.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (parse.Fed T) := {
+  fmt := parse.Fed.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Length}::fmt]:
+    Source: 'codec/src/ber.rs', lines 21:22-21:27
+    Visibility: public -/
+def ber.Length.Insts.CoreFmtDebug.fmt
+  (self : ber.Length) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.most_octets
+  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.shortest
+  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.left
+  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.first
+  let dyn4 := Dyn.mk _ core.fmt.DebugUsize self.value
+  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn6 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
+      ber.Extent.Insts.CoreFmtDebug) ber.LengthError.Insts.CoreFmtDebug)))
+      self.out
+  let values :=
+    Array.to_slice
+      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
+  let s ←
+    lift (Array.to_slice
+      (Array.make 7#usize [
+        toStr "most_octets", toStr "shortest", toStr "left", toStr "first",
+        toStr "value", toStr "given", toStr "out"
+        ]))
+  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Length") s values
+
+/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Length}]
+    Source: 'codec/src/ber.rs', lines 21:22-21:27 -/
+@[reducible]
+def ber.Length.Insts.CoreFmtDebug : core.fmt.Debug ber.Length := {
+  fmt := ber.Length.Insts.CoreFmtDebug.fmt
+}
+
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::new]:
-    Source: 'codec/src/ber.rs', lines 31:4-41:5
+    Source: 'codec/src/ber.rs', lines 32:4-42:5
     Visibility: public -/
 def ber.Length.new
   (most_octets : Std.U8) (shortest : Bool) : Result ber.Length := do
@@ -311,34 +3563,35 @@ def ber.Length.new
       out := none
     }
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::byte::{closure}]
-    Source: 'codec/src/ber.rs', lines 66:22-66:58 -/
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{closure}]
+    Source: 'codec/src/ber.rs', lines 67:22-67:58 -/
 @[reducible]
-def ber.Length.byte.closure := Std.U8
+def ber.Length.advance_byte.closure := Std.U8
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_codec::ber::{fictionet_codec::ber::Length}::byte::{closure}<'_0>}::call_once]:
-    Source: 'codec/src/ber.rs', lines 66:22-66:58 -/
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{closure}<'_0>}::call_once]:
+    Source: 'codec/src/ber.rs', lines 67:22-67:58 -/
 def
-  ber.Length.byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-  (c : ber.Length.byte.closure) (tupled_args : Std.Usize) :
+  ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
+  (c : ber.Length.advance_byte.closure) (tupled_args : Std.Usize) :
   Result (Option Std.Usize)
   := do
   let i ← lift (core.convert.num.FromUsizeU8.from c)
   ok (Usize.checked_add tupled_args i)
 
-/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Length}::byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_codec::ber::{fictionet_codec::ber::Length}::byte::{closure}<'_0>}]
-    Source: 'codec/src/ber.rs', lines 66:22-66:58 -/
+/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{closure}<'_0>}]
+    Source: 'codec/src/ber.rs', lines 67:22-67:58 -/
 @[reducible]
-def ber.Length.byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize :
-  core.ops.function.FnOnce ber.Length.byte.closure Std.Usize (Option Std.Usize)
-  := {
+def
+  ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
+  : core.ops.function.FnOnce ber.Length.advance_byte.closure Std.Usize (Option
+  Std.Usize) := {
   call_once :=
-    ber.Length.byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
+    ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
 }
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::byte]:
-    Source: 'codec/src/ber.rs', lines 42:4-76:5 -/
-def ber.Length.byte
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte]:
+    Source: 'codec/src/ber.rs', lines 43:4-77:5 -/
+def ber.Length.advance_byte
   (self : ber.Length) (byte : Std.U8) :
   Result ((core.result.Result (Option ber.Extent) ber.LengthError) ×
     ber.Length)
@@ -388,7 +3641,7 @@ def ber.Length.byte
           let o ← lift (Usize.checked_mul self.value 256#usize)
           let o1 ←
             core.option.Option.and_then
-              ber.Length.byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
+              ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
               o byte
           let r ← core.option.Option.ok_or o1 ber.LengthError.Large
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -422,7 +3675,7 @@ def ber.Length.byte
         let o ← lift (Usize.checked_mul self.value 256#usize)
         let o1 ←
           core.option.Option.and_then
-            ber.Length.byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
+            ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
             o byte
         let r ← core.option.Option.ok_or o1 ber.LengthError.Large
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -456,7 +3709,7 @@ def ber.Length.byte
       let o ← lift (Usize.checked_mul self.value 256#usize)
       let o1 ←
         core.option.Option.and_then
-          ber.Length.byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
+          ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
           o byte
       let r ← core.option.Option.ok_or o1 ber.LengthError.Large
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -487,75 +3740,145 @@ def ber.Length.byte
             residual
         ok (r1, { self with first := false })
 
-/-- [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Length}::step]: loop body 0:
-    Source: 'codec/src/ber.rs', lines 84:8-94:9
+/-- Trait declaration: [fictionet_codec::parse::Bytewise]
+    Source: 'codec/src/parse.rs', lines 43:0-53:1
     Visibility: public -/
-@[rust_loop_body]
-def ber.Length.Insts.Fictionet_coreSMU8.step_loop.body
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : ber.Length) (did : Bool) :
-  Result (ControlFlow (I × ber.Length × Bool) (ber.Length × I × Bool))
-  := do
-  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-  match o with
-  | none => ok (done (self, inputs1, did))
-  | some byte =>
-    let (r, self1) ← ber.Length.byte self byte
-    match r with
-    | core.result.Result.Ok o1 =>
-      match o1 with
-      | none => ok (cont (inputs1, self1, true))
-      | some value =>
-        ok (done
-          ({
-             self1
-               with
-               given := true,
-               out := (some (core.result.Result.Ok (parse.Fed.Last value)))
-           }, inputs1, true))
-    | core.result.Result.Err error =>
-      ok (done
-        ({
-           self1
-             with
-             given := true, out := (some (core.result.Result.Err error))
-         }, inputs1, true))
+structure parse.Bytewise (Self : Type _) where
+  full : Self → Result Bool
+  byte : Self → Std.U8 → Result Self
+  run : Self → Slice Std.U8 → Result (Std.Usize × Self)
 
-/-- [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Length}::step]: loop 0:
-    Source: 'codec/src/ber.rs', lines 84:8-94:9
+/-- [fictionet_codec::parse::Bytewise::run]:
+    Source: 'codec/src/parse.rs', lines 49:4-52:5
+    Visibility: public -/
+@[trait_default]
+def parse.Bytewise.run.default
+  {Self : Type _} (self : Self) (bytes : Slice Std.U8) :
+  Result (Std.Usize × Self)
+  := do
+  ok (0#usize, self)
+
+/-- [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Length}::full]:
+    Source: 'codec/src/ber.rs', lines 80:4-82:5
+    Visibility: public -/
+def ber.Length.Insts.Fictionet_codecParseBytewise.full
+  (self : ber.Length) : Result Bool := do
+  ok self.given
+
+/-- [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Length}::byte]:
+    Source: 'codec/src/ber.rs', lines 84:4-94:5
+    Visibility: public -/
+def ber.Length.Insts.Fictionet_codecParseBytewise.byte
+  (self : ber.Length) (byte : Std.U8) : Result ber.Length := do
+  let b ← ber.Length.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else
+    let (r, self1) ← ber.Length.advance_byte self byte
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none => ok self1
+      | some value =>
+        ok
+          {
+            self1
+              with
+              given := true,
+              out := (some (core.result.Result.Ok (parse.Fed.Last value)))
+          }
+    | core.result.Result.Err error =>
+      ok
+        {
+          self1
+            with
+            given := true, out := (some (core.result.Result.Err error))
+        }
+
+/-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Length}]
+    Source: 'codec/src/ber.rs', lines 79:0-95:1 -/
+@[reducible]
+def ber.Length.Insts.Fictionet_codecParseBytewise : parse.Bytewise ber.Length
+  := {
+  full := ber.Length.Insts.Fictionet_codecParseBytewise.full
+  byte := ber.Length.Insts.Fictionet_codecParseBytewise.byte
+  run := parse.Bytewise.run.default
+}
+
+/-- [fictionet_codec::parse::pull]: loop 0:
+    Source: 'codec/src/parse.rs', lines 60:4-79:5
     Visibility: public -/
 @[rust_loop]
-def ber.Length.Insts.Fictionet_coreSMU8.step_loop
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : ber.Length) (did : Bool) :
-  Result (ber.Length × I × Bool)
+def parse.pull_loop
+  {P : Type _} {I : Type _} (BytewiseInst : parse.Bytewise P)
+  (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8) (parser : P)
+  (inputs : I) (did : Bool) (going : Bool) :
+  Result (P × I × Bool)
   := do
-  loop
-    (fun (inputs1, self1, did1) =>
-      ber.Length.Insts.Fictionet_coreSMU8.step_loop.body
-      fictionet_coreSourceIU8Inst inputs1 self1 did1)
-    (inputs, self, did)
+  if going
+  then
+    let ready ← fictionet_coreSourceIU8Inst.ready inputs
+    let b ← core.slice.Slice.is_empty ready
+    let (parser1, inputs1, did1) ←
+      if b
+      then ok (parser, inputs, did)
+      else
+        do
+        let (taken, parser2) ← BytewiseInst.run parser ready
+        let inputs2 ← fictionet_coreSourceIU8Inst.skip inputs taken
+        let b1 ← if did
+                   then ok true
+                   else ok (taken != 0#usize)
+        ok (parser2, inputs2, b1)
+    let b1 ← BytewiseInst.full parser1
+    if b1
+    then
+      parse.pull_loop BytewiseInst fictionet_coreSourceIU8Inst parser1 inputs1
+        did1 false
+    else
+      let (o, inputs2) ← fictionet_coreSourceIU8Inst.next inputs1
+      match o with
+      | none =>
+        parse.pull_loop BytewiseInst fictionet_coreSourceIU8Inst parser1
+          inputs2 did1 false
+      | some byte =>
+        let parser2 ← BytewiseInst.byte parser1 byte
+        let b2 ← BytewiseInst.full parser2
+        parse.pull_loop BytewiseInst fictionet_coreSourceIU8Inst parser2
+          inputs2 true (¬ b2)
+  else ok (parser, inputs, did)
+partial_fixpoint
+
+/-- [fictionet_codec::parse::pull]:
+    Source: 'codec/src/parse.rs', lines 57:0-81:1
+    Visibility: public -/
+def parse.pull
+  {P : Type _} {I : Type _} (BytewiseInst : parse.Bytewise P)
+  (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8) (parser : P)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × P × I)
+  := do
+  let b ← BytewiseInst.full parser
+  let (parser1, inputs1, did) ←
+    parse.pull_loop BytewiseInst fictionet_coreSourceIU8Inst parser inputs
+      false (¬ b)
+  if did
+  then ok (some now, parser1, inputs1)
+  else ok (none, parser1, inputs1)
 
 /-- [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Length}::step]:
-    Source: 'codec/src/ber.rs', lines 79:4-96:5
+    Source: 'codec/src/ber.rs', lines 98:4-100:5
     Visibility: public -/
 def ber.Length.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
   (self : ber.Length) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × ber.Length × I)
   := do
-  if self.given
-  then ok (none, self, inputs)
-  else
-    let (self1, inputs1, did) ←
-      ber.Length.Insts.Fictionet_coreSMU8.step_loop fictionet_coreSourceIU8Inst
-        inputs self false
-    if did
-    then ok (some now, self1, inputs1)
-    else ok (none, self1, inputs1)
+  parse.pull ber.Length.Insts.Fictionet_codecParseBytewise
+    fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Length}]
-    Source: 'codec/src/ber.rs', lines 78:0-97:1 -/
+    Source: 'codec/src/ber.rs', lines 97:0-101:1 -/
 @[reducible]
 def ber.Length.Insts.Fictionet_coreSMU8 : fictionet_core.SM ber.Length Std.U8
   := {
@@ -565,7 +3888,7 @@ def ber.Length.Insts.Fictionet_coreSMU8 : fictionet_core.SM ber.Length Std.U8
 }
 
 /-- [fictionet_codec::ber::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::ber::Extent>, fictionet_codec::ber::LengthError>> for fictionet_codec::ber::Length}::next]:
-    Source: 'codec/src/ber.rs', lines 99:4-101:5
+    Source: 'codec/src/ber.rs', lines 103:4-105:5
     Visibility: public -/
 def ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError.next
   (self : ber.Length) :
@@ -576,16 +3899,20 @@ def ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::ber::Extent>, fictionet_codec::ber::LengthError>> for fictionet_codec::ber::Length}]
-    Source: 'codec/src/ber.rs', lines 98:0-102:1 -/
+    Source: 'codec/src/ber.rs', lines 102:0-106:1 -/
 @[reducible]
 def ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError :
   fictionet_core.Source ber.Length (core.result.Result (parse.Fed ber.Extent)
   ber.LengthError) := {
   next := ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError.next
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    ber.Extent) ber.LengthError)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    ber.Extent) ber.LengthError)
 }
 
 /-- [fictionet_codec::view::Value]
-    Source: 'codec/src/view.rs', lines 18:0-41:1
+    Source: 'codec/src/view.rs', lines 15:0-23:1
     Visibility: public -/
 @[discriminant isize]
 inductive view.Value where
@@ -598,7 +3925,7 @@ inductive view.Value where
 | Missing : view.Value
 
 /-- [fictionet_codec::view::Name]
-    Source: 'codec/src/view.rs', lines 9:0-14:1
+    Source: 'codec/src/view.rs', lines 9:0-12:1
     Visibility: public -/
 @[discriminant isize]
 inductive view.Name where
@@ -606,14 +3933,14 @@ inductive view.Name where
 | Nth : Std.Usize → view.Name
 
 /-- [fictionet_codec::parse::Span]
-    Source: 'codec/src/parse.rs', lines 44:0-47:1
+    Source: 'codec/src/parse.rs', lines 85:0-88:1
     Visibility: public -/
 structure parse.Span where
   start : Std.Usize
   «end» : Std.Usize
 
 /-- Trait declaration: [fictionet_codec::view::View]
-    Source: 'codec/src/view.rs', lines 45:0-56:1
+    Source: 'codec/src/view.rs', lines 142:0-146:1
     Visibility: public -/
 structure view.View (Self : Type _) where
   «open» : Self → view.Name → parse.Span → Result Self
@@ -621,7 +3948,7 @@ structure view.View (Self : Type _) where
   close : Self → Result Self
 
 /-- [fictionet_codec::view::Place]
-    Source: 'codec/src/view.rs', lines 96:0-104:1
+    Source: 'codec/src/view.rs', lines 184:0-188:1
     Visibility: public -/
 structure view.Place where
   input : Slice Std.U8
@@ -642,7 +3969,7 @@ structure parse.Parse (Self : Type _) (Self_Out : Type _) (Self_Error : Type _)
     → view.Place → V → Result V
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}::show]:
-    Source: 'codec/src/ber.rs', lines 116:4-122:5
+    Source: 'codec/src/ber.rs', lines 120:4-126:5
     Visibility: public -/
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.show
   {V : Type _} (viewViewInst : view.View V) (self : ber.Length)
@@ -659,14 +3986,14 @@ def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.show
   viewViewInst.field output (view.Name.Is (toStr "length")) place.at value
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}::reset]:
-    Source: 'codec/src/ber.rs', lines 113:4-115:5
+    Source: 'codec/src/ber.rs', lines 117:4-119:5
     Visibility: public -/
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.reset
   (self : ber.Length) : Result ber.Length := do
   ber.Length.new self.most_octets self.shortest
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}::end]:
-    Source: 'codec/src/ber.rs', lines 106:4-112:5
+    Source: 'codec/src/ber.rs', lines 110:4-116:5
     Visibility: public -/
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.end
   (self : ber.Length) :
@@ -680,7 +4007,7 @@ def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.end
     else ok (core.result.Result.Err ber.LengthError.Cut, self)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}]
-    Source: 'codec/src/ber.rs', lines 103:0-123:1 -/
+    Source: 'codec/src/ber.rs', lines 107:0-127:1 -/
 @[reducible]
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError : parse.Parse
   ber.Length ber.Extent ber.LengthError := {
@@ -695,7 +4022,7 @@ def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError : parse.Parse
 }
 
 /-- [fictionet_codec::ber::Base128Error]
-    Source: 'codec/src/ber.rs', lines 126:0-130:1
+    Source: 'codec/src/ber.rs', lines 130:0-134:1
     Visibility: public -/
 @[discriminant isize]
 inductive ber.Base128Error where
@@ -704,14 +4031,14 @@ inductive ber.Base128Error where
 | Cut : ber.Base128Error
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128Error}::clone]:
-    Source: 'codec/src/ber.rs', lines 125:9-125:14
+    Source: 'codec/src/ber.rs', lines 129:9-129:14
     Visibility: public -/
 def ber.Base128Error.Insts.CoreCloneClone.clone
   (self : ber.Base128Error) : Result ber.Base128Error := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128Error}]
-    Source: 'codec/src/ber.rs', lines 125:9-125:14 -/
+    Source: 'codec/src/ber.rs', lines 129:9-129:14 -/
 @[reducible]
 def ber.Base128Error.Insts.CoreCloneClone : core.clone.Clone ber.Base128Error
   := {
@@ -719,22 +4046,41 @@ def ber.Base128Error.Insts.CoreCloneClone : core.clone.Clone ber.Base128Error
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Base128Error}]
-    Source: 'codec/src/ber.rs', lines 125:16-125:20 -/
+    Source: 'codec/src/ber.rs', lines 129:16-129:20 -/
 @[reducible]
 def ber.Base128Error.Insts.CoreMarkerCopy : core.marker.Copy ber.Base128Error
   := {
   cloneInst := ber.Base128Error.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128Error}::fmt]:
+    Source: 'codec/src/ber.rs', lines 129:22-129:27
+    Visibility: public -/
+def ber.Base128Error.Insts.CoreFmtDebug.fmt
+  (self : ber.Base128Error) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | ber.Base128Error.Padded => core.fmt.Formatter.write_str f (toStr "Padded")
+  | ber.Base128Error.Large => core.fmt.Formatter.write_str f (toStr "Large")
+  | ber.Base128Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128Error}]
+    Source: 'codec/src/ber.rs', lines 129:22-129:27 -/
+@[reducible]
+def ber.Base128Error.Insts.CoreFmtDebug : core.fmt.Debug ber.Base128Error := {
+  fmt := ber.Base128Error.Insts.CoreFmtDebug.fmt
+}
+
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::Base128Error}]
-    Source: 'codec/src/ber.rs', lines 125:29-125:38 -/
+    Source: 'codec/src/ber.rs', lines 129:29-129:38 -/
 @[reducible]
 def ber.Base128Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ber.Base128Error := {
 }
 
 /-- [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128Error}::eq]:
-    Source: 'codec/src/ber.rs', lines 125:29-125:38
+    Source: 'codec/src/ber.rs', lines 129:29-129:38
     Visibility: public -/
 def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error.eq
   (self : ber.Base128Error) (other : ber.Base128Error) : Result Bool := do
@@ -743,15 +4089,17 @@ def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128Error}]
-    Source: 'codec/src/ber.rs', lines 125:29-125:38 -/
+    Source: 'codec/src/ber.rs', lines 129:29-129:38 -/
 @[reducible]
-def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error : core.cmp.PartialEq
-  ber.Base128Error ber.Base128Error := {
+impl_def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error :
+  core.cmp.PartialEq ber.Base128Error ber.Base128Error := {
   eq := ber.Base128Error.Insts.CoreCmpPartialEqBase128Error.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ber.Base128Error.Insts.CoreCmpPartialEqBase128Error
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::Base128Error}]
-    Source: 'codec/src/ber.rs', lines 125:40-125:42 -/
+    Source: 'codec/src/ber.rs', lines 129:40-129:42 -/
 @[reducible]
 impl_def ber.Base128Error.Insts.CoreCmpEq : core.cmp.Eq ber.Base128Error := {
   partialEqInst := ber.Base128Error.Insts.CoreCmpPartialEqBase128Error
@@ -760,7 +4108,7 @@ impl_def ber.Base128Error.Insts.CoreCmpEq : core.cmp.Eq ber.Base128Error := {
 }
 
 /-- [fictionet_codec::ber::Base128]
-    Source: 'codec/src/ber.rs', lines 133:0-139:1
+    Source: 'codec/src/ber.rs', lines 137:0-143:1
     Visibility: public -/
 structure ber.Base128 where
   most : Std.U128
@@ -770,82 +4118,113 @@ structure ber.Base128 where
   out : Option (core.result.Result (parse.Fed Std.U128) ber.Base128Error)
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128}::clone]:
-    Source: 'codec/src/ber.rs', lines 132:9-132:14
+    Source: 'codec/src/ber.rs', lines 136:9-136:14
     Visibility: public -/
 def ber.Base128.Insts.CoreCloneClone.clone
   (self : ber.Base128) : Result ber.Base128 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128}]
-    Source: 'codec/src/ber.rs', lines 132:9-132:14 -/
+    Source: 'codec/src/ber.rs', lines 136:9-136:14 -/
 @[reducible]
 def ber.Base128.Insts.CoreCloneClone : core.clone.Clone ber.Base128 := {
   clone := ber.Base128.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Base128}]
-    Source: 'codec/src/ber.rs', lines 132:16-132:20 -/
+    Source: 'codec/src/ber.rs', lines 136:16-136:20 -/
 @[reducible]
 def ber.Base128.Insts.CoreMarkerCopy : core.marker.Copy ber.Base128 := {
   cloneInst := ber.Base128.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128}::fmt]:
+    Source: 'codec/src/ber.rs', lines 136:22-136:27
+    Visibility: public -/
+def ber.Base128.Insts.CoreFmtDebug.fmt
+  (self : ber.Base128) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU128 self.most
+  let dyn1 := Dyn.mk _ core.fmt.DebugU128 self.value
+  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.inside
+  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn4 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
+      core.fmt.DebugU128) ber.Base128Error.Insts.CoreFmtDebug))) self.out
+  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Base128") (toStr
+    "most") dyn (toStr "value") dyn1 (toStr "inside") dyn2 (toStr "given") dyn3
+    (toStr "out") dyn4
+
+/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128}]
+    Source: 'codec/src/ber.rs', lines 136:22-136:27 -/
+@[reducible]
+def ber.Base128.Insts.CoreFmtDebug : core.fmt.Debug ber.Base128 := {
+  fmt := ber.Base128.Insts.CoreFmtDebug.fmt
+}
+
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::new]:
-    Source: 'codec/src/ber.rs', lines 141:4-149:5
+    Source: 'codec/src/ber.rs', lines 145:4-153:5
     Visibility: public -/
 def ber.Base128.new (most : Std.U128) : Result ber.Base128 := do
   ok { most, value := 0#u128, inside := false, given := false, out := none }
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{closure#1}]
-    Source: 'codec/src/ber.rs', lines 158:20-158:39 -/
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure#1}]
+    Source: 'codec/src/ber.rs', lines 162:20-162:39 -/
 @[reducible]
-def ber.Base128.byte.closure_1 := Std.U128
+def ber.Base128.advance_byte.closure_1 := Std.U128
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{impl core::ops::function::FnOnce<(&'_1 u128,), bool> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{closure#1}<'_0>}::call_once]:
-    Source: 'codec/src/ber.rs', lines 158:20-158:39 -/
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(&'_1 u128,), bool> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure#1}<'_0>}::call_once]:
+    Source: 'codec/src/ber.rs', lines 162:20-162:39 -/
 def
-  ber.Base128.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool.call_once
-  (c : ber.Base128.byte.closure_1) (tupled_args : Std.U128) : Result Bool := do
+  ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool.call_once
+  (c : ber.Base128.advance_byte.closure_1) (tupled_args : Std.U128) :
+  Result Bool
+  := do
   ok (tupled_args <= c)
 
-/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{impl core::ops::function::FnOnce<(&'_1 u128,), bool> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{closure#1}<'_0>}]
-    Source: 'codec/src/ber.rs', lines 158:20-158:39 -/
+/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(&'_1 u128,), bool> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure#1}<'_0>}]
+    Source: 'codec/src/ber.rs', lines 162:20-162:39 -/
 @[reducible]
-def ber.Base128.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
-  : core.ops.function.FnOnce ber.Base128.byte.closure_1 Std.U128 Bool := {
+def
+  ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
+  : core.ops.function.FnOnce ber.Base128.advance_byte.closure_1 Std.U128 Bool
+  := {
   call_once :=
-    ber.Base128.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool.call_once
+    ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool.call_once
 }
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{closure}]
-    Source: 'codec/src/ber.rs', lines 157:22-157:64 -/
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure}]
+    Source: 'codec/src/ber.rs', lines 161:22-161:64 -/
 @[reducible]
-def ber.Base128.byte.closure := Std.U8
+def ber.Base128.advance_byte.closure := Std.U8
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{closure}<'_0>}::call_once]:
-    Source: 'codec/src/ber.rs', lines 157:22-157:64 -/
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure}<'_0>}::call_once]:
+    Source: 'codec/src/ber.rs', lines 161:22-161:64 -/
 def
-  ber.Base128.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
-  (c : ber.Base128.byte.closure) (tupled_args : Std.U128) :
+  ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
+  (c : ber.Base128.advance_byte.closure) (tupled_args : Std.U128) :
   Result (Option Std.U128)
   := do
   let i ← lift (c &&& 127#u8)
   let i1 ← lift (core.convert.num.FromU128U8.from i)
   ok (U128.checked_add tupled_args i1)
 
-/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte::{closure}<'_0>}]
-    Source: 'codec/src/ber.rs', lines 157:22-157:64 -/
+/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure}<'_0>}]
+    Source: 'codec/src/ber.rs', lines 161:22-161:64 -/
 @[reducible]
-def ber.Base128.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128 :
-  core.ops.function.FnOnce ber.Base128.byte.closure Std.U128 (Option Std.U128)
-  := {
+def
+  ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
+  : core.ops.function.FnOnce ber.Base128.advance_byte.closure Std.U128 (Option
+  Std.U128) := {
   call_once :=
-    ber.Base128.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
+    ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
 }
 
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::byte]:
-    Source: 'codec/src/ber.rs', lines 150:4-166:5 -/
-def ber.Base128.byte
+/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte]:
+    Source: 'codec/src/ber.rs', lines 154:4-170:5 -/
+def ber.Base128.advance_byte
   (self : ber.Base128) (byte : Std.U8) :
   Result ((core.result.Result (Option Std.U128) ber.Base128Error) ×
     ber.Base128)
@@ -855,11 +4234,11 @@ def ber.Base128.byte
     let o ← lift (U128.checked_mul self.value 128#u128)
     let o1 ←
       core.option.Option.and_then
-        ber.Base128.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
+        ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
         o byte
     let o2 ←
       core.option.Option.filter
-        ber.Base128.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
+        ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
         o1 self.most
     let r ← core.option.Option.ok_or o2 ber.Base128Error.Large
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -883,11 +4262,11 @@ def ber.Base128.byte
       let o ← lift (U128.checked_mul self.value 128#u128)
       let o1 ←
         core.option.Option.and_then
-          ber.Base128.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
+          ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
           o byte
       let o2 ←
         core.option.Option.filter
-          ber.Base128.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
+          ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
           o1 self.most
       let r ← core.option.Option.ok_or o2 ber.Base128Error.Large
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -905,75 +4284,66 @@ def ber.Base128.byte
             (Option Std.U128) (core.convert.FromSame ber.Base128Error) residual
         ok (r1, self)
 
-/-- [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Base128}::step]: loop body 0:
-    Source: 'codec/src/ber.rs', lines 174:8-183:9
+/-- [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Base128}::full]:
+    Source: 'codec/src/ber.rs', lines 173:4-175:5
     Visibility: public -/
-@[rust_loop_body]
-def ber.Base128.Insts.Fictionet_coreSMU8.step_loop.body
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : ber.Base128) (did : Bool) :
-  Result (ControlFlow (I × ber.Base128 × Bool) (ber.Base128 × I × Bool))
-  := do
-  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-  match o with
-  | none => ok (done (self, inputs1, did))
-  | some byte =>
-    let (r, self1) ← ber.Base128.byte self byte
-    match r with
-    | core.result.Result.Ok o1 =>
-      match o1 with
-      | none => ok (cont (inputs1, self1, true))
-      | some value =>
-        ok (done
-          ({
-             self1
-               with
-               given := true,
-               out := (some (core.result.Result.Ok (parse.Fed.Last value)))
-           }, inputs1, true))
-    | core.result.Result.Err error =>
-      ok (done
-        ({
-           self1
-             with
-             given := true, out := (some (core.result.Result.Err error))
-         }, inputs1, true))
+def ber.Base128.Insts.Fictionet_codecParseBytewise.full
+  (self : ber.Base128) : Result Bool := do
+  ok self.given
 
-/-- [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Base128}::step]: loop 0:
-    Source: 'codec/src/ber.rs', lines 174:8-183:9
+/-- [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Base128}::byte]:
+    Source: 'codec/src/ber.rs', lines 177:4-187:5
     Visibility: public -/
-@[rust_loop]
-def ber.Base128.Insts.Fictionet_coreSMU8.step_loop
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : ber.Base128) (did : Bool) :
-  Result (ber.Base128 × I × Bool)
-  := do
-  loop
-    (fun (inputs1, self1, did1) =>
-      ber.Base128.Insts.Fictionet_coreSMU8.step_loop.body
-      fictionet_coreSourceIU8Inst inputs1 self1 did1)
-    (inputs, self, did)
+def ber.Base128.Insts.Fictionet_codecParseBytewise.byte
+  (self : ber.Base128) (byte : Std.U8) : Result ber.Base128 := do
+  let b ← ber.Base128.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else
+    let (r, self1) ← ber.Base128.advance_byte self byte
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none => ok self1
+      | some value =>
+        ok
+          {
+            self1
+              with
+              given := true,
+              out := (some (core.result.Result.Ok (parse.Fed.Last value)))
+          }
+    | core.result.Result.Err error =>
+      ok
+        {
+          self1
+            with
+            given := true, out := (some (core.result.Result.Err error))
+        }
+
+/-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Base128}]
+    Source: 'codec/src/ber.rs', lines 172:0-188:1 -/
+@[reducible]
+def ber.Base128.Insts.Fictionet_codecParseBytewise : parse.Bytewise ber.Base128
+  := {
+  full := ber.Base128.Insts.Fictionet_codecParseBytewise.full
+  byte := ber.Base128.Insts.Fictionet_codecParseBytewise.byte
+  run := parse.Bytewise.run.default
+}
 
 /-- [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Base128}::step]:
-    Source: 'codec/src/ber.rs', lines 169:4-185:5
+    Source: 'codec/src/ber.rs', lines 191:4-193:5
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
   (self : ber.Base128) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × ber.Base128 × I)
   := do
-  if self.given
-  then ok (none, self, inputs)
-  else
-    let (self1, inputs1, did) ←
-      ber.Base128.Insts.Fictionet_coreSMU8.step_loop
-        fictionet_coreSourceIU8Inst inputs self false
-    if did
-    then ok (some now, self1, inputs1)
-    else ok (none, self1, inputs1)
+  parse.pull ber.Base128.Insts.Fictionet_codecParseBytewise
+    fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_core::SM<u8> for fictionet_codec::ber::Base128}]
-    Source: 'codec/src/ber.rs', lines 168:0-186:1 -/
+    Source: 'codec/src/ber.rs', lines 190:0-194:1 -/
 @[reducible]
 def ber.Base128.Insts.Fictionet_coreSMU8 : fictionet_core.SM ber.Base128 Std.U8
   := {
@@ -983,7 +4353,7 @@ def ber.Base128.Insts.Fictionet_coreSMU8 : fictionet_core.SM ber.Base128 Std.U8
 }
 
 /-- [fictionet_codec::ber::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u128>, fictionet_codec::ber::Base128Error>> for fictionet_codec::ber::Base128}::next]:
-    Source: 'codec/src/ber.rs', lines 188:4-190:5
+    Source: 'codec/src/ber.rs', lines 196:4-198:5
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_coreSourceResultFedU128Base128Error.next
   (self : ber.Base128) :
@@ -994,16 +4364,20 @@ def ber.Base128.Insts.Fictionet_coreSourceResultFedU128Base128Error.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u128>, fictionet_codec::ber::Base128Error>> for fictionet_codec::ber::Base128}]
-    Source: 'codec/src/ber.rs', lines 187:0-191:1 -/
+    Source: 'codec/src/ber.rs', lines 195:0-199:1 -/
 @[reducible]
 def ber.Base128.Insts.Fictionet_coreSourceResultFedU128Base128Error :
   fictionet_core.Source ber.Base128 (core.result.Result (parse.Fed Std.U128)
   ber.Base128Error) := {
   next := ber.Base128.Insts.Fictionet_coreSourceResultFedU128Base128Error.next
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    Std.U128) ber.Base128Error)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    Std.U128) ber.Base128Error)
 }
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<u128, fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128}::show]:
-    Source: 'codec/src/ber.rs', lines 205:4-207:5
+    Source: 'codec/src/ber.rs', lines 213:4-215:5
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.show
   {V : Type _} (viewViewInst : view.View V) (self : ber.Base128)
@@ -1014,14 +4388,14 @@ def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.show
     (view.Value.Number found)
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<u128, fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128}::reset]:
-    Source: 'codec/src/ber.rs', lines 202:4-204:5
+    Source: 'codec/src/ber.rs', lines 210:4-212:5
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.reset
   (self : ber.Base128) : Result ber.Base128 := do
   ber.Base128.new self.most
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<u128, fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128}::end]:
-    Source: 'codec/src/ber.rs', lines 195:4-201:5
+    Source: 'codec/src/ber.rs', lines 203:4-209:5
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.end
   (self : ber.Base128) :
@@ -1035,7 +4409,7 @@ def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.end
     else ok (core.result.Result.Ok (), self)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<u128, fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128}]
-    Source: 'codec/src/ber.rs', lines 192:0-208:1 -/
+    Source: 'codec/src/ber.rs', lines 200:0-216:1 -/
 @[reducible]
 def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error : parse.Parse
   ber.Base128 Std.U128 ber.Base128Error := {
@@ -1050,39 +4424,58 @@ def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error : parse.Parse
 }
 
 /-- [fictionet_codec::ber::MOST_DIGITS]
-    Source: 'codec/src/ber.rs', lines 210:0-210:30 -/
+    Source: 'codec/src/ber.rs', lines 218:0-218:30 -/
 @[global_simps, irreducible] def ber.MOST_DIGITS : Std.Usize := 19#usize
 
 /-- [fictionet_codec::ber::PutBase128]
-    Source: 'codec/src/ber.rs', lines 214:0-217:1
+    Source: 'codec/src/ber.rs', lines 222:0-225:1
     Visibility: public -/
 structure ber.PutBase128 where
   value : Std.U128
   left : Std.U8
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::PutBase128}::clone]:
-    Source: 'codec/src/ber.rs', lines 213:9-213:14
+    Source: 'codec/src/ber.rs', lines 221:9-221:14
     Visibility: public -/
 def ber.PutBase128.Insts.CoreCloneClone.clone
   (self : ber.PutBase128) : Result ber.PutBase128 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::PutBase128}]
-    Source: 'codec/src/ber.rs', lines 213:9-213:14 -/
+    Source: 'codec/src/ber.rs', lines 221:9-221:14 -/
 @[reducible]
 def ber.PutBase128.Insts.CoreCloneClone : core.clone.Clone ber.PutBase128 := {
   clone := ber.PutBase128.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::PutBase128}]
-    Source: 'codec/src/ber.rs', lines 213:16-213:20 -/
+    Source: 'codec/src/ber.rs', lines 221:16-221:20 -/
 @[reducible]
 def ber.PutBase128.Insts.CoreMarkerCopy : core.marker.Copy ber.PutBase128 := {
   cloneInst := ber.PutBase128.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::PutBase128}::fmt]:
+    Source: 'codec/src/ber.rs', lines 221:22-221:27
+    Visibility: public -/
+def ber.PutBase128.Insts.CoreFmtDebug.fmt
+  (self : ber.PutBase128) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU128 self.value
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.left
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutBase128") (toStr
+    "value") dyn (toStr "left") dyn1
+
+/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::PutBase128}]
+    Source: 'codec/src/ber.rs', lines 221:22-221:27 -/
+@[reducible]
+def ber.PutBase128.Insts.CoreFmtDebug : core.fmt.Debug ber.PutBase128 := {
+  fmt := ber.PutBase128.Insts.CoreFmtDebug.fmt
+}
+
 /-- [fictionet_codec::ber::{fictionet_codec::ber::PutBase128}::new]:
-    Source: 'codec/src/ber.rs', lines 222:4-229:5
+    Source: 'codec/src/ber.rs', lines 230:4-237:5
     Visibility: public -/
 def ber.PutBase128.new
   (value : Std.U128) (most : Std.U128) :
@@ -1092,14 +4485,5968 @@ def ber.PutBase128.new
   then ok (core.result.Result.Err ber.Base128Error.Large)
   else
     let i ← lift (core.num.U128.leading_zeros value)
-    let bits ← 128#u32 - i
+    let bits ← lift (core.num.U32.saturating_sub 128#u32 i)
     let i1 ← core.num.U32.div_ceil bits 7#u32
     let i2 ← lift (core.cmp.impls.OrdU32.max i1 1#u32)
     let left ← lift (UScalar.cast .U8 i2)
     ok (core.result.Result.Ok { value, left })
 
+/-- [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}::emit]: loop 0:
+    Source: 'codec/src/ber.rs', lines 243:8-256:9
+    Visibility: public -/
+@[rust_loop]
+def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
+  (self : ber.PutBase128) (out : Slice Std.U8) (written : Std.Usize) :
+  Result (ber.PutBase128 × (Slice Std.U8) × Std.Usize)
+  := do
+  let i := Slice.len out
+  if written < i
+  then
+    if self.left != 0#u8
+    then
+      let i1 ← lift (UScalar.cast .U8 ber.MOST_DIGITS)
+      let i2 ← lift (core.cmp.impls.OrdU8.min self.left i1)
+      let i3 ← lift (core.num.U8.saturating_sub i2 1#u8)
+      let i4 ← lift (core.convert.num.FromU32U8.from i3)
+      let i5 ← core.num.U32.saturating_mul i4 7#u32
+      let o ← core.num.U128.checked_shr self.value i5
+      let digit ←
+        match o with
+        | none => ok 0#u8
+        | some shifted =>
+          do
+          let i6 ← lift (UScalar.cast .U8 shifted)
+          ok (i6 &&& 127#u8)
+      let (o1, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          out written
+      match o1 with
+      | none =>
+        let out1 := get_mut_back none
+        ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
+          { self with left := i3 } out1 written
+      | some _ =>
+        let slot ← if i3 = 0#u8
+                     then ok digit
+                     else ok (digit ||| 128#u8)
+        let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
+        let out1 := get_mut_back (some slot)
+        ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
+          { self with left := i3 } out1 written1
+    else ok (self, out, written)
+  else ok (self, out, written)
+partial_fixpoint
+
+/-- [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}::emit]:
+    Source: 'codec/src/ber.rs', lines 241:4-258:5
+    Visibility: public -/
+def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit
+  (self : ber.PutBase128) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × ber.PutBase128 × (Slice Std.U8))
+  := do
+  let (self1, out1, written) ←
+    ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop self out 0#usize
+  ok ((written, self1.left = 0#u8), self1, out1)
+
+/-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}]
+    Source: 'codec/src/ber.rs', lines 240:0-259:1 -/
+@[reducible]
+def ber.PutBase128.Insts.Fictionet_codecEmitEmit : emit.Emit ber.PutBase128
+  := {
+  emit := ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit
+}
+
+/-- [fictionet_codec::checksum::Internet]
+    Source: 'codec/src/checksum.rs', lines 9:0-12:1
+    Visibility: public -/
+structure checksum.Internet where
+  sum : Std.U64
+  odd : Option Std.U8
+
+/-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}::clone]:
+    Source: 'codec/src/checksum.rs', lines 8:9-8:14
+    Visibility: public -/
+def checksum.Internet.Insts.CoreCloneClone.clone
+  (self : checksum.Internet) : Result checksum.Internet := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs', lines 8:9-8:14 -/
+@[reducible]
+def checksum.Internet.Insts.CoreCloneClone : core.clone.Clone checksum.Internet
+  := {
+  clone := checksum.Internet.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs', lines 8:16-8:20 -/
+@[reducible]
+def checksum.Internet.Insts.CoreMarkerCopy : core.marker.Copy checksum.Internet
+  := {
+  cloneInst := checksum.Internet.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Internet}::fmt]:
+    Source: 'codec/src/checksum.rs', lines 8:22-8:27
+    Visibility: public -/
+def checksum.Internet.Insts.CoreFmtDebug.fmt
+  (self : checksum.Internet) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU64 self.sum
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      core.fmt.DebugU8)) self.odd
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Internet") (toStr
+    "sum") dyn (toStr "odd") dyn1
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs', lines 8:22-8:27 -/
+@[reducible]
+def checksum.Internet.Insts.CoreFmtDebug : core.fmt.Debug checksum.Internet
+  := {
+  fmt := checksum.Internet.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::checksum::BLOCK]
+    Source: 'codec/src/checksum.rs', lines 15:0-15:29 -/
+@[global_simps, irreducible]
+def checksum.BLOCK : Result Std.Usize := 1#usize <<< 20#i32
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::new]:
+    Source: 'codec/src/checksum.rs', lines 18:4-20:5
+    Visibility: public -/
+def checksum.Internet.new : Result checksum.Internet := do
+  ok { sum := 0#u64, odd := none }
+
+/-- [fictionet_codec::checksum::fold_to_33]:
+    Source: 'codec/src/checksum.rs', lines 104:0-106:1 -/
+def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
+  let i ← lift (sum &&& 4294967295#u64)
+  let i1 ← sum >>> 32#i32
+  ok (core.num.U64.saturating_add i i1)
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]: loop 0:
+    Source: 'codec/src/checksum.rs', lines 29:8-31:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Internet.value_loop (sum : Std.U64) : Result Std.U64 := do
+  let i ← sum >>> 16#i32
+  if i != 0#u64
+  then
+    let i1 ← lift (sum &&& 65535#u64)
+    let sum1 ← lift (core.num.U64.saturating_add i1 i)
+    checksum.Internet.value_loop sum1
+  else ok sum
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]:
+    Source: 'codec/src/checksum.rs', lines 24:4-33:5
+    Visibility: public -/
+def checksum.Internet.value (self : checksum.Internet) : Result Std.U16 := do
+  let sum ← checksum.fold_to_33 self.sum
+  let sum1 ←
+    match self.odd with
+    | none => ok sum
+    | some high =>
+      do
+      let i ← lift (core.convert.num.FromU64U8.from high)
+      let i1 ← i <<< 8#i32
+      ok (core.num.U64.saturating_add sum i1)
+  let sum2 ← checksum.Internet.value_loop sum1
+  let i ← lift (UScalar.cast .U16 sum2)
+  ok (~~~ i)
+
+/-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}::default]:
+    Source: 'codec/src/checksum.rs', lines 37:4-39:5
+    Visibility: public -/
+def checksum.Internet.Insts.CoreDefaultDefault.default
+  : Result checksum.Internet := do
+  checksum.Internet.new
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs', lines 36:0-40:1 -/
+@[reducible]
+def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
+  checksum.Internet := {
+  default := checksum.Internet.Insts.CoreDefaultDefault.default
+}
+
+/-- [fictionet_codec::checksum::word_at]:
+    Source: 'codec/src/checksum.rs', lines 232:0-234:1 -/
+def checksum.word_at
+  (bytes : Slice Std.U8) («at» : Std.Usize) :
+  Result (Option (Array Std.U8 4#usize))
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
+      Std.U8) bytes { start := «at» }
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ← core.slice.Slice.first_chunk 4#usize val
+    core.option.OptionShared0T.copied (Array.Insts.CoreMarkerCopy 4#usize
+      core.marker.CopyU8) o1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      (Array Std.U8 4#usize) residual
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::byte]:
+    Source: 'codec/src/checksum.rs', lines 48:4-55:5
+    Visibility: public -/
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
+  (self : checksum.Internet) (byte : Std.U8) : Result checksum.Internet := do
+  let (o, o1) := core.option.Option.take self.odd
+  match o with
+  | none => ok { self with odd := (some byte) }
+  | some high =>
+    let i ← checksum.fold_to_33 self.sum
+    let i1 ←
+      lift (core.num.U16.from_be_bytes (Array.make 2#usize [ high, byte ]))
+    let i2 ← lift (core.convert.num.FromU64U16.from i1)
+    let i3 ← i + i2
+    ok { sum := i3, odd := o1 }
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 0:
+    Source: 'codec/src/checksum.rs', lines 70:8-78:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0
+  («at» : Std.Usize) (bytes : Slice Std.U8) (block : Std.Usize)
+  (sum : Std.U64) :
+  Result (Std.Usize × Std.U64)
+  := do
+  let o ← checksum.word_at bytes «at»
+  match o with
+  | none => ok («at», sum)
+  | some word =>
+    let i ← lift (core.num.U32.from_be_bytes word)
+    let i1 ← lift (core.convert.num.FromU64U32.from i)
+    let sum1 ← lift (core.num.U64.saturating_add sum i1)
+    let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
+    let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
+    let i2 ← checksum.BLOCK
+    if block1 >= i2
+    then
+      let sum2 ← checksum.fold_to_33 sum1
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 at1 bytes
+        0#usize sum2
+    else
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 at1 bytes
+        block1 sum1
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 1:
+    Source: 'codec/src/checksum.rs', lines 80:8-83:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1
+  («at» : Std.Usize) (self : checksum.Internet) (bytes : Slice Std.U8) :
+  Result checksum.Internet
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «at»
+  match o with
+  | none => ok self
+  | some byte =>
+    let self1 ←
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
+    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 at1 self1
+      bytes
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 2:
+    Source: 'codec/src/checksum.rs', lines 70:8-78:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2
+  («at» : Std.Usize) (bytes : Slice Std.U8) (block : Std.Usize)
+  (sum : Std.U64) :
+  Result (Std.Usize × Std.U64)
+  := do
+  let o ← checksum.word_at bytes «at»
+  match o with
+  | none => ok («at», sum)
+  | some word =>
+    let i ← lift (core.num.U32.from_be_bytes word)
+    let i1 ← lift (core.convert.num.FromU64U32.from i)
+    let sum1 ← lift (core.num.U64.saturating_add sum i1)
+    let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
+    let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
+    let i2 ← checksum.BLOCK
+    if block1 >= i2
+    then
+      let sum2 ← checksum.fold_to_33 sum1
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
+        0#usize sum2
+    else
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
+        block1 sum1
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 3:
+    Source: 'codec/src/checksum.rs', lines 80:8-83:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3
+  («at» : Std.Usize) (self : checksum.Internet) (bytes : Slice Std.U8) :
+  Result checksum.Internet
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «at»
+  match o with
+  | none => ok self
+  | some byte =>
+    let self1 ←
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
+    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 at1 self1
+      bytes
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]:
+    Source: 'codec/src/checksum.rs', lines 58:4-85:5
+    Visibility: public -/
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+  (self : checksum.Internet) (bytes : Slice Std.U8) :
+  Result (Std.Usize × checksum.Internet)
+  := do
+  let count := Slice.len bytes
+  let b := core.option.Option.is_some self.odd
+  if b
+  then
+    let o ← core.slice.Slice.first bytes
+    match o with
+    | none => ok (count, self)
+    | some byte =>
+      let self1 ←
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
+      let sum ← checksum.fold_to_33 self1.sum
+      let («at», sum1) ←
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 1#usize
+          bytes 0#usize sum
+      let self2 ←
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 «at»
+          { self1 with sum := sum1 } bytes
+      ok (count, self2)
+  else
+    let sum ← checksum.fold_to_33 self.sum
+    let («at», sum1) ←
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 0#usize
+        bytes 0#usize sum
+    let self1 ←
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 «at»
+        { self with sum := sum1 } bytes
+    ok (count, self1)
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::full]:
+    Source: 'codec/src/checksum.rs', lines 43:4-45:5
+    Visibility: public -/
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.full
+  (self : checksum.Internet) : Result Bool := do
+  ok false
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs', lines 42:0-86:1 -/
+@[reducible]
+def checksum.Internet.Insts.Fictionet_codecParseBytewise : parse.Bytewise
+  checksum.Internet := {
+  full := checksum.Internet.Insts.Fictionet_codecParseBytewise.full
+  byte := checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
+  run := checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+}
+
+/-- [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Internet}::step]:
+    Source: 'codec/src/checksum.rs', lines 90:4-92:5
+    Visibility: public -/
+def checksum.Internet.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : checksum.Internet) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × checksum.Internet × I)
+  := do
+  parse.pull checksum.Internet.Insts.Fictionet_codecParseBytewise
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs', lines 88:0-93:1 -/
+@[reducible]
+def checksum.Internet.Insts.Fictionet_coreSMU8 : fictionet_core.SM
+  checksum.Internet Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => checksum.Internet.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::checksum::internet]:
+    Source: 'codec/src/checksum.rs', lines 97:0-101:1
+    Visibility: public -/
+def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
+  let state ← checksum.Internet.new
+  let p ←
+    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+  let (_, state1, _) ←
+    checksum.Internet.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+      Std.U8))) state 0#u64 p
+  checksum.Internet.value state1
+
+/-- [fictionet_codec::checksum::Crc]
+    Source: 'codec/src/checksum.rs', lines 110:0-112:1
+    Visibility: public -/
+structure checksum.Crc (POLY : Std.U32) where
+  state : Std.U32
+
+/-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}::clone]:
+    Source: 'codec/src/checksum.rs', lines 109:9-109:14
+    Visibility: public -/
+def checksum.Crc.Insts.CoreCloneClone.clone
+  {POLY : Std.U32} (self : checksum.Crc POLY) :
+  Result (checksum.Crc POLY)
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}]
+    Source: 'codec/src/checksum.rs', lines 109:9-109:14 -/
+@[reducible]
+def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
+  (checksum.Crc POLY) := {
+  clone := checksum.Crc.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Crc<POLY>}]
+    Source: 'codec/src/checksum.rs', lines 109:16-109:20 -/
+@[reducible]
+def checksum.Crc.Insts.CoreMarkerCopy (POLY : Std.U32) : core.marker.Copy
+  (checksum.Crc POLY) := {
+  cloneInst := checksum.Crc.Insts.CoreCloneClone POLY
+}
+
+/-- [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}::fmt]:
+    Source: 'codec/src/checksum.rs', lines 109:22-109:27
+    Visibility: public -/
+def checksum.Crc.Insts.CoreFmtDebug.fmt
+  {POLY : Std.U32} (self : checksum.Crc POLY) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.state
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Crc") (toStr "state")
+    dyn
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}]
+    Source: 'codec/src/checksum.rs', lines 109:22-109:27 -/
+@[reducible]
+def checksum.Crc.Insts.CoreFmtDebug (POLY : Std.U32) : core.fmt.Debug
+  (checksum.Crc POLY) := {
+  fmt := checksum.Crc.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 1:
+    Source: 'codec/src/checksum.rs', lines 126:12-133:13 -/
+@[rust_loop]
+def checksum.Crc.TABLES_loop0_loop0
+  (POLY : Std.U32) (check : Std.U32) (bit : Std.I32) : Result Std.U32 := do
+  if bit < 8#i32
+  then
+    let i ← lift (check &&& 1#u32)
+    let check1 ←
+      if i != 0#u32
+      then do
+           let i1 ← check >>> 1#i32
+           ok (POLY ^^^ i1)
+      else check >>> 1#i32
+    let bit1 ← bit + 1#i32
+    checksum.Crc.TABLES_loop0_loop0 POLY check1 bit1
+  else ok check
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 0:
+    Source: 'codec/src/checksum.rs', lines 123:8-136:9 -/
+@[rust_loop]
+def checksum.Crc.TABLES_loop0
+  (POLY : Std.U32) (tables : Array (Array Std.U32 256#usize) 8#usize)
+  (byte : Std.Usize) :
+  Result (Array (Array Std.U32 256#usize) 8#usize)
+  := do
+  if byte < 256#usize
+  then
+    let check ← lift (UScalar.cast .U32 byte)
+    let check1 ← checksum.Crc.TABLES_loop0_loop0 POLY check 0#i32
+    let (a, index_mut_back) ← Array.index_mut_usize tables 0#usize
+    let a1 ← Array.update a byte check1
+    let byte1 ← byte + 1#usize
+    let a2 := index_mut_back a1
+    checksum.Crc.TABLES_loop0 POLY a2 byte1
+  else ok tables
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 3:
+    Source: 'codec/src/checksum.rs', lines 140:12-144:13 -/
+@[rust_loop]
+def checksum.Crc.TABLES_loop1_loop0
+  (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize)
+  (byte : Std.Usize) :
+  Result (Array (Array Std.U32 256#usize) 8#usize)
+  := do
+  if byte < 256#usize
+  then
+    let i ← table - 1#usize
+    let a ← Array.index_usize tables i
+    let before ← Array.index_usize a byte
+    let i1 ← before >>> 8#i32
+    let i2 ← lift (before &&& 255#u32)
+    let i3 ← lift (UScalar.cast .Usize i2)
+    let a1 ← Array.index_usize tables 0#usize
+    let i4 ← Array.index_usize a1 i3
+    let (a2, index_mut_back) ← Array.index_mut_usize tables table
+    let i5 ← lift (i1 ^^^ i4)
+    let a3 ← Array.update a2 byte i5
+    let byte1 ← byte + 1#usize
+    let a4 := index_mut_back a3
+    checksum.Crc.TABLES_loop1_loop0 a4 table byte1
+  else ok tables
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 2:
+    Source: 'codec/src/checksum.rs', lines 138:8-146:9 -/
+@[rust_loop]
+def checksum.Crc.TABLES_loop1
+  (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize) :
+  Result (Array (Array Std.U32 256#usize) 8#usize)
+  := do
+  if table < 8#usize
+  then
+    let tables1 ← checksum.Crc.TABLES_loop1_loop0 tables table 0#usize
+    let table1 ← table + 1#usize
+    checksum.Crc.TABLES_loop1 tables1 table1
+  else ok tables
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]
+    Source: 'codec/src/checksum.rs', lines 120:4-148:6 -/
+@[global_simps, irreducible]
+def checksum.Crc.TABLES (POLY : Std.U32)
+  : Result (Array (Array Std.U32 256#usize) 8#usize) :=
+  do
+  let a := Array.repeat 256#usize 0#u32
+  let tables := Array.repeat 8#usize a
+  let tables1 ← checksum.Crc.TABLES_loop0 POLY tables 0#usize
+  checksum.Crc.TABLES_loop1 tables1 1#usize
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::new]:
+    Source: 'codec/src/checksum.rs', lines 150:4-152:5
+    Visibility: public -/
+def checksum.Crc.new (POLY : Std.U32) : Result (checksum.Crc POLY) := do
+  let i ← lift (~~~ 0#u32)
+  ok { state := i }
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::value]:
+    Source: 'codec/src/checksum.rs', lines 154:4-156:5
+    Visibility: public -/
+def checksum.Crc.value
+  {POLY : Std.U32} (self : checksum.Crc POLY) : Result Std.U32 := do
+  ok (~~~ self.state)
+
+/-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}::default]:
+    Source: 'codec/src/checksum.rs', lines 160:4-162:5
+    Visibility: public -/
+def checksum.Crc.Insts.CoreDefaultDefault.default
+  (POLY : Std.U32) : Result (checksum.Crc POLY) := do
+  checksum.Crc.new POLY
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}]
+    Source: 'codec/src/checksum.rs', lines 159:0-163:1 -/
+@[reducible]
+def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
+  core.default.Default (checksum.Crc POLY) := {
+  default := checksum.Crc.Insts.CoreDefaultDefault.default POLY
+}
+
+/-- [fictionet_codec::checksum::entry]:
+    Source: 'codec/src/checksum.rs', lines 209:0-214:1 -/
+def checksum.entry
+  (table : Array Std.U32 256#usize) (index : Std.U32) : Result Std.U32 := do
+  let s ← lift (Array.to_slice table)
+  let i ← lift (UScalar.cast .U8 index)
+  let i1 ← lift (core.convert.num.FromUsizeU8.from i)
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U32) s i1
+  match o with
+  | none => ok 0#u32
+  | some value => ok value
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::byte]:
+    Source: 'codec/src/checksum.rs', lines 171:4-174:5
+    Visibility: public -/
+def checksum.Crc.Insts.Fictionet_codecParseBytewise.byte
+  {POLY : Std.U32} (self : checksum.Crc POLY) (byte : Std.U8) :
+  Result (checksum.Crc POLY)
+  := do
+  let a ← checksum.Crc.TABLES POLY
+  let table ← Array.index_usize a 0#usize
+  let i ← lift (core.convert.num.FromU32U8.from byte)
+  let i1 ← lift (self.state ^^^ i)
+  let i2 ← checksum.entry table i1
+  let i3 ← self.state >>> 8#i32
+  let i4 ← lift (i2 ^^^ i3)
+  ok { state := i4 }
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 0:
+    Source: 'codec/src/checksum.rs', lines 181:8-192:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0
+  (iter : core.slice.iter.Iter (Array Std.U8 8#usize))
+  (t0 : Array Std.U32 256#usize) (t1 : Array Std.U32 256#usize)
+  (t2 : Array Std.U32 256#usize) (t3 : Array Std.U32 256#usize)
+  (t4 : Array Std.U32 256#usize) (t5 : Array Std.U32 256#usize)
+  (t6 : Array Std.U32 256#usize) (t7 : Array Std.U32 256#usize)
+  (state : Std.U32) :
+  Result Std.U32
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok state
+  | some a =>
+    let a1 ← Array.index_usize a 0#usize
+    let b ← Array.index_usize a 1#usize
+    let c ← Array.index_usize a 2#usize
+    let d ← Array.index_usize a 3#usize
+    let e ← Array.index_usize a 4#usize
+    let f ← Array.index_usize a 5#usize
+    let g ← Array.index_usize a 6#usize
+    let h ← Array.index_usize a 7#usize
+    let i ←
+      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ a1, b, c, d ]))
+    let low ← lift (i ^^^ state)
+    let high ←
+      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ e, f, g, h ]))
+    let i1 ← checksum.entry t7 low
+    let i2 ← low >>> 8#i32
+    let i3 ← checksum.entry t6 i2
+    let i4 ← lift (i1 ^^^ i3)
+    let i5 ← low >>> 16#i32
+    let i6 ← checksum.entry t5 i5
+    let i7 ← lift (i4 ^^^ i6)
+    let i8 ← low >>> 24#i32
+    let i9 ← checksum.entry t4 i8
+    let i10 ← lift (i7 ^^^ i9)
+    let i11 ← checksum.entry t3 high
+    let i12 ← lift (i10 ^^^ i11)
+    let i13 ← high >>> 8#i32
+    let i14 ← checksum.entry t2 i13
+    let i15 ← lift (i12 ^^^ i14)
+    let i16 ← high >>> 16#i32
+    let i17 ← checksum.entry t1 i16
+    let i18 ← lift (i15 ^^^ i17)
+    let i19 ← high >>> 24#i32
+    let i20 ← checksum.entry t0 i19
+    let state1 ← lift (i18 ^^^ i20)
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 iter1 t0 t1 t2 t3
+      t4 t5 t6 t7 state1
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 1:
+    Source: 'codec/src/checksum.rs', lines 194:8-196:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1
+  {POLY : Std.U32} (iter : core.slice.iter.Iter Std.U8)
+  (self : checksum.Crc POLY) :
+  Result (checksum.Crc POLY)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok self
+  | some byte =>
+    let self1 ←
+      checksum.Crc.Insts.Fictionet_codecParseBytewise.byte self byte
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 iter1 self1
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]:
+    Source: 'codec/src/checksum.rs', lines 177:4-198:5
+    Visibility: public -/
+def checksum.Crc.Insts.Fictionet_codecParseBytewise.run
+  {POLY : Std.U32} (self : checksum.Crc POLY) (bytes : Slice Std.U8) :
+  Result (Std.Usize × (checksum.Crc POLY))
+  := do
+  let a ← checksum.Crc.TABLES POLY
+  let t0 ← Array.index_usize a 0#usize
+  let t1 ← Array.index_usize a 1#usize
+  let t2 ← Array.index_usize a 2#usize
+  let t3 ← Array.index_usize a 3#usize
+  let t4 ← Array.index_usize a 4#usize
+  let t5 ← Array.index_usize a 5#usize
+  let t6 ← Array.index_usize a 6#usize
+  let t7 ← Array.index_usize a 7#usize
+  let (words, tail) ← core.slice.Slice.as_chunks 8#usize bytes
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      words
+  let state ←
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 iter t0 t1 t2 t3
+      t4 t5 t6 t7 self.state
+  let iter1 ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      tail
+  let self1 ←
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 iter1 { state }
+  let i := Slice.len bytes
+  ok (i, self1)
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::full]:
+    Source: 'codec/src/checksum.rs', lines 166:4-168:5
+    Visibility: public -/
+def checksum.Crc.Insts.Fictionet_codecParseBytewise.full
+  {POLY : Std.U32} (self : checksum.Crc POLY) : Result Bool := do
+  ok false
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}]
+    Source: 'codec/src/checksum.rs', lines 165:0-199:1 -/
+@[reducible]
+def checksum.Crc.Insts.Fictionet_codecParseBytewise (POLY : Std.U32) :
+  parse.Bytewise (checksum.Crc POLY) := {
+  full := checksum.Crc.Insts.Fictionet_codecParseBytewise.full
+  byte := checksum.Crc.Insts.Fictionet_codecParseBytewise.byte
+  run := checksum.Crc.Insts.Fictionet_codecParseBytewise.run
+}
+
+/-- [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Crc<POLY>}::step]:
+    Source: 'codec/src/checksum.rs', lines 203:4-205:5
+    Visibility: public -/
+def checksum.Crc.Insts.Fictionet_coreSMU8.step
+  {I : Type _} {POLY : Std.U32} (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (self : checksum.Crc POLY)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (checksum.Crc POLY) × I)
+  := do
+  parse.pull (checksum.Crc.Insts.Fictionet_codecParseBytewise POLY)
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Crc<POLY>}]
+    Source: 'codec/src/checksum.rs', lines 201:0-206:1 -/
+@[reducible]
+def checksum.Crc.Insts.Fictionet_coreSMU8 (POLY : Std.U32) : fictionet_core.SM
+  (checksum.Crc POLY) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => checksum.Crc.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::checksum::crc32]:
+    Source: 'codec/src/checksum.rs', lines 218:0-222:1
+    Visibility: public -/
+def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
+  let state ← checksum.Crc.new 3988292384#u32
+  let p ←
+    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+  let (_, state1, _) ←
+    checksum.Crc.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+      Std.U8))) state 0#u64 p
+  checksum.Crc.value state1
+
+/-- [fictionet_codec::checksum::crc32c]:
+    Source: 'codec/src/checksum.rs', lines 226:0-230:1
+    Visibility: public -/
+def checksum.crc32c (bytes : Slice Std.U8) : Result Std.U32 := do
+  let state ← checksum.Crc.new 2197175160#u32
+  let p ←
+    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+  let (_, state1, _) ←
+    checksum.Crc.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+      Std.U8))) state 0#u64 p
+  checksum.Crc.value state1
+
+/-- [fictionet_codec::emit::room]:
+    Source: 'codec/src/emit.rs', lines 24:0-28:1
+    Visibility: public -/
+def emit.room
+  (out : Slice Std.U8) (used : Std.Usize) :
+  Result ((Slice Std.U8) × (Slice Std.U8 → Slice Std.U8))
+  := do
+  let i := Slice.len out
+  let used1 ← lift (core.cmp.impls.OrdUsize.min used i)
+  let ((s, rest), split_at_mut_back) ←
+    core.slice.Slice.split_at_mut out used1
+  let back := fun s1 => split_at_mut_back (s, s1)
+  ok (rest, back)
+
+/-- [fictionet_codec::emit::PutUint]
+    Source: 'codec/src/emit.rs', lines 33:0-37:1
+    Visibility: public -/
+structure emit.PutUint (E : Type _) (N : Std.Usize) where
+  value : Std.U64
+  «at» : Std.U8
+  order : core.marker.PhantomData E
+
+/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutUint<E, N>}::clone]:
+    Source: 'codec/src/emit.rs', lines 32:9-32:14
+    Visibility: public -/
+def emit.PutUint.Insts.CoreCloneClone.clone
+  {E : Type _} {N : Std.Usize} (corecloneCloneInst : core.clone.Clone E)
+  (self : emit.PutUint E N) :
+  Result (emit.PutUint E N)
+  := do
+  let i ← lift (core.clone.impls.CloneU64.clone self.value)
+  let i1 ← lift (core.clone.impls.CloneU8.clone self.at)
+  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self.order
+  ok { value := i, «at» := i1, order := pd }
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutUint<E, N>}]
+    Source: 'codec/src/emit.rs', lines 32:9-32:14 -/
+@[reducible]
+def emit.PutUint.Insts.CoreCloneClone {E : Type _} (N : Std.Usize)
+  (corecloneCloneInst : core.clone.Clone E) : core.clone.Clone (emit.PutUint E
+  N) := {
+  clone := emit.PutUint.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutUint<E, N>}]
+    Source: 'codec/src/emit.rs', lines 32:16-32:20 -/
+@[reducible]
+def emit.PutUint.Insts.CoreMarkerCopy {E : Type _} (N : Std.Usize)
+  (coremarkerCopyInst : core.marker.Copy E) : core.marker.Copy (emit.PutUint E
+  N) := {
+  cloneInst := emit.PutUint.Insts.CoreCloneClone N coremarkerCopyInst.cloneInst
+}
+
+/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutUint<E, N>}::fmt]:
+    Source: 'codec/src/emit.rs', lines 32:22-32:27
+    Visibility: public -/
+def emit.PutUint.Insts.CoreFmtDebug.fmt
+  {E : Type _} {N : Std.Usize} (corefmtDebugInst : core.fmt.Debug E)
+  (self : emit.PutUint E N) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
+  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.at
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
+      E)) self.order
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "PutUint") (toStr
+    "value") dyn (toStr "at") dyn1 (toStr "order") dyn2
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutUint<E, N>}]
+    Source: 'codec/src/emit.rs', lines 32:22-32:27 -/
+@[reducible]
+def emit.PutUint.Insts.CoreFmtDebug {E : Type _} (N : Std.Usize)
+  (corefmtDebugInst : core.fmt.Debug E) : core.fmt.Debug (emit.PutUint E N)
+  := {
+  fmt := emit.PutUint.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_codec::emit::{fictionet_codec::emit::PutUint<E, N>}::WIDTH]
+    Source: 'codec/src/emit.rs', lines 40:4-40:77 -/
+@[global_simps, irreducible]
+def emit.PutUint.WIDTH (E : Type _) (N : Std.Usize) : Result Unit := do
+  massert (N >= 1#usize)
+  massert (N <= 8#usize)
+
+/-- [fictionet_codec::emit::{fictionet_codec::emit::PutUint<E, N>}::new]:
+    Source: 'codec/src/emit.rs', lines 43:4-50:5
+    Visibility: public -/
+def emit.PutUint.new
+  (E : Type _) (N : Std.Usize) (value : Std.U64) :
+  Result (emit.PutUint E N)
+  := do
+  emit.PutUint.WIDTH E N
+  ok { value, «at» := 0#u8, order := () }
+
+/-- Trait declaration: [fictionet_codec::parse::Endian]
+    Source: 'codec/src/parse.rs', lines 118:0-124:1
+    Visibility: public -/
+structure parse.Endian (Self : Type _) where
+  push : Std.U64 → Std.U32 → Std.U8 → Result Std.U64
+  byte : Std.U64 → Std.U32 → Std.U32 → Result Std.U8
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}::emit]: loop 0:
+    Source: 'codec/src/emit.rs', lines 58:8-64:9
+    Visibility: public -/
+@[rust_loop]
+def emit.PutUint.Insts.Fictionet_codecEmitEmit.emit_loop
+  {E : Type _} {N : Std.Usize} (parseEndianInst : parse.Endian E)
+  (self : emit.PutUint E N) (out : Slice Std.U8) (width : Std.U32)
+  (written : Std.Usize) :
+  Result ((emit.PutUint E N) × (Slice Std.U8) × Std.Usize)
+  := do
+  let i := Slice.len out
+  if written < i
+  then
+    let i1 ← lift (core.convert.num.FromUsizeU8.from self.at)
+    if i1 < N
+    then
+      let (o, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          out written
+      match o with
+      | none =>
+        let out1 := get_mut_back none
+        emit.PutUint.Insts.Fictionet_codecEmitEmit.emit_loop parseEndianInst
+          self out1 width written
+      | some _ =>
+        let i2 ← lift (core.convert.num.FromU32U8.from self.at)
+        let slot ← parseEndianInst.byte self.value i2 width
+        let i3 ← lift (core.num.U8.saturating_add self.at 1#u8)
+        let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
+        let out1 := get_mut_back (some slot)
+        emit.PutUint.Insts.Fictionet_codecEmitEmit.emit_loop parseEndianInst
+          { self with «at» := i3 } out1 width written1
+    else ok (self, out, written)
+  else ok (self, out, written)
+partial_fixpoint
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}::emit]:
+    Source: 'codec/src/emit.rs', lines 55:4-66:5
+    Visibility: public -/
+def emit.PutUint.Insts.Fictionet_codecEmitEmit.emit
+  {E : Type _} {N : Std.Usize} (parseEndianInst : parse.Endian E)
+  (self : emit.PutUint E N) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × (emit.PutUint E N) × (Slice Std.U8))
+  := do
+  let i ← lift (core.cmp.impls.OrdUsize.min N 8#usize)
+  let width ← lift (UScalar.cast .U32 i)
+  let (self1, out1, written) ←
+    emit.PutUint.Insts.Fictionet_codecEmitEmit.emit_loop parseEndianInst self
+      out width 0#usize
+  let i1 ← lift (core.convert.num.FromUsizeU8.from self1.at)
+  ok ((written, i1 >= N), self1, out1)
+
+/-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}]
+    Source: 'codec/src/emit.rs', lines 53:0-67:1 -/
+@[reducible]
+def emit.PutUint.Insts.Fictionet_codecEmitEmit {E : Type _} (N : Std.Usize)
+  (parseEndianInst : parse.Endian E) : emit.Emit (emit.PutUint E N) := {
+  emit := emit.PutUint.Insts.Fictionet_codecEmitEmit.emit parseEndianInst
+}
+
+/-- [fictionet_codec::emit::PutBytes]
+    Source: 'codec/src/emit.rs', lines 71:0-73:1
+    Visibility: public -/
+structure emit.PutBytes where
+  rest : Slice Std.U8
+
+/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutBytes<'a>}::clone]:
+    Source: 'codec/src/emit.rs', lines 70:9-70:14
+    Visibility: public -/
+def emit.PutBytes.Insts.CoreCloneClone.clone
+  (self : emit.PutBytes) : Result emit.PutBytes := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutBytes<'a>}]
+    Source: 'codec/src/emit.rs', lines 70:9-70:14 -/
+@[reducible]
+def emit.PutBytes.Insts.CoreCloneClone : core.clone.Clone emit.PutBytes := {
+  clone := emit.PutBytes.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutBytes<'a>}]
+    Source: 'codec/src/emit.rs', lines 70:16-70:20 -/
+@[reducible]
+def emit.PutBytes.Insts.CoreMarkerCopy : core.marker.Copy emit.PutBytes := {
+  cloneInst := emit.PutBytes.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutBytes<'a>}::fmt]:
+    Source: 'codec/src/emit.rs', lines 70:22-70:27
+    Visibility: public -/
+def emit.PutBytes.Insts.CoreFmtDebug.fmt
+  (self : emit.PutBytes) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugShared
+      (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))) self.rest
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "PutBytes") (toStr
+    "rest") dyn
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutBytes<'a>}]
+    Source: 'codec/src/emit.rs', lines 70:22-70:27 -/
+@[reducible]
+def emit.PutBytes.Insts.CoreFmtDebug : core.fmt.Debug emit.PutBytes := {
+  fmt := emit.PutBytes.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::emit::{fictionet_codec::emit::PutBytes<'a>}::new]:
+    Source: 'codec/src/emit.rs', lines 77:4-79:5
+    Visibility: public -/
+def emit.PutBytes.new (bytes : Slice Std.U8) : Result emit.PutBytes := do
+  ok { rest := bytes }
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutBytes<'_0>}::emit]:
+    Source: 'codec/src/emit.rs', lines 84:4-93:5
+    Visibility: public -/
+def emit.PutBytes.Insts.Fictionet_codecEmitEmit.emit
+  (self : emit.PutBytes) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × emit.PutBytes × (Slice Std.U8))
+  := do
+  let i := Slice.len self.rest
+  let i1 := Slice.len out
+  let count ← lift (core.cmp.impls.OrdUsize.min i i1)
+  let o ← core.slice.Slice.split_at_checked self.rest count
+  let (o1, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice
+      Std.U8) out { «end» := count }
+  let (s, out1) ←
+    match o with
+    | none => let out2 := get_mut_back o1
+              ok (self.rest, out2)
+    | some p =>
+      let (now, later) := p
+      match o1 with
+      | none => let out2 := get_mut_back none
+                ok (self.rest, out2)
+      | some «to» =>
+        do
+        let to1 ←
+          core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» now
+        let out2 := get_mut_back (some to1)
+        ok (later, out2)
+  let b ← core.slice.Slice.is_empty s
+  ok ((count, b), { rest := s }, out1)
+
+/-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutBytes<'_0>}]
+    Source: 'codec/src/emit.rs', lines 82:0-94:1 -/
+@[reducible]
+def emit.PutBytes.Insts.Fictionet_codecEmitEmit : emit.Emit emit.PutBytes := {
+  emit := emit.PutBytes.Insts.Fictionet_codecEmitEmit.emit
+}
+
+/-- [fictionet_codec::emit::PutArray]
+    Source: 'codec/src/emit.rs', lines 98:0-101:1
+    Visibility: public -/
+structure emit.PutArray (N : Std.Usize) where
+  bytes : Array Std.U8 N
+  «at» : Std.Usize
+
+/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutArray<N>}::clone]:
+    Source: 'codec/src/emit.rs', lines 97:9-97:14
+    Visibility: public -/
+def emit.PutArray.Insts.CoreCloneClone.clone
+  {N : Std.Usize} (self : emit.PutArray N) : Result (emit.PutArray N) := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutArray<N>}]
+    Source: 'codec/src/emit.rs', lines 97:9-97:14 -/
+@[reducible]
+def emit.PutArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
+  (emit.PutArray N) := {
+  clone := emit.PutArray.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutArray<N>}]
+    Source: 'codec/src/emit.rs', lines 97:16-97:20 -/
+@[reducible]
+def emit.PutArray.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
+  (emit.PutArray N) := {
+  cloneInst := emit.PutArray.Insts.CoreCloneClone N
+}
+
+/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutArray<N>}::fmt]:
+    Source: 'codec/src/emit.rs', lines 97:22-97:27
+    Visibility: public -/
+def emit.PutArray.Insts.CoreFmtDebug.fmt
+  {N : Std.Usize} (self : emit.PutArray N) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (Array.Insts.CoreFmtDebug N core.fmt.DebugU8) self.bytes
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.at
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutArray") (toStr
+    "bytes") dyn (toStr "at") dyn1
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutArray<N>}]
+    Source: 'codec/src/emit.rs', lines 97:22-97:27 -/
+@[reducible]
+def emit.PutArray.Insts.CoreFmtDebug (N : Std.Usize) : core.fmt.Debug
+  (emit.PutArray N) := {
+  fmt := emit.PutArray.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::emit::{fictionet_codec::emit::PutArray<N>}::new]:
+    Source: 'codec/src/emit.rs', lines 105:4-107:5
+    Visibility: public -/
+def emit.PutArray.new
+  {N : Std.Usize} (bytes : Array Std.U8 N) : Result (emit.PutArray N) := do
+  ok { bytes, «at» := 0#usize }
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutArray<N>}::emit]:
+    Source: 'codec/src/emit.rs', lines 112:4-121:5
+    Visibility: public -/
+def emit.PutArray.Insts.Fictionet_codecEmitEmit.emit
+  {N : Std.Usize} (self : emit.PutArray N) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × (emit.PutArray N) × (Slice Std.U8))
+  := do
+  let «at» ← lift (core.cmp.impls.OrdUsize.min self.at N)
+  let i ← lift (core.num.Usize.saturating_sub N «at»)
+  let i1 := Slice.len out
+  let count ← lift (core.cmp.impls.OrdUsize.min i i1)
+  let «end» ← lift (core.num.Usize.saturating_add «at» count)
+  let s ← lift (Array.to_slice self.bytes)
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
+      { start := «at», «end» }
+  let (o1, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice
+      Std.U8) out { «end» := count }
+  let out1 ←
+    match o with
+    | none => ok (get_mut_back o1)
+    | some «from» =>
+      match o1 with
+      | none => ok (get_mut_back none)
+      | some «to» =>
+        do
+        let to1 ←
+          core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» «from»
+        ok (get_mut_back (some to1))
+  ok ((count, «end» >= N), { self with «at» := «end» }, out1)
+
+/-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutArray<N>}]
+    Source: 'codec/src/emit.rs', lines 110:0-122:1 -/
+@[reducible]
+def emit.PutArray.Insts.Fictionet_codecEmitEmit (N : Std.Usize) : emit.Emit
+  (emit.PutArray N) := {
+  emit := emit.PutArray.Insts.Fictionet_codecEmitEmit.emit
+}
+
+/-- [fictionet_codec::emit::HoldsDelimiter]
+    Source: 'codec/src/emit.rs', lines 126:0-126:26
+    Visibility: public -/
+@[reducible]
+def emit.HoldsDelimiter := Unit
+
+/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::HoldsDelimiter}::clone]:
+    Source: 'codec/src/emit.rs', lines 125:9-125:14
+    Visibility: public -/
+def emit.HoldsDelimiter.Insts.CoreCloneClone.clone
+  (self : emit.HoldsDelimiter) : Result emit.HoldsDelimiter := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::HoldsDelimiter}]
+    Source: 'codec/src/emit.rs', lines 125:9-125:14 -/
+@[reducible]
+def emit.HoldsDelimiter.Insts.CoreCloneClone : core.clone.Clone
+  emit.HoldsDelimiter := {
+  clone := emit.HoldsDelimiter.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::HoldsDelimiter}]
+    Source: 'codec/src/emit.rs', lines 125:16-125:20 -/
+@[reducible]
+def emit.HoldsDelimiter.Insts.CoreMarkerCopy : core.marker.Copy
+  emit.HoldsDelimiter := {
+  cloneInst := emit.HoldsDelimiter.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::HoldsDelimiter}::fmt]:
+    Source: 'codec/src/emit.rs', lines 125:22-125:27
+    Visibility: public -/
+def emit.HoldsDelimiter.Insts.CoreFmtDebug.fmt
+  (self : emit.HoldsDelimiter) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "HoldsDelimiter")
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::HoldsDelimiter}]
+    Source: 'codec/src/emit.rs', lines 125:22-125:27 -/
+@[reducible]
+def emit.HoldsDelimiter.Insts.CoreFmtDebug : core.fmt.Debug emit.HoldsDelimiter
+  := {
+  fmt := emit.HoldsDelimiter.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::marker::StructuralPartialEq for fictionet_codec::emit::HoldsDelimiter}]
+    Source: 'codec/src/emit.rs', lines 125:29-125:38 -/
+@[reducible]
+def emit.HoldsDelimiter.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq emit.HoldsDelimiter := {
+}
+
+/-- [fictionet_codec::emit::{impl core::cmp::PartialEq<fictionet_codec::emit::HoldsDelimiter> for fictionet_codec::emit::HoldsDelimiter}::eq]:
+    Source: 'codec/src/emit.rs', lines 125:29-125:38
+    Visibility: public -/
+def emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter.eq
+  (self : emit.HoldsDelimiter) (other : emit.HoldsDelimiter) :
+  Result Bool
+  := do
+  ok true
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::cmp::PartialEq<fictionet_codec::emit::HoldsDelimiter> for fictionet_codec::emit::HoldsDelimiter}]
+    Source: 'codec/src/emit.rs', lines 125:29-125:38 -/
+@[reducible]
+impl_def emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter :
+  core.cmp.PartialEq emit.HoldsDelimiter emit.HoldsDelimiter := {
+  eq := emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter
+}
+
+/-- [fictionet_codec::emit::{impl core::cmp::Eq for fictionet_codec::emit::HoldsDelimiter}::assert_fields_are_eq]:
+    Source: 'codec/src/emit.rs', lines 125:40-125:42
+    Visibility: public -/
+def emit.HoldsDelimiter.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : emit.HoldsDelimiter) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::cmp::Eq for fictionet_codec::emit::HoldsDelimiter}]
+    Source: 'codec/src/emit.rs', lines 125:40-125:42 -/
+@[reducible]
+def emit.HoldsDelimiter.Insts.CoreCmpEq : core.cmp.Eq emit.HoldsDelimiter := {
+  partialEqInst := emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter
+  assert_fields_are_eq :=
+    emit.HoldsDelimiter.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::emit::PutLine]
+    Source: 'codec/src/emit.rs', lines 130:0-133:1
+    Visibility: public -/
+structure emit.PutLine (DELIM : Std.U8) where
+  line : emit.PutBytes
+  ended : Bool
+
+/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutLine<'a, DELIM>}::clone]:
+    Source: 'codec/src/emit.rs', lines 129:9-129:14
+    Visibility: public -/
+def emit.PutLine.Insts.CoreCloneClone.clone
+  {DELIM : Std.U8} (self : emit.PutLine DELIM) :
+  Result (emit.PutLine DELIM)
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutLine<'a, DELIM>}]
+    Source: 'codec/src/emit.rs', lines 129:9-129:14 -/
+@[reducible]
+def emit.PutLine.Insts.CoreCloneClone (DELIM : Std.U8) : core.clone.Clone
+  (emit.PutLine DELIM) := {
+  clone := emit.PutLine.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutLine<'a, DELIM>}]
+    Source: 'codec/src/emit.rs', lines 129:16-129:20 -/
+@[reducible]
+def emit.PutLine.Insts.CoreMarkerCopy (DELIM : Std.U8) : core.marker.Copy
+  (emit.PutLine DELIM) := {
+  cloneInst := emit.PutLine.Insts.CoreCloneClone DELIM
+}
+
+/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutLine<'a, DELIM>}::fmt]:
+    Source: 'codec/src/emit.rs', lines 129:22-129:27
+    Visibility: public -/
+def emit.PutLine.Insts.CoreFmtDebug.fmt
+  {DELIM : Std.U8} (self : emit.PutLine DELIM) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ emit.PutBytes.Insts.CoreFmtDebug self.line
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.ended
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutLine") (toStr
+    "line") dyn (toStr "ended") dyn1
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutLine<'a, DELIM>}]
+    Source: 'codec/src/emit.rs', lines 129:22-129:27 -/
+@[reducible]
+def emit.PutLine.Insts.CoreFmtDebug (DELIM : Std.U8) : core.fmt.Debug
+  (emit.PutLine DELIM) := {
+  fmt := emit.PutLine.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::emit::{fictionet_codec::emit::PutLine<'a, DELIM>}::new]:
+    Source: 'codec/src/emit.rs', lines 139:4-147:5
+    Visibility: public -/
+def emit.PutLine.new
+  (DELIM : Std.U8) (line : Slice Std.U8) :
+  Result (core.result.Result (emit.PutLine DELIM) emit.HoldsDelimiter)
+  := do
+  let b ← core.slice.Slice.contains core.cmp.PartialEqU8 line DELIM
+  if b
+  then ok (core.result.Result.Err ())
+  else
+    let pb ← emit.PutBytes.new line
+    ok (core.result.Result.Ok { line := pb, ended := false })
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutLine<'_0, DELIM>}::emit]:
+    Source: 'codec/src/emit.rs', lines 152:4-165:5
+    Visibility: public -/
+def emit.PutLine.Insts.Fictionet_codecEmitEmit.emit
+  {DELIM : Std.U8} (self : emit.PutLine DELIM) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × (emit.PutLine DELIM) × (Slice Std.U8))
+  := do
+  let ((written, done1), pb, out1) ←
+    emit.PutBytes.Insts.Fictionet_codecEmitEmit.emit self.line out
+  if done1
+  then
+    if self.ended
+    then ok ((written, self.ended), { self with line := pb }, out1)
+    else
+      let (s, room_back) ← emit.room out1 written
+      let (o, first_mut_back) ← core.slice.Slice.first_mut s
+      match o with
+      | none =>
+        let s1 := first_mut_back none
+        let out2 := room_back s1
+        ok ((written, false), { self with line := pb }, out2)
+      | some _ =>
+        let i ← lift (core.num.Usize.saturating_add written 1#usize)
+        let s1 := first_mut_back (some DELIM)
+        let out2 := room_back s1
+        ok ((i, true), { line := pb, ended := true }, out2)
+  else ok ((written, self.ended), { self with line := pb }, out1)
+
+/-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutLine<'_0, DELIM>}]
+    Source: 'codec/src/emit.rs', lines 150:0-166:1 -/
+@[reducible]
+def emit.PutLine.Insts.Fictionet_codecEmitEmit (DELIM : Std.U8) : emit.Emit
+  (emit.PutLine DELIM) := {
+  emit := emit.PutLine.Insts.Fictionet_codecEmitEmit.emit
+}
+
+/-- [fictionet_codec::parse::Seq]
+    Source: 'codec/src/parse.rs', lines 461:0-467:1
+    Visibility: public -/
+structure parse.Seq (A : Type _) (B : Type _) where
+  first : A
+  second : B
+  on_second : Bool
+  given : Bool
+  ended : Bool
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::parse::Seq<A, B>}::emit]:
+    Source: 'codec/src/emit.rs', lines 170:4-182:5
+    Visibility: public -/
+def parse.Seq.Insts.Fictionet_codecEmitEmit.emit
+  {A : Type _} {B : Type _} (EmitInst : emit.Emit A) (EmitInst1 : emit.Emit B)
+  (self : parse.Seq A B) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × (parse.Seq A B) × (Slice Std.U8))
+  := do
+  if self.on_second
+  then
+    let (s, room_back) ← emit.room out 0#usize
+    let ((count, done1), t, s1) ← EmitInst1.emit self.second s
+    let i ← lift (core.num.Usize.saturating_add 0#usize count)
+    let out1 := room_back s1
+    ok ((i, done1), { self with second := t }, out1)
+  else
+    let ((count, done1), t, out1) ← EmitInst.emit self.first out
+    if done1
+    then
+      let (s, room_back) ← emit.room out1 count
+      let ((count1, done2), t1, s1) ← EmitInst1.emit self.second s
+      let i ← lift (core.num.Usize.saturating_add count count1)
+      let out2 := room_back s1
+      ok ((i, done2),
+        { self with first := t, second := t1, on_second := true }, out2)
+    else ok ((count, false), { self with first := t }, out1)
+
+/-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::parse::Seq<A, B>}]
+    Source: 'codec/src/emit.rs', lines 168:0-183:1 -/
+@[reducible]
+def parse.Seq.Insts.Fictionet_codecEmitEmit {A : Type _} {B : Type _} (EmitInst
+  : emit.Emit A) (EmitInst1 : emit.Emit B) : emit.Emit (parse.Seq A B) := {
+  emit := parse.Seq.Insts.Fictionet_codecEmitEmit.emit EmitInst EmitInst1
+}
+
+/-- [fictionet_codec::emit::Each]
+    Source: 'codec/src/emit.rs', lines 188:0-191:1
+    Visibility: public -/
+structure emit.Each (I : Type _) (Clause0_Item : Type _) where
+  rest : I
+  now : Option Clause0_Item
+
+/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause1_Item>}::clone]:
+    Source: 'codec/src/emit.rs', lines 187:9-187:14
+    Visibility: public -/
+def emit.Each.Insts.CoreCloneClone.clone
+  {I : Type _} {Clause1_Item : Type _} (corecloneCloneInst : core.clone.Clone
+  I) (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
+  Clause1_Item) (corecloneCloneInst1 : core.clone.Clone Clause1_Item)
+  (self : emit.Each I Clause1_Item) :
+  Result (emit.Each I Clause1_Item)
+  := do
+  let t ← corecloneCloneInst.clone self.rest
+  let o ←
+    core.option.Option.Insts.CoreCloneClone.clone corecloneCloneInst1 self.now
+  ok { rest := t, now := o }
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause1_Item>}]
+    Source: 'codec/src/emit.rs', lines 187:9-187:14 -/
+@[reducible]
+def emit.Each.Insts.CoreCloneClone {I : Type _} {Clause1_Item : Type _}
+  (corecloneCloneInst : core.clone.Clone I) (coreitertraitsiteratorIteratorInst
+  : core.iter.traits.iterator.Iterator I Clause1_Item) (corecloneCloneInst1 :
+  core.clone.Clone Clause1_Item) : core.clone.Clone (emit.Each I Clause1_Item)
+  := {
+  clone := emit.Each.Insts.CoreCloneClone.clone corecloneCloneInst
+    coreitertraitsiteratorIteratorInst corecloneCloneInst1
+}
+
+/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::Each<I, Clause1_Item>}::fmt]:
+    Source: 'codec/src/emit.rs', lines 187:16-187:21
+    Visibility: public -/
+def emit.Each.Insts.CoreFmtDebug.fmt
+  {I : Type _} {Clause1_Item : Type _} (corefmtDebugInst : core.fmt.Debug I)
+  (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
+  Clause1_Item) (corefmtDebugInst1 : core.fmt.Debug Clause1_Item)
+  (self : emit.Each I Clause1_Item) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.rest
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      corefmtDebugInst1)) self.now
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Each") (toStr "rest")
+    dyn (toStr "now") dyn1
+
+/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::Each<I, Clause1_Item>}]
+    Source: 'codec/src/emit.rs', lines 187:16-187:21 -/
+@[reducible]
+def emit.Each.Insts.CoreFmtDebug {I : Type _} {Clause1_Item : Type _}
+  (corefmtDebugInst : core.fmt.Debug I) (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause1_Item) (corefmtDebugInst1 :
+  core.fmt.Debug Clause1_Item) : core.fmt.Debug (emit.Each I Clause1_Item) := {
+  fmt := emit.Each.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    coreitertraitsiteratorIteratorInst corefmtDebugInst1
+}
+
+/-- [fictionet_codec::emit::{fictionet_codec::emit::Each<I, Clause0_Item>}::new]:
+    Source: 'codec/src/emit.rs', lines 198:4-203:5
+    Visibility: public -/
+def emit.Each.new
+  {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause0_Item) (EmitInst : emit.Emit
+  Clause0_Item) (items : I) :
+  Result (emit.Each I Clause0_Item)
+  := do
+  ok { rest := items, now := none }
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::Each<I, Clause0_Item>}::emit]: loop 0:
+    Source: 'codec/src/emit.rs', lines 215:8-234:9
+    Visibility: public -/
+@[rust_loop]
+def emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop
+  {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause0_Item) (EmitInst : emit.Emit
+  Clause0_Item) (self : emit.Each I Clause0_Item) (out : Slice Std.U8)
+  (written : Std.Usize) (stopped : Bool) (finished : Bool) :
+  Result ((emit.Each I Clause0_Item) × (Slice Std.U8) × Std.Usize × Bool)
+  := do
+  if stopped
+  then ok (self, out, written, finished)
+  else
+    let b := core.option.Option.is_none self.now
+    let (t, o) ←
+      if b
+      then
+        do
+        let (o1, t1) ← coreitertraitsiteratorIteratorInst.next self.rest
+        ok (t1, o1)
+      else ok (self.rest, self.now)
+    match o with
+    | none =>
+      emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop
+        coreitertraitsiteratorIteratorInst EmitInst { rest := t, now := none }
+        out written true true
+    | some emitter =>
+      let (s, room_back) ← emit.room out written
+      let ((count, done1), emitter1, s1) ← EmitInst.emit emitter s
+      let written1 ← lift (core.num.Usize.saturating_add written count)
+      if done1
+      then
+        let out1 := room_back s1
+        emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop
+          coreitertraitsiteratorIteratorInst EmitInst
+          { rest := t, now := none } out1 written1 stopped finished
+      else
+        let out1 := room_back s1
+        emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop
+          coreitertraitsiteratorIteratorInst EmitInst
+          { rest := t, now := (some emitter1) } out1 written1 true finished
+partial_fixpoint
+
+/-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::Each<I, Clause0_Item>}::emit]:
+    Source: 'codec/src/emit.rs', lines 211:4-236:5
+    Visibility: public -/
+def emit.Each.Insts.Fictionet_codecEmitEmit.emit
+  {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause0_Item) (EmitInst : emit.Emit
+  Clause0_Item) (self : emit.Each I Clause0_Item) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × (emit.Each I Clause0_Item) × (Slice Std.U8))
+  := do
+  let (self1, out1, written, finished) ←
+    emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop
+      coreitertraitsiteratorIteratorInst EmitInst self out 0#usize false false
+  ok ((written, finished), self1, out1)
+
+/-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::Each<I, Clause0_Item>}]
+    Source: 'codec/src/emit.rs', lines 206:0-237:1 -/
+@[reducible]
+def emit.Each.Insts.Fictionet_codecEmitEmit {I : Type _} {Clause0_Item :
+  Type _} (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause0_Item) (EmitInst : emit.Emit
+  Clause0_Item) : emit.Emit (emit.Each I Clause0_Item) := {
+  emit := emit.Each.Insts.Fictionet_codecEmitEmit.emit
+    coreitertraitsiteratorIteratorInst EmitInst
+}
+
+/-- [fictionet_codec::error::Cut]
+    Source: 'codec/src/error.rs', lines 11:0-11:15
+    Visibility: public -/
+@[reducible]
+def error.Cut := Unit
+
+/-- [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Cut}::clone]:
+    Source: 'codec/src/error.rs', lines 10:9-10:14
+    Visibility: public -/
+def error.Cut.Insts.CoreCloneClone.clone
+  (self : error.Cut) : Result error.Cut := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 10:9-10:14 -/
+@[reducible]
+def error.Cut.Insts.CoreCloneClone : core.clone.Clone error.Cut := {
+  clone := error.Cut.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::marker::Copy for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 10:16-10:20 -/
+@[reducible]
+def error.Cut.Insts.CoreMarkerCopy : core.marker.Copy error.Cut := {
+  cloneInst := error.Cut.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Cut}::fmt]:
+    Source: 'codec/src/error.rs', lines 10:22-10:27
+    Visibility: public -/
+def error.Cut.Insts.CoreFmtDebug.fmt
+  (self : error.Cut) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 10:22-10:27 -/
+@[reducible]
+def error.Cut.Insts.CoreFmtDebug : core.fmt.Debug error.Cut := {
+  fmt := error.Cut.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::marker::StructuralPartialEq for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 10:29-10:38 -/
+@[reducible]
+def error.Cut.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq error.Cut := {
+}
+
+/-- [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Cut> for fictionet_codec::error::Cut}::eq]:
+    Source: 'codec/src/error.rs', lines 10:29-10:38
+    Visibility: public -/
+def error.Cut.Insts.CoreCmpPartialEqCut.eq
+  (self : error.Cut) (other : error.Cut) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Cut> for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 10:29-10:38 -/
+@[reducible]
+impl_def error.Cut.Insts.CoreCmpPartialEqCut : core.cmp.PartialEq error.Cut
+  error.Cut := {
+  eq := error.Cut.Insts.CoreCmpPartialEqCut.eq
+  ne := core.cmp.PartialEq.ne.trait_default error.Cut.Insts.CoreCmpPartialEqCut
+}
+
+/-- [fictionet_codec::error::{impl core::cmp::Eq for fictionet_codec::error::Cut}::assert_fields_are_eq]:
+    Source: 'codec/src/error.rs', lines 10:40-10:42
+    Visibility: public -/
+def error.Cut.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : error.Cut) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::cmp::Eq for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 10:40-10:42 -/
+@[reducible]
+def error.Cut.Insts.CoreCmpEq : core.cmp.Eq error.Cut := {
+  partialEqInst := error.Cut.Insts.CoreCmpPartialEqCut
+  assert_fields_are_eq := error.Cut.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Cut}::fmt]:
+    Source: 'codec/src/error.rs', lines 14:4-16:5
+    Visibility: public -/
+def error.Cut.Insts.CoreFmtDisplay.fmt
+  (self : error.Cut) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "the input ended inside a value")
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 13:0-17:1 -/
+@[reducible]
+def error.Cut.Insts.CoreFmtDisplay : core.fmt.Display error.Cut := {
+  fmt := error.Cut.Insts.CoreFmtDisplay.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::error::Error for fictionet_codec::error::Cut}]
+    Source: 'codec/src/error.rs', lines 19:0-19:34 -/
+@[reducible]
+def error.Cut.Insts.CoreErrorError : core.error.Error error.Cut := {
+  fmtDebugInst := error.Cut.Insts.CoreFmtDebug
+  fmtDisplayInst := error.Cut.Insts.CoreFmtDisplay
+}
+
+/-- [fictionet_codec::error::Flaw]
+    Source: 'codec/src/error.rs', lines 26:0-46:1
+    Visibility: public -/
+@[discriminant isize]
+inductive error.Flaw where
+| Cut : error.Flaw
+| Long : error.Flaw
+| Short : error.Flaw
+| Spare : error.Flaw
+| Tag : error.Flaw
+| Empty : error.Flaw
+| Span : error.Flaw
+| Size : error.Flaw
+
+/-- [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Flaw}::clone]:
+    Source: 'codec/src/error.rs', lines 25:9-25:14
+    Visibility: public -/
+def error.Flaw.Insts.CoreCloneClone.clone
+  (self : error.Flaw) : Result error.Flaw := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 25:9-25:14 -/
+@[reducible]
+def error.Flaw.Insts.CoreCloneClone : core.clone.Clone error.Flaw := {
+  clone := error.Flaw.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::marker::Copy for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 25:16-25:20 -/
+@[reducible]
+def error.Flaw.Insts.CoreMarkerCopy : core.marker.Copy error.Flaw := {
+  cloneInst := error.Flaw.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Flaw}::fmt]:
+    Source: 'codec/src/error.rs', lines 25:22-25:27
+    Visibility: public -/
+def error.Flaw.Insts.CoreFmtDebug.fmt
+  (self : error.Flaw) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | error.Flaw.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+  | error.Flaw.Long => core.fmt.Formatter.write_str f (toStr "Long")
+  | error.Flaw.Short => core.fmt.Formatter.write_str f (toStr "Short")
+  | error.Flaw.Spare => core.fmt.Formatter.write_str f (toStr "Spare")
+  | error.Flaw.Tag => core.fmt.Formatter.write_str f (toStr "Tag")
+  | error.Flaw.Empty => core.fmt.Formatter.write_str f (toStr "Empty")
+  | error.Flaw.Span => core.fmt.Formatter.write_str f (toStr "Span")
+  | error.Flaw.Size => core.fmt.Formatter.write_str f (toStr "Size")
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 25:22-25:27 -/
+@[reducible]
+def error.Flaw.Insts.CoreFmtDebug : core.fmt.Debug error.Flaw := {
+  fmt := error.Flaw.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::marker::StructuralPartialEq for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 25:29-25:38 -/
+@[reducible]
+def error.Flaw.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq error.Flaw := {
+}
+
+/-- [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Flaw> for fictionet_codec::error::Flaw}::eq]:
+    Source: 'codec/src/error.rs', lines 25:29-25:38
+    Visibility: public -/
+def error.Flaw.Insts.CoreCmpPartialEqFlaw.eq
+  (self : error.Flaw) (other : error.Flaw) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Flaw> for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 25:29-25:38 -/
+@[reducible]
+impl_def error.Flaw.Insts.CoreCmpPartialEqFlaw : core.cmp.PartialEq error.Flaw
+  error.Flaw := {
+  eq := error.Flaw.Insts.CoreCmpPartialEqFlaw.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    error.Flaw.Insts.CoreCmpPartialEqFlaw
+}
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::cmp::Eq for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 25:40-25:42 -/
+@[reducible]
+impl_def error.Flaw.Insts.CoreCmpEq : core.cmp.Eq error.Flaw := {
+  partialEqInst := error.Flaw.Insts.CoreCmpPartialEqFlaw
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    error.Flaw.Insts.CoreCmpEq
+}
+
+/-- [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Flaw}::fmt]:
+    Source: 'codec/src/error.rs', lines 49:4-60:5
+    Visibility: public -/
+def error.Flaw.Insts.CoreFmtDisplay.fmt
+  (self : error.Flaw) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | error.Flaw.Cut =>
+    core.fmt.Formatter.write_str f (toStr "the input ended inside a value")
+  | error.Flaw.Long =>
+    core.fmt.Formatter.write_str f (toStr "a message is too long to count")
+  | error.Flaw.Short =>
+    core.fmt.Formatter.write_str f (toStr
+      "a length ended before a field it covers")
+  | error.Flaw.Spare =>
+    core.fmt.Formatter.write_str f (toStr
+      "a length covers more bytes than its fields take")
+  | error.Flaw.Tag =>
+    core.fmt.Formatter.write_str f (toStr "a tag names no choice")
+  | error.Flaw.Empty =>
+    core.fmt.Formatter.write_str f (toStr "a list item takes no bytes")
+  | error.Flaw.Span =>
+    core.fmt.Formatter.write_str f (toStr "a span is outside its bytes")
+  | error.Flaw.Size =>
+    core.fmt.Formatter.write_str f (toStr "a value does not fit its field")
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 48:0-61:1 -/
+@[reducible]
+def error.Flaw.Insts.CoreFmtDisplay : core.fmt.Display error.Flaw := {
+  fmt := error.Flaw.Insts.CoreFmtDisplay.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::error::Error for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 63:0-63:35 -/
+@[reducible]
+def error.Flaw.Insts.CoreErrorError : core.error.Error error.Flaw := {
+  fmtDebugInst := error.Flaw.Insts.CoreFmtDebug
+  fmtDisplayInst := error.Flaw.Insts.CoreFmtDisplay
+}
+
+/-- [fictionet_codec::error::{impl core::convert::From<fictionet_codec::error::Cut> for fictionet_codec::error::Flaw}::from]:
+    Source: 'codec/src/error.rs', lines 66:4-68:5
+    Visibility: public -/
+def error.Flaw.Insts.CoreConvertFromCut.from
+  (c : error.Cut) : Result error.Flaw := do
+  ok error.Flaw.Cut
+
+/-- Trait implementation: [fictionet_codec::error::{impl core::convert::From<fictionet_codec::error::Cut> for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/error.rs', lines 65:0-69:1 -/
+@[reducible]
+def error.Flaw.Insts.CoreConvertFromCut : core.convert.From error.Flaw
+  error.Cut := {
+  «from» := error.Flaw.Insts.CoreConvertFromCut.from
+}
+
+/-- [fictionet_codec::parse::UintError]
+    Source: 'codec/src/parse.rs', lines 170:0-173:1
+    Visibility: public -/
+@[discriminant isize]
+inductive parse.UintError where
+| Large : parse.UintError
+| Cut : parse.UintError
+
+/-- [fictionet_codec::layout::{impl core::convert::From<fictionet_codec::parse::UintError> for fictionet_codec::error::Flaw}::from]:
+    Source: 'codec/src/layout.rs', lines 18:4-23:5
+    Visibility: public -/
+def error.Flaw.Insts.CoreConvertFromUintError.from
+  (found : parse.UintError) : Result error.Flaw := do
+  match found with
+  | parse.UintError.Large => ok error.Flaw.Long
+  | parse.UintError.Cut => ok error.Flaw.Cut
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::convert::From<fictionet_codec::parse::UintError> for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/layout.rs', lines 17:0-24:1 -/
+@[reducible]
+def error.Flaw.Insts.CoreConvertFromUintError : core.convert.From error.Flaw
+  parse.UintError := {
+  «from» := error.Flaw.Insts.CoreConvertFromUintError.from
+}
+
+/-- [fictionet_codec::layout::{impl core::convert::From<!> for fictionet_codec::error::Flaw}::from]:
+    Source: 'codec/src/layout.rs', lines 27:4-29:5
+    Visibility: public -/
+def error.Flaw.Insts.CoreConvertFromNever.from
+  (never : Never) : Result error.Flaw := do
+  fail panic
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::convert::From<!> for fictionet_codec::error::Flaw}]
+    Source: 'codec/src/layout.rs', lines 26:0-30:1 -/
+@[reducible]
+def error.Flaw.Insts.CoreConvertFromNever : core.convert.From error.Flaw Never
+  := {
+  «from» := error.Flaw.Insts.CoreConvertFromNever.from
+}
+
+/-- Trait declaration: [fictionet_codec::layout::Layout]
+    Source: 'codec/src/layout.rs', lines 34:0-66:1
+    Visibility: public -/
+structure layout.Layout (Self : Type _) (Self_Value : Type _) (Self_Error :
+  Type _) (Self_Parser : Type _) (Self_Emitter : Type _) (Self_Clause2_Error :
+  Type _) where
+  EMPTY : Result Self_Value
+  coremarkerCopyInst : core.marker.Copy Self_Value
+  coreconvertFromSelf_ErrorFlawInst : core.convert.From Self_Error error.Flaw
+  parseParseInst : parse.Parse Self_Parser Self_Value Self_Clause2_Error
+  coreconvertIntoInst : core.convert.Into Self_Clause2_Error Self_Error
+  parseBytewiseInst : parse.Bytewise Self_Parser
+  emitEmitInst : emit.Emit Self_Emitter
+  parser : Result Self_Parser
+  emitter : Self_Value → Slice Std.U8 → Result (core.result.Result
+    Self_Emitter Self_Error)
+  size : Self_Value → Result Std.Usize
+  shifted : Self_Value → Std.Usize → Result (core.result.Result Self_Value
+    error.Flaw)
+  «show» : forall {V : Type} (viewViewInst : view.View V), Self_Value →
+    view.Name → Std.Usize → Slice Std.U8 → V → Result V
+
+/-- [fictionet_codec::layout::span_at]:
+    Source: 'codec/src/layout.rs', lines 70:0-75:1
+    Visibility: public -/
+def layout.span_at
+  («at» : Std.Usize) (size : Std.Usize) : Result parse.Span := do
+  let i ← lift (core.num.Usize.saturating_add «at» size)
+  ok { start := «at», «end» := i }
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::of]:
+    Source: 'codec/src/parse.rs', lines 98:4-100:5
+    Visibility: public -/
+def parse.Span.of
+  (self : parse.Span) (bytes : Slice Std.U8) :
+  Result (Option (Slice Std.U8))
+  := do
+  core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+    bytes { start := self.start, «end» := self.end }
+
+/-- [fictionet_codec::layout::payload]:
+    Source: 'codec/src/layout.rs', lines 78:0-83:1 -/
+def layout.payload
+  (span : parse.Span) (bytes : Slice Std.U8) : Result view.Value := do
+  let o ← parse.Span.of span bytes
+  match o with
+  | none => ok view.Value.Missing
+  | some payload => ok (view.Value.Bytes payload)
+
+/-- [fictionet_codec::parse::Uint]
+    Source: 'codec/src/parse.rs', lines 177:0-183:1
+    Visibility: public -/
+structure parse.Uint (E : Type _) (T : Type _) (N : Std.Usize) where
+  so_far : Std.U64
+  «have» : Std.Usize
+  given : Bool
+  out : Option (core.result.Result (parse.Fed T) parse.UintError)
+  kind : core.marker.PhantomData E
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::show]:
+    Source: 'codec/src/parse.rs', lines 254:4-260:5
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_codecParseParseTUintError.show
+  {E : Type _} {T : Type _} {V : Type _} {Clause1_Error : Type _}
+  {Clause3_Error : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
+  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
+  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
+  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
+  Clause3_Error) (viewViewInst : view.View V) (self : parse.Uint E T N)
+  (found : T) (place : view.Place) (output : V) :
+  Result V
+  := do
+  let r ← coreconvertTryFromU128TClause3_ErrorInst.try_from found
+  let value ←
+    match r with
+    | core.result.Result.Ok number => ok (view.Value.Number number)
+    | core.result.Result.Err _ => ok view.Value.Missing
+  viewViewInst.field output (view.Name.Is (toStr "number")) place.at value
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Uint<E, T, N>}::new]:
+    Source: 'codec/src/parse.rs', lines 186:4-194:5
+    Visibility: public -/
+def parse.Uint.new
+  (E : Type _) (T : Type _) (N : Std.Usize) : Result (parse.Uint E T N) := do
+  ok
+    {
+      so_far := 0#u64,
+      «have» := 0#usize,
+      given := false,
+      out := none,
+      kind := ()
+    }
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::reset]:
+    Source: 'codec/src/parse.rs', lines 251:4-253:5
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {Clause3_Error : Type _}
+  {N : Std.Usize} (EndianInst : parse.Endian E)
+  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
+  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
+  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
+  Clause3_Error) (self : parse.Uint E T N) :
+  Result (parse.Uint E T N)
+  := do
+  parse.Uint.new E T N
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::end]:
+    Source: 'codec/src/parse.rs', lines 244:4-250:5
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_codecParseParseTUintError.end
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {Clause3_Error : Type _}
+  {N : Std.Usize} (EndianInst : parse.Endian E)
+  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
+  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
+  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
+  Clause3_Error) (self : parse.Uint E T N) :
+  Result ((core.result.Result Unit parse.UintError) × (parse.Uint E T N))
+  := do
+  if self.given
+  then ok (core.result.Result.Ok (), self)
+  else
+    if self.have = 0#usize
+    then ok (core.result.Result.Ok (), self)
+    else ok (core.result.Result.Err parse.UintError.Cut, self)
+
+/-- [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_codec::parse::UintError>> for fictionet_codec::parse::Uint<E, T, N>}::next]:
+    Source: 'codec/src/parse.rs', lines 229:4-235:5
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next
+  {E : Type _} {T : Type _} {N : Std.Usize} (self : parse.Uint E T N) :
+  Result ((Option (core.result.Result (parse.Fed T) parse.UintError)) ×
+    (parse.Uint E T N))
+  := do
+  if self.given
+  then
+    let (o, o1) := core.option.Option.take self.out
+    ok (o, { self with out := o1 })
+  else
+    if N = 0#usize
+    then
+      ok (some (core.result.Result.Err parse.UintError.Large),
+        { self with given := true })
+    else
+      if N > 8#usize
+      then
+        ok (some (core.result.Result.Err parse.UintError.Large),
+          { self with given := true })
+      else
+        let (o, o1) := core.option.Option.take self.out
+        ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_codec::parse::UintError>> for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 228:0-236:1 -/
+@[reducible]
+def parse.Uint.Insts.Fictionet_coreSourceResultFedUintError (E : Type _) (T :
+  Type _) (N : Std.Usize) : fictionet_core.Source (parse.Uint E T N)
+  (core.result.Result (parse.Fed T) parse.UintError) := {
+  next := parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    T) parse.UintError)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed T)
+    parse.UintError)
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}]
+    Source: 'codec/src/parse.rs', lines 217:29-217:49 -/
+@[reducible]
+def parse.BytewiseUint.byte.closure (E : Type _) (T : Type _) (Clause1_Error :
+  Type _) (N : Std.Usize) :=
+Unit
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}<E, T, Clause1_Error, N>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 217:29-217:49 -/
+def
+  parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
+  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
+  core.convert.TryFrom T Std.U64 Clause1_Error)
+  (c : parse.BytewiseUint.byte.closure E T Clause1_Error N)
+  (tupled_args : Clause1_Error) :
+  Result parse.UintError
+  := do
+  ok parse.UintError.Large
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}<E, T, Clause1_Error, N>}]
+    Source: 'codec/src/parse.rs', lines 217:29-217:49 -/
+@[reducible]
+def
+  parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} (N : Std.Usize)
+  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
+  core.convert.TryFrom T Std.U64 Clause1_Error) : core.ops.function.FnOnce
+  (parse.BytewiseUint.byte.closure E T Clause1_Error N) Clause1_Error
+  parse.UintError := {
+  call_once :=
+    parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
+    EndianInst coreconvertTryFromTU64Clause1_ErrorInst
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::full]:
+    Source: 'codec/src/parse.rs', lines 203:4-205:5
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_codecParseBytewise.full
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
+  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
+  core.convert.TryFrom T Std.U64 Clause1_Error) (self : parse.Uint E T N) :
+  Result Bool
+  := do
+  if self.given
+  then ok true
+  else if N = 0#usize
+       then ok true
+       else ok (N > 8#usize)
+
+/-- [fictionet_codec::parse::Fed::Last]:
+    Source: 'codec/src/parse.rs', lines 12:4-12:11 -/
+def parse.Fed.Last.constructor
+  {T : Type _} (t : T) : Result (parse.Fed T) := do
+  ok (parse.Fed.Last t)
+
+/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 12:4-12:11 -/
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+  {T : Type _} (state : T → Result (parse.Fed T)) (args : T) :
+  Result (parse.Fed T)
+  := do
+  parse.Fed.Last.constructor args
+
+/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
+    Source: 'codec/src/parse.rs', lines 12:4-12:11 -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
+  core.ops.function.FnOnce (T → Result (parse.Fed T)) T (parse.Fed T) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte]:
+    Source: 'codec/src/parse.rs', lines 207:4-221:5
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_codecParseBytewise.byte
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
+  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
+  core.convert.TryFrom T Std.U64 Clause1_Error) (self : parse.Uint E T N)
+  (byte : Std.U8) :
+  Result (parse.Uint E T N)
+  := do
+  let b ←
+    parse.Uint.Insts.Fictionet_codecParseBytewise.full EndianInst
+      coreconvertTryFromTU64Clause1_ErrorInst self
+  if b
+  then ok self
+  else
+    let i ← lift (UScalar.cast .U32 self.have)
+    let i1 ← EndianInst.push self.so_far i byte
+    let i2 ← lift (core.num.Usize.saturating_add self.have 1#usize)
+    if i2 >= N
+    then
+      let r ← coreconvertTryFromTU64Clause1_ErrorInst.try_from i1
+      let r1 ←
+        core.result.Result.map (P.Insts.CoreOpsFunctionFnOnceTupleTFed T) r
+          (parse.Fed.Last.constructor)
+      let r2 ←
+        core.result.Result.map_err
+          (parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
+          N EndianInst coreconvertTryFromTU64Clause1_ErrorInst) r1 ()
+      ok
+        {
+          self
+            with
+            so_far := i1, «have» := i2, given := true, out := (some r2)
+        }
+    else ok { self with so_far := i1, «have» := i2 }
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 202:0-222:1 -/
+@[reducible]
+def parse.Uint.Insts.Fictionet_codecParseBytewise {E : Type _} {T : Type _}
+  {Clause1_Error : Type _} (N : Std.Usize) (EndianInst : parse.Endian E)
+  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
+  Clause1_Error) : parse.Bytewise (parse.Uint E T N) := {
+  full := parse.Uint.Insts.Fictionet_codecParseBytewise.full EndianInst
+    coreconvertTryFromTU64Clause1_ErrorInst
+  byte := parse.Uint.Insts.Fictionet_codecParseBytewise.byte EndianInst
+    coreconvertTryFromTU64Clause1_ErrorInst
+  run := parse.Bytewise.run.default
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step]:
+    Source: 'codec/src/parse.rs', lines 224:4-226:5
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_coreSMU8.step
+  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} {N :
+  Std.Usize} (EndianInst : parse.Endian E)
+  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
+  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : parse.Uint E T N) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (parse.Uint E T N) × I)
+  := do
+  parse.pull (parse.Uint.Insts.Fictionet_codecParseBytewise N EndianInst
+    coreconvertTryFromTU64Clause1_ErrorInst) fictionet_coreSourceIU8Inst self
+    now inputs
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 223:0-227:1 -/
+@[reducible]
+def parse.Uint.Insts.Fictionet_coreSMU8 {E : Type _} {T : Type _}
+  {Clause1_Error : Type _} (N : Std.Usize) (EndianInst : parse.Endian E)
+  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
+  Clause1_Error) : fictionet_core.SM (parse.Uint E T N) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => parse.Uint.Insts.Fictionet_coreSMU8.step EndianInst
+    coreconvertTryFromTU64Clause1_ErrorInst fictionet_coreSourcePU8Inst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 237:0-261:1 -/
+@[reducible]
+def parse.Uint.Insts.Fictionet_codecParseParseTUintError {E : Type _} {T :
+  Type _} {Clause1_Error : Type _} {Clause3_Error : Type _} (N : Std.Usize)
+  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
+  core.convert.TryFrom T Std.U64 Clause1_Error) (coremarkerCopyInst :
+  core.marker.Copy T) (coreconvertTryFromU128TClause3_ErrorInst :
+  core.convert.TryFrom Std.U128 T Clause3_Error) : parse.Parse (parse.Uint E T
+  N) T parse.UintError := {
+  fictionet_coreSMSelfU8Inst := parse.Uint.Insts.Fictionet_coreSMU8 N
+    EndianInst coreconvertTryFromTU64Clause1_ErrorInst
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    parse.Uint.Insts.Fictionet_coreSourceResultFedUintError E T N
+  «end» := parse.Uint.Insts.Fictionet_codecParseParseTUintError.end
+    EndianInst coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
+    coreconvertTryFromU128TClause3_ErrorInst
+  reset := parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
+    EndianInst coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
+    coreconvertTryFromU128TClause3_ErrorInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    parse.Uint.Insts.Fictionet_codecParseParseTUintError.show EndianInst
+    coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
+    coreconvertTryFromU128TClause3_ErrorInst viewViewInst
+}
+
+/-- [fictionet_codec::parse::shifted_down]:
+    Source: 'codec/src/parse.rs', lines 134:0-139:1 -/
+def parse.shifted_down
+  (value : Std.U64) (bytes : Std.U32) : Result Std.U8 := do
+  let i ← core.num.U32.saturating_mul bytes 8#u32
+  let o ← core.num.U64.checked_shr value i
+  match o with
+  | none => ok 0#u8
+  | some low => ok (UScalar.cast .U8 low)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Be}::byte]:
+    Source: 'codec/src/parse.rs', lines 148:4-150:5
+    Visibility: public -/
+def parse.Be.Insts.Fictionet_codecParseEndian.byte
+  (value : Std.U64) (index : Std.U32) (width : Std.U32) : Result Std.U8 := do
+  let i ← lift (core.num.U32.saturating_add index 1#u32)
+  let i1 ← lift (core.num.U32.saturating_sub width i)
+  parse.shifted_down value i1
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Be}::push]:
+    Source: 'codec/src/parse.rs', lines 143:4-145:5
+    Visibility: public -/
+def parse.Be.Insts.Fictionet_codecParseEndian.push
+  (so_far : Std.U64) (i : Std.U32) (byte : Std.U8) : Result Std.U64 := do
+  let i1 ← so_far <<< 8#i32
+  let i2 ← lift (core.convert.num.FromU64U8.from byte)
+  ok (i1 ||| i2)
+
+/-- [fictionet_codec::parse::Be]
+    Source: 'codec/src/parse.rs', lines 128:0-128:14
+    Visibility: public -/
+@[reducible]
+def parse.Be := Unit
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs', lines 141:0-151:1 -/
+@[reducible]
+def parse.Be.Insts.Fictionet_codecParseEndian : parse.Endian parse.Be := {
+  push := parse.Be.Insts.Fictionet_codecParseEndian.push
+  byte := parse.Be.Insts.Fictionet_codecParseEndian.byte
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u8, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<fictionet_codec::parse::Be, u8, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::UintError> for u8}::show]:
+    Source: 'codec/src/layout.rs', lines 108:4-110:5
+    Visibility: public -/
+def
+  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+  {V : Type _} (viewViewInst : view.View V) (value : Std.U8)
+  («name» : view.Name) («at» : Std.Usize) (s : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let s1 ← layout.span_at «at» 1#usize
+  let i ← lift (core.convert.num.FromU128U8.from value)
+  viewViewInst.field output «name» s1 (view.Value.Number i)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u8, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<fictionet_codec::parse::Be, u8, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::UintError> for u8}::shifted]:
+    Source: 'codec/src/layout.rs', lines 104:4-106:5
+    Visibility: public -/
+def
+  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+  (value : Std.U8) (i : Std.Usize) :
+  Result (core.result.Result Std.U8 error.Flaw)
+  := do
+  ok (core.result.Result.Ok value)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u8, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<fictionet_codec::parse::Be, u8, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::UintError> for u8}::size]:
+    Source: 'codec/src/layout.rs', lines 100:4-102:5
+    Visibility: public -/
+def
+  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+  (i : Std.U8) : Result Std.Usize := do
+  ok 1#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u8, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<fictionet_codec::parse::Be, u8, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::UintError> for u8}::emitter]:
+    Source: 'codec/src/layout.rs', lines 96:4-98:5
+    Visibility: public -/
+def
+  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+  (value : Std.U8) (s : Slice Std.U8) :
+  Result (core.result.Result (emit.PutUint parse.Be 1#usize) error.Flaw)
+  := do
+  let i ← lift (core.convert.num.FromU64U8.from value)
+  let pu ← emit.PutUint.new parse.Be 1#usize i
+  ok (core.result.Result.Ok pu)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u8, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<fictionet_codec::parse::Be, u8, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::UintError> for u8}::parser]:
+    Source: 'codec/src/layout.rs', lines 92:4-94:5
+    Visibility: public -/
+def
+  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+  : Result (parse.Uint parse.Be Std.U8 1#usize) := do
+  parse.Uint.new parse.Be Std.U8 1#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u8, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<fictionet_codec::parse::Be, u8, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::UintError> for u8}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 90:4-90:24
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  : Std.U8 :=
+  0#u8
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u8, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<fictionet_codec::parse::Be, u8, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::UintError> for u8}]
+    Source: 'codec/src/layout.rs', lines 85:0-111:1 -/
+@[reducible]
+def U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError :
+  layout.Layout Std.U8 Std.U8 error.Flaw (parse.Uint parse.Be Std.U8 1#usize)
+  (emit.PutUint parse.Be 1#usize) parse.UintError := {
+  EMPTY := ok
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  coremarkerCopyInst := core.marker.CopyU8
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
+  parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    1#usize parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+    core.convert.FromU128U8))
+  coreconvertIntoInst := core.convert.IntoFrom
+    error.Flaw.Insts.CoreConvertFromUintError
+  parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+    parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError
+  emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
+    parse.Be.Insts.Fictionet_codecParseEndian
+  parser :=
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+  emitter :=
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+  size :=
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+  shifted :=
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    viewViewInst
+}
+
+/-- [fictionet_codec::layout::Int]
+    Source: 'codec/src/layout.rs', lines 116:0-116:42
+    Visibility: public -/
+@[reducible]
+def layout.Int (T : Type _) (E : Type _) := core.marker.PhantomData (T × E)
+
+/-- [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Int<T, E>}::clone]:
+    Source: 'codec/src/layout.rs', lines 115:9-115:14
+    Visibility: public -/
+def layout.Int.Insts.CoreCloneClone.clone
+  {T : Type _} {E : Type _} (corecloneCloneInst : core.clone.Clone T)
+  (corecloneCloneInst1 : core.clone.Clone E) (self : layout.Int T E) :
+  Result (layout.Int T E)
+  := do
+  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self
+  ok pd
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Int<T, E>}]
+    Source: 'codec/src/layout.rs', lines 115:9-115:14 -/
+@[reducible]
+def layout.Int.Insts.CoreCloneClone {T : Type _} {E : Type _}
+  (corecloneCloneInst : core.clone.Clone T) (corecloneCloneInst1 :
+  core.clone.Clone E) : core.clone.Clone (layout.Int T E) := {
+  clone := layout.Int.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::Int<T, E>}]
+    Source: 'codec/src/layout.rs', lines 115:16-115:20 -/
+@[reducible]
+def layout.Int.Insts.CoreMarkerCopy {T : Type _} {E : Type _}
+  (coremarkerCopyInst : core.marker.Copy T) (coremarkerCopyInst1 :
+  core.marker.Copy E) : core.marker.Copy (layout.Int T E) := {
+  cloneInst := layout.Int.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
+}
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Int<T, E>}::fmt]:
+    Source: 'codec/src/layout.rs', lines 115:22-115:27
+    Visibility: public -/
+def layout.Int.Insts.CoreFmtDebug.fmt
+  {T : Type _} {E : Type _} (corefmtDebugInst : core.fmt.Debug T)
+  (corefmtDebugInst1 : core.fmt.Debug E) (self : layout.Int T E)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
+      (T × E))) self
+  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Int") dyn
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Int<T, E>}]
+    Source: 'codec/src/layout.rs', lines 115:22-115:27 -/
+@[reducible]
+def layout.Int.Insts.CoreFmtDebug {T : Type _} {E : Type _} (corefmtDebugInst :
+  core.fmt.Debug T) (corefmtDebugInst1 : core.fmt.Debug E) : core.fmt.Debug
+  (layout.Int T E) := {
+  fmt := layout.Int.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 125:12-125:33; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+  {E : Type _} (parseEndianInst : parse.Endian E) : Std.U16 :=
+  0#u16
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::show]:
+    Source: 'codec/src/layout.rs', lines 143:12-145:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.show
+  {E : Type _} {V : Type _} (parseEndianInst : parse.Endian E) (viewViewInst :
+  view.View V) (value : Std.U16) («name» : view.Name) («at» : Std.Usize)
+  (s : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let s1 ← layout.span_at «at» 2#usize
+  let i ← lift (core.convert.num.FromU128U16.from value)
+  viewViewInst.field output «name» s1 (view.Value.Number i)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::shifted]:
+    Source: 'codec/src/layout.rs', lines 139:12-141:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+  {E : Type _} (parseEndianInst : parse.Endian E) (value : Std.U16)
+  (i : Std.Usize) :
+  Result (core.result.Result Std.U16 error.Flaw)
+  := do
+  ok (core.result.Result.Ok value)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::size]:
+    Source: 'codec/src/layout.rs', lines 135:12-137:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
+  {E : Type _} (parseEndianInst : parse.Endian E) (i : Std.U16) :
+  Result Std.Usize
+  := do
+  ok 2#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::emitter]:
+    Source: 'codec/src/layout.rs', lines 131:12-133:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.emitter
+  {E : Type _} (parseEndianInst : parse.Endian E) (value : Std.U16)
+  (s : Slice Std.U8) :
+  Result (core.result.Result (emit.PutUint E 2#usize) error.Flaw)
+  := do
+  let i ← lift (core.convert.num.FromU64U16.from value)
+  let pu ← emit.PutUint.new E 2#usize i
+  ok (core.result.Result.Ok pu)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::parser]:
+    Source: 'codec/src/layout.rs', lines 127:12-129:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+  {E : Type _} (parseEndianInst : parse.Endian E) :
+  Result (parse.Uint E Std.U16 2#usize)
+  := do
+  parse.Uint.new E Std.U16 2#usize
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}]
+    Source: 'codec/src/layout.rs', lines 120:8-146:9; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32 -/
+@[reducible]
+def
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+  {E : Type _} (parseEndianInst : parse.Endian E) : layout.Layout (layout.Int
+  Std.U16 E) Std.U16 error.Flaw (parse.Uint E Std.U16 2#usize) (emit.PutUint E
+  2#usize) parse.UintError := {
+  EMPTY := ok
+    (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+    parseEndianInst)
+  coremarkerCopyInst := core.marker.CopyU16
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
+  parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    2#usize parseEndianInst U16.Insts.CoreConvertTryFromU64TryFromIntError
+    core.marker.CopyU16 (core.convert.TryFromTUNever.Blanket
+    (core.convert.IntoFrom core.convert.FromU128U16))
+  coreconvertIntoInst := core.convert.IntoFrom
+    error.Flaw.Insts.CoreConvertFromUintError
+  parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+    parseEndianInst U16.Insts.CoreConvertTryFromU64TryFromIntError
+  emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
+    parseEndianInst
+  parser :=
+    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+    parseEndianInst
+  emitter :=
+    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.emitter
+    parseEndianInst
+  size :=
+    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
+    parseEndianInst
+  shifted :=
+    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+    parseEndianInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.show
+    parseEndianInst viewViewInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 125:12-125:33; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+  {E : Type _} (parseEndianInst : parse.Endian E) : Std.U32 :=
+  0#u32
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}::show]:
+    Source: 'codec/src/layout.rs', lines 143:12-145:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.show
+  {E : Type _} {V : Type _} (parseEndianInst : parse.Endian E) (viewViewInst :
+  view.View V) (value : Std.U32) («name» : view.Name) («at» : Std.Usize)
+  (s : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let s1 ← layout.span_at «at» 4#usize
+  let i ← lift (core.convert.num.FromU128U32.from value)
+  viewViewInst.field output «name» s1 (view.Value.Number i)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}::shifted]:
+    Source: 'codec/src/layout.rs', lines 139:12-141:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+  {E : Type _} (parseEndianInst : parse.Endian E) (value : Std.U32)
+  (i : Std.Usize) :
+  Result (core.result.Result Std.U32 error.Flaw)
+  := do
+  ok (core.result.Result.Ok value)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}::size]:
+    Source: 'codec/src/layout.rs', lines 135:12-137:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
+  {E : Type _} (parseEndianInst : parse.Endian E) (i : Std.U32) :
+  Result Std.Usize
+  := do
+  ok 4#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}::emitter]:
+    Source: 'codec/src/layout.rs', lines 131:12-133:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
+  {E : Type _} (parseEndianInst : parse.Endian E) (value : Std.U32)
+  (s : Slice Std.U8) :
+  Result (core.result.Result (emit.PutUint E 4#usize) error.Flaw)
+  := do
+  let i ← lift (core.convert.num.FromU64U32.from value)
+  let pu ← emit.PutUint.new E 4#usize i
+  ok (core.result.Result.Ok pu)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}::parser]:
+    Source: 'codec/src/layout.rs', lines 127:12-129:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
+  {E : Type _} (parseEndianInst : parse.Endian E) :
+  Result (parse.Uint E Std.U32 4#usize)
+  := do
+  parse.Uint.new E Std.U32 4#usize
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}]
+    Source: 'codec/src/layout.rs', lines 120:8-146:9; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32 -/
+@[reducible]
+def
+  layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+  {E : Type _} (parseEndianInst : parse.Endian E) : layout.Layout (layout.Int
+  Std.U32 E) Std.U32 error.Flaw (parse.Uint E Std.U32 4#usize) (emit.PutUint E
+  4#usize) parse.UintError := {
+  EMPTY := ok
+    (layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+    parseEndianInst)
+  coremarkerCopyInst := core.marker.CopyU32
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
+  parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    4#usize parseEndianInst U32.Insts.CoreConvertTryFromU64TryFromIntError
+    core.marker.CopyU32 (core.convert.TryFromTUNever.Blanket
+    (core.convert.IntoFrom core.convert.FromU128U32))
+  coreconvertIntoInst := core.convert.IntoFrom
+    error.Flaw.Insts.CoreConvertFromUintError
+  parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
+    parseEndianInst U32.Insts.CoreConvertTryFromU64TryFromIntError
+  emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 4#usize
+    parseEndianInst
+  parser :=
+    layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
+    parseEndianInst
+  emitter :=
+    layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
+    parseEndianInst
+  size :=
+    layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
+    parseEndianInst
+  shifted :=
+    layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+    parseEndianInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.show
+    parseEndianInst viewViewInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 125:12-125:33; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.EMPTY
+  {E : Type _} (parseEndianInst : parse.Endian E) : Std.U64 :=
+  0#u64
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}::show]:
+    Source: 'codec/src/layout.rs', lines 143:12-145:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.show
+  {E : Type _} {V : Type _} (parseEndianInst : parse.Endian E) (viewViewInst :
+  view.View V) (value : Std.U64) («name» : view.Name) («at» : Std.Usize)
+  (s : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let s1 ← layout.span_at «at» 8#usize
+  let i ← lift (core.convert.num.FromU128U64.from value)
+  viewViewInst.field output «name» s1 (view.Value.Number i)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}::shifted]:
+    Source: 'codec/src/layout.rs', lines 139:12-141:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.shifted
+  {E : Type _} (parseEndianInst : parse.Endian E) (value : Std.U64)
+  (i : Std.Usize) :
+  Result (core.result.Result Std.U64 error.Flaw)
+  := do
+  ok (core.result.Result.Ok value)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}::size]:
+    Source: 'codec/src/layout.rs', lines 135:12-137:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.size
+  {E : Type _} (parseEndianInst : parse.Endian E) (i : Std.U64) :
+  Result Std.Usize
+  := do
+  ok 8#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}::emitter]:
+    Source: 'codec/src/layout.rs', lines 131:12-133:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.emitter
+  {E : Type _} (parseEndianInst : parse.Endian E) (value : Std.U64)
+  (s : Slice Std.U8) :
+  Result (core.result.Result (emit.PutUint E 8#usize) error.Flaw)
+  := do
+  let i ← lift (core.convert.FromSame.from value)
+  let pu ← emit.PutUint.new E 8#usize i
+  ok (core.result.Result.Ok pu)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}::parser]:
+    Source: 'codec/src/layout.rs', lines 127:12-129:13; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
+    Visibility: public -/
+def
+  layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.parser
+  {E : Type _} (parseEndianInst : parse.Endian E) :
+  Result (parse.Uint E Std.U64 8#usize)
+  := do
+  parse.Uint.new E Std.U64 8#usize
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}]
+    Source: 'codec/src/layout.rs', lines 120:8-146:9; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32 -/
+@[reducible]
+def
+  layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError
+  {E : Type _} (parseEndianInst : parse.Endian E) : layout.Layout (layout.Int
+  Std.U64 E) Std.U64 error.Flaw (parse.Uint E Std.U64 8#usize) (emit.PutUint E
+  8#usize) parse.UintError := {
+  EMPTY := ok
+    (layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.EMPTY
+    parseEndianInst)
+  coremarkerCopyInst := core.marker.CopyU64
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
+  parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    8#usize parseEndianInst (core.convert.TryFromTUNever.Blanket
+    (core.convert.IntoFrom (core.convert.FromSame Std.U64)))
+    core.marker.CopyU64 (core.convert.TryFromTUNever.Blanket
+    (core.convert.IntoFrom core.convert.FromU128U64))
+  coreconvertIntoInst := core.convert.IntoFrom
+    error.Flaw.Insts.CoreConvertFromUintError
+  parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 8#usize
+    parseEndianInst (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+    (core.convert.FromSame Std.U64)))
+  emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 8#usize
+    parseEndianInst
+  parser :=
+    layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.parser
+    parseEndianInst
+  emitter :=
+    layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.emitter
+    parseEndianInst
+  size :=
+    layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.size
+    parseEndianInst
+  shifted :=
+    layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.shifted
+    parseEndianInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.show
+    parseEndianInst viewViewInst
+}
+
+/-- [fictionet_codec::parse::ReadArray]
+    Source: 'codec/src/parse.rs', lines 265:0-270:1
+    Visibility: public -/
+structure parse.ReadArray (N : Std.Usize) where
+  held : Array Std.U8 N
+  «have» : Std.Usize
+  given : Bool
+  out : Option (core.result.Result (parse.Fed (Array Std.U8 N)) error.Cut)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::show]:
+    Source: 'codec/src/parse.rs', lines 338:4-340:5
+    Visibility: public -/
+def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.show
+  {V : Type _} {N : Std.Usize} (viewViewInst : view.View V)
+  (self : parse.ReadArray N) (found : Array Std.U8 N) (place : view.Place)
+  (output : V) :
+  Result V
+  := do
+  let s ← lift (Array.to_slice found)
+  viewViewInst.field output (view.Name.Is (toStr "bytes")) place.at
+    (view.Value.Bytes s)
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::ReadArray<N>}::new]:
+    Source: 'codec/src/parse.rs', lines 272:4-279:5
+    Visibility: public -/
+def parse.ReadArray.new (N : Std.Usize) : Result (parse.ReadArray N) := do
+  let a := Array.repeat N 0#u8
+  ok { held := a, «have» := 0#usize, given := false, out := none }
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::reset]:
+    Source: 'codec/src/parse.rs', lines 335:4-337:5
+    Visibility: public -/
+def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
+  {N : Std.Usize} (self : parse.ReadArray N) : Result (parse.ReadArray N) := do
+  parse.ReadArray.new N
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::end]:
+    Source: 'codec/src/parse.rs', lines 328:4-334:5
+    Visibility: public -/
+def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end
+  {N : Std.Usize} (self : parse.ReadArray N) :
+  Result ((core.result.Result Unit error.Cut) × (parse.ReadArray N))
+  := do
+  if self.given
+  then ok (core.result.Result.Ok (), self)
+  else
+    if self.have = 0#usize
+    then ok (core.result.Result.Ok (), self)
+    else ok (core.result.Result.Err (), self)
+
+/-- [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<[u8; N]>, fictionet_codec::error::Cut>> for fictionet_codec::parse::ReadArray<N>}::next]:
+    Source: 'codec/src/parse.rs', lines 317:4-323:5
+    Visibility: public -/
+def parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next
+  {N : Std.Usize} (self : parse.ReadArray N) :
+  Result ((Option (core.result.Result (parse.Fed (Array Std.U8 N)) error.Cut))
+    × (parse.ReadArray N))
+  := do
+  if self.given
+  then
+    let (o, o1) := core.option.Option.take self.out
+    ok (o, { self with out := o1 })
+  else
+    if N = 0#usize
+    then
+      ok (some (core.result.Result.Ok (parse.Fed.Last self.held)),
+        { self with given := true })
+    else
+      let (o, o1) := core.option.Option.take self.out
+      ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<[u8; N]>, fictionet_codec::error::Cut>> for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 316:0-324:1 -/
+@[reducible]
+def parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut (N :
+  Std.Usize) : fictionet_core.Source (parse.ReadArray N) (core.result.Result
+  (parse.Fed (Array Std.U8 N)) error.Cut) := {
+  next := parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    (Array Std.U8 N)) error.Cut)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    (Array Std.U8 N)) error.Cut)
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::full]:
+    Source: 'codec/src/parse.rs', lines 287:4-289:5
+    Visibility: public -/
+def parse.ReadArray.Insts.Fictionet_codecParseBytewise.full
+  {N : Std.Usize} (self : parse.ReadArray N) : Result Bool := do
+  if self.given
+  then ok true
+  else ok (self.have >= N)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::byte]:
+    Source: 'codec/src/parse.rs', lines 291:4-309:5
+    Visibility: public -/
+def parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte
+  {N : Std.Usize} (self : parse.ReadArray N) (byte : Std.U8) :
+  Result (parse.ReadArray N)
+  := do
+  let b ← parse.ReadArray.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else
+    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.held)
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+        self.have
+    match o with
+    | none =>
+      let s1 := get_mut_back none
+      let a := to_slice_mut_back s1
+      ok
+        {
+          self
+            with
+            held := a, given := true, out := (some (core.result.Result.Err ()))
+        }
+    | some _ =>
+      let i ← lift (core.num.Usize.saturating_add self.have 1#usize)
+      if i >= N
+      then
+        let s1 := get_mut_back (some byte)
+        let a := to_slice_mut_back s1
+        ok
+          {
+            held := a,
+            «have» := i,
+            given := true,
+            out := (some (core.result.Result.Ok (parse.Fed.Last a)))
+          }
+      else
+        let s1 := get_mut_back (some byte)
+        let a := to_slice_mut_back s1
+        ok { self with held := a, «have» := i }
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 286:0-310:1 -/
+@[reducible]
+def parse.ReadArray.Insts.Fictionet_codecParseBytewise (N : Std.Usize) :
+  parse.Bytewise (parse.ReadArray N) := {
+  full := parse.ReadArray.Insts.Fictionet_codecParseBytewise.full
+  byte := parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte
+  run := parse.Bytewise.run.default
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::ReadArray<N>}::step]:
+    Source: 'codec/src/parse.rs', lines 312:4-314:5
+    Visibility: public -/
+def parse.ReadArray.Insts.Fictionet_coreSMU8.step
+  {I : Type _} {N : Std.Usize} (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (self : parse.ReadArray N)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (parse.ReadArray N) × I)
+  := do
+  parse.pull (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 311:0-315:1 -/
+@[reducible]
+def parse.ReadArray.Insts.Fictionet_coreSMU8 (N : Std.Usize) :
+  fictionet_core.SM (parse.ReadArray N) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => parse.ReadArray.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 325:0-341:1 -/
+@[reducible]
+def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut (N : Std.Usize)
+  : parse.Parse (parse.ReadArray N) (Array Std.U8 N) error.Cut := {
+  fictionet_coreSMSelfU8Inst := parse.ReadArray.Insts.Fictionet_coreSMU8 N
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut N
+  «end» := parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end
+  reset := parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.show
+    viewViewInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}::show]:
+    Source: 'codec/src/layout.rs', lines 174:4-176:5
+    Visibility: public -/
+def
+  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+  {V : Type _} {N : Std.Usize} (viewViewInst : view.View V)
+  (value : Array Std.U8 N) («name» : view.Name) («at» : Std.Usize)
+  (s : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let s1 ← layout.span_at «at» N
+  let s2 ← lift (Array.to_slice value)
+  viewViewInst.field output «name» s1 (view.Value.Bytes s2)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}::shifted]:
+    Source: 'codec/src/layout.rs', lines 170:4-172:5
+    Visibility: public -/
+def
+  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+  {N : Std.Usize} (value : Array Std.U8 N) (i : Std.Usize) :
+  Result (core.result.Result (Array Std.U8 N) error.Flaw)
+  := do
+  ok (core.result.Result.Ok value)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}::size]:
+    Source: 'codec/src/layout.rs', lines 166:4-168:5
+    Visibility: public -/
+def
+  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+  {N : Std.Usize} (a : Array Std.U8 N) : Result Std.Usize := do
+  ok N
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}::emitter]:
+    Source: 'codec/src/layout.rs', lines 162:4-164:5
+    Visibility: public -/
+def
+  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+  {N : Std.Usize} (value : Array Std.U8 N) (s : Slice Std.U8) :
+  Result (core.result.Result (emit.PutArray N) error.Flaw)
+  := do
+  let pa ← emit.PutArray.new value
+  ok (core.result.Result.Ok pa)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}::parser]:
+    Source: 'codec/src/layout.rs', lines 158:4-160:5
+    Visibility: public -/
+def
+  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+  (N : Std.Usize) : Result (parse.ReadArray N) := do
+  parse.ReadArray.new N
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 156:4-156:34
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+  (N : Std.Usize) : Array Std.U8 N :=
+  Array.repeat N 0#u8
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}]
+    Source: 'codec/src/layout.rs', lines 151:0-177:1 -/
+@[reducible]
+def ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+  (N : Std.Usize) : layout.Layout (Array Std.U8 N) (Array Std.U8 N) error.Flaw
+  (parse.ReadArray N) (emit.PutArray N) error.Cut := {
+  EMPTY := ok
+    (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+    N)
+  coremarkerCopyInst := Array.Insts.CoreMarkerCopy N core.marker.CopyU8
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
+  parseParseInst := parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut
+    N
+  coreconvertIntoInst := core.convert.IntoFrom
+    error.Flaw.Insts.CoreConvertFromCut
+  parseBytewiseInst := parse.ReadArray.Insts.Fictionet_codecParseBytewise N
+  emitEmitInst := emit.PutArray.Insts.Fictionet_codecEmitEmit N
+  parser :=
+    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    N
+  emitter :=
+    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+  size :=
+    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+  shifted :=
+    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    viewViewInst
+}
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::shifted]:
+    Source: 'codec/src/parse.rs', lines 101:4-106:5
+    Visibility: public -/
+def parse.Span.shifted
+  (self : parse.Span) («by» : Std.Usize) : Result (Option parse.Span) := do
+  let o ← lift (Usize.checked_add self.start «by»)
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ← lift (Usize.checked_add self.end «by»)
+    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      ok (some { start := val, «end» := val1 })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        parse.Span residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      parse.Span residual
+
+/-- [fictionet_codec::layout::shifted_span]:
+    Source: 'codec/src/layout.rs', lines 179:0-181:1 -/
+def layout.shifted_span
+  (span : parse.Span) («by» : Std.Usize) :
+  Result (core.result.Result parse.Span error.Flaw)
+  := do
+  let o ← parse.Span.shifted span «by»
+  core.option.Option.ok_or o error.Flaw.Long
+
+/-- [fictionet_codec::layout::Prefixed]
+    Source: 'codec/src/layout.rs', lines 186:0-186:39
+    Visibility: public -/
+@[reducible]
+def layout.Prefixed (P : Type _) := core.marker.PhantomData P
+
+/-- [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Prefixed<P>}::clone]:
+    Source: 'codec/src/layout.rs', lines 185:9-185:14
+    Visibility: public -/
+def layout.Prefixed.Insts.CoreCloneClone.clone
+  {P : Type _} (corecloneCloneInst : core.clone.Clone P)
+  (self : layout.Prefixed P) :
+  Result (layout.Prefixed P)
+  := do
+  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self
+  ok pd
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Prefixed<P>}]
+    Source: 'codec/src/layout.rs', lines 185:9-185:14 -/
+@[reducible]
+def layout.Prefixed.Insts.CoreCloneClone {P : Type _} (corecloneCloneInst :
+  core.clone.Clone P) : core.clone.Clone (layout.Prefixed P) := {
+  clone := layout.Prefixed.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::Prefixed<P>}]
+    Source: 'codec/src/layout.rs', lines 185:16-185:20 -/
+@[reducible]
+def layout.Prefixed.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
+  core.marker.Copy P) : core.marker.Copy (layout.Prefixed P) := {
+  cloneInst := layout.Prefixed.Insts.CoreCloneClone
+    coremarkerCopyInst.cloneInst
+}
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Prefixed<P>}::fmt]:
+    Source: 'codec/src/layout.rs', lines 185:22-185:27
+    Visibility: public -/
+def layout.Prefixed.Insts.CoreFmtDebug.fmt
+  {P : Type _} (corefmtDebugInst : core.fmt.Debug P) (self : layout.Prefixed P)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
+      P)) self
+  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Prefixed") dyn
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Prefixed<P>}]
+    Source: 'codec/src/layout.rs', lines 185:22-185:27 -/
+@[reducible]
+def layout.Prefixed.Insts.CoreFmtDebug {P : Type _} (corefmtDebugInst :
+  core.fmt.Debug P) : core.fmt.Debug (layout.Prefixed P) := {
+  fmt := layout.Prefixed.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_codec::layout::Counted]
+    Source: 'codec/src/layout.rs', lines 190:0-197:1
+    Visibility: public -/
+structure layout.Counted (P : Type _) (Clause0_Value : Type _) (Clause0_Error :
+  Type _) (Clause0_Parser : Type _) (Clause0_Emitter : Type _)
+  (Clause0_Clause2_Error : Type _) where
+  length : Clause0_Parser
+  head : Std.Usize
+  count : Std.Usize
+  left : Option Std.Usize
+  given : Bool
+  out : Option (core.result.Result (parse.Fed parse.Span) error.Flaw)
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle]:
+    Source: 'codec/src/layout.rs', lines 203:4-239:5 -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result (layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  if self.given
+  then ok self
+  else
+    let b := core.option.Option.is_none self.left
+    let (t, i, i1, o, b1, o1) ←
+      if b
+      then
+        do
+        let (o2, t1) ←
+          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+            self.length
+        match o2 with
+        | none =>
+          ok (t1, self.head, self.count, self.left, self.given, self.out)
+        | some r =>
+          match r with
+          | core.result.Result.Ok f =>
+            match f with
+            | parse.Fed.More _ =>
+              ok (t1, self.head, self.count, self.left, self.given, self.out)
+            | parse.Fed.Last length =>
+              let t2 ←
+                LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.EMPTY
+              let i2 ←
+                LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+                  t2
+              let i3 ← coreconvertIntoClause0_ValueU64Inst.into length
+              let r1 ←
+                Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i3
+              let (i4, o3, b2, o4) ←
+                match r1 with
+                | core.result.Result.Ok count =>
+                  ok (count, some count, self.given, self.out)
+                | core.result.Result.Err _ =>
+                  ok (self.count, self.left, true, some (core.result.Result.Err
+                    error.Flaw.Long))
+              ok (t1, i2, i4, o3, b2, o4)
+          | core.result.Result.Err failure =>
+            let f ←
+              LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+                failure
+            ok (t1, self.head, self.count, self.left, true, some
+              (core.result.Result.Err f))
+      else
+        ok (self.length, self.head, self.count, self.left, self.given,
+          self.out)
+    if b1
+    then
+      ok
+        {
+          length := t,
+          head := i,
+          count := i1,
+          left := o,
+          given := b1,
+          out := o1
+        }
+    else
+      let b2 ←
+        core.option.Option.Insts.CoreCmpPartialEqOption.eq
+          core.cmp.PartialEqUsize o (some 0#usize)
+      if b2
+      then
+        let o2 ← lift (Usize.checked_add i i1)
+        match o2 with
+        | none =>
+          ok
+            {
+              length := t,
+              head := i,
+              count := i1,
+              left := o,
+              given := true,
+              out := (some (core.result.Result.Err error.Flaw.Long))
+            }
+        | some «end» =>
+          ok
+            {
+              length := t,
+              head := i,
+              count := i1,
+              left := o,
+              given := true,
+              out :=
+                (some
+                  (core.result.Result.Ok
+                  (parse.Fed.Last
+                  { start := i, «end» })))
+            }
+      else
+        ok
+          {
+            length := t,
+            head := i,
+            count := i1,
+            left := o,
+            given := b1,
+            out := o1
+          }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full]:
+    Source: 'codec/src/layout.rs', lines 246:4-248:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result Bool
+  := do
+  if self.given
+  then ok true
+  else
+    let b ←
+      core.option.Option.Insts.CoreCmpPartialEqOption.eq
+        core.cmp.PartialEqUsize self.left (some 0#usize)
+    if b
+    then ok true
+    else
+      let b1 := core.option.Option.is_none self.left
+      if b1
+      then
+        LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst.full
+          self.length
+      else ok false
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::run]:
+    Source: 'codec/src/layout.rs', lines 261:4-274:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.run
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (bytes : Slice Std.U8) :
+  Result (Std.Usize × (layout.Counted P Clause0_Value error.Flaw
+    Clause0_Parser Clause0_Emitter Clause0_Clause2_Error))
+  := do
+  let b ←
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full
+      LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      coreconvertIntoClause0_ValueU64Inst
+      coreconvertTryFromClause0_ValueU64Clause2_ErrorInst self
+  if b
+  then ok (0#usize, self)
+  else
+    match self.left with
+    | none => ok (0#usize, self)
+    | some left =>
+      let i := Slice.len bytes
+      let count ← lift (core.cmp.impls.OrdUsize.min i left)
+      let i1 ← lift (core.num.Usize.saturating_sub left count)
+      let self1 ←
+        layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle
+          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+          coreconvertIntoClause0_ValueU64Inst
+          coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+          { self with left := (some i1) }
+      ok (count, self1)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::byte]:
+    Source: 'codec/src/layout.rs', lines 250:4-259:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.byte
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (byte : Std.U8) :
+  Result (layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let b ←
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full
+      LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      coreconvertIntoClause0_ValueU64Inst
+      coreconvertTryFromClause0_ValueU64Clause2_ErrorInst self
+  if b
+  then ok self
+  else
+    let (t, o) ←
+      match self.left with
+      | none =>
+        do
+        let t1 ←
+          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst.byte
+            self.length byte
+        ok (t1, none)
+      | some left =>
+        do
+        let i ← lift (core.num.Usize.saturating_sub left 1#usize)
+        ok (self.length, some i)
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle
+      LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      coreconvertIntoClause0_ValueU64Inst
+      coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+      { self with length := t, left := o }
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 242:0-275:1 -/
+@[reducible]
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : parse.Bytewise (layout.Counted P
+  Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) := {
+  full :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  byte :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.byte
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  run :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.run
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::step]:
+    Source: 'codec/src/layout.rs', lines 281:4-283:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSMU8.step
+  {P : Type _} {I : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (now : fictionet_core.Time)
+  (inputs : I) :
+  Result ((Option fictionet_core.Time) × (layout.Counted P Clause0_Value
+    error.Flaw Clause0_Parser Clause0_Emitter Clause0_Clause2_Error) × I)
+  := do
+  parse.pull
+    (layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst)
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 277:0-284:1 -/
+@[reducible]
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSMU8
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : fictionet_core.SM (layout.Counted P
+  Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) =>
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSMU8.step
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_codec::error::Flaw>> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::next]:
+    Source: 'codec/src/layout.rs', lines 289:4-292:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result ((Option (core.result.Result (parse.Fed parse.Span) error.Flaw)) ×
+    (layout.Counted P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+    Clause0_Clause2_Error))
+  := do
+  let self1 ←
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle
+      LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      coreconvertIntoClause0_ValueU64Inst
+      coreconvertTryFromClause0_ValueU64Clause2_ErrorInst self
+  let (o, o1) := core.option.Option.take self1.out
+  ok (o, { self1 with out := o1 })
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_codec::error::Flaw>> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 285:0-293:1 -/
+@[reducible]
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSourceResultFedSpanFlaw
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : fictionet_core.Source (layout.Counted
+  P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (core.result.Result (parse.Fed parse.Span) error.Flaw)
+  := {
+  next :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    parse.Span) error.Flaw)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    parse.Span) error.Flaw)
+}
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::len]:
+    Source: 'codec/src/parse.rs', lines 92:4-94:5
+    Visibility: public -/
+def parse.Span.len (self : parse.Span) : Result Std.Usize := do
+  ok (core.num.Usize.saturating_sub self.end self.start)
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Prefixed<P>}::show_fields]:
+    Source: 'codec/src/layout.rs', lines 377:4-394:5 -/
+def layout.Prefixed.show_fields
+  {P : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) (viewViewInst : view.View V)
+  (value : parse.Span) («name» : view.Name) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let t ←
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.EMPTY
+  let head ←
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+      t
+  let i ←
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+      t
+  let i1 ← parse.Span.len value
+  let i2 ← lift (core.num.Usize.saturating_add i i1)
+  let s ← layout.span_at «at» i2
+  let output1 ← viewViewInst.«open» output «name» s
+  let s1 ← layout.span_at «at» head
+  let i3 ← lift (UScalar.cast .U128 i1)
+  let output2 ←
+    viewViewInst.field output1 (view.Name.Is (toStr "length")) s1
+      (view.Value.Number i3)
+  let i4 ← lift (core.num.Usize.saturating_add «at» head)
+  let s2 ← layout.span_at i4 i1
+  let v ← layout.payload value bytes
+  let output3 ←
+    viewViewInst.field output2 (view.Name.Is (toStr "bytes")) s2 v
+  viewViewInst.close output3
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::show]:
+    Source: 'codec/src/layout.rs', lines 317:4-325:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw.show
+  {P : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) (viewViewInst : view.View V)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (found : parse.Span)
+  (place : view.Place) (output : V) :
+  Result V
+  := do
+  let s ← parse.rest place.input place.fed
+  layout.Prefixed.show_fields
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst viewViewInst found
+    (view.Name.Is (toStr "bytes")) place.fed s output
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::reset]:
+    Source: 'codec/src/layout.rs', lines 309:4-316:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw.reset
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result (layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let t ←
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
+      self.length
+  ok
+    {
+      length := t,
+      head := 0#usize,
+      count := 0#usize,
+      left := none,
+      given := false,
+      out := none
+    }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}]
+    Source: 'codec/src/layout.rs', lines 306:38-306:62 -/
+@[reducible]
+def layout.ParseCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSpanFlaw.end.closure
+  (P : Type _) (Clause0_Value : Type _) (Clause0_Parser : Type _)
+  (Clause0_Emitter : Type _) (Clause0_Clause2_Error : Type _) (Clause2_Error :
+  Type _) :=
+Unit
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{impl core::ops::function::FnOnce<(Clause0_Clause2_Error,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}<'a, '_1, '_2, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}::call_once]:
+    Source: 'codec/src/layout.rs', lines 306:38-306:62 -/
+def
+  layout.ParseCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSpanFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorFlaw.call_once
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (c :
+  layout.ParseCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSpanFlaw.end.closure
+  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
+  Clause2_Error) (tupled_args : Clause0_Clause2_Error) :
+  Result error.Flaw
+  := do
+  LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+    tupled_args
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{impl core::ops::function::FnOnce<(Clause0_Clause2_Error,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}<'a, '_1, '_2, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 306:38-306:62 -/
+@[reducible]
+def
+  layout.ParseCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSpanFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorFlaw
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : core.ops.function.FnOnce
+  (layout.ParseCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSpanFlaw.end.closure
+  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
+  Clause2_Error) Clause0_Clause2_Error error.Flaw := {
+  call_once :=
+    layout.ParseCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSpanFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorFlaw.call_once
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end]:
+    Source: 'codec/src/layout.rs', lines 300:4-308:5
+    Visibility: public -/
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw.end
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (self : layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result ((core.result.Result Unit error.Flaw) × (layout.Counted P
+    Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+    Clause0_Clause2_Error))
+  := do
+  if self.given
+  then ok (core.result.Result.Ok (), self)
+  else
+    let b := core.option.Option.is_some self.left
+    if b
+    then ok (core.result.Result.Err error.Flaw.Cut, self)
+    else
+      let (r, t) ←
+        LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.«end»
+          self.length
+      let r1 ←
+        core.result.Result.map_err
+          (layout.ParseCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSpanFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorFlaw
+          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+          coreconvertIntoClause0_ValueU64Inst
+          coreconvertTryFromClause0_ValueU64Clause2_ErrorInst) r ()
+      ok (r1, { self with length := t })
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 294:0-326:1 -/
+@[reducible]
+def
+  layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : parse.Parse (layout.Counted P
+  Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) parse.Span error.Flaw := {
+  fictionet_coreSMSelfU8Inst :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSMU8
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_coreSourceResultFedSpanFlaw
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  «end» :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw.end
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  reset :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw.reset
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw.show
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst viewViewInst
+}
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Span}::clone]:
+    Source: 'codec/src/parse.rs', lines 84:9-84:14
+    Visibility: public -/
+def parse.Span.Insts.CoreCloneClone.clone
+  (self : parse.Span) : Result parse.Span := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Span}]
+    Source: 'codec/src/parse.rs', lines 84:9-84:14 -/
+@[reducible]
+def parse.Span.Insts.CoreCloneClone : core.clone.Clone parse.Span := {
+  clone := parse.Span.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Span}]
+    Source: 'codec/src/parse.rs', lines 84:16-84:20 -/
+@[reducible]
+def parse.Span.Insts.CoreMarkerCopy : core.marker.Copy parse.Span := {
+  cloneInst := parse.Span.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::show]:
+    Source: 'codec/src/layout.rs', lines 368:4-370:5
+    Visibility: public -/
+def
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.show
+  {P : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) (viewViewInst : view.View V)
+  (value : parse.Span) («name» : view.Name) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  layout.Prefixed.show_fields
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst viewViewInst value
+    «name» «at» bytes output
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::shifted]:
+    Source: 'codec/src/layout.rs', lines 363:4-365:5
+    Visibility: public -/
+def
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.shifted
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) (value : parse.Span)
+  («by» : Std.Usize) :
+  Result (core.result.Result parse.Span error.Flaw)
+  := do
+  layout.shifted_span value «by»
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::size]:
+    Source: 'codec/src/layout.rs', lines 359:4-361:5
+    Visibility: public -/
+def
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.size
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) (value : parse.Span) :
+  Result Std.Usize
+  := do
+  let t ←
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.EMPTY
+  let i ←
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+      t
+  let i1 ← parse.Span.len value
+  ok (core.num.Usize.saturating_add i i1)
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Seq<A, B>}::new]:
+    Source: 'codec/src/parse.rs', lines 469:4-477:5
+    Visibility: public -/
+def parse.Seq.new
+  {A : Type _} {B : Type _} (first : A) (second : B) :
+  Result (parse.Seq A B)
+  := do
+  ok { first, second, on_second := false, given := false, ended := false }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure#1}]
+    Source: 'codec/src/layout.rs', lines 352:56-352:70 -/
+@[reducible]
+def layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure_1
+  (P : Type _) (Clause0_Value : Type _) (Clause0_Parser : Type _)
+  (Clause0_Emitter : Type _) (Clause0_Clause2_Error : Type _) (Clause2_Error :
+  Type _) :=
+Unit
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(Clause2_Error,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure#1}<'a, '_1, '_2, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}::call_once]:
+    Source: 'codec/src/layout.rs', lines 352:56-352:70 -/
+def
+  layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw.call_once
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (c :
+  layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure_1
+  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
+  Clause2_Error) (tupled_args : Clause2_Error) :
+  Result error.Flaw
+  := do
+  ok error.Flaw.Size
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(Clause2_Error,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure#1}<'a, '_1, '_2, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 352:56-352:70 -/
+@[reducible]
+def
+  layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : core.ops.function.FnOnce
+  (layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure_1
+  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
+  Clause2_Error) Clause2_Error error.Flaw := {
+  call_once :=
+    layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw.call_once
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure}]
+    Source: 'codec/src/layout.rs', lines 351:58-351:72 -/
+@[reducible]
+def layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure
+  (P : Type _) (Clause0_Value : Type _) (Clause0_Parser : Type _)
+  (Clause0_Emitter : Type _) (Clause0_Clause2_Error : Type _) (Clause2_Error :
+  Type _) :=
+Unit
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure}<'a, '_1, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}::call_once]:
+    Source: 'codec/src/layout.rs', lines 351:58-351:72 -/
+def
+  layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw.call_once
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error)
+  (c :
+  layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure
+  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
+  Clause2_Error) (tupled_args : core.num.error.TryFromIntError) :
+  Result error.Flaw
+  := do
+  ok error.Flaw.Size
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure}<'a, '_1, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 351:58-351:72 -/
+@[reducible]
+def
+  layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : core.ops.function.FnOnce
+  (layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure
+  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
+  Clause2_Error) core.num.error.TryFromIntError error.Flaw := {
+  call_once :=
+    layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw.call_once
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter]:
+    Source: 'codec/src/layout.rs', lines 349:4-357:5
+    Visibility: public -/
+def
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) (value : parse.Span)
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result (parse.Seq Clause0_Emitter emit.PutBytes)
+    error.Flaw)
+  := do
+  let o ← parse.Span.of value bytes
+  let r ← core.option.Option.ok_or o error.Flaw.Span
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let i := Slice.len val
+    let r1 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i
+    let r2 ←
+      core.result.Result.map_err
+        (layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw
+        LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+        coreconvertIntoClause0_ValueU64Inst
+        coreconvertTryFromClause0_ValueU64Clause2_ErrorInst) r1 ()
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let r3 ←
+        coreconvertTryFromClause0_ValueU64Clause2_ErrorInst.try_from val1
+      let r4 ←
+        core.result.Result.map_err
+          (layout.LayoutAPrefixedSpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw
+          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+          coreconvertIntoClause0_ValueU64Inst
+          coreconvertTryFromClause0_ValueU64Clause2_ErrorInst) r3 ()
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r4
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        let r5 ←
+          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.emitter
+            val2 bytes
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r5
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val3 =>
+          let pb ← emit.PutBytes.new val
+          let s ← parse.Seq.new val3 pb
+          ok (core.result.Result.Ok s)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
+            error.Flaw) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
+          error.Flaw) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
+        error.Flaw) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
+      error.Flaw) residual
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::parser]:
+    Source: 'codec/src/layout.rs', lines 338:4-347:5
+    Visibility: public -/
+def
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.parser
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) :
+  Result (layout.Counted P Clause0_Value error.Flaw Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let t ←
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parser
+  ok
+    {
+      length := t,
+      head := 0#usize,
+      count := 0#usize,
+      left := none,
+      given := false,
+      out := none
+    }
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
+    Source: 'codec/src/parse.rs', lines 91:4-91:54
+    Visibility: public -/
+@[global_simps, irreducible]
+def parse.Span.EMPTY : parse.Span := { start := 0#usize, «end» := 0#usize }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 336:4-336:36
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.EMPTY
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : parse.Span :=
+  parse.Span.EMPTY
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<'a, P, Clause0_Value, fictionet_codec::error::Flaw, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}]
+    Source: 'codec/src/layout.rs', lines 328:0-371:1 -/
+@[reducible]
+def
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw
+  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
+  Type _}
+  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
+  core.convert.Into Clause0_Value Std.U64)
+  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
+  Clause0_Value Std.U64 Clause2_Error) : layout.Layout (layout.Prefixed P)
+  parse.Span error.Flaw (layout.Counted P Clause0_Value error.Flaw
+  Clause0_Parser Clause0_Emitter Clause0_Clause2_Error) (parse.Seq
+  Clause0_Emitter emit.PutBytes) error.Flaw := {
+  EMPTY := ok
+    (layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.EMPTY
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst)
+  coremarkerCopyInst := parse.Span.Insts.CoreMarkerCopy
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
+  parseParseInst :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseParseSpanFlaw
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
+    error.Flaw)
+  parseBytewiseInst :=
+    layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  emitEmitInst := parse.Seq.Insts.Fictionet_codecEmitEmit
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.emitEmitInst
+    emit.PutBytes.Insts.Fictionet_codecEmitEmit
+  parser :=
+    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.parser
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  emitter :=
+    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.emitter
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  size :=
+    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.size
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  shifted :=
+    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.shifted
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorSeqClause0_EmitterPutBytesFlaw.show
+    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    coreconvertIntoClause0_ValueU64Inst
+    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst viewViewInst
+}
+
+/-- [fictionet_codec::layout::ToEnd]
+    Source: 'codec/src/layout.rs', lines 398:0-398:17
+    Visibility: public -/
+@[reducible]
+def layout.ToEnd := Unit
+
+/-- [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::ToEnd}::clone]:
+    Source: 'codec/src/layout.rs', lines 397:9-397:14
+    Visibility: public -/
+def layout.ToEnd.Insts.CoreCloneClone.clone
+  (self : layout.ToEnd) : Result layout.ToEnd := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::ToEnd}]
+    Source: 'codec/src/layout.rs', lines 397:9-397:14 -/
+@[reducible]
+def layout.ToEnd.Insts.CoreCloneClone : core.clone.Clone layout.ToEnd := {
+  clone := layout.ToEnd.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::ToEnd}]
+    Source: 'codec/src/layout.rs', lines 397:16-397:20 -/
+@[reducible]
+def layout.ToEnd.Insts.CoreMarkerCopy : core.marker.Copy layout.ToEnd := {
+  cloneInst := layout.ToEnd.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ToEnd}::fmt]:
+    Source: 'codec/src/layout.rs', lines 397:22-397:27
+    Visibility: public -/
+def layout.ToEnd.Insts.CoreFmtDebug.fmt
+  (self : layout.ToEnd) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "ToEnd")
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ToEnd}]
+    Source: 'codec/src/layout.rs', lines 397:22-397:27 -/
+@[reducible]
+def layout.ToEnd.Insts.CoreFmtDebug : core.fmt.Debug layout.ToEnd := {
+  fmt := layout.ToEnd.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::layout::Tail]
+    Source: 'codec/src/layout.rs', lines 403:0-407:1
+    Visibility: public -/
+structure layout.Tail where
+  len : Std.Usize
+  given : Bool
+  out : Option (core.result.Result (parse.Fed parse.Span) error.Flaw)
+
+/-- [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Tail}::clone]:
+    Source: 'codec/src/layout.rs', lines 402:9-402:14
+    Visibility: public -/
+def layout.Tail.Insts.CoreCloneClone.clone
+  (self : layout.Tail) : Result layout.Tail := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Tail}]
+    Source: 'codec/src/layout.rs', lines 402:9-402:14 -/
+@[reducible]
+def layout.Tail.Insts.CoreCloneClone : core.clone.Clone layout.Tail := {
+  clone := layout.Tail.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::Tail}]
+    Source: 'codec/src/layout.rs', lines 402:16-402:20 -/
+@[reducible]
+def layout.Tail.Insts.CoreMarkerCopy : core.marker.Copy layout.Tail := {
+  cloneInst := layout.Tail.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Span}::fmt]:
+    Source: 'codec/src/parse.rs', lines 84:22-84:27
+    Visibility: public -/
+def parse.Span.Insts.CoreFmtDebug.fmt
+  (self : parse.Span) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugUsize self.start
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.end
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Span") (toStr
+    "start") dyn (toStr "end") dyn1
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Span}]
+    Source: 'codec/src/parse.rs', lines 84:22-84:27 -/
+@[reducible]
+def parse.Span.Insts.CoreFmtDebug : core.fmt.Debug parse.Span := {
+  fmt := parse.Span.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Tail}::fmt]:
+    Source: 'codec/src/layout.rs', lines 402:22-402:27
+    Visibility: public -/
+def layout.Tail.Insts.CoreFmtDebug.fmt
+  (self : layout.Tail) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugUsize self.len
+  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
+      parse.Span.Insts.CoreFmtDebug) error.Flaw.Insts.CoreFmtDebug))) 
+      self.out
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Tail") (toStr "len")
+    dyn (toStr "given") dyn1 (toStr "out") dyn2
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Tail}]
+    Source: 'codec/src/layout.rs', lines 402:22-402:27 -/
+@[reducible]
+def layout.Tail.Insts.CoreFmtDebug : core.fmt.Debug layout.Tail := {
+  fmt := layout.Tail.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Tail}::full]:
+    Source: 'codec/src/layout.rs', lines 409:4-411:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_codecParseBytewise.full
+  (self : layout.Tail) : Result Bool := do
+  ok self.given
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Tail}::run]:
+    Source: 'codec/src/layout.rs', lines 426:4-433:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_codecParseBytewise.run
+  (self : layout.Tail) (bytes : Slice Std.U8) :
+  Result (Std.Usize × layout.Tail)
+  := do
+  let b ← layout.Tail.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok (0#usize, self)
+  else
+    let i := Slice.len bytes
+    let i1 ← lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.len)
+    let count ← lift (core.cmp.impls.OrdUsize.min i i1)
+    let i2 ← lift (core.num.Usize.saturating_add self.len count)
+    ok (count, { self with len := i2 })
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Tail}::byte]:
+    Source: 'codec/src/layout.rs', lines 413:4-424:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_codecParseBytewise.byte
+  (self : layout.Tail) (i : Std.U8) : Result layout.Tail := do
+  let b ← layout.Tail.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else
+    let o ← lift (Usize.checked_add self.len 1#usize)
+    match o with
+    | none =>
+      ok
+        {
+          self
+            with
+            given := true,
+            out := (some (core.result.Result.Err error.Flaw.Long))
+        }
+    | some len => ok { self with len }
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Tail}]
+    Source: 'codec/src/layout.rs', lines 408:0-434:1 -/
+@[reducible]
+def layout.Tail.Insts.Fictionet_codecParseBytewise : parse.Bytewise layout.Tail
+  := {
+  full := layout.Tail.Insts.Fictionet_codecParseBytewise.full
+  byte := layout.Tail.Insts.Fictionet_codecParseBytewise.byte
+  run := layout.Tail.Insts.Fictionet_codecParseBytewise.run
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Tail}::step]:
+    Source: 'codec/src/layout.rs', lines 437:4-439:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : layout.Tail) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × layout.Tail × I)
+  := do
+  parse.pull layout.Tail.Insts.Fictionet_codecParseBytewise
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Tail}]
+    Source: 'codec/src/layout.rs', lines 436:0-440:1 -/
+@[reducible]
+def layout.Tail.Insts.Fictionet_coreSMU8 : fictionet_core.SM layout.Tail Std.U8
+  := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => layout.Tail.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_codec::error::Flaw>> for fictionet_codec::layout::Tail}::next]:
+    Source: 'codec/src/layout.rs', lines 442:4-444:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
+  (self : layout.Tail) :
+  Result ((Option (core.result.Result (parse.Fed parse.Span) error.Flaw)) ×
+    layout.Tail)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_codec::error::Flaw>> for fictionet_codec::layout::Tail}]
+    Source: 'codec/src/layout.rs', lines 441:0-445:1 -/
+@[reducible]
+def layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw :
+  fictionet_core.Source layout.Tail (core.result.Result (parse.Fed parse.Span)
+  error.Flaw) := {
+  next := layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    parse.Span) error.Flaw)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    parse.Span) error.Flaw)
+}
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::ToEnd}::show_fields]:
+    Source: 'codec/src/layout.rs', lines 508:4-510:5 -/
+def layout.ToEnd.show_fields
+  {V : Type _} (viewViewInst : view.View V) (value : parse.Span)
+  («name» : view.Name) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (output : V) :
+  Result V
+  := do
+  let i ← parse.Span.len value
+  let s ← layout.span_at «at» i
+  let v ← layout.payload value bytes
+  viewViewInst.field output «name» s v
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Tail}::show]:
+    Source: 'codec/src/layout.rs', lines 464:4-472:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.show
+  {V : Type _} (viewViewInst : view.View V) (self : layout.Tail)
+  (found : parse.Span) (place : view.Place) (output : V) :
+  Result V
+  := do
+  let s ← parse.rest place.input place.fed
+  layout.ToEnd.show_fields viewViewInst found (view.Name.Is (toStr "bytes"))
+    place.fed s output
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Tail}::reset]:
+    Source: 'codec/src/layout.rs', lines 459:4-463:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.reset
+  (self : layout.Tail) : Result layout.Tail := do
+  ok { len := 0#usize, given := false, out := none }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Tail}::end]:
+    Source: 'codec/src/layout.rs', lines 449:4-458:5
+    Visibility: public -/
+def layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.end
+  (self : layout.Tail) :
+  Result ((core.result.Result Unit error.Flaw) × layout.Tail)
+  := do
+  if self.given
+  then ok (core.result.Result.Ok (), self)
+  else
+    ok (core.result.Result.Ok (),
+      {
+        self
+          with
+          given := true,
+          out :=
+            (some
+              (core.result.Result.Ok
+              (parse.Fed.Last
+              { start := 0#usize, «end» := self.len })))
+      })
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Tail}]
+    Source: 'codec/src/layout.rs', lines 446:0-473:1 -/
+@[reducible]
+def layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw : parse.Parse
+  layout.Tail parse.Span error.Flaw := {
+  fictionet_coreSMSelfU8Inst := layout.Tail.Insts.Fictionet_coreSMU8
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw
+  «end» := layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.end
+  reset := layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.reset
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.show viewViewInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Tail, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_codec::layout::ToEnd}::show]:
+    Source: 'codec/src/layout.rs', lines 502:4-504:5
+    Visibility: public -/
+def
+  layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
+  {V : Type _} (viewViewInst : view.View V) (value : parse.Span)
+  («name» : view.Name) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (output : V) :
+  Result V
+  := do
+  layout.ToEnd.show_fields viewViewInst value «name» «at» bytes output
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Tail, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_codec::layout::ToEnd}::shifted]:
+    Source: 'codec/src/layout.rs', lines 498:4-500:5
+    Visibility: public -/
+def
+  layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
+  (value : parse.Span) («by» : Std.Usize) :
+  Result (core.result.Result parse.Span error.Flaw)
+  := do
+  layout.shifted_span value «by»
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Tail, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_codec::layout::ToEnd}::size]:
+    Source: 'codec/src/layout.rs', lines 494:4-496:5
+    Visibility: public -/
+def
+  layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
+  (value : parse.Span) : Result Std.Usize := do
+  parse.Span.len value
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Tail, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_codec::layout::ToEnd}::emitter]:
+    Source: 'codec/src/layout.rs', lines 490:4-492:5
+    Visibility: public -/
+def
+  layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.emitter
+  (value : parse.Span) (bytes : Slice Std.U8) :
+  Result (core.result.Result emit.PutBytes error.Flaw)
+  := do
+  let o ← parse.Span.of value bytes
+  let r ← core.option.Option.ok_or o error.Flaw.Span
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let pb ← emit.PutBytes.new val
+    ok (core.result.Result.Ok pb)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      emit.PutBytes (core.convert.FromSame error.Flaw) residual
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Tail, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_codec::layout::ToEnd}::parser]:
+    Source: 'codec/src/layout.rs', lines 482:4-488:5
+    Visibility: public -/
+def
+  layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
+  : Result layout.Tail := do
+  ok { len := 0#usize, given := false, out := none }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Tail, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_codec::layout::ToEnd}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 480:4-480:36
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  : parse.Span :=
+  parse.Span.EMPTY
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Tail, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_codec::layout::ToEnd}]
+    Source: 'codec/src/layout.rs', lines 475:0-505:1 -/
+@[reducible]
+def layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw :
+  layout.Layout layout.ToEnd parse.Span error.Flaw layout.Tail emit.PutBytes
+  error.Flaw := {
+  EMPTY := ok
+    layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  coremarkerCopyInst := parse.Span.Insts.CoreMarkerCopy
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
+  parseParseInst := layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+  coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
+    error.Flaw)
+  parseBytewiseInst := layout.Tail.Insts.Fictionet_codecParseBytewise
+  emitEmitInst := emit.PutBytes.Insts.Fictionet_codecEmitEmit
+  parser :=
+    layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
+  emitter :=
+    layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.emitter
+  size :=
+    layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
+  shifted :=
+    layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
+    viewViewInst
+}
+
+/-- [fictionet_codec::layout::ListOf]
+    Source: 'codec/src/layout.rs', lines 515:0-515:37
+    Visibility: public -/
+@[reducible]
+def layout.ListOf (T : Type _) := core.marker.PhantomData T
+
+/-- [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::ListOf<T>}::clone]:
+    Source: 'codec/src/layout.rs', lines 514:9-514:14
+    Visibility: public -/
+def layout.ListOf.Insts.CoreCloneClone.clone
+  {T : Type _} (corecloneCloneInst : core.clone.Clone T)
+  (self : layout.ListOf T) :
+  Result (layout.ListOf T)
+  := do
+  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self
+  ok pd
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::ListOf<T>}]
+    Source: 'codec/src/layout.rs', lines 514:9-514:14 -/
+@[reducible]
+def layout.ListOf.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
+  core.clone.Clone T) : core.clone.Clone (layout.ListOf T) := {
+  clone := layout.ListOf.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::ListOf<T>}]
+    Source: 'codec/src/layout.rs', lines 514:16-514:20 -/
+@[reducible]
+def layout.ListOf.Insts.CoreMarkerCopy {T : Type _} (coremarkerCopyInst :
+  core.marker.Copy T) : core.marker.Copy (layout.ListOf T) := {
+  cloneInst := layout.ListOf.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ListOf<T>}::fmt]:
+    Source: 'codec/src/layout.rs', lines 514:22-514:27
+    Visibility: public -/
+def layout.ListOf.Insts.CoreFmtDebug.fmt
+  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : layout.ListOf T)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
+      T)) self
+  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ListOf") dyn
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ListOf<T>}]
+    Source: 'codec/src/layout.rs', lines 514:22-514:27 -/
+@[reducible]
+def layout.ListOf.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (layout.ListOf T) := {
+  fmt := layout.ListOf.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_codec::layout::List]
+    Source: 'codec/src/layout.rs', lines 520:0-527:1
+    Visibility: public -/
+structure layout.List (T : Type _) where
+  span : parse.Span
+  count : Std.Usize
+  item : core.marker.PhantomData T
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::List<T>}::new]:
+    Source: 'codec/src/layout.rs', lines 534:4-540:5
+    Visibility: public -/
+def layout.List.new
+  (T : Type _) (span : parse.Span) (count : Std.Usize) :
+  Result (layout.List T)
+  := do
+  ok { span, count, item := () }
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::List<T>}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 531:4-531:57
+    Visibility: public -/
+@[global_simps, irreducible]
+def layout.List.EMPTY (T : Type _) : Result (layout.List T) :=
+  layout.List.new T parse.Span.EMPTY 0#usize
+
+/-- [fictionet_codec::layout::Items]
+    Source: 'codec/src/layout.rs', lines 592:0-597:1
+    Visibility: public -/
+structure layout.Items (T : Type _) (Clause0_Value : Type _) (Clause0_Error :
+  Type _) (Clause0_Parser : Type _) (Clause0_Emitter : Type _)
+  (Clause0_Clause2_Error : Type _) where
+  parser : Clause0_Parser
+  rest : Slice Std.U8
+  «at» : Std.Usize
+  left : Std.Usize
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::List<T>}::items]:
+    Source: 'codec/src/layout.rs', lines 545:4-555:5
+    Visibility: public -/
+def layout.List.items
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (self : layout.List T) (bytes : Slice Std.U8) :
+  Result (layout.Items T Clause0_Value Clause0_Error Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let t ←
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parser
+  let o ← parse.Span.of self.span bytes
+  match o with
+  | none =>
+    let items ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    ok
+      {
+        parser := t,
+        rest := items,
+        «at» := self.span.start,
+        left := self.count
+      }
+  | some items =>
+    ok
+      {
+        parser := t,
+        rest := items,
+        «at» := self.span.start,
+        left := self.count
+      }
+
+/-- [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::List<T>}::clone]:
+    Source: 'codec/src/layout.rs', lines 559:4-561:5
+    Visibility: public -/
+def layout.List.Insts.CoreCloneClone.clone
+  {T : Type _} (self : layout.List T) : Result (layout.List T) := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::List<T>}]
+    Source: 'codec/src/layout.rs', lines 558:0-562:1 -/
+@[reducible]
+def layout.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
+  (layout.List T) := {
+  clone := layout.List.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::List<T>}]
+    Source: 'codec/src/layout.rs', lines 564:0-564:27 -/
+@[reducible]
+def layout.List.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy
+  (layout.List T) := {
+  cloneInst := layout.List.Insts.CoreCloneClone T
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Span> for fictionet_codec::parse::Span}::eq]:
+    Source: 'codec/src/parse.rs', lines 84:29-84:38
+    Visibility: public -/
+def parse.Span.Insts.CoreCmpPartialEqSpan.eq
+  (self : parse.Span) (other : parse.Span) : Result Bool := do
+  if self.start = other.start
+  then ok (self.end = other.end)
+  else ok false
+
+/-- [fictionet_codec::layout::{impl core::cmp::PartialEq<fictionet_codec::layout::List<T>> for fictionet_codec::layout::List<T>}::eq]:
+    Source: 'codec/src/layout.rs', lines 567:4-569:5
+    Visibility: public -/
+def layout.List.Insts.CoreCmpPartialEqList.eq
+  {T : Type _} (self : layout.List T) (other : layout.List T) :
+  Result Bool
+  := do
+  let b ← parse.Span.Insts.CoreCmpPartialEqSpan.eq self.span other.span
+  if b
+  then ok (self.count = other.count)
+  else ok false
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::cmp::PartialEq<fictionet_codec::layout::List<T>> for fictionet_codec::layout::List<T>}]
+    Source: 'codec/src/layout.rs', lines 566:0-570:1 -/
+@[reducible]
+impl_def layout.List.Insts.CoreCmpPartialEqList (T : Type _) :
+  core.cmp.PartialEq (layout.List T) (layout.List T) := {
+  eq := layout.List.Insts.CoreCmpPartialEqList.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    (layout.List.Insts.CoreCmpPartialEqList T)
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::cmp::Eq for fictionet_codec::layout::List<T>}]
+    Source: 'codec/src/layout.rs', lines 572:0-572:25 -/
+@[reducible]
+impl_def layout.List.Insts.CoreCmpEq (T : Type _) : core.cmp.Eq (layout.List T)
+  := {
+  partialEqInst := layout.List.Insts.CoreCmpPartialEqList T
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    (layout.List.Insts.CoreCmpEq T)
+}
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::List]
+    Source: 'codec/src/layout.rs', lines 578:8-581:9 -/
+structure layout.DebugList.fmt.List where
+  span : parse.Span
+  count : Std.Usize
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::{impl core::fmt::Debug for fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::List}::fmt]:
+    Source: 'codec/src/layout.rs', lines 576:17-576:22
+    Visibility: public -/
+def layout.DebugList.fmt.List.Insts.CoreFmtDebug.fmt
+  (self : layout.DebugList.fmt.List) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ parse.Span.Insts.CoreFmtDebug self.span
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.count
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "List") (toStr "span")
+    dyn (toStr "count") dyn1
+
+/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt]:
+    Source: 'codec/src/layout.rs', lines 575:4-587:5
+    Visibility: public -/
+def layout.List.Insts.CoreFmtDebug.fmt
+  {T : Type _} (self : layout.List T) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  layout.DebugList.fmt.List.Insts.CoreFmtDebug.fmt
+    { span := self.span, count := self.count } f
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}]
+    Source: 'codec/src/layout.rs', lines 574:0-588:1 -/
+@[reducible]
+def layout.List.Insts.CoreFmtDebug (T : Type _) : core.fmt.Debug (layout.List
+  T) := {
+  fmt := layout.List.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::{impl core::fmt::Debug for fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::List}]
+    Source: 'codec/src/layout.rs', lines 576:17-576:22 -/
+@[reducible]
+def layout.DebugList.fmt.List.Insts.CoreFmtDebug : core.fmt.Debug
+  layout.DebugList.fmt.List := {
+  fmt := layout.DebugList.fmt.List.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::layout::{impl core::iter::traits::iterator::Iterator<Clause0_Value> for fictionet_codec::layout::Items<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::next]:
+    Source: 'codec/src/layout.rs', lines 601:4-621:5
+    Visibility: public -/
+def layout.Items.Insts.CoreIterTraitsIteratorIterator.next
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Items T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result ((Option Clause0_Value) × (layout.Items T Clause0_Value Clause0_Error
+    Clause0_Parser Clause0_Emitter Clause0_Clause2_Error))
+  := do
+  let o ← lift (Usize.checked_sub self.left 1#usize)
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let t ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
+        self.parser
+    let piece ←
+      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
+        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) self.rest
+    let (_, t1, piece1) ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSMSelfU8Inst.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+        Std.U8))) t 0#u64 piece
+    let (o1, t2) ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+        t1
+    match o1 with
+    | none =>
+      let (r, t3) ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.«end»
+          t2
+      let o2 ← core.result.Result.ok r
+      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let (o3, t4) ←
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+            t3
+        let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let o4 ← core.result.Result.ok val1
+          let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o4
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
+            match val2 with
+            | parse.Fed.More _ =>
+              ok (none, { self with parser := t4, left := val })
+            | parse.Fed.Last value =>
+              let used ←
+                fictionet_core.piece.Piece.impl.start
+                  (Shared0T.Insts.CoreConvertAsRef
+                  (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+              let r1 ←
+                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
+                  value self.at
+              let o5 ← core.result.Result.ok r1
+              let cf4 ←
+                core.option.Option.Insts.CoreOpsTry_traitTry.branch o5
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue val3 =>
+                let s ← parse.rest self.rest used
+                let o6 ← lift (Usize.checked_add self.at used)
+                let cf5 ←
+                  core.option.Option.Insts.CoreOpsTry_traitTry.branch o6
+                match cf5 with
+                | core.ops.control_flow.ControlFlow.Continue val4 =>
+                  ok (some val3,
+                    { parser := t4, rest := s, «at» := val4, left := val })
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let o7 ←
+                    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+                      Clause0_Value residual
+                  ok (o7, { self with parser := t4, rest := s, left := val })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let o6 ←
+                  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+                    Clause0_Value residual
+                ok (o6, { self with parser := t4, left := val })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let o5 ←
+              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+                Clause0_Value residual
+            ok (o5, { self with parser := t4, left := val })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let o4 ←
+            core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+              Clause0_Value residual
+          ok (o4, { self with parser := t4, left := val })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let o3 ←
+          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+            Clause0_Value residual
+        ok (o3, { self with parser := t3, left := val })
+    | some out =>
+      let o2 ← core.result.Result.ok out
+      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        match val1 with
+        | parse.Fed.More _ =>
+          ok (none, { self with parser := t2, left := val })
+        | parse.Fed.Last value =>
+          let used ←
+            fictionet_core.piece.Piece.impl.start
+              (Shared0T.Insts.CoreConvertAsRef
+              (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+          let r ←
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
+              value self.at
+          let o3 ← core.result.Result.ok r
+          let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
+            let s ← parse.rest self.rest used
+            let o4 ← lift (Usize.checked_add self.at used)
+            let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o4
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val3 =>
+              ok (some val2,
+                { parser := t2, rest := s, «at» := val3, left := val })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let o5 ←
+                core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+                  Clause0_Value residual
+              ok (o5, { self with parser := t2, rest := s, left := val })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let o4 ←
+              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+                Clause0_Value residual
+            ok (o4, { self with parser := t2, left := val })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let o3 ←
+          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+            Clause0_Value residual
+        ok (o3, { self with parser := t2, left := val })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let o1 ←
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        Clause0_Value residual
+    ok (o1, self)
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::iter::traits::iterator::Iterator<Clause0_Value> for fictionet_codec::layout::Items<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 599:0-622:1 -/
+@[reducible]
+impl_def layout.Items.Insts.CoreIterTraitsIteratorIterator {T : Type _}
+  {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : core.iter.traits.iterator.Iterator (layout.Items T
+  Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) Clause0_Value := {
+  next := layout.Items.Insts.CoreIterTraitsIteratorIterator.next
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  enumerate := core.iter.traits.iterator.Iterator.enumerate.trait_default
+    (layout.Items.Insts.CoreIterTraitsIteratorIterator
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst)
+}
+
+/-- [fictionet_codec::layout::Listed]
+    Source: 'codec/src/layout.rs', lines 625:0-633:1
+    Visibility: public -/
+structure layout.Listed (T : Type _) (Clause0_Value : Type _) (Clause0_Error :
+  Type _) (Clause0_Parser : Type _) (Clause0_Emitter : Type _)
+  (Clause0_Clause2_Error : Type _) where
+  part : Clause0_Parser
+  count : Option Std.Usize
+  done : Std.Usize
+  used : Std.Usize
+  inside : Std.Usize
+  given : Bool
+  out : Option (core.result.Result (parse.Fed (layout.List T)) Clause0_Error)
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::set_count]:
+    Source: 'codec/src/layout.rs', lines 635:4-637:5
+    Visibility: public -/
+def layout.Listed.set_count
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (count : Std.Usize) :
+  Result (layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  ok { self with count := (some count) }
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::finish]:
+    Source: 'codec/src/layout.rs', lines 638:4-647:5 -/
+def layout.Listed.finish
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result (layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let l ←
+    layout.List.new T { start := 0#usize, «end» := self.used } self.done
+  ok
+    {
+      self
+        with
+        given := true, out := (some (core.result.Result.Ok (parse.Fed.Last l)))
+    }
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle::{closure}]
+    Source: 'codec/src/layout.rs', lines 652:38-652:64 -/
+@[reducible]
+def layout.Listed.settle.closure (T : Type _) (Clause0_Value : Type _)
+  (Clause0_Error : Type _) (Clause0_Parser : Type _) (Clause0_Emitter : Type _)
+  (Clause0_Clause2_Error : Type _) :=
+  Std.Usize
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_codec::layout::{fictionet_codec::layout::Listed<T>[TraitClause0]}::settle::{closure}<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::call_once]:
+    Source: 'codec/src/layout.rs', lines 652:38-652:64 -/
+def
+  layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (c : layout.Listed.settle.closure T Clause0_Value Clause0_Error
+  Clause0_Parser Clause0_Emitter Clause0_Clause2_Error)
+  (tupled_args : Std.Usize) :
+  Result Bool
+  := do
+  ok (c >= tupled_args)
+
+/-- Trait implementation: [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_codec::layout::{fictionet_codec::layout::Listed<T>[TraitClause0]}::settle::{closure}<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 652:38-652:64 -/
+@[reducible]
+def layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool {T :
+  Type _} {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser :
+  Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : core.ops.function.FnOnce
+  (layout.Listed.settle.closure T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) Std.Usize Bool := {
+  call_once :=
+    layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle]: loop 0:
+    Source: 'codec/src/layout.rs', lines 651:8-675:9 -/
+@[rust_loop]
+def layout.Listed.settle_loop
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (settling : Bool)
+  (result : core.result.Result Unit Clause0_Error) :
+  Result ((core.result.Result Unit Clause0_Error) × (layout.Listed T
+    Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+    Clause0_Clause2_Error))
+  := do
+  if settling
+  then
+    let b ← core.result.Result.is_ok result
+    if b
+    then
+      let b1 ←
+        core.option.Option.is_some_and
+          (layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst)
+          self.count self.done
+      if b1
+      then
+        let self1 ←
+          layout.Listed.finish
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+            self
+        layout.Listed.settle_loop
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+          self1 false result
+      else
+        let (o, t) ←
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+            self.part
+        match o with
+        | none =>
+          layout.Listed.settle_loop
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+            { self with part := t } false result
+        | some r =>
+          match r with
+          | core.result.Result.Ok f =>
+            match f with
+            | parse.Fed.More _ =>
+              layout.Listed.settle_loop
+                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                { self with part := t } false result
+            | parse.Fed.Last _ =>
+              if self.inside = 0#usize
+              then
+                let t1 ←
+                  core.convert.IntoFrom.into
+                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                    error.Flaw.Empty
+                layout.Listed.settle_loop
+                  LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                  { self with part := t } settling (core.result.Result.Err t1)
+              else
+                let o1 ← lift (Usize.checked_add self.done 1#usize)
+                match o1 with
+                | none =>
+                  let t1 ←
+                    core.convert.IntoFrom.into
+                      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                      error.Flaw.Long
+                  layout.Listed.settle_loop
+                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                    { self with part := t } settling (core.result.Result.Err
+                    t1)
+                | some done1 =>
+                  let t1 ←
+                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
+                      t
+                  layout.Listed.settle_loop
+                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                    { self with part := t1, done := done1, inside := 0#usize }
+                    settling result
+          | core.result.Result.Err failure =>
+            let t1 ←
+              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+                failure
+            layout.Listed.settle_loop
+              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+              { self with part := t } settling (core.result.Result.Err t1)
+    else ok (result, self)
+  else ok (result, self)
+partial_fixpoint
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::settle]:
+    Source: 'codec/src/layout.rs', lines 648:4-677:5 -/
+@[reducible]
+def layout.Listed.settle
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result ((core.result.Result Unit Clause0_Error) × (layout.Listed T
+    Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+    Clause0_Clause2_Error))
+  := do
+  layout.Listed.settle_loop
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    self true (core.result.Result.Ok ())
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{closure}]
+    Source: 'codec/src/layout.rs', lines 681:45-681:71 -/
+@[reducible]
+def layout.BytewiseListed.full.closure (T : Type _) (Clause0_Value : Type _)
+  (Clause0_Error : Type _) (Clause0_Parser : Type _) (Clause0_Emitter : Type _)
+  (Clause0_Clause2_Error : Type _) :=
+  layout.Listed T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{closure}<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::call_once]:
+    Source: 'codec/src/layout.rs', lines 681:45-681:71 -/
+def
+  layout.BytewiseListed.full.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (c : layout.BytewiseListed.full.closure T Clause0_Value Clause0_Error
+  Clause0_Parser Clause0_Emitter Clause0_Clause2_Error)
+  (tupled_args : Std.Usize) :
+  Result Bool
+  := do
+  ok (c.done >= tupled_args)
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full::{closure}<'_0, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 681:45-681:71 -/
+@[reducible]
+def
+  layout.BytewiseListed.full.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : core.ops.function.FnOnce
+  (layout.BytewiseListed.full.closure T Clause0_Value Clause0_Error
+  Clause0_Parser Clause0_Emitter Clause0_Clause2_Error) Std.Usize Bool := {
+  call_once :=
+    layout.BytewiseListed.full.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::full]:
+    Source: 'codec/src/layout.rs', lines 680:4-682:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_codecParseBytewise.full
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result Bool
+  := do
+  if self.given
+  then ok true
+  else
+    let b ←
+      core.option.Option.is_some_and
+        (layout.BytewiseListed.full.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst)
+        self.count self
+    if b
+    then ok true
+    else
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst.full
+        self.part
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::run]:
+    Source: 'codec/src/layout.rs', lines 705:4-726:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_codecParseBytewise.run
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (bytes : Slice Std.U8) :
+  Result (Std.Usize × (layout.Listed T Clause0_Value Clause0_Error
+    Clause0_Parser Clause0_Emitter Clause0_Clause2_Error))
+  := do
+  let b ←
+    layout.Listed.Insts.Fictionet_codecParseBytewise.full
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      self
+  if b
+  then ok (0#usize, self)
+  else
+    let i := Slice.len bytes
+    let i1 ←
+      lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.used)
+    let i2 ← lift (core.cmp.impls.OrdUsize.min i i1)
+    let i3 ←
+      lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.inside)
+    let available ← lift (core.cmp.impls.OrdUsize.min i2 i3)
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
+        Std.U8) bytes { «end» := available }
+    match o with
+    | none => ok (0#usize, self)
+    | some bytes1 =>
+      let (count, t) ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst.run
+          self.part bytes1
+      if count != 0#usize
+      then
+        let i4 ← lift (core.num.Usize.saturating_add self.used count)
+        let i5 ← lift (core.num.Usize.saturating_add self.inside count)
+        let (r, self1) ←
+          layout.Listed.settle
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+            { self with part := t, used := i4, inside := i5 }
+        match r with
+        | core.result.Result.Ok _ => ok (count, self1)
+        | core.result.Result.Err error =>
+          ok (count,
+            {
+              self1
+                with
+                given := true, out := (some (core.result.Result.Err error))
+            })
+      else ok (count, { self with part := t })
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::byte]:
+    Source: 'codec/src/layout.rs', lines 684:4-703:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_codecParseBytewise.byte
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (byte : Std.U8) :
+  Result (layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let b ←
+    layout.Listed.Insts.Fictionet_codecParseBytewise.full
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      self
+  if b
+  then ok self
+  else
+    let t ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst.byte
+        self.part byte
+    let o ← lift (Usize.checked_add self.used 1#usize)
+    let o1 ← lift (Usize.checked_add self.inside 1#usize)
+    match o with
+    | none =>
+      let t1 ←
+        core.convert.IntoFrom.into
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+          error.Flaw.Long
+      ok
+        {
+          self
+            with
+            part := t, given := true, out := (some (core.result.Result.Err t1))
+        }
+    | some used =>
+      match o1 with
+      | none =>
+        let t1 ←
+          core.convert.IntoFrom.into
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+            error.Flaw.Long
+        ok
+          {
+            self
+              with
+              part := t,
+              given := true,
+              out := (some (core.result.Result.Err t1))
+          }
+      | some inside =>
+        let (r, self1) ←
+          layout.Listed.settle
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+            { self with part := t, used, inside }
+        match r with
+        | core.result.Result.Ok _ => ok self1
+        | core.result.Result.Err error =>
+          ok
+            {
+              self1
+                with
+                given := true, out := (some (core.result.Result.Err error))
+            }
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 679:0-727:1 -/
+@[reducible]
+def layout.Listed.Insts.Fictionet_codecParseBytewise {T : Type _}
+  {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : parse.Bytewise (layout.Listed T Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error) := {
+  full := layout.Listed.Insts.Fictionet_codecParseBytewise.full
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  byte := layout.Listed.Insts.Fictionet_codecParseBytewise.byte
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  run := layout.Listed.Insts.Fictionet_codecParseBytewise.run
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::step]:
+    Source: 'codec/src/layout.rs', lines 730:4-732:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_coreSMU8.step
+  {T : Type _} {I : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I
+  Std.U8)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (now : fictionet_core.Time)
+  (inputs : I) :
+  Result ((Option fictionet_core.Time) × (layout.Listed T Clause0_Value
+    Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error) × I)
+  := do
+  parse.pull (layout.Listed.Insts.Fictionet_codecParseBytewise
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst)
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 729:0-733:1 -/
+@[reducible]
+def layout.Listed.Insts.Fictionet_coreSMU8 {T : Type _} {Clause0_Value :
+  Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _} {Clause0_Emitter :
+  Type _} {Clause0_Clause2_Error : Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : fictionet_core.SM (layout.Listed T Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error) Std.U8
+  := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => layout.Listed.Insts.Fictionet_coreSMU8.step
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::layout::List<T>>, Clause0_Error>> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::next]:
+    Source: 'codec/src/layout.rs', lines 735:4-743:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error.next
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result ((Option (core.result.Result (parse.Fed (layout.List T))
+    Clause0_Error)) × (layout.Listed T Clause0_Value Clause0_Error
+    Clause0_Parser Clause0_Emitter Clause0_Clause2_Error))
+  := do
+  let self1 ←
+    if self.given
+    then ok self
+    else
+      do
+      let (r, self2) ←
+        layout.Listed.settle
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+          self
+      match r with
+      | core.result.Result.Ok _ => ok self2
+      | core.result.Result.Err error =>
+        ok
+          {
+            self2
+              with
+              given := true, out := (some (core.result.Result.Err error))
+          }
+  let (o, o1) := core.option.Option.take self1.out
+  ok (o, { self1 with out := o1 })
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::layout::List<T>>, Clause0_Error>> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 734:0-744:1 -/
+@[reducible]
+def layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error {T :
+  Type _} {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser :
+  Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : fictionet_core.Source (layout.Listed T Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error)
+  (core.result.Result (parse.Fed (layout.List T)) Clause0_Error) := {
+  next :=
+    layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error.next
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    (layout.List T)) Clause0_Error)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    (layout.List T)) Clause0_Error)
+}
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::ListOf<T>}::show_fields]: loop 0:
+    Source: 'codec/src/layout.rs', lines 855:8-858:9 -/
+@[rust_loop]
+def layout.ListOf.show_fields_loop
+  {T : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (viewViewInst : view.View V)
+  (iter : core.iter.adapters.enumerate.Enumerate (layout.Items T Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error))
+  (bytes : Slice Std.U8) (output : V) («at» : Std.Usize) :
+  Result V
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (layout.Items.Insts.CoreIterTraitsIteratorIterator
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst)
+      iter
+  match o with
+  | none => ok output
+  | some p =>
+    let (nth, item) := p
+    let output1 ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.«show»
+        viewViewInst item (view.Name.Nth nth) «at» bytes output
+    let i ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+        item
+    let at1 ← lift (core.num.Usize.saturating_add «at» i)
+    layout.ListOf.show_fields_loop
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      viewViewInst iter1 bytes output1 at1
+partial_fixpoint
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::ListOf<T>}::show_fields]:
+    Source: 'codec/src/layout.rs', lines 852:4-860:5 -/
+def layout.ListOf.show_fields
+  {T : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (viewViewInst : view.View V) (value : layout.List T)
+  («name» : view.Name) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (output : V) :
+  Result V
+  := do
+  let i ← parse.Span.len value.span
+  let s ← layout.span_at «at» i
+  let output1 ← viewViewInst.«open» output «name» s
+  let i1 ←
+    layout.List.items
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      value bytes
+  let iter ←
+    core.iter.traits.iterator.Iterator.enumerate.trait_default
+      (layout.Items.Insts.CoreIterTraitsIteratorIterator
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst)
+      i1
+  let output2 ←
+    layout.ListOf.show_fields_loop
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      viewViewInst iter bytes output1 «at»
+  viewViewInst.close output2
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::show]:
+    Source: 'codec/src/layout.rs', lines 790:4-798:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.show
+  {T : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (viewViewInst : view.View V)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) (found : layout.List T)
+  (place : view.Place) (output : V) :
+  Result V
+  := do
+  let s ← parse.rest place.input place.fed
+  layout.ListOf.show_fields
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    viewViewInst found (view.Name.Is (toStr "list")) place.fed s output
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::reset]:
+    Source: 'codec/src/layout.rs', lines 781:4-789:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.reset
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result (layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let t ←
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
+      self.part
+  ok
+    {
+      part := t,
+      count := none,
+      done := 0#usize,
+      used := 0#usize,
+      inside := 0#usize,
+      given := false,
+      out := none
+    }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}]
+    Source: 'codec/src/layout.rs', lines 757:36-757:60 -/
+@[reducible]
+def layout.ParseListedListClause0_Error.end.closure (T : Type _) (Clause0_Value
+  : Type _) (Clause0_Error : Type _) (Clause0_Parser : Type _) (Clause0_Emitter
+  : Type _) (Clause0_Clause2_Error : Type _) :=
+Unit
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{impl core::ops::function::FnOnce<(Clause0_Clause2_Error,), Clause0_Error> for fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}<'_0, '_1, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::call_once]:
+    Source: 'codec/src/layout.rs', lines 757:36-757:60 -/
+def
+  layout.ParseListedListClause0_Error.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorClause0_Error.call_once
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (c : layout.ParseListedListClause0_Error.end.closure T Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error)
+  (tupled_args : Clause0_Clause2_Error) :
+  Result Clause0_Error
+  := do
+  LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+    tupled_args
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{impl core::ops::function::FnOnce<(Clause0_Clause2_Error,), Clause0_Error> for fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end::{closure}<'_0, '_1, T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 757:36-757:60 -/
+@[reducible]
+def
+  layout.ParseListedListClause0_Error.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorClause0_Error
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : core.ops.function.FnOnce
+  (layout.ParseListedListClause0_Error.end.closure T Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error)
+  Clause0_Clause2_Error Clause0_Error := {
+  call_once :=
+    layout.ParseListedListClause0_Error.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorClause0_Error.call_once
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}::end]:
+    Source: 'codec/src/layout.rs', lines 748:4-780:5
+    Visibility: public -/
+def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error)
+  (self : layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) :
+  Result ((core.result.Result Unit Clause0_Error) × (layout.Listed T
+    Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+    Clause0_Clause2_Error))
+  := do
+  if self.given
+  then ok (core.result.Result.Ok (), self)
+  else
+    let (r, self1) ←
+      layout.Listed.settle
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+        self
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      if self1.given
+      then ok (core.result.Result.Ok (), self1)
+      else
+        if self1.inside != 0#usize
+        then
+          let (r1, t) ←
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.«end»
+              self1.part
+          let r2 ←
+            core.result.Result.map_err
+              (layout.ParseListedListClause0_Error.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Clause2_ErrorClause0_Error
+              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst)
+              r1 ()
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let (o, t1) ←
+              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+                t
+            match o with
+            | none =>
+              let t2 ←
+                core.convert.IntoFrom.into
+                  LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                  error.Flaw.Cut
+              ok (core.result.Result.Err t2, { self1 with part := t1 })
+            | some r3 =>
+              match r3 with
+              | core.result.Result.Ok f =>
+                match f with
+                | parse.Fed.More _ =>
+                  let t2 ←
+                    core.convert.IntoFrom.into
+                      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                      error.Flaw.Cut
+                  ok (core.result.Result.Err t2, { self1 with part := t1 })
+                | parse.Fed.Last _ =>
+                  let o1 ← lift (Usize.checked_add self1.done 1#usize)
+                  let r4 ← core.option.Option.ok_or o1 error.Flaw.Long
+                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r4
+                  match cf2 with
+                  | core.ops.control_flow.ControlFlow.Continue val =>
+                    match self1.count with
+                    | none =>
+                      let self2 ←
+                        layout.Listed.finish
+                          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                          {
+                            self1
+                              with
+                              part := t1, done := val, inside := 0#usize
+                          }
+                      ok (core.result.Result.Ok (), self2)
+                    | some count =>
+                      if val < count
+                      then
+                        if self1.used = 0#usize
+                        then
+                          ok (core.result.Result.Ok (),
+                            {
+                              self1
+                                with
+                                part := t1, done := val, inside := 0#usize
+                            })
+                        else
+                          let t2 ←
+                            core.convert.IntoFrom.into
+                              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                              error.Flaw.Cut
+                          ok (core.result.Result.Err t2,
+                            {
+                              self1
+                                with
+                                part := t1, done := val, inside := 0#usize
+                            })
+                      else
+                        let self2 ←
+                          layout.Listed.finish
+                            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                            {
+                              self1
+                                with
+                                part := t1, done := val, inside := 0#usize
+                            }
+                        ok (core.result.Result.Ok (), self2)
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r5 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        Unit
+                        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                        residual
+                    ok (r5, { self1 with part := t1 })
+              | core.result.Result.Err failure =>
+                let t2 ←
+                  LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+                    failure
+                ok (core.result.Result.Err t2, { self1 with part := t1 })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r3 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame Clause0_Error) residual
+            ok (r3, { self1 with part := t })
+        else
+          match self1.count with
+          | none =>
+            let self2 ←
+              layout.Listed.finish
+                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                self1
+            ok (core.result.Result.Ok (), self2)
+          | some count =>
+            if self1.done < count
+            then
+              if self1.used = 0#usize
+              then ok (core.result.Result.Ok (), self1)
+              else
+                let t ←
+                  core.convert.IntoFrom.into
+                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                    error.Flaw.Cut
+                ok (core.result.Result.Err t, self1)
+            else
+              let self2 ←
+                layout.Listed.finish
+                  LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+                  self1
+              ok (core.result.Result.Ok (), self2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame Clause0_Error) residual
+      ok (r1, self1)
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::layout::List<T>, Clause0_Error> for fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>}]
+    Source: 'codec/src/layout.rs', lines 745:0-799:1 -/
+@[reducible]
+def layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error {T : Type _}
+  {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : parse.Parse (layout.Listed T Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error)
+  (layout.List T) Clause0_Error := {
+  fictionet_coreSMSelfU8Inst := layout.Listed.Insts.Fictionet_coreSMU8
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  «end» := layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  reset := layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.reset
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.show
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    viewViewInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::show]:
+    Source: 'codec/src/layout.rs', lines 846:4-848:5
+    Visibility: public -/
+def
+  layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
+  {T : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (viewViewInst : view.View V) (value : layout.List T)
+  («name» : view.Name) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (output : V) :
+  Result V
+  := do
+  layout.ListOf.show_fields
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    viewViewInst value «name» «at» bytes output
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::shifted]:
+    Source: 'codec/src/layout.rs', lines 841:4-843:5
+    Visibility: public -/
+def
+  layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.shifted
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (value : layout.List T) («by» : Std.Usize) :
+  Result (core.result.Result (layout.List T) error.Flaw)
+  := do
+  let r ← layout.shifted_span value.span «by»
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let l ← layout.List.new T val value.count
+    ok (core.result.Result.Ok l)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (layout.List T) (core.convert.FromSame error.Flaw) residual
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::size]:
+    Source: 'codec/src/layout.rs', lines 837:4-839:5
+    Visibility: public -/
+def
+  layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.size
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (value : layout.List T) :
+  Result Std.Usize
+  := do
+  parse.Span.len value.span
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::parser]:
+    Source: 'codec/src/layout.rs', lines 808:4-818:5
+    Visibility: public -/
+def
+  layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) :
+  Result (layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+    Clause0_Emitter Clause0_Clause2_Error)
+  := do
+  let t ←
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parser
+  ok
+    {
+      part := t,
+      count := none,
+      done := 0#usize,
+      used := 0#usize,
+      inside := 0#usize,
+      given := false,
+      out := none
+    }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::emitter]:
+    Source: 'codec/src/layout.rs', lines 822:4-835:5
+    Visibility: public -/
+def
+  layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.emitter
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (value : layout.List T) (bytes : Slice Std.U8) :
+  Result (core.result.Result emit.PutBytes Clause0_Error)
+  := do
+  let o ← parse.Span.of value.span bytes
+  let r ← core.option.Option.ok_or o error.Flaw.Span
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let parser ←
+      layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    let piece ←
+      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
+        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) val
+    let (_, parser1, piece1) ←
+      layout.Listed.Insts.Fictionet_coreSMU8.step
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+        Std.U8))) parser 0#u64 piece
+    let (r1, parser2) ←
+      layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+        parser1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (o1, _) ←
+        layout.Listed.Insts.Fictionet_coreSourceResultFedListClause0_Error.next
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+          parser2
+      match o1 with
+      | none =>
+        let t ←
+          core.convert.IntoFrom.into
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+            error.Flaw.Size
+        ok (core.result.Result.Err t)
+      | some r2 =>
+        match r2 with
+        | core.result.Result.Ok f =>
+          match f with
+          | parse.Fed.More _ =>
+            let t ←
+              core.convert.IntoFrom.into
+                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                error.Flaw.Size
+            ok (core.result.Result.Err t)
+          | parse.Fed.Last list =>
+            let b ←
+              fictionet_core.piece.Piece.is_empty
+                (Shared0T.Insts.CoreConvertAsRef
+                (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+            if b
+            then
+              if list.count = value.count
+              then
+                let pb ← emit.PutBytes.new val
+                ok (core.result.Result.Ok pb)
+              else
+                let t ←
+                  core.convert.IntoFrom.into
+                    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                    error.Flaw.Size
+                ok (core.result.Result.Err t)
+            else
+              let t ←
+                core.convert.IntoFrom.into
+                  LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+                  error.Flaw.Size
+              ok (core.result.Result.Err t)
+        | core.result.Result.Err failure => ok (core.result.Result.Err failure)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        emit.PutBytes (core.convert.FromSame Clause0_Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      emit.PutBytes
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+      residual
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 806:4-806:39
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.EMPTY
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : Result (layout.List T) :=
+  layout.List.EMPTY T
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::layout::List<T>, Clause0_Error, fictionet_codec::layout::Listed<T, Clause0_Value, Clause0_Error, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error>, fictionet_codec::emit::PutBytes<'a>, Clause0_Error> for fictionet_codec::layout::ListOf<T>}]
+    Source: 'codec/src/layout.rs', lines 801:0-849:1 -/
+@[reducible]
+def
+  layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) : layout.Layout (layout.ListOf T) (layout.List T)
+  Clause0_Error (layout.Listed T Clause0_Value Clause0_Error Clause0_Parser
+  Clause0_Emitter Clause0_Clause2_Error) emit.PutBytes Clause0_Error := {
+  EMPTY :=
+    layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.EMPTY
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  coremarkerCopyInst := layout.List.Insts.CoreMarkerCopy T
+  coreconvertFromSelf_ErrorFlawInst :=
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertFromSelf_ErrorFlawInst
+  parseParseInst :=
+    layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
+    Clause0_Error)
+  parseBytewiseInst := layout.Listed.Insts.Fictionet_codecParseBytewise
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  emitEmitInst := emit.PutBytes.Insts.Fictionet_codecEmitEmit
+  parser :=
+    layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  emitter :=
+    layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.emitter
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  size :=
+    layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.size
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  shifted :=
+    layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.shifted
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    viewViewInst
+}
+
+/-- [fictionet_codec::layout::most_in]:
+    Source: 'codec/src/layout.rs', lines 884:0-889:1
+    Visibility: public -/
+def layout.most_in (width : Std.U32) : Result Std.U64 := do
+  let o ← core.num.U64.checked_shl 1#u64 width
+  match o with
+  | none => ok core.num.U64.MAX
+  | some above => ok (core.num.U64.wrapping_sub above 1#u64)
+
+/-- [fictionet_codec::layout::bits_of]:
+    Source: 'codec/src/layout.rs', lines 865:0-871:1
+    Visibility: public -/
+def layout.bits_of
+  (number : Std.U64) (below : Std.U32) (width : Std.U32) : Result Std.U64 := do
+  let o ← core.num.U64.checked_shr number below
+  let field ← match o with
+                | none => ok 0#u64
+                | some field1 => ok field1
+  let i ← layout.most_in width
+  ok (field &&& i)
+
+/-- [fictionet_codec::layout::bits_at]:
+    Source: 'codec/src/layout.rs', lines 875:0-880:1
+    Visibility: public -/
+def layout.bits_at (field : Std.U64) (below : Std.U32) : Result Std.U64 := do
+  let o ← core.num.U64.checked_shl field below
+  match o with
+  | none => ok 0#u64
+  | some placed => ok placed
+
 /-- [fictionet_codec::leb128::Leb128Error]
-    Source: 'codec/src/leb128.rs', lines 7:0-10:1
+    Source: 'codec/src/leb128.rs', lines 8:0-11:1
     Visibility: public -/
 @[discriminant isize]
 inductive leb128.Leb128Error where
@@ -1107,14 +10454,14 @@ inductive leb128.Leb128Error where
 | Cut : leb128.Leb128Error
 
 /-- [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::Leb128Error}::clone]:
-    Source: 'codec/src/leb128.rs', lines 6:9-6:14
+    Source: 'codec/src/leb128.rs', lines 7:9-7:14
     Visibility: public -/
 def leb128.Leb128Error.Insts.CoreCloneClone.clone
   (self : leb128.Leb128Error) : Result leb128.Leb128Error := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::Leb128Error}]
-    Source: 'codec/src/leb128.rs', lines 6:9-6:14 -/
+    Source: 'codec/src/leb128.rs', lines 7:9-7:14 -/
 @[reducible]
 def leb128.Leb128Error.Insts.CoreCloneClone : core.clone.Clone
   leb128.Leb128Error := {
@@ -1122,22 +10469,41 @@ def leb128.Leb128Error.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::Copy for fictionet_codec::leb128::Leb128Error}]
-    Source: 'codec/src/leb128.rs', lines 6:16-6:20 -/
+    Source: 'codec/src/leb128.rs', lines 7:16-7:20 -/
 @[reducible]
 def leb128.Leb128Error.Insts.CoreMarkerCopy : core.marker.Copy
   leb128.Leb128Error := {
   cloneInst := leb128.Leb128Error.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128Error}::fmt]:
+    Source: 'codec/src/leb128.rs', lines 7:22-7:27
+    Visibility: public -/
+def leb128.Leb128Error.Insts.CoreFmtDebug.fmt
+  (self : leb128.Leb128Error) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | leb128.Leb128Error.Large => core.fmt.Formatter.write_str f (toStr "Large")
+  | leb128.Leb128Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128Error}]
+    Source: 'codec/src/leb128.rs', lines 7:22-7:27 -/
+@[reducible]
+def leb128.Leb128Error.Insts.CoreFmtDebug : core.fmt.Debug leb128.Leb128Error
+  := {
+  fmt := leb128.Leb128Error.Insts.CoreFmtDebug.fmt
+}
+
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::StructuralPartialEq for fictionet_codec::leb128::Leb128Error}]
-    Source: 'codec/src/leb128.rs', lines 6:29-6:38 -/
+    Source: 'codec/src/leb128.rs', lines 7:29-7:38 -/
 @[reducible]
 def leb128.Leb128Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq leb128.Leb128Error := {
 }
 
 /-- [fictionet_codec::leb128::{impl core::cmp::PartialEq<fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128Error}::eq]:
-    Source: 'codec/src/leb128.rs', lines 6:29-6:38
+    Source: 'codec/src/leb128.rs', lines 7:29-7:38
     Visibility: public -/
 def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error.eq
   (self : leb128.Leb128Error) (other : leb128.Leb128Error) : Result Bool := do
@@ -1146,15 +10512,17 @@ def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::cmp::PartialEq<fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128Error}]
-    Source: 'codec/src/leb128.rs', lines 6:29-6:38 -/
+    Source: 'codec/src/leb128.rs', lines 7:29-7:38 -/
 @[reducible]
-def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error : core.cmp.PartialEq
-  leb128.Leb128Error leb128.Leb128Error := {
+impl_def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error :
+  core.cmp.PartialEq leb128.Leb128Error leb128.Leb128Error := {
   eq := leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::cmp::Eq for fictionet_codec::leb128::Leb128Error}]
-    Source: 'codec/src/leb128.rs', lines 6:40-6:42 -/
+    Source: 'codec/src/leb128.rs', lines 7:40-7:42 -/
 @[reducible]
 impl_def leb128.Leb128Error.Insts.CoreCmpEq : core.cmp.Eq leb128.Leb128Error
   := {
@@ -1164,7 +10532,7 @@ impl_def leb128.Leb128Error.Insts.CoreCmpEq : core.cmp.Eq leb128.Leb128Error
 }
 
 /-- [fictionet_codec::leb128::Leb128]
-    Source: 'codec/src/leb128.rs', lines 13:0-20:1
+    Source: 'codec/src/leb128.rs', lines 14:0-21:1
     Visibility: public -/
 structure leb128.Leb128 where
   most_bytes : Std.U8
@@ -1175,28 +10543,61 @@ structure leb128.Leb128 where
   out : Option (core.result.Result (parse.Fed Std.U64) leb128.Leb128Error)
 
 /-- [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::Leb128}::clone]:
-    Source: 'codec/src/leb128.rs', lines 12:9-12:14
+    Source: 'codec/src/leb128.rs', lines 13:9-13:14
     Visibility: public -/
 def leb128.Leb128.Insts.CoreCloneClone.clone
   (self : leb128.Leb128) : Result leb128.Leb128 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::Leb128}]
-    Source: 'codec/src/leb128.rs', lines 12:9-12:14 -/
+    Source: 'codec/src/leb128.rs', lines 13:9-13:14 -/
 @[reducible]
 def leb128.Leb128.Insts.CoreCloneClone : core.clone.Clone leb128.Leb128 := {
   clone := leb128.Leb128.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::Copy for fictionet_codec::leb128::Leb128}]
-    Source: 'codec/src/leb128.rs', lines 12:16-12:20 -/
+    Source: 'codec/src/leb128.rs', lines 13:16-13:20 -/
 @[reducible]
 def leb128.Leb128.Insts.CoreMarkerCopy : core.marker.Copy leb128.Leb128 := {
   cloneInst := leb128.Leb128.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128}::fmt]:
+    Source: 'codec/src/leb128.rs', lines 13:22-13:27
+    Visibility: public -/
+def leb128.Leb128.Insts.CoreFmtDebug.fmt
+  (self : leb128.Leb128) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.most_bytes
+  let dyn1 := Dyn.mk _ core.fmt.DebugU64 self.most
+  let dyn2 := Dyn.mk _ core.fmt.DebugU64 self.value
+  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.have
+  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn5 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
+      core.fmt.DebugU64) leb128.Leb128Error.Insts.CoreFmtDebug))) self.out
+  let values :=
+    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
+  let s ←
+    lift (Array.to_slice
+      (Array.make 6#usize [
+        toStr "most_bytes", toStr "most", toStr "value", toStr "have", toStr
+        "given", toStr "out"
+        ]))
+  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Leb128") s values
+
+/-- Trait implementation: [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128}]
+    Source: 'codec/src/leb128.rs', lines 13:22-13:27 -/
+@[reducible]
+def leb128.Leb128.Insts.CoreFmtDebug : core.fmt.Debug leb128.Leb128 := {
+  fmt := leb128.Leb128.Insts.CoreFmtDebug.fmt
+}
+
 /-- [fictionet_codec::leb128::{fictionet_codec::leb128::Leb128}::new]:
-    Source: 'codec/src/leb128.rs', lines 22:4-31:5
+    Source: 'codec/src/leb128.rs', lines 23:4-32:5
     Visibility: public -/
 def leb128.Leb128.new
   (most_bytes : Std.U8) (most : Std.U64) : Result leb128.Leb128 := do
@@ -1210,9 +10611,9 @@ def leb128.Leb128.new
       out := none
     }
 
-/-- [fictionet_codec::leb128::{fictionet_codec::leb128::Leb128}::byte]:
-    Source: 'codec/src/leb128.rs', lines 32:4-48:5 -/
-def leb128.Leb128.byte
+/-- [fictionet_codec::leb128::{fictionet_codec::leb128::Leb128}::advance_byte]:
+    Source: 'codec/src/leb128.rs', lines 33:4-49:5 -/
+def leb128.Leb128.advance_byte
   (self : leb128.Leb128) (byte : Std.U8) :
   Result ((core.result.Result (Option Std.U64) leb128.Leb128Error) ×
     leb128.Leb128)
@@ -1288,76 +10689,66 @@ def leb128.Leb128.byte
             residual
         ok (r1, self)
 
-/-- [fictionet_codec::leb128::{impl fictionet_core::SM<u8> for fictionet_codec::leb128::Leb128}::step]: loop body 0:
-    Source: 'codec/src/leb128.rs', lines 56:8-65:9
+/-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Bytewise for fictionet_codec::leb128::Leb128}::full]:
+    Source: 'codec/src/leb128.rs', lines 52:4-54:5
     Visibility: public -/
-@[rust_loop_body]
-def leb128.Leb128.Insts.Fictionet_coreSMU8.step_loop.body
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : leb128.Leb128) (did : Bool) :
-  Result (ControlFlow (I × leb128.Leb128 × Bool) (leb128.Leb128 × I ×
-    Bool))
-  := do
-  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-  match o with
-  | none => ok (done (self, inputs1, did))
-  | some byte =>
-    let (r, self1) ← leb128.Leb128.byte self byte
-    match r with
-    | core.result.Result.Ok o1 =>
-      match o1 with
-      | none => ok (cont (inputs1, self1, true))
-      | some value =>
-        ok (done
-          ({
-             self1
-               with
-               given := true,
-               out := (some (core.result.Result.Ok (parse.Fed.Last value)))
-           }, inputs1, true))
-    | core.result.Result.Err error =>
-      ok (done
-        ({
-           self1
-             with
-             given := true, out := (some (core.result.Result.Err error))
-         }, inputs1, true))
+def leb128.Leb128.Insts.Fictionet_codecParseBytewise.full
+  (self : leb128.Leb128) : Result Bool := do
+  ok self.given
 
-/-- [fictionet_codec::leb128::{impl fictionet_core::SM<u8> for fictionet_codec::leb128::Leb128}::step]: loop 0:
-    Source: 'codec/src/leb128.rs', lines 56:8-65:9
+/-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Bytewise for fictionet_codec::leb128::Leb128}::byte]:
+    Source: 'codec/src/leb128.rs', lines 56:4-66:5
     Visibility: public -/
-@[rust_loop]
-def leb128.Leb128.Insts.Fictionet_coreSMU8.step_loop
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (inputs : I) (self : leb128.Leb128) (did : Bool) :
-  Result (leb128.Leb128 × I × Bool)
-  := do
-  loop
-    (fun (inputs1, self1, did1) =>
-      leb128.Leb128.Insts.Fictionet_coreSMU8.step_loop.body
-      fictionet_coreSourceIU8Inst inputs1 self1 did1)
-    (inputs, self, did)
+def leb128.Leb128.Insts.Fictionet_codecParseBytewise.byte
+  (self : leb128.Leb128) (byte : Std.U8) : Result leb128.Leb128 := do
+  let b ← leb128.Leb128.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else
+    let (r, self1) ← leb128.Leb128.advance_byte self byte
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none => ok self1
+      | some value =>
+        ok
+          {
+            self1
+              with
+              given := true,
+              out := (some (core.result.Result.Ok (parse.Fed.Last value)))
+          }
+    | core.result.Result.Err error =>
+      ok
+        {
+          self1
+            with
+            given := true, out := (some (core.result.Result.Err error))
+        }
+
+/-- Trait implementation: [fictionet_codec::leb128::{impl fictionet_codec::parse::Bytewise for fictionet_codec::leb128::Leb128}]
+    Source: 'codec/src/leb128.rs', lines 51:0-67:1 -/
+@[reducible]
+def leb128.Leb128.Insts.Fictionet_codecParseBytewise : parse.Bytewise
+  leb128.Leb128 := {
+  full := leb128.Leb128.Insts.Fictionet_codecParseBytewise.full
+  byte := leb128.Leb128.Insts.Fictionet_codecParseBytewise.byte
+  run := parse.Bytewise.run.default
+}
 
 /-- [fictionet_codec::leb128::{impl fictionet_core::SM<u8> for fictionet_codec::leb128::Leb128}::step]:
-    Source: 'codec/src/leb128.rs', lines 51:4-67:5
+    Source: 'codec/src/leb128.rs', lines 70:4-72:5
     Visibility: public -/
 def leb128.Leb128.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
   (self : leb128.Leb128) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × leb128.Leb128 × I)
   := do
-  if self.given
-  then ok (none, self, inputs)
-  else
-    let (self1, inputs1, did) ←
-      leb128.Leb128.Insts.Fictionet_coreSMU8.step_loop
-        fictionet_coreSourceIU8Inst inputs self false
-    if did
-    then ok (some now, self1, inputs1)
-    else ok (none, self1, inputs1)
+  parse.pull leb128.Leb128.Insts.Fictionet_codecParseBytewise
+    fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl fictionet_core::SM<u8> for fictionet_codec::leb128::Leb128}]
-    Source: 'codec/src/leb128.rs', lines 50:0-68:1 -/
+    Source: 'codec/src/leb128.rs', lines 69:0-73:1 -/
 @[reducible]
 def leb128.Leb128.Insts.Fictionet_coreSMU8 : fictionet_core.SM leb128.Leb128
   Std.U8 := {
@@ -1367,7 +10758,7 @@ def leb128.Leb128.Insts.Fictionet_coreSMU8 : fictionet_core.SM leb128.Leb128
 }
 
 /-- [fictionet_codec::leb128::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, fictionet_codec::leb128::Leb128Error>> for fictionet_codec::leb128::Leb128}::next]:
-    Source: 'codec/src/leb128.rs', lines 70:4-72:5
+    Source: 'codec/src/leb128.rs', lines 75:4-77:5
     Visibility: public -/
 def leb128.Leb128.Insts.Fictionet_coreSourceResultFedU64Leb128Error.next
   (self : leb128.Leb128) :
@@ -1378,16 +10769,20 @@ def leb128.Leb128.Insts.Fictionet_coreSourceResultFedU64Leb128Error.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, fictionet_codec::leb128::Leb128Error>> for fictionet_codec::leb128::Leb128}]
-    Source: 'codec/src/leb128.rs', lines 69:0-73:1 -/
+    Source: 'codec/src/leb128.rs', lines 74:0-78:1 -/
 @[reducible]
 def leb128.Leb128.Insts.Fictionet_coreSourceResultFedU64Leb128Error :
   fictionet_core.Source leb128.Leb128 (core.result.Result (parse.Fed Std.U64)
   leb128.Leb128Error) := {
   next := leb128.Leb128.Insts.Fictionet_coreSourceResultFedU64Leb128Error.next
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    Std.U64) leb128.Leb128Error)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    Std.U64) leb128.Leb128Error)
 }
 
 /-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Parse<u64, fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128}::show]:
-    Source: 'codec/src/leb128.rs', lines 87:4-93:5
+    Source: 'codec/src/leb128.rs', lines 92:4-98:5
     Visibility: public -/
 def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error.show
   {V : Type _} (viewViewInst : view.View V) (self : leb128.Leb128)
@@ -1399,14 +10794,14 @@ def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error.show
     (view.Value.Number i)
 
 /-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Parse<u64, fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128}::reset]:
-    Source: 'codec/src/leb128.rs', lines 84:4-86:5
+    Source: 'codec/src/leb128.rs', lines 89:4-91:5
     Visibility: public -/
 def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error.reset
   (self : leb128.Leb128) : Result leb128.Leb128 := do
   leb128.Leb128.new self.most_bytes self.most
 
 /-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Parse<u64, fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128}::end]:
-    Source: 'codec/src/leb128.rs', lines 77:4-83:5
+    Source: 'codec/src/leb128.rs', lines 82:4-88:5
     Visibility: public -/
 def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error.end
   (self : leb128.Leb128) :
@@ -1420,7 +10815,7 @@ def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error.end
     else ok (core.result.Result.Err leb128.Leb128Error.Cut, self)
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl fictionet_codec::parse::Parse<u64, fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128}]
-    Source: 'codec/src/leb128.rs', lines 74:0-94:1 -/
+    Source: 'codec/src/leb128.rs', lines 79:0-99:1 -/
 @[reducible]
 def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error : parse.Parse
   leb128.Leb128 Std.U64 leb128.Leb128Error := {
@@ -1435,21 +10830,21 @@ def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error : parse.Parse
 }
 
 /-- [fictionet_codec::leb128::PutLeb128]
-    Source: 'codec/src/leb128.rs', lines 98:0-101:1
+    Source: 'codec/src/leb128.rs', lines 103:0-106:1
     Visibility: public -/
 structure leb128.PutLeb128 where
   value : Std.U64
   done : Bool
 
 /-- [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::PutLeb128}::clone]:
-    Source: 'codec/src/leb128.rs', lines 97:9-97:14
+    Source: 'codec/src/leb128.rs', lines 102:9-102:14
     Visibility: public -/
 def leb128.PutLeb128.Insts.CoreCloneClone.clone
   (self : leb128.PutLeb128) : Result leb128.PutLeb128 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::PutLeb128}]
-    Source: 'codec/src/leb128.rs', lines 97:9-97:14 -/
+    Source: 'codec/src/leb128.rs', lines 102:9-102:14 -/
 @[reducible]
 def leb128.PutLeb128.Insts.CoreCloneClone : core.clone.Clone leb128.PutLeb128
   := {
@@ -1457,21 +10852,101 @@ def leb128.PutLeb128.Insts.CoreCloneClone : core.clone.Clone leb128.PutLeb128
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::Copy for fictionet_codec::leb128::PutLeb128}]
-    Source: 'codec/src/leb128.rs', lines 97:16-97:20 -/
+    Source: 'codec/src/leb128.rs', lines 102:16-102:20 -/
 @[reducible]
 def leb128.PutLeb128.Insts.CoreMarkerCopy : core.marker.Copy leb128.PutLeb128
   := {
   cloneInst := leb128.PutLeb128.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::PutLeb128}::fmt]:
+    Source: 'codec/src/leb128.rs', lines 102:22-102:27
+    Visibility: public -/
+def leb128.PutLeb128.Insts.CoreFmtDebug.fmt
+  (self : leb128.PutLeb128) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.done
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutLeb128") (toStr
+    "value") dyn (toStr "done") dyn1
+
+/-- Trait implementation: [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::PutLeb128}]
+    Source: 'codec/src/leb128.rs', lines 102:22-102:27 -/
+@[reducible]
+def leb128.PutLeb128.Insts.CoreFmtDebug : core.fmt.Debug leb128.PutLeb128 := {
+  fmt := leb128.PutLeb128.Insts.CoreFmtDebug.fmt
+}
+
 /-- [fictionet_codec::leb128::{fictionet_codec::leb128::PutLeb128}::new]:
-    Source: 'codec/src/leb128.rs', lines 105:4-107:5
+    Source: 'codec/src/leb128.rs', lines 110:4-112:5
     Visibility: public -/
 def leb128.PutLeb128.new (value : Std.U64) : Result leb128.PutLeb128 := do
   ok { value, done := false }
 
+/-- [fictionet_codec::leb128::{impl fictionet_codec::emit::Emit for fictionet_codec::leb128::PutLeb128}::emit]: loop 0:
+    Source: 'codec/src/leb128.rs', lines 119:8-130:9
+    Visibility: public -/
+@[rust_loop]
+def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit_loop
+  (self : leb128.PutLeb128) (out : Slice Std.U8) (written : Std.Usize) :
+  Result (leb128.PutLeb128 × (Slice Std.U8) × Std.Usize)
+  := do
+  let i := Slice.len out
+  if written < i
+  then
+    if self.done
+    then ok (self, out, written)
+    else
+      let (o, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          out written
+      match o with
+      | none =>
+        let out1 := get_mut_back none
+        leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit_loop self out1
+          written
+      | some _ =>
+        let (i1, b, slot) ←
+          if self.value >= 128#u64
+          then
+            do
+            let i2 ← lift (UScalar.cast .U8 self.value)
+            let slot1 ← lift (i2 ||| 128#u8)
+            let i3 ← self.value >>> 7#i32
+            ok (i3, self.done, slot1)
+          else
+            do
+            let slot1 ← lift (UScalar.cast .U8 self.value)
+            ok (self.value, true, slot1)
+        let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
+        let out1 := get_mut_back (some slot)
+        leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit_loop
+          { value := i1, done := b } out1 written1
+  else ok (self, out, written)
+partial_fixpoint
+
+/-- [fictionet_codec::leb128::{impl fictionet_codec::emit::Emit for fictionet_codec::leb128::PutLeb128}::emit]:
+    Source: 'codec/src/leb128.rs', lines 117:4-132:5
+    Visibility: public -/
+def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit
+  (self : leb128.PutLeb128) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × leb128.PutLeb128 × (Slice Std.U8))
+  := do
+  let (self1, out1, written) ←
+    leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit_loop self out 0#usize
+  ok ((written, self1.done), self1, out1)
+
+/-- Trait implementation: [fictionet_codec::leb128::{impl fictionet_codec::emit::Emit for fictionet_codec::leb128::PutLeb128}]
+    Source: 'codec/src/leb128.rs', lines 115:0-133:1 -/
+@[reducible]
+def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit : emit.Emit leb128.PutLeb128
+  := {
+  emit := leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit
+}
+
 /-- [fictionet_codec::leb128::zigzag_encode64]:
-    Source: 'codec/src/leb128.rs', lines 133:0-135:1
+    Source: 'codec/src/leb128.rs', lines 137:0-139:1
     Visibility: public -/
 def leb128.zigzag_encode64 (value : Std.I64) : Result Std.U64 := do
   let i ← value <<< 1#i32
@@ -1480,7 +10955,7 @@ def leb128.zigzag_encode64 (value : Std.I64) : Result Std.U64 := do
   ok (IScalar.hcast .U64 i2)
 
 /-- [fictionet_codec::leb128::zigzag_decode64]:
-    Source: 'codec/src/leb128.rs', lines 138:0-140:1
+    Source: 'codec/src/leb128.rs', lines 142:0-144:1
     Visibility: public -/
 def leb128.zigzag_decode64 (value : Std.U64) : Result Std.I64 := do
   let i ← value >>> 1#i32
@@ -1491,7 +10966,7 @@ def leb128.zigzag_decode64 (value : Std.U64) : Result Std.I64 := do
   ok (i1 ^^^ i4)
 
 /-- [fictionet_codec::leb128::zigzag_encode32]:
-    Source: 'codec/src/leb128.rs', lines 144:0-146:1
+    Source: 'codec/src/leb128.rs', lines 148:0-150:1
     Visibility: public -/
 def leb128.zigzag_encode32 (value : Std.I32) : Result Std.U32 := do
   let i ← value <<< 1#i32
@@ -1500,7 +10975,7 @@ def leb128.zigzag_encode32 (value : Std.I32) : Result Std.U32 := do
   ok (IScalar.hcast .U32 i2)
 
 /-- [fictionet_codec::leb128::zigzag_decode32]:
-    Source: 'codec/src/leb128.rs', lines 149:0-151:1
+    Source: 'codec/src/leb128.rs', lines 153:0-155:1
     Visibility: public -/
 def leb128.zigzag_decode32 (value : Std.U32) : Result Std.I32 := do
   let i ← value >>> 1#i32
@@ -1510,26 +10985,101 @@ def leb128.zigzag_decode32 (value : Std.U32) : Result Std.I32 := do
   let i4 ← -. i3
   ok (i1 ^^^ i4)
 
-/-- [fictionet_codec::parse::Fed::Last]:
-    Source: 'codec/src/parse.rs', lines 12:4-12:11 -/
-def parse.Fed.Last.constructor
-  {T : Type _} (t : T) : Result (parse.Fed T) := do
-  ok (parse.Fed.Last t)
-
-/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 12:4-12:11 -/
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-  {T : Type _} (state : T → Result (parse.Fed T)) (args : T) :
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Fed<T>}::clone]:
+    Source: 'codec/src/parse.rs', lines 9:9-9:14
+    Visibility: public -/
+def parse.Fed.Insts.CoreCloneClone.clone
+  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : parse.Fed T) :
   Result (parse.Fed T)
   := do
-  parse.Fed.Last.constructor args
+  match self with
+  | parse.Fed.More __self_0 =>
+    let t ← corecloneCloneInst.clone __self_0
+    ok (parse.Fed.More t)
+  | parse.Fed.Last __self_0 =>
+    let t ← corecloneCloneInst.clone __self_0
+    ok (parse.Fed.Last t)
 
-/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs', lines 12:4-12:11 -/
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Fed<T>}]
+    Source: 'codec/src/parse.rs', lines 9:9-9:14 -/
 @[reducible]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
-  core.ops.function.FnOnce (T → Result (parse.Fed T)) T (parse.Fed T) := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+def parse.Fed.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
+  core.clone.Clone T) : core.clone.Clone (parse.Fed T) := {
+  clone := parse.Fed.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Fed<T>}]
+    Source: 'codec/src/parse.rs', lines 9:16-9:20 -/
+@[reducible]
+def parse.Fed.Insts.CoreMarkerCopy {T : Type _} (coremarkerCopyInst :
+  core.marker.Copy T) : core.marker.Copy (parse.Fed T) := {
+  cloneInst := parse.Fed.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Fed<T>}]
+    Source: 'codec/src/parse.rs', lines 9:29-9:38 -/
+@[reducible]
+def parse.Fed.Insts.CoreMarkerStructuralPartialEq {T : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq T T) :
+  core.marker.StructuralPartialEq (parse.Fed T) := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed<T>}::eq]:
+    Source: 'codec/src/parse.rs', lines 9:29-9:38
+    Visibility: public -/
+def parse.Fed.Insts.CoreCmpPartialEqFed.eq
+  {T : Type _} (corecmpPartialEqInst : core.cmp.PartialEq T T)
+  (self : parse.Fed T) (other : parse.Fed T) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | parse.Fed.More __self_0 =>
+      match other with
+      | parse.Fed.More __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+      | parse.Fed.Last _ => fail panic
+    | parse.Fed.Last __self_0 =>
+      match other with
+      | parse.Fed.More _ => fail panic
+      | parse.Fed.Last __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+  else ok false
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed<T>}]
+    Source: 'codec/src/parse.rs', lines 9:29-9:38 -/
+@[reducible]
+impl_def parse.Fed.Insts.CoreCmpPartialEqFed {T : Type _} (corecmpPartialEqInst
+  : core.cmp.PartialEq T T) : core.cmp.PartialEq (parse.Fed T) (parse.Fed T)
+  := {
+  eq := parse.Fed.Insts.CoreCmpPartialEqFed.eq corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (parse.Fed.Insts.CoreCmpPartialEqFed corecmpPartialEqInst)
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Fed<T>}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 9:40-9:42
+    Visibility: public -/
+def parse.Fed.Insts.CoreCmpEq.assert_fields_are_eq
+  {T : Type _} (corecmpEqInst : core.cmp.Eq T) (self : parse.Fed T) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Fed<T>}]
+    Source: 'codec/src/parse.rs', lines 9:40-9:42 -/
+@[reducible]
+def parse.Fed.Insts.CoreCmpEq {T : Type _} (corecmpEqInst : core.cmp.Eq T) :
+  core.cmp.Eq (parse.Fed T) := {
+  partialEqInst := parse.Fed.Insts.CoreCmpPartialEqFed
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := parse.Fed.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst
 }
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::map]:
@@ -1564,315 +11114,972 @@ def parse.Fed.found {T : Type _} (self : parse.Fed T) : Result T := do
   | parse.Fed.More value => ok value
   | parse.Fed.Last value => ok value
 
-/-- Trait declaration: [fictionet_codec::parse::Endian]
-    Source: 'codec/src/parse.rs', lines 77:0-83:1
-    Visibility: public -/
-structure parse.Endian (Self : Type _) where
-  push : Std.U64 → Std.U32 → Std.U8 → Result Std.U64
-  byte : Std.U64 → Std.U32 → Std.U32 → Result Std.U8
-
-/-- [fictionet_codec::parse::UintError]
-    Source: 'codec/src/parse.rs', lines 129:0-132:1
-    Visibility: public -/
-@[discriminant isize]
-inductive parse.UintError where
-| Large : parse.UintError
-| Cut : parse.UintError
-
-/-- [fictionet_codec::parse::Uint]
-    Source: 'codec/src/parse.rs', lines 136:0-142:1
-    Visibility: public -/
-structure parse.Uint (E : Type _) (T : Type _) (N : Std.Usize) where
-  so_far : Std.U64
-  «have» : Std.Usize
-  given : Bool
-  out : Option (core.result.Result (parse.Fed T) parse.UintError)
-  kind : core.marker.PhantomData E
-
-/-- [fictionet_codec::parse::{fictionet_codec::parse::Uint<E, T, N>}::new]:
-    Source: 'codec/src/parse.rs', lines 145:4-153:5
-    Visibility: public -/
-def parse.Uint.new
-  (E : Type _) (T : Type _) (N : Std.Usize) : Result (parse.Uint E T N) := do
-  ok
-    {
-      so_far := 0#u64,
-      «have» := 0#usize,
-      given := false,
-      out := none,
-      kind := ()
-    }
-
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{closure}]
-    Source: 'codec/src/parse.rs', lines 183:25-183:45 -/
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Span}]
+    Source: 'codec/src/parse.rs', lines 84:29-84:38 -/
 @[reducible]
-def parse.SMUintU8.step.closure (E : Type _) (T : Type _) (I : Type _)
-  (Clause1_Error : Type _) (N : Std.Usize) :=
-Unit
-
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{closure}<E, T, I, Clause1_Error, N>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 183:25-183:45 -/
-def
-  parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} {N :
-  Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (c : parse.SMUintU8.step.closure E T I Clause1_Error N)
-  (tupled_args : Clause1_Error) :
-  Result parse.UintError
-  := do
-  ok parse.UintError.Large
-
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{closure}<E, T, I, Clause1_Error, N>}]
-    Source: 'codec/src/parse.rs', lines 183:25-183:45 -/
-@[reducible]
-def
-  parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} (N :
-  Std.Usize) (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  : core.ops.function.FnOnce (parse.SMUintU8.step.closure E T I Clause1_Error
-  N) Clause1_Error parse.UintError := {
-  call_once :=
-    parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst
-    fictionet_coreSourceIU8Inst
+def parse.Span.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq parse.Span := {
 }
 
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step]: loop body 0:
-    Source: 'codec/src/parse.rs', lines 172:8-187:5
-    Visibility: public -/
-@[rust_loop_body]
-def parse.Uint.Insts.Fictionet_coreSMU8.step_loop.body
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} (N :
-  Std.Usize) (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (b : Bool) (o : Option (core.result.Result (parse.Fed T) parse.UintError))
-  (now : fictionet_core.Time) (i : Std.U64) (i1 : Std.Usize) (inputs : I)
-  (did : Bool) :
-  Result (ControlFlow (Std.U64 × Std.Usize × I × Bool) ((Option
-    fictionet_core.Time) × Std.U64 × Std.Usize × Bool × (Option
-    (core.result.Result (parse.Fed T) parse.UintError)) × I))
-  := do
-  if i1 < N
-  then
-    let (o1, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-    match o1 with
-    | none =>
-      if did
-      then ok (done (some now, i, i1, b, o, inputs1))
-      else ok (done (none, i, i1, b, o, inputs1))
-    | some byte =>
-      let i2 ← lift (UScalar.cast .U32 i1)
-      let i3 ← EndianInst.push i i2 byte
-      let i4 ← lift (core.num.Usize.saturating_add i1 1#usize)
-      ok (cont (i3, i4, inputs1, true))
-  else
-    let r ← coreconvertTryFromTU64Clause1_ErrorInst.try_from i
-    let r1 ←
-      core.result.Result.map (P.Insts.CoreOpsFunctionFnOnceTupleTFed T) r
-        (parse.Fed.Last.constructor)
-    let r2 ←
-      core.result.Result.map_err
-        (parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
-        N EndianInst coreconvertTryFromTU64Clause1_ErrorInst
-        fictionet_coreSourceIU8Inst) r1 ()
-    ok (done (some now, i, i1, true, some r2, inputs))
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Span> for fictionet_codec::parse::Span}]
+    Source: 'codec/src/parse.rs', lines 84:29-84:38 -/
+@[reducible]
+impl_def parse.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq parse.Span
+  parse.Span := {
+  eq := parse.Span.Insts.CoreCmpPartialEqSpan.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    parse.Span.Insts.CoreCmpPartialEqSpan
+}
 
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step]: loop 0:
-    Source: 'codec/src/parse.rs', lines 172:8-187:5
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Span}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 84:40-84:42
     Visibility: public -/
-@[rust_loop]
-def parse.Uint.Insts.Fictionet_coreSMU8.step_loop
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} (N :
-  Std.Usize) (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (i : Std.U64) (i1 : Std.Usize) (b : Bool)
-  (o : Option (core.result.Result (parse.Fed T) parse.UintError))
-  (now : fictionet_core.Time) (inputs : I) (did : Bool) :
-  Result ((Option fictionet_core.Time) × Std.U64 × Std.Usize × Bool ×
-    (Option (core.result.Result (parse.Fed T) parse.UintError)) × I)
-  := do
-  loop
-    (fun (i2, i3, inputs1, did1) =>
-      parse.Uint.Insts.Fictionet_coreSMU8.step_loop.body N EndianInst
-      coreconvertTryFromTU64Clause1_ErrorInst fictionet_coreSourceIU8Inst b o
-      now i2 i3 inputs1 did1)
-    (i, i1, inputs, did)
+def parse.Span.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : parse.Span) : Result Unit := do
+  ok ()
 
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step]:
-    Source: 'codec/src/parse.rs', lines 162:4-187:5
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Span}]
+    Source: 'codec/src/parse.rs', lines 84:40-84:42 -/
+@[reducible]
+def parse.Span.Insts.CoreCmpEq : core.cmp.Eq parse.Span := {
+  partialEqInst := parse.Span.Insts.CoreCmpPartialEqSpan
+  assert_fields_are_eq := parse.Span.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::is_empty]:
+    Source: 'codec/src/parse.rs', lines 95:4-97:5
     Visibility: public -/
-def parse.Uint.Insts.Fictionet_coreSMU8.step
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} {N :
-  Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : parse.Uint E T N) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × (parse.Uint E T N) × I)
+def parse.Span.is_empty (self : parse.Span) : Result Bool := do
+  ok (self.end <= self.start)
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Be}::clone]:
+    Source: 'codec/src/parse.rs', lines 127:9-127:14
+    Visibility: public -/
+def parse.Be.Insts.CoreCloneClone.clone
+  (self : parse.Be) : Result parse.Be := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs', lines 127:9-127:14 -/
+@[reducible]
+def parse.Be.Insts.CoreCloneClone : core.clone.Clone parse.Be := {
+  clone := parse.Be.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs', lines 127:16-127:20 -/
+@[reducible]
+def parse.Be.Insts.CoreMarkerCopy : core.marker.Copy parse.Be := {
+  cloneInst := parse.Be.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Be}::fmt]:
+    Source: 'codec/src/parse.rs', lines 127:22-127:27
+    Visibility: public -/
+def parse.Be.Insts.CoreFmtDebug.fmt
+  (self : parse.Be) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
   := do
-  if self.given
-  then ok (none, self, inputs)
+  core.fmt.Formatter.write_str f (toStr "Be")
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs', lines 127:22-127:27 -/
+@[reducible]
+def parse.Be.Insts.CoreFmtDebug : core.fmt.Debug parse.Be := {
+  fmt := parse.Be.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs', lines 127:29-127:38 -/
+@[reducible]
+def parse.Be.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq parse.Be := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Be> for fictionet_codec::parse::Be}::eq]:
+    Source: 'codec/src/parse.rs', lines 127:29-127:38
+    Visibility: public -/
+def parse.Be.Insts.CoreCmpPartialEqBe.eq
+  (self : parse.Be) (other : parse.Be) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Be> for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs', lines 127:29-127:38 -/
+@[reducible]
+impl_def parse.Be.Insts.CoreCmpPartialEqBe : core.cmp.PartialEq parse.Be
+  parse.Be := {
+  eq := parse.Be.Insts.CoreCmpPartialEqBe.eq
+  ne := core.cmp.PartialEq.ne.trait_default parse.Be.Insts.CoreCmpPartialEqBe
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Be}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 127:40-127:42
+    Visibility: public -/
+def parse.Be.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : parse.Be) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs', lines 127:40-127:42 -/
+@[reducible]
+def parse.Be.Insts.CoreCmpEq : core.cmp.Eq parse.Be := {
+  partialEqInst := parse.Be.Insts.CoreCmpPartialEqBe
+  assert_fields_are_eq := parse.Be.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::parse::Le]
+    Source: 'codec/src/parse.rs', lines 132:0-132:14
+    Visibility: public -/
+@[reducible]
+def parse.Le := Unit
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Le}::clone]:
+    Source: 'codec/src/parse.rs', lines 131:9-131:14
+    Visibility: public -/
+def parse.Le.Insts.CoreCloneClone.clone
+  (self : parse.Le) : Result parse.Le := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Le}]
+    Source: 'codec/src/parse.rs', lines 131:9-131:14 -/
+@[reducible]
+def parse.Le.Insts.CoreCloneClone : core.clone.Clone parse.Le := {
+  clone := parse.Le.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Le}]
+    Source: 'codec/src/parse.rs', lines 131:16-131:20 -/
+@[reducible]
+def parse.Le.Insts.CoreMarkerCopy : core.marker.Copy parse.Le := {
+  cloneInst := parse.Le.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Le}::fmt]:
+    Source: 'codec/src/parse.rs', lines 131:22-131:27
+    Visibility: public -/
+def parse.Le.Insts.CoreFmtDebug.fmt
+  (self : parse.Le) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  core.fmt.Formatter.write_str f (toStr "Le")
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Le}]
+    Source: 'codec/src/parse.rs', lines 131:22-131:27 -/
+@[reducible]
+def parse.Le.Insts.CoreFmtDebug : core.fmt.Debug parse.Le := {
+  fmt := parse.Le.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Le}]
+    Source: 'codec/src/parse.rs', lines 131:29-131:38 -/
+@[reducible]
+def parse.Le.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq parse.Le := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Le> for fictionet_codec::parse::Le}::eq]:
+    Source: 'codec/src/parse.rs', lines 131:29-131:38
+    Visibility: public -/
+def parse.Le.Insts.CoreCmpPartialEqLe.eq
+  (self : parse.Le) (other : parse.Le) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Le> for fictionet_codec::parse::Le}]
+    Source: 'codec/src/parse.rs', lines 131:29-131:38 -/
+@[reducible]
+impl_def parse.Le.Insts.CoreCmpPartialEqLe : core.cmp.PartialEq parse.Le
+  parse.Le := {
+  eq := parse.Le.Insts.CoreCmpPartialEqLe.eq
+  ne := core.cmp.PartialEq.ne.trait_default parse.Le.Insts.CoreCmpPartialEqLe
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Le}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 131:40-131:42
+    Visibility: public -/
+def parse.Le.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : parse.Le) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Le}]
+    Source: 'codec/src/parse.rs', lines 131:40-131:42 -/
+@[reducible]
+def parse.Le.Insts.CoreCmpEq : core.cmp.Eq parse.Le := {
+  partialEqInst := parse.Le.Insts.CoreCmpPartialEqLe
+  assert_fields_are_eq := parse.Le.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}::byte]:
+    Source: 'codec/src/parse.rs', lines 163:4-165:5
+    Visibility: public -/
+def parse.Le.Insts.Fictionet_codecParseEndian.byte
+  (value : Std.U64) (index : Std.U32) (i : Std.U32) : Result Std.U8 := do
+  parse.shifted_down value index
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}::push]:
+    Source: 'codec/src/parse.rs', lines 155:4-160:5
+    Visibility: public -/
+def parse.Le.Insts.Fictionet_codecParseEndian.push
+  (so_far : Std.U64) («have» : Std.U32) (byte : Std.U8) :
+  Result Std.U64
+  := do
+  let i ← lift (core.convert.num.FromU64U8.from byte)
+  let i1 ← core.num.U32.saturating_mul «have» 8#u32
+  let o ← core.num.U64.checked_shl i i1
+  match o with
+  | none => ok so_far
+  | some placed => ok (so_far ||| placed)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}]
+    Source: 'codec/src/parse.rs', lines 153:0-166:1 -/
+@[reducible]
+def parse.Le.Insts.Fictionet_codecParseEndian : parse.Endian parse.Le := {
+  push := parse.Le.Insts.Fictionet_codecParseEndian.push
+  byte := parse.Le.Insts.Fictionet_codecParseEndian.byte
+}
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::UintError}::clone]:
+    Source: 'codec/src/parse.rs', lines 169:9-169:14
+    Visibility: public -/
+def parse.UintError.Insts.CoreCloneClone.clone
+  (self : parse.UintError) : Result parse.UintError := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::UintError}]
+    Source: 'codec/src/parse.rs', lines 169:9-169:14 -/
+@[reducible]
+def parse.UintError.Insts.CoreCloneClone : core.clone.Clone parse.UintError
+  := {
+  clone := parse.UintError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::UintError}]
+    Source: 'codec/src/parse.rs', lines 169:16-169:20 -/
+@[reducible]
+def parse.UintError.Insts.CoreMarkerCopy : core.marker.Copy parse.UintError
+  := {
+  cloneInst := parse.UintError.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::UintError}::fmt]:
+    Source: 'codec/src/parse.rs', lines 169:22-169:27
+    Visibility: public -/
+def parse.UintError.Insts.CoreFmtDebug.fmt
+  (self : parse.UintError) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | parse.UintError.Large => core.fmt.Formatter.write_str f (toStr "Large")
+  | parse.UintError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::UintError}]
+    Source: 'codec/src/parse.rs', lines 169:22-169:27 -/
+@[reducible]
+def parse.UintError.Insts.CoreFmtDebug : core.fmt.Debug parse.UintError := {
+  fmt := parse.UintError.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::UintError}]
+    Source: 'codec/src/parse.rs', lines 169:29-169:38 -/
+@[reducible]
+def parse.UintError.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq parse.UintError := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::UintError> for fictionet_codec::parse::UintError}::eq]:
+    Source: 'codec/src/parse.rs', lines 169:29-169:38
+    Visibility: public -/
+def parse.UintError.Insts.CoreCmpPartialEqUintError.eq
+  (self : parse.UintError) (other : parse.UintError) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::UintError> for fictionet_codec::parse::UintError}]
+    Source: 'codec/src/parse.rs', lines 169:29-169:38 -/
+@[reducible]
+impl_def parse.UintError.Insts.CoreCmpPartialEqUintError : core.cmp.PartialEq
+  parse.UintError parse.UintError := {
+  eq := parse.UintError.Insts.CoreCmpPartialEqUintError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    parse.UintError.Insts.CoreCmpPartialEqUintError
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::UintError}]
+    Source: 'codec/src/parse.rs', lines 169:40-169:42 -/
+@[reducible]
+impl_def parse.UintError.Insts.CoreCmpEq : core.cmp.Eq parse.UintError := {
+  partialEqInst := parse.UintError.Insts.CoreCmpPartialEqUintError
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    parse.UintError.Insts.CoreCmpEq
+}
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Uint<E, T, N>}::clone]:
+    Source: 'codec/src/parse.rs', lines 176:9-176:14
+    Visibility: public -/
+def parse.Uint.Insts.CoreCloneClone.clone
+  {E : Type _} {T : Type _} {N : Std.Usize} (corecloneCloneInst :
+  core.clone.Clone E) (corecloneCloneInst1 : core.clone.Clone T)
+  (self : parse.Uint E T N) :
+  Result (parse.Uint E T N)
+  := do
+  let i ← lift (core.clone.impls.CloneU64.clone self.so_far)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.have)
+  let b ← lift (core.clone.impls.CloneBool.clone self.given)
+  let o ←
+    core.option.Option.Insts.CoreCloneClone.clone
+      (core.result.Result.Insts.CoreCloneClone (parse.Fed.Insts.CoreCloneClone
+      corecloneCloneInst1) parse.UintError.Insts.CoreCloneClone) self.out
+  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self.kind
+  ok { so_far := i, «have» := i1, given := b, out := o, kind := pd }
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 176:9-176:14 -/
+@[reducible]
+def parse.Uint.Insts.CoreCloneClone {E : Type _} {T : Type _} (N : Std.Usize)
+  (corecloneCloneInst : core.clone.Clone E) (corecloneCloneInst1 :
+  core.clone.Clone T) : core.clone.Clone (parse.Uint E T N) := {
+  clone := parse.Uint.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 176:16-176:20 -/
+@[reducible]
+def parse.Uint.Insts.CoreMarkerCopy {E : Type _} {T : Type _} (N : Std.Usize)
+  (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
+  core.marker.Copy T) : core.marker.Copy (parse.Uint E T N) := {
+  cloneInst := parse.Uint.Insts.CoreCloneClone N coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Uint<E, T, N>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 176:22-176:27
+    Visibility: public -/
+def parse.Uint.Insts.CoreFmtDebug.fmt
+  {E : Type _} {T : Type _} {N : Std.Usize} (corefmtDebugInst : core.fmt.Debug
+  E) (corefmtDebugInst1 : core.fmt.Debug T) (self : parse.Uint E T N)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU64 self.so_far
+  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.have
+  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn3 :=
+    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
+      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
+      corefmtDebugInst1) parse.UintError.Insts.CoreFmtDebug)) self.out
+  let dyn4 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
+      E)) self.kind
+  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Uint") (toStr
+    "so_far") dyn (toStr "have") dyn1 (toStr "given") dyn2 (toStr "out") dyn3
+    (toStr "kind") dyn4
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 176:22-176:27 -/
+@[reducible]
+def parse.Uint.Insts.CoreFmtDebug {E : Type _} {T : Type _} (N : Std.Usize)
+  (corefmtDebugInst : core.fmt.Debug E) (corefmtDebugInst1 : core.fmt.Debug T)
+  : core.fmt.Debug (parse.Uint E T N) := {
+  fmt := parse.Uint.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
+}
+
+/-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Uint<E, T, N>}::default]:
+    Source: 'codec/src/parse.rs', lines 197:4-199:5
+    Visibility: public -/
+def parse.Uint.Insts.CoreDefaultDefault.default
+  (E : Type _) (T : Type _) (N : Std.Usize) : Result (parse.Uint E T N) := do
+  parse.Uint.new E T N
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Uint<E, T, N>}]
+    Source: 'codec/src/parse.rs', lines 196:0-200:1 -/
+@[reducible]
+def parse.Uint.Insts.CoreDefaultDefault (E : Type _) (T : Type _) (N :
+  Std.Usize) : core.default.Default (parse.Uint E T N) := {
+  default := parse.Uint.Insts.CoreDefaultDefault.default E T N
+}
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::ReadArray<N>}::clone]:
+    Source: 'codec/src/parse.rs', lines 264:9-264:14
+    Visibility: public -/
+def parse.ReadArray.Insts.CoreCloneClone.clone
+  {N : Std.Usize} (self : parse.ReadArray N) : Result (parse.ReadArray N) := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 264:9-264:14 -/
+@[reducible]
+def parse.ReadArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
+  (parse.ReadArray N) := {
+  clone := parse.ReadArray.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 264:16-264:20 -/
+@[reducible]
+def parse.ReadArray.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
+  (parse.ReadArray N) := {
+  cloneInst := parse.ReadArray.Insts.CoreCloneClone N
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::ReadArray<N>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 264:22-264:27
+    Visibility: public -/
+def parse.ReadArray.Insts.CoreFmtDebug.fmt
+  {N : Std.Usize} (self : parse.ReadArray N) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (Array.Insts.CoreFmtDebug N core.fmt.DebugU8) self.held
+  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.have
+  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn3 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
+      (Array.Insts.CoreFmtDebug N core.fmt.DebugU8))
+      error.Cut.Insts.CoreFmtDebug))) self.out
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr "ReadArray") (toStr
+    "held") dyn (toStr "have") dyn1 (toStr "given") dyn2 (toStr "out") dyn3
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 264:22-264:27 -/
+@[reducible]
+def parse.ReadArray.Insts.CoreFmtDebug (N : Std.Usize) : core.fmt.Debug
+  (parse.ReadArray N) := {
+  fmt := parse.ReadArray.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::ReadArray<N>}::default]:
+    Source: 'codec/src/parse.rs', lines 282:4-284:5
+    Visibility: public -/
+def parse.ReadArray.Insts.CoreDefaultDefault.default
+  (N : Std.Usize) : Result (parse.ReadArray N) := do
+  parse.ReadArray.new N
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::ReadArray<N>}]
+    Source: 'codec/src/parse.rs', lines 281:0-285:1 -/
+@[reducible]
+def parse.ReadArray.Insts.CoreDefaultDefault (N : Std.Usize) :
+  core.default.Default (parse.ReadArray N) := {
+  default := parse.ReadArray.Insts.CoreDefaultDefault.default N
+}
+
+/-- [fictionet_codec::parse::LineError]
+    Source: 'codec/src/parse.rs', lines 345:0-348:1
+    Visibility: public -/
+@[discriminant isize]
+inductive parse.LineError where
+| Long : parse.LineError
+| Cut : parse.LineError
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::LineError}::clone]:
+    Source: 'codec/src/parse.rs', lines 344:9-344:14
+    Visibility: public -/
+def parse.LineError.Insts.CoreCloneClone.clone
+  (self : parse.LineError) : Result parse.LineError := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::LineError}]
+    Source: 'codec/src/parse.rs', lines 344:9-344:14 -/
+@[reducible]
+def parse.LineError.Insts.CoreCloneClone : core.clone.Clone parse.LineError
+  := {
+  clone := parse.LineError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::LineError}]
+    Source: 'codec/src/parse.rs', lines 344:16-344:20 -/
+@[reducible]
+def parse.LineError.Insts.CoreMarkerCopy : core.marker.Copy parse.LineError
+  := {
+  cloneInst := parse.LineError.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::LineError}::fmt]:
+    Source: 'codec/src/parse.rs', lines 344:22-344:27
+    Visibility: public -/
+def parse.LineError.Insts.CoreFmtDebug.fmt
+  (self : parse.LineError) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | parse.LineError.Long => core.fmt.Formatter.write_str f (toStr "Long")
+  | parse.LineError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::LineError}]
+    Source: 'codec/src/parse.rs', lines 344:22-344:27 -/
+@[reducible]
+def parse.LineError.Insts.CoreFmtDebug : core.fmt.Debug parse.LineError := {
+  fmt := parse.LineError.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::LineError}]
+    Source: 'codec/src/parse.rs', lines 344:29-344:38 -/
+@[reducible]
+def parse.LineError.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq parse.LineError := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::LineError> for fictionet_codec::parse::LineError}::eq]:
+    Source: 'codec/src/parse.rs', lines 344:29-344:38
+    Visibility: public -/
+def parse.LineError.Insts.CoreCmpPartialEqLineError.eq
+  (self : parse.LineError) (other : parse.LineError) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::LineError> for fictionet_codec::parse::LineError}]
+    Source: 'codec/src/parse.rs', lines 344:29-344:38 -/
+@[reducible]
+impl_def parse.LineError.Insts.CoreCmpPartialEqLineError : core.cmp.PartialEq
+  parse.LineError parse.LineError := {
+  eq := parse.LineError.Insts.CoreCmpPartialEqLineError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    parse.LineError.Insts.CoreCmpPartialEqLineError
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::LineError}]
+    Source: 'codec/src/parse.rs', lines 344:40-344:42 -/
+@[reducible]
+impl_def parse.LineError.Insts.CoreCmpEq : core.cmp.Eq parse.LineError := {
+  partialEqInst := parse.LineError.Insts.CoreCmpPartialEqLineError
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    parse.LineError.Insts.CoreCmpEq
+}
+
+/-- [fictionet_codec::parse::Until]
+    Source: 'codec/src/parse.rs', lines 352:0-356:1
+    Visibility: public -/
+structure parse.Until (DELIM : Std.U8) where
+  len : Std.Usize
+  given : Bool
+  out : Option (core.result.Result (parse.Fed parse.Span) parse.LineError)
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Until<DELIM>}::clone]:
+    Source: 'codec/src/parse.rs', lines 351:9-351:14
+    Visibility: public -/
+def parse.Until.Insts.CoreCloneClone.clone
+  {DELIM : Std.U8} (self : parse.Until DELIM) :
+  Result (parse.Until DELIM)
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 351:9-351:14 -/
+@[reducible]
+def parse.Until.Insts.CoreCloneClone (DELIM : Std.U8) : core.clone.Clone
+  (parse.Until DELIM) := {
+  clone := parse.Until.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 351:16-351:20 -/
+@[reducible]
+def parse.Until.Insts.CoreMarkerCopy (DELIM : Std.U8) : core.marker.Copy
+  (parse.Until DELIM) := {
+  cloneInst := parse.Until.Insts.CoreCloneClone DELIM
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Until<DELIM>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 351:22-351:27
+    Visibility: public -/
+def parse.Until.Insts.CoreFmtDebug.fmt
+  {DELIM : Std.U8} (self : parse.Until DELIM) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugUsize self.len
+  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
+      parse.Span.Insts.CoreFmtDebug) parse.LineError.Insts.CoreFmtDebug)))
+      self.out
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Until") (toStr "len")
+    dyn (toStr "given") dyn1 (toStr "out") dyn2
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 351:22-351:27 -/
+@[reducible]
+def parse.Until.Insts.CoreFmtDebug (DELIM : Std.U8) : core.fmt.Debug
+  (parse.Until DELIM) := {
+  fmt := parse.Until.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Until<DELIM>}::new]:
+    Source: 'codec/src/parse.rs', lines 358:4-364:5
+    Visibility: public -/
+def parse.Until.new (DELIM : Std.U8) : Result (parse.Until DELIM) := do
+  ok { len := 0#usize, given := false, out := none }
+
+/-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Until<DELIM>}::default]:
+    Source: 'codec/src/parse.rs', lines 367:4-369:5
+    Visibility: public -/
+def parse.Until.Insts.CoreDefaultDefault.default
+  (DELIM : Std.U8) : Result (parse.Until DELIM) := do
+  parse.Until.new DELIM
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 366:0-370:1 -/
+@[reducible]
+def parse.Until.Insts.CoreDefaultDefault (DELIM : Std.U8) :
+  core.default.Default (parse.Until DELIM) := {
+  default := parse.Until.Insts.CoreDefaultDefault.default DELIM
+}
+
+/-- [fictionet_codec::parse::Before]
+    Source: 'codec/src/parse.rs', lines 371:0-371:31 -/
+@[reducible]
+def parse.Before (DELIM : Std.U8) := Unit
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::ascii::Class for fictionet_codec::parse::Before<DELIM>}::has]:
+    Source: 'codec/src/parse.rs', lines 374:4-376:5
+    Visibility: public -/
+def parse.Before.Insts.Fictionet_codecAsciiClass.has
+  (DELIM : Std.U8) (byte : Std.U8) : Result Bool := do
+  ok (byte != DELIM)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::ascii::Class for fictionet_codec::parse::Before<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 373:0-377:1 -/
+@[reducible]
+def parse.Before.Insts.Fictionet_codecAsciiClass (DELIM : Std.U8) : ascii.Class
+  (parse.Before DELIM) := {
+  has := parse.Before.Insts.Fictionet_codecAsciiClass.has DELIM
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Until<DELIM>}::full]:
+    Source: 'codec/src/parse.rs', lines 380:4-382:5
+    Visibility: public -/
+def parse.Until.Insts.Fictionet_codecParseBytewise.full
+  {DELIM : Std.U8} (self : parse.Until DELIM) : Result Bool := do
+  ok self.given
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Until<DELIM>}::run]:
+    Source: 'codec/src/parse.rs', lines 405:4-413:5
+    Visibility: public -/
+def parse.Until.Insts.Fictionet_codecParseBytewise.run
+  {DELIM : Std.U8} (self : parse.Until DELIM) (bytes : Slice Std.U8) :
+  Result (Std.Usize × (parse.Until DELIM))
+  := do
+  let b ← parse.Until.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok (0#usize, self)
   else
-    if N = 0#usize
+    let i ←
+      ascii.leading (parse.Before.Insts.Fictionet_codecAsciiClass DELIM) bytes
+    let i1 ← lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.len)
+    let count ← lift (core.cmp.impls.OrdUsize.min i i1)
+    let i2 ← lift (core.num.Usize.saturating_add self.len count)
+    ok (count, { self with len := i2 })
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Until<DELIM>}::byte]:
+    Source: 'codec/src/parse.rs', lines 384:4-403:5
+    Visibility: public -/
+def parse.Until.Insts.Fictionet_codecParseBytewise.byte
+  {DELIM : Std.U8} (self : parse.Until DELIM) (byte : Std.U8) :
+  Result (parse.Until DELIM)
+  := do
+  let b ← parse.Until.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else
+    if byte = DELIM
     then
-      ok (some now,
+      ok
         {
           self
             with
             given := true,
-            out := (some (core.result.Result.Err parse.UintError.Large))
-        }, inputs)
+            out :=
+              (some
+                (core.result.Result.Ok
+                (parse.Fed.Last
+                { start := 0#usize, «end» := self.len })))
+        }
     else
-      if N > 8#usize
-      then
-        ok (some now,
+      let o ← lift (Usize.checked_add self.len 1#usize)
+      match o with
+      | none =>
+        ok
           {
             self
               with
               given := true,
-              out := (some (core.result.Result.Err parse.UintError.Large))
-          }, inputs)
-      else
-        let (o, i, i1, b, o1, inputs1) ←
-          parse.Uint.Insts.Fictionet_coreSMU8.step_loop N EndianInst
-            coreconvertTryFromTU64Clause1_ErrorInst fictionet_coreSourceIU8Inst
-            self.so_far self.have self.given self.out now inputs false
-        ok (o,
-          { self with so_far := i, «have» := i1, given := b, out := o1 },
-          inputs1)
+              out := (some (core.result.Result.Err parse.LineError.Long))
+          }
+      | some len => ok { self with len }
 
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'codec/src/parse.rs', lines 161:0-188:1 -/
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 379:0-414:1 -/
 @[reducible]
-def parse.Uint.Insts.Fictionet_coreSMU8 {E : Type _} {T : Type _}
-  {Clause1_Error : Type _} (N : Std.Usize) (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) : fictionet_core.SM (parse.Uint E T N) Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => parse.Uint.Insts.Fictionet_coreSMU8.step EndianInst
-    coreconvertTryFromTU64Clause1_ErrorInst fictionet_coreSourcePU8Inst
+def parse.Until.Insts.Fictionet_codecParseBytewise (DELIM : Std.U8) :
+  parse.Bytewise (parse.Until DELIM) := {
+  full := parse.Until.Insts.Fictionet_codecParseBytewise.full
+  byte := parse.Until.Insts.Fictionet_codecParseBytewise.byte
+  run := parse.Until.Insts.Fictionet_codecParseBytewise.run
 }
 
-/-- [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_codec::parse::UintError>> for fictionet_codec::parse::Uint<E, T, N>}::next]:
-    Source: 'codec/src/parse.rs', lines 190:4-192:5
+/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Until<DELIM>}::step]:
+    Source: 'codec/src/parse.rs', lines 416:4-418:5
     Visibility: public -/
-def parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next
-  {E : Type _} {T : Type _} {N : Std.Usize} (self : parse.Uint E T N) :
-  Result ((Option (core.result.Result (parse.Fed T) parse.UintError)) ×
-    (parse.Uint E T N))
+def parse.Until.Insts.Fictionet_coreSMU8.step
+  {I : Type _} {DELIM : Std.U8} (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (self : parse.Until DELIM)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (parse.Until DELIM) × I)
+  := do
+  parse.pull (parse.Until.Insts.Fictionet_codecParseBytewise DELIM)
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 415:0-419:1 -/
+@[reducible]
+def parse.Until.Insts.Fictionet_coreSMU8 (DELIM : Std.U8) : fictionet_core.SM
+  (parse.Until DELIM) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => parse.Until.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_codec::parse::LineError>> for fictionet_codec::parse::Until<DELIM>}::next]:
+    Source: 'codec/src/parse.rs', lines 421:4-423:5
+    Visibility: public -/
+def parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError.next
+  {DELIM : Std.U8} (self : parse.Until DELIM) :
+  Result ((Option (core.result.Result (parse.Fed parse.Span) parse.LineError))
+    × (parse.Until DELIM))
   := do
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
 
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_codec::parse::UintError>> for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'codec/src/parse.rs', lines 189:0-193:1 -/
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_codec::parse::LineError>> for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 420:0-424:1 -/
 @[reducible]
-def parse.Uint.Insts.Fictionet_coreSourceResultFedUintError (E : Type _) (T :
-  Type _) (N : Std.Usize) : fictionet_core.Source (parse.Uint E T N)
-  (core.result.Result (parse.Fed T) parse.UintError) := {
-  next := parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next
+def parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError (DELIM :
+  Std.U8) : fictionet_core.Source (parse.Until DELIM) (core.result.Result
+  (parse.Fed parse.Span) parse.LineError) := {
+  next := parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError.next
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    parse.Span) parse.LineError)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    parse.Span) parse.LineError)
 }
 
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::show]:
-    Source: 'codec/src/parse.rs', lines 211:4-217:5
+/-- [fictionet_codec::view::{fictionet_codec::view::Place<'a>}::span]:
+    Source: 'codec/src/view.rs', lines 191:4-196:5
     Visibility: public -/
-def parse.Uint.Insts.Fictionet_codecParseParseTUintError.show
-  {E : Type _} {T : Type _} {V : Type _} {Clause1_Error : Type _}
-  {Clause3_Error : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
-  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
-  Clause3_Error) (viewViewInst : view.View V) (self : parse.Uint E T N)
-  (found : T) (place : view.Place) (output : V) :
+def view.Place.span
+  (self : view.Place) (span : parse.Span) : Result parse.Span := do
+  let i ← lift (core.num.Usize.saturating_add span.start self.fed)
+  let i1 ← lift (core.num.Usize.saturating_add span.end self.fed)
+  ok { start := i, «end» := i1 }
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::parse::LineError> for fictionet_codec::parse::Until<DELIM>}::show]:
+    Source: 'codec/src/parse.rs', lines 438:4-444:5
+    Visibility: public -/
+def parse.Until.Insts.Fictionet_codecParseParseSpanLineError.show
+  {V : Type _} {DELIM : Std.U8} (viewViewInst : view.View V)
+  (self : parse.Until DELIM) (found : parse.Span) (place : view.Place)
+  (output : V) :
   Result V
   := do
-  let r ← coreconvertTryFromU128TClause3_ErrorInst.try_from found
-  let value ←
-    match r with
-    | core.result.Result.Ok number => ok (view.Value.Number number)
-    | core.result.Result.Err _ => ok view.Value.Missing
-  viewViewInst.field output (view.Name.Is (toStr "number")) place.at value
+  let span ← view.Place.span place found
+  let o ← parse.Span.of span place.input
+  match o with
+  | none =>
+    viewViewInst.field output (view.Name.Is (toStr "line")) span
+      view.Value.Missing
+  | some bytes =>
+    viewViewInst.field output (view.Name.Is (toStr "line")) span
+      (view.Value.Text bytes)
 
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::reset]:
-    Source: 'codec/src/parse.rs', lines 208:4-210:5
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::parse::LineError> for fictionet_codec::parse::Until<DELIM>}::reset]:
+    Source: 'codec/src/parse.rs', lines 435:4-437:5
     Visibility: public -/
-def parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} {Clause3_Error : Type _}
-  {N : Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
-  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
-  Clause3_Error) (self : parse.Uint E T N) :
-  Result (parse.Uint E T N)
+def parse.Until.Insts.Fictionet_codecParseParseSpanLineError.reset
+  {DELIM : Std.U8} (self : parse.Until DELIM) :
+  Result (parse.Until DELIM)
   := do
-  parse.Uint.new E T N
+  parse.Until.new DELIM
 
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::end]:
-    Source: 'codec/src/parse.rs', lines 201:4-207:5
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::parse::LineError> for fictionet_codec::parse::Until<DELIM>}::end]:
+    Source: 'codec/src/parse.rs', lines 428:4-434:5
     Visibility: public -/
-def parse.Uint.Insts.Fictionet_codecParseParseTUintError.end
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} {Clause3_Error : Type _}
-  {N : Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
-  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
-  Clause3_Error) (self : parse.Uint E T N) :
-  Result ((core.result.Result Unit parse.UintError) × (parse.Uint E T N))
+def parse.Until.Insts.Fictionet_codecParseParseSpanLineError.end
+  {DELIM : Std.U8} (self : parse.Until DELIM) :
+  Result ((core.result.Result Unit parse.LineError) × (parse.Until DELIM))
   := do
   if self.given
   then ok (core.result.Result.Ok (), self)
   else
-    if self.have = 0#usize
+    if self.len = 0#usize
     then ok (core.result.Result.Ok (), self)
-    else ok (core.result.Result.Err parse.UintError.Cut, self)
+    else ok (core.result.Result.Err parse.LineError.Cut, self)
 
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'codec/src/parse.rs', lines 194:0-218:1 -/
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::parse::LineError> for fictionet_codec::parse::Until<DELIM>}]
+    Source: 'codec/src/parse.rs', lines 425:0-445:1 -/
 @[reducible]
-def parse.Uint.Insts.Fictionet_codecParseParseTUintError {E : Type _} {T :
-  Type _} {Clause1_Error : Type _} {Clause3_Error : Type _} (N : Std.Usize)
-  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
-  core.convert.TryFrom T Std.U64 Clause1_Error) (coremarkerCopyInst :
-  core.marker.Copy T) (coreconvertTryFromU128TClause3_ErrorInst :
-  core.convert.TryFrom Std.U128 T Clause3_Error) : parse.Parse (parse.Uint E T
-  N) T parse.UintError := {
-  fictionet_coreSMSelfU8Inst := parse.Uint.Insts.Fictionet_coreSMU8 N
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst
+def parse.Until.Insts.Fictionet_codecParseParseSpanLineError (DELIM : Std.U8) :
+  parse.Parse (parse.Until DELIM) parse.Span parse.LineError := {
+  fictionet_coreSMSelfU8Inst := parse.Until.Insts.Fictionet_coreSMU8 DELIM
   fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    parse.Uint.Insts.Fictionet_coreSourceResultFedUintError E T N
-  «end» := parse.Uint.Insts.Fictionet_codecParseParseTUintError.end
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
-    coreconvertTryFromU128TClause3_ErrorInst
-  reset := parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
-    coreconvertTryFromU128TClause3_ErrorInst
+    parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError DELIM
+  «end» := parse.Until.Insts.Fictionet_codecParseParseSpanLineError.end
+  reset := parse.Until.Insts.Fictionet_codecParseParseSpanLineError.reset
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
-    parse.Uint.Insts.Fictionet_codecParseParseTUintError.show EndianInst
-    coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
-    coreconvertTryFromU128TClause3_ErrorInst viewViewInst
+    parse.Until.Insts.Fictionet_codecParseParseSpanLineError.show viewViewInst
 }
 
 /-- [fictionet_codec::parse::Part]
-    Source: 'codec/src/parse.rs', lines 375:0-378:1
+    Source: 'codec/src/parse.rs', lines 448:0-451:1
     Visibility: public -/
 @[discriminant isize]
 inductive parse.Part (X : Type _) (Y : Type _) where
 | First : X → parse.Part X Y
 | Second : Y → parse.Part X Y
 
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Part<X, Y>}::clone]:
+    Source: 'codec/src/parse.rs', lines 447:9-447:14
+    Visibility: public -/
+def parse.Part.Insts.CoreCloneClone.clone
+  {X : Type _} {Y : Type _} (corecloneCloneInst : core.clone.Clone X)
+  (corecloneCloneInst1 : core.clone.Clone Y) (self : parse.Part X Y) :
+  Result (parse.Part X Y)
+  := do
+  match self with
+  | parse.Part.First __self_0 =>
+    let t ← corecloneCloneInst.clone __self_0
+    ok (parse.Part.First t)
+  | parse.Part.Second __self_0 =>
+    let t ← corecloneCloneInst1.clone __self_0
+    ok (parse.Part.Second t)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Part<X, Y>}]
+    Source: 'codec/src/parse.rs', lines 447:9-447:14 -/
+@[reducible]
+def parse.Part.Insts.CoreCloneClone {X : Type _} {Y : Type _}
+  (corecloneCloneInst : core.clone.Clone X) (corecloneCloneInst1 :
+  core.clone.Clone Y) : core.clone.Clone (parse.Part X Y) := {
+  clone := parse.Part.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Part<X, Y>}]
+    Source: 'codec/src/parse.rs', lines 447:16-447:20 -/
+@[reducible]
+def parse.Part.Insts.CoreMarkerCopy {X : Type _} {Y : Type _}
+  (coremarkerCopyInst : core.marker.Copy X) (coremarkerCopyInst1 :
+  core.marker.Copy Y) : core.marker.Copy (parse.Part X Y) := {
+  cloneInst := parse.Part.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Part<X, Y>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 447:22-447:27
+    Visibility: public -/
+def parse.Part.Insts.CoreFmtDebug.fmt
+  {X : Type _} {Y : Type _} (corefmtDebugInst : core.fmt.Debug X)
+  (corefmtDebugInst1 : core.fmt.Debug Y) (self : parse.Part X Y)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | parse.Part.First __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "First") __self_01
+  | parse.Part.Second __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst1) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Second") __self_01
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Part<X, Y>}]
+    Source: 'codec/src/parse.rs', lines 447:22-447:27 -/
+@[reducible]
+def parse.Part.Insts.CoreFmtDebug {X : Type _} {Y : Type _} (corefmtDebugInst :
+  core.fmt.Debug X) (corefmtDebugInst1 : core.fmt.Debug Y) : core.fmt.Debug
+  (parse.Part X Y) := {
+  fmt := parse.Part.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Part<X, Y>}]
+    Source: 'codec/src/parse.rs', lines 447:29-447:38 -/
+@[reducible]
+def parse.Part.Insts.CoreMarkerStructuralPartialEq {X : Type _} {Y : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq X X) (corecmpPartialEqInst1 :
+  core.cmp.PartialEq Y Y) : core.marker.StructuralPartialEq (parse.Part X Y)
+  := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part<X, Y>}::eq]:
+    Source: 'codec/src/parse.rs', lines 447:29-447:38
+    Visibility: public -/
+def parse.Part.Insts.CoreCmpPartialEqPart.eq
+  {X : Type _} {Y : Type _} (corecmpPartialEqInst : core.cmp.PartialEq X X)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq Y Y) (self : parse.Part X Y)
+  (other : parse.Part X Y) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | parse.Part.First __self_0 =>
+      match other with
+      | parse.Part.First __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+      | parse.Part.Second _ => fail panic
+    | parse.Part.Second __self_0 =>
+      match other with
+      | parse.Part.First _ => fail panic
+      | parse.Part.Second __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst1 __self_0
+          __arg1_0
+  else ok false
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part<X, Y>}]
+    Source: 'codec/src/parse.rs', lines 447:29-447:38 -/
+@[reducible]
+impl_def parse.Part.Insts.CoreCmpPartialEqPart {X : Type _} {Y : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq X X) (corecmpPartialEqInst1 :
+  core.cmp.PartialEq Y Y) : core.cmp.PartialEq (parse.Part X Y) (parse.Part X
+  Y) := {
+  eq := parse.Part.Insts.CoreCmpPartialEqPart.eq corecmpPartialEqInst
+    corecmpPartialEqInst1
+  ne := core.cmp.PartialEq.ne.trait_default
+    (parse.Part.Insts.CoreCmpPartialEqPart corecmpPartialEqInst
+    corecmpPartialEqInst1)
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Part<X, Y>}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 447:40-447:42
+    Visibility: public -/
+def parse.Part.Insts.CoreCmpEq.assert_fields_are_eq
+  {X : Type _} {Y : Type _} (corecmpEqInst : core.cmp.Eq X) (corecmpEqInst1 :
+  core.cmp.Eq Y) (self : parse.Part X Y) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Part<X, Y>}]
+    Source: 'codec/src/parse.rs', lines 447:40-447:42 -/
+@[reducible]
+def parse.Part.Insts.CoreCmpEq {X : Type _} {Y : Type _} (corecmpEqInst :
+  core.cmp.Eq X) (corecmpEqInst1 : core.cmp.Eq Y) : core.cmp.Eq (parse.Part X
+  Y) := {
+  partialEqInst := parse.Part.Insts.CoreCmpPartialEqPart
+    corecmpEqInst.partialEqInst corecmpEqInst1.partialEqInst
+  assert_fields_are_eq := parse.Part.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst corecmpEqInst1
+}
+
 /-- [fictionet_codec::parse::Part::Second]:
-    Source: 'codec/src/parse.rs', lines 377:4-377:13 -/
+    Source: 'codec/src/parse.rs', lines 450:4-450:13 -/
 def parse.Part.Second.constructor
   (X : Type _) {Y : Type _} (t : Y) : Result (parse.Part X Y) := do
   ok (parse.Part.Second t)
 
 /-- [fictionet_codec::parse::Part::{impl core::ops::function::FnOnce<(Y,), fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part::Second<X, Y>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 377:4-377:13 -/
+    Source: 'codec/src/parse.rs', lines 450:4-450:13 -/
 def P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once
   {X : Type _} {Y : Type _} (state : Y → Result (parse.Part X Y)) (args : Y)
   :
@@ -1881,7 +12088,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once
   parse.Part.Second.constructor X args
 
 /-- Trait implementation: [fictionet_codec::parse::Part::{impl core::ops::function::FnOnce<(Y,), fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part::Second<X, Y>}]
-    Source: 'codec/src/parse.rs', lines 377:4-377:13 -/
+    Source: 'codec/src/parse.rs', lines 450:4-450:13 -/
 @[reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleYPart (X : Type _) (Y : Type _) :
   core.ops.function.FnOnce (Y → Result (parse.Part X Y)) Y (parse.Part X Y)
@@ -1890,7 +12097,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleYPart (X : Type _) (Y : Type _) :
 }
 
 /-- [fictionet_codec::parse::SeqError]
-    Source: 'codec/src/parse.rs', lines 380:0-384:1
+    Source: 'codec/src/parse.rs', lines 453:0-457:1
     Visibility: public -/
 @[discriminant isize]
 inductive parse.SeqError (A : Type _) (B : Type _) where
@@ -1898,14 +12105,155 @@ inductive parse.SeqError (A : Type _) (B : Type _) where
 | Second : B → parse.SeqError A B
 | Cut : parse.SeqError A B
 
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::SeqError<A, B>}::clone]:
+    Source: 'codec/src/parse.rs', lines 452:9-452:14
+    Visibility: public -/
+def parse.SeqError.Insts.CoreCloneClone.clone
+  {A : Type _} {B : Type _} (corecloneCloneInst : core.clone.Clone A)
+  (corecloneCloneInst1 : core.clone.Clone B) (self : parse.SeqError A B) :
+  Result (parse.SeqError A B)
+  := do
+  match self with
+  | parse.SeqError.First __self_0 =>
+    let t ← corecloneCloneInst.clone __self_0
+    ok (parse.SeqError.First t)
+  | parse.SeqError.Second __self_0 =>
+    let t ← corecloneCloneInst1.clone __self_0
+    ok (parse.SeqError.Second t)
+  | parse.SeqError.Cut => ok parse.SeqError.Cut
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::SeqError<A, B>}]
+    Source: 'codec/src/parse.rs', lines 452:9-452:14 -/
+@[reducible]
+def parse.SeqError.Insts.CoreCloneClone {A : Type _} {B : Type _}
+  (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
+  core.clone.Clone B) : core.clone.Clone (parse.SeqError A B) := {
+  clone := parse.SeqError.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::SeqError<A, B>}]
+    Source: 'codec/src/parse.rs', lines 452:16-452:20 -/
+@[reducible]
+def parse.SeqError.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
+  (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
+  core.marker.Copy B) : core.marker.Copy (parse.SeqError A B) := {
+  cloneInst := parse.SeqError.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::SeqError<A, B>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 452:22-452:27
+    Visibility: public -/
+def parse.SeqError.Insts.CoreFmtDebug.fmt
+  {A : Type _} {B : Type _} (corefmtDebugInst : core.fmt.Debug A)
+  (corefmtDebugInst1 : core.fmt.Debug B) (self : parse.SeqError A B)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | parse.SeqError.First __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "First") __self_01
+  | parse.SeqError.Second __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst1) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Second") __self_01
+  | parse.SeqError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::SeqError<A, B>}]
+    Source: 'codec/src/parse.rs', lines 452:22-452:27 -/
+@[reducible]
+def parse.SeqError.Insts.CoreFmtDebug {A : Type _} {B : Type _}
+  (corefmtDebugInst : core.fmt.Debug A) (corefmtDebugInst1 : core.fmt.Debug B)
+  : core.fmt.Debug (parse.SeqError A B) := {
+  fmt := parse.SeqError.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    corefmtDebugInst1
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::SeqError<A, B>}]
+    Source: 'codec/src/parse.rs', lines 452:29-452:38 -/
+@[reducible]
+def parse.SeqError.Insts.CoreMarkerStructuralPartialEq {A : Type _} {B :
+  Type _} (corecmpPartialEqInst : core.cmp.PartialEq A A)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq B B) :
+  core.marker.StructuralPartialEq (parse.SeqError A B) := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError<A, B>}::eq]:
+    Source: 'codec/src/parse.rs', lines 452:29-452:38
+    Visibility: public -/
+def parse.SeqError.Insts.CoreCmpPartialEqSeqError.eq
+  {A : Type _} {B : Type _} (corecmpPartialEqInst : core.cmp.PartialEq A A)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq B B) (self : parse.SeqError A B)
+  (other : parse.SeqError A B) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | parse.SeqError.First __self_0 =>
+      match other with
+      | parse.SeqError.First __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+      | parse.SeqError.Second _ => ok true
+      | parse.SeqError.Cut => ok true
+    | parse.SeqError.Second __self_0 =>
+      match other with
+      | parse.SeqError.First _ => ok true
+      | parse.SeqError.Second __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst1 __self_0
+          __arg1_0
+      | parse.SeqError.Cut => ok true
+    | parse.SeqError.Cut => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError<A, B>}]
+    Source: 'codec/src/parse.rs', lines 452:29-452:38 -/
+@[reducible]
+impl_def parse.SeqError.Insts.CoreCmpPartialEqSeqError {A : Type _} {B :
+  Type _} (corecmpPartialEqInst : core.cmp.PartialEq A A)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq B B) : core.cmp.PartialEq
+  (parse.SeqError A B) (parse.SeqError A B) := {
+  eq := parse.SeqError.Insts.CoreCmpPartialEqSeqError.eq corecmpPartialEqInst
+    corecmpPartialEqInst1
+  ne := core.cmp.PartialEq.ne.trait_default
+    (parse.SeqError.Insts.CoreCmpPartialEqSeqError corecmpPartialEqInst
+    corecmpPartialEqInst1)
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::SeqError<A, B>}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 452:40-452:42
+    Visibility: public -/
+def parse.SeqError.Insts.CoreCmpEq.assert_fields_are_eq
+  {A : Type _} {B : Type _} (corecmpEqInst : core.cmp.Eq A) (corecmpEqInst1 :
+  core.cmp.Eq B) (self : parse.SeqError A B) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::SeqError<A, B>}]
+    Source: 'codec/src/parse.rs', lines 452:40-452:42 -/
+@[reducible]
+def parse.SeqError.Insts.CoreCmpEq {A : Type _} {B : Type _} (corecmpEqInst :
+  core.cmp.Eq A) (corecmpEqInst1 : core.cmp.Eq B) : core.cmp.Eq (parse.SeqError
+  A B) := {
+  partialEqInst := parse.SeqError.Insts.CoreCmpPartialEqSeqError
+    corecmpEqInst.partialEqInst corecmpEqInst1.partialEqInst
+  assert_fields_are_eq := parse.SeqError.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst corecmpEqInst1
+}
+
 /-- [fictionet_codec::parse::SeqError::First]:
-    Source: 'codec/src/parse.rs', lines 381:4-381:12 -/
+    Source: 'codec/src/parse.rs', lines 454:4-454:12 -/
 def parse.SeqError.First.constructor
   {A : Type _} (B : Type _) (t : A) : Result (parse.SeqError A B) := do
   ok (parse.SeqError.First t)
 
 /-- [fictionet_codec::parse::SeqError::{impl core::ops::function::FnOnce<(A,), fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError::First<A, B>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 381:4-381:12 -/
+    Source: 'codec/src/parse.rs', lines 454:4-454:12 -/
 def P.Insts.CoreOpsFunctionFnOnceTupleASeqError.call_once
   {A : Type _} {B : Type _} (state : A → Result (parse.SeqError A B))
   (args : A) :
@@ -1914,7 +12262,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleASeqError.call_once
   parse.SeqError.First.constructor B args
 
 /-- Trait implementation: [fictionet_codec::parse::SeqError::{impl core::ops::function::FnOnce<(A,), fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError::First<A, B>}]
-    Source: 'codec/src/parse.rs', lines 381:4-381:12 -/
+    Source: 'codec/src/parse.rs', lines 454:4-454:12 -/
 @[reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleASeqError (A : Type _) (B : Type _) :
   core.ops.function.FnOnce (A → Result (parse.SeqError A B)) A
@@ -1923,13 +12271,13 @@ def P.Insts.CoreOpsFunctionFnOnceTupleASeqError (A : Type _) (B : Type _) :
 }
 
 /-- [fictionet_codec::parse::SeqError::Second]:
-    Source: 'codec/src/parse.rs', lines 382:4-382:13 -/
+    Source: 'codec/src/parse.rs', lines 455:4-455:13 -/
 def parse.SeqError.Second.constructor
   (A : Type _) {B : Type _} (t : B) : Result (parse.SeqError A B) := do
   ok (parse.SeqError.Second t)
 
 /-- [fictionet_codec::parse::SeqError::{impl core::ops::function::FnOnce<(B,), fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError::Second<A, B>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 382:4-382:13 -/
+    Source: 'codec/src/parse.rs', lines 455:4-455:13 -/
 def P.Insts.CoreOpsFunctionFnOnceTupleBSeqError.call_once
   {A : Type _} {B : Type _} (state : B → Result (parse.SeqError A B))
   (args : B) :
@@ -1938,7 +12286,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleBSeqError.call_once
   parse.SeqError.Second.constructor A args
 
 /-- Trait implementation: [fictionet_codec::parse::SeqError::{impl core::ops::function::FnOnce<(B,), fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError::Second<A, B>}]
-    Source: 'codec/src/parse.rs', lines 382:4-382:13 -/
+    Source: 'codec/src/parse.rs', lines 455:4-455:13 -/
 @[reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleBSeqError (A : Type _) (B : Type _) :
   core.ops.function.FnOnce (B → Result (parse.SeqError A B)) B
@@ -1946,61 +12294,176 @@ def P.Insts.CoreOpsFunctionFnOnceTupleBSeqError (A : Type _) (B : Type _) :
   call_once := P.Insts.CoreOpsFunctionFnOnceTupleBSeqError.call_once
 }
 
-/-- [fictionet_codec::parse::Seq]
-    Source: 'codec/src/parse.rs', lines 388:0-394:1
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Seq<A, B>}::clone]:
+    Source: 'codec/src/parse.rs', lines 460:9-460:14
     Visibility: public -/
-structure parse.Seq (A : Type _) (B : Type _) where
-  first : A
-  second : B
-  on_second : Bool
-  given : Bool
-  ended : Bool
+def parse.Seq.Insts.CoreCloneClone.clone
+  {A : Type _} {B : Type _} (corecloneCloneInst : core.clone.Clone A)
+  (corecloneCloneInst1 : core.clone.Clone B) (self : parse.Seq A B) :
+  Result (parse.Seq A B)
+  := do
+  let t ← corecloneCloneInst.clone self.first
+  let t1 ← corecloneCloneInst1.clone self.second
+  let b ← lift (core.clone.impls.CloneBool.clone self.on_second)
+  let b1 ← lift (core.clone.impls.CloneBool.clone self.given)
+  let b2 ← lift (core.clone.impls.CloneBool.clone self.ended)
+  ok { first := t, second := t1, on_second := b, given := b1, ended := b2 }
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Seq<A, B>}]
+    Source: 'codec/src/parse.rs', lines 460:9-460:14 -/
+@[reducible]
+def parse.Seq.Insts.CoreCloneClone {A : Type _} {B : Type _}
+  (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
+  core.clone.Clone B) : core.clone.Clone (parse.Seq A B) := {
+  clone := parse.Seq.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Seq<A, B>}]
+    Source: 'codec/src/parse.rs', lines 460:16-460:20 -/
+@[reducible]
+def parse.Seq.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
+  (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
+  core.marker.Copy B) : core.marker.Copy (parse.Seq A B) := {
+  cloneInst := parse.Seq.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Seq<A, B>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 460:22-460:27
+    Visibility: public -/
+def parse.Seq.Insts.CoreFmtDebug.fmt
+  {A : Type _} {B : Type _} (corefmtDebugInst : core.fmt.Debug A)
+  (corefmtDebugInst1 : core.fmt.Debug B) (self : parse.Seq A B)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.first
+  let dyn1 := Dyn.mk _ corefmtDebugInst1 self.second
+  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.on_second
+  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.given
+  let dyn4 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.ended
+  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Seq") (toStr "first")
+    dyn (toStr "second") dyn1 (toStr "on_second") dyn2 (toStr "given") dyn3
+    (toStr "ended") dyn4
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Seq<A, B>}]
+    Source: 'codec/src/parse.rs', lines 460:22-460:27 -/
+@[reducible]
+def parse.Seq.Insts.CoreFmtDebug {A : Type _} {B : Type _} (corefmtDebugInst :
+  core.fmt.Debug A) (corefmtDebugInst1 : core.fmt.Debug B) : core.fmt.Debug
+  (parse.Seq A B) := {
+  fmt := parse.Seq.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
+}
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Seq<A, B>}::first]:
+    Source: 'codec/src/parse.rs', lines 478:4-480:5
+    Visibility: public -/
+def parse.Seq.impl.first
+  {A : Type _} {B : Type _} (self : parse.Seq A B) : Result A := do
+  ok self.first
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Seq<A, B>}::second]:
+    Source: 'codec/src/parse.rs', lines 481:4-483:5
+    Visibility: public -/
+def parse.Seq.impl.second
+  {A : Type _} {B : Type _} (self : parse.Seq A B) : Result B := do
+  ok self.second
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Seq<A, B>}::full]:
+    Source: 'codec/src/parse.rs', lines 486:4-494:5
+    Visibility: public -/
+def parse.Seq.Insts.Fictionet_codecParseBytewise.full
+  {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  {Clause2_Out : Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A
+  Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 :
+  parse.Parse B Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B)
+  (self : parse.Seq A B) :
+  Result Bool
+  := do
+  if self.given
+  then ok true
+  else
+    if self.ended
+    then ok true
+    else
+      if self.on_second
+      then BytewiseInst1.full self.second
+      else BytewiseInst.full self.first
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Seq<A, B>}::byte]:
+    Source: 'codec/src/parse.rs', lines 496:4-505:5
+    Visibility: public -/
+def parse.Seq.Insts.Fictionet_codecParseBytewise.byte
+  {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  {Clause2_Out : Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A
+  Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 :
+  parse.Parse B Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B)
+  (self : parse.Seq A B) (byte : Std.U8) :
+  Result (parse.Seq A B)
+  := do
+  let b ←
+    parse.Seq.Insts.Fictionet_codecParseBytewise.full ParseInst BytewiseInst
+      ParseInst1 BytewiseInst1 self
+  if b
+  then ok self
+  else
+    if self.on_second
+    then
+      let t ← BytewiseInst1.byte self.second byte
+      ok { self with second := t }
+    else
+      let t ← BytewiseInst.byte self.first byte
+      ok { self with first := t }
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Seq<A, B>}]
+    Source: 'codec/src/parse.rs', lines 485:0-506:1 -/
+@[reducible]
+def parse.Seq.Insts.Fictionet_codecParseBytewise {A : Type _} {B : Type _}
+  {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause2_Out : Type _}
+  {Clause2_Error : Type _} (ParseInst : parse.Parse A Clause0_Out
+  Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 : parse.Parse B
+  Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B) :
+  parse.Bytewise (parse.Seq A B) := {
+  full := parse.Seq.Insts.Fictionet_codecParseBytewise.full ParseInst
+    BytewiseInst ParseInst1 BytewiseInst1
+  byte := parse.Seq.Insts.Fictionet_codecParseBytewise.byte ParseInst
+    BytewiseInst ParseInst1 BytewiseInst1
+  run := parse.Bytewise.run.default
+}
 
 /-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Seq<A, B>}::step]:
-    Source: 'codec/src/parse.rs', lines 413:4-421:5
+    Source: 'codec/src/parse.rs', lines 508:4-510:5
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_coreSMU8.step
   {A : Type _} {B : Type _} {I : Type _} {Clause0_Out : Type _} {Clause0_Error
-  : Type _} {Clause1_Out : Type _} {Clause1_Error : Type _} (ParseInst :
-  parse.Parse A Clause0_Out Clause0_Error) (ParseInst1 : parse.Parse B
-  Clause1_Out Clause1_Error) (fictionet_coreSourceIU8Inst :
-  fictionet_core.Source I Std.U8) (self : parse.Seq A B)
-  (now : fictionet_core.Time) (inputs : I) :
+  : Type _} {Clause2_Out : Type _} {Clause2_Error : Type _} (ParseInst :
+  parse.Parse A Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise A)
+  (ParseInst1 : parse.Parse B Clause2_Out Clause2_Error) (BytewiseInst1 :
+  parse.Bytewise B) (fictionet_coreSourceIU8Inst : fictionet_core.Source I
+  Std.U8) (self : parse.Seq A B) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (parse.Seq A B) × I)
   := do
-  if self.given
-  then ok (none, self, inputs)
-  else
-    if self.ended
-    then ok (none, self, inputs)
-    else
-      if self.on_second
-      then
-        let (o, t, inputs1) ←
-          ParseInst1.fictionet_coreSMSelfU8Inst.step
-            fictionet_coreSourceIU8Inst self.second now inputs
-        ok (o, { self with second := t }, inputs1)
-      else
-        let (o, t, inputs1) ←
-          ParseInst.fictionet_coreSMSelfU8Inst.step fictionet_coreSourceIU8Inst
-            self.first now inputs
-        ok (o, { self with first := t }, inputs1)
+  parse.pull (parse.Seq.Insts.Fictionet_codecParseBytewise ParseInst
+    BytewiseInst ParseInst1 BytewiseInst1) fictionet_coreSourceIU8Inst self now
+    inputs
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'codec/src/parse.rs', lines 412:0-422:1 -/
+    Source: 'codec/src/parse.rs', lines 507:0-511:1 -/
 @[reducible]
 def parse.Seq.Insts.Fictionet_coreSMU8 {A : Type _} {B : Type _} {Clause0_Out :
-  Type _} {Clause0_Error : Type _} {Clause1_Out : Type _} {Clause1_Error :
-  Type _} (ParseInst : parse.Parse A Clause0_Out Clause0_Error) (ParseInst1 :
-  parse.Parse B Clause1_Out Clause1_Error) : fictionet_core.SM (parse.Seq A B)
-  Std.U8 := {
+  Type _} {Clause0_Error : Type _} {Clause2_Out : Type _} {Clause2_Error :
+  Type _} (ParseInst : parse.Parse A Clause0_Out Clause0_Error) (BytewiseInst :
+  parse.Bytewise A) (ParseInst1 : parse.Parse B Clause2_Out Clause2_Error)
+  (BytewiseInst1 : parse.Bytewise B) : fictionet_core.SM (parse.Seq A B) Std.U8
+  := {
   step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => parse.Seq.Insts.Fictionet_coreSMU8.step ParseInst ParseInst1
-    fictionet_coreSourcePU8Inst
+    Std.U8) => parse.Seq.Insts.Fictionet_coreSMU8.step ParseInst BytewiseInst
+    ParseInst1 BytewiseInst1 fictionet_coreSourcePU8Inst
 }
 
 /-- [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Part<Clause0_Out, Clause1_Out>>, fictionet_codec::parse::SeqError<Clause0_Error, Clause1_Error>>> for fictionet_codec::parse::Seq<A, B>}::next]:
-    Source: 'codec/src/parse.rs', lines 426:4-467:5
+    Source: 'codec/src/parse.rs', lines 515:4-556:5
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next
   {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
@@ -2095,7 +12558,7 @@ def parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next
         ok (o1, { self with first := t })
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Part<Clause0_Out, Clause1_Out>>, fictionet_codec::parse::SeqError<Clause0_Error, Clause1_Error>>> for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'codec/src/parse.rs', lines 423:0-468:1 -/
+    Source: 'codec/src/parse.rs', lines 512:0-557:1 -/
 @[reducible]
 def parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError {A : Type _} {B :
   Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause1_Out :
@@ -2106,18 +12569,25 @@ def parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError {A : Type _} {B :
   Clause1_Error)) := {
   next := parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next
     ParseInst ParseInst1
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    (parse.Part Clause0_Out Clause1_Out)) (parse.SeqError Clause0_Error
+    Clause1_Error))
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    (parse.Part Clause0_Out Clause1_Out)) (parse.SeqError Clause0_Error
+    Clause1_Error))
 }
 
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause1_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause1_Error>> for fictionet_codec::parse::Seq<A, B>}::show]:
-    Source: 'codec/src/parse.rs', lines 490:4-496:5
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause2_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause2_Error>> for fictionet_codec::parse::Seq<A, B>}::show]:
+    Source: 'codec/src/parse.rs', lines 579:4-585:5
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.show
   {A : Type _} {B : Type _} {V : Type _} {Clause0_Out : Type _} {Clause0_Error
-  : Type _} {Clause1_Out : Type _} {Clause1_Error : Type _} (ParseInst :
-  parse.Parse A Clause0_Out Clause0_Error) (ParseInst1 : parse.Parse B
-  Clause1_Out Clause1_Error) (viewViewInst : view.View V)
-  (self : parse.Seq A B) (found : parse.Part Clause0_Out Clause1_Out)
-  (place : view.Place) (output : V) :
+  : Type _} {Clause2_Out : Type _} {Clause2_Error : Type _} (ParseInst :
+  parse.Parse A Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise A)
+  (ParseInst1 : parse.Parse B Clause2_Out Clause2_Error) (BytewiseInst1 :
+  parse.Bytewise B) (viewViewInst : view.View V) (self : parse.Seq A B)
+  (found : parse.Part Clause0_Out Clause2_Out) (place : view.Place)
+  (output : V) :
   Result V
   := do
   match found with
@@ -2128,14 +12598,15 @@ def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.show
     ParseInst1.«show» viewViewInst self.second found1
       { place with fed := place.at.start } output
 
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause1_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause1_Error>> for fictionet_codec::parse::Seq<A, B>}::reset]:
-    Source: 'codec/src/parse.rs', lines 483:4-489:5
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause2_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause2_Error>> for fictionet_codec::parse::Seq<A, B>}::reset]:
+    Source: 'codec/src/parse.rs', lines 572:4-578:5
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.reset
   {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
-  {Clause1_Out : Type _} {Clause1_Error : Type _} (ParseInst : parse.Parse A
-  Clause0_Out Clause0_Error) (ParseInst1 : parse.Parse B Clause1_Out
-  Clause1_Error) (self : parse.Seq A B) :
+  {Clause2_Out : Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A
+  Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 :
+  parse.Parse B Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B)
+  (self : parse.Seq A B) :
   Result (parse.Seq A B)
   := do
   let t ← ParseInst.reset self.first
@@ -2149,16 +12620,17 @@ def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.reset
       ended := false
     }
 
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause1_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause1_Error>> for fictionet_codec::parse::Seq<A, B>}::end]:
-    Source: 'codec/src/parse.rs', lines 472:4-482:5
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause2_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause2_Error>> for fictionet_codec::parse::Seq<A, B>}::end]:
+    Source: 'codec/src/parse.rs', lines 561:4-571:5
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end
   {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
-  {Clause1_Out : Type _} {Clause1_Error : Type _} (ParseInst : parse.Parse A
-  Clause0_Out Clause0_Error) (ParseInst1 : parse.Parse B Clause1_Out
-  Clause1_Error) (self : parse.Seq A B) :
+  {Clause2_Out : Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A
+  Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 :
+  parse.Parse B Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B)
+  (self : parse.Seq A B) :
   Result ((core.result.Result Unit (parse.SeqError Clause0_Error
-    Clause1_Error)) × (parse.Seq A B))
+    Clause2_Error)) × (parse.Seq A B))
   := do
   if self.given
   then ok (core.result.Result.Ok (), self)
@@ -2168,38 +12640,1704 @@ def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end
       let (r, t) ← ParseInst1.«end» self.second
       let r1 ←
         core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleBSeqError
-          Clause0_Error Clause1_Error) r (parse.SeqError.Second.constructor
+          Clause0_Error Clause2_Error) r (parse.SeqError.Second.constructor
           Clause0_Error)
       ok (r1, { self with second := t, ended := true })
     else
       let (r, t) ← ParseInst.«end» self.first
       let r1 ←
         core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleASeqError
-          Clause0_Error Clause1_Error) r (parse.SeqError.First.constructor
-          Clause1_Error)
+          Clause0_Error Clause2_Error) r (parse.SeqError.First.constructor
+          Clause2_Error)
       ok (r1, { self with first := t, ended := true })
 
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause1_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause1_Error>> for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'codec/src/parse.rs', lines 469:0-497:1 -/
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause2_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause2_Error>> for fictionet_codec::parse::Seq<A, B>}]
+    Source: 'codec/src/parse.rs', lines 558:0-586:1 -/
 @[reducible]
 def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError {A : Type _} {B :
-  Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause1_Out :
-  Type _} {Clause1_Error : Type _} (ParseInst : parse.Parse A Clause0_Out
-  Clause0_Error) (ParseInst1 : parse.Parse B Clause1_Out Clause1_Error) :
-  parse.Parse (parse.Seq A B) (parse.Part Clause0_Out Clause1_Out)
-  (parse.SeqError Clause0_Error Clause1_Error) := {
+  Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause2_Out :
+  Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A Clause0_Out
+  Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 : parse.Parse B
+  Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B) : parse.Parse
+  (parse.Seq A B) (parse.Part Clause0_Out Clause2_Out) (parse.SeqError
+  Clause0_Error Clause2_Error) := {
   fictionet_coreSMSelfU8Inst := parse.Seq.Insts.Fictionet_coreSMU8 ParseInst
-    ParseInst1
+    BytewiseInst ParseInst1 BytewiseInst1
   fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
     parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError ParseInst
     ParseInst1
   «end» := parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end
-    ParseInst ParseInst1
+    ParseInst BytewiseInst ParseInst1 BytewiseInst1
   reset := parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.reset
-    ParseInst ParseInst1
+    ParseInst BytewiseInst ParseInst1 BytewiseInst1
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.show ParseInst
-    ParseInst1 viewViewInst
+    BytewiseInst ParseInst1 BytewiseInst1 viewViewInst
+}
+
+/-- [fictionet_codec::parse::Item]
+    Source: 'codec/src/parse.rs', lines 590:0-593:1
+    Visibility: public -/
+@[discriminant isize]
+inductive parse.Item (X : Type _) where
+| Nth : Std.Usize → X → parse.Item X
+| End : parse.Item X
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Item<X>}::clone]:
+    Source: 'codec/src/parse.rs', lines 589:9-589:14
+    Visibility: public -/
+def parse.Item.Insts.CoreCloneClone.clone
+  {X : Type _} (corecloneCloneInst : core.clone.Clone X) (self : parse.Item X)
+  :
+  Result (parse.Item X)
+  := do
+  match self with
+  | parse.Item.Nth __self_0 __self_1 =>
+    let i ← lift (core.clone.impls.CloneUsize.clone __self_0)
+    let t ← corecloneCloneInst.clone __self_1
+    ok (parse.Item.Nth i t)
+  | parse.Item.End => ok parse.Item.End
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Item<X>}]
+    Source: 'codec/src/parse.rs', lines 589:9-589:14 -/
+@[reducible]
+def parse.Item.Insts.CoreCloneClone {X : Type _} (corecloneCloneInst :
+  core.clone.Clone X) : core.clone.Clone (parse.Item X) := {
+  clone := parse.Item.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Item<X>}]
+    Source: 'codec/src/parse.rs', lines 589:16-589:20 -/
+@[reducible]
+def parse.Item.Insts.CoreMarkerCopy {X : Type _} (coremarkerCopyInst :
+  core.marker.Copy X) : core.marker.Copy (parse.Item X) := {
+  cloneInst := parse.Item.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Item<X>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 589:22-589:27
+    Visibility: public -/
+def parse.Item.Insts.CoreFmtDebug.fmt
+  {X : Type _} (corefmtDebugInst : core.fmt.Debug X) (self : parse.Item X)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | parse.Item.Nth __self_0 __self_1 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugUsize __self_0
+    let __self_11 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_1
+    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Nth") __self_01
+      __self_11
+  | parse.Item.End => core.fmt.Formatter.write_str f (toStr "End")
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Item<X>}]
+    Source: 'codec/src/parse.rs', lines 589:22-589:27 -/
+@[reducible]
+def parse.Item.Insts.CoreFmtDebug {X : Type _} (corefmtDebugInst :
+  core.fmt.Debug X) : core.fmt.Debug (parse.Item X) := {
+  fmt := parse.Item.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Item<X>}]
+    Source: 'codec/src/parse.rs', lines 589:29-589:38 -/
+@[reducible]
+def parse.Item.Insts.CoreMarkerStructuralPartialEq {X : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq X X) :
+  core.marker.StructuralPartialEq (parse.Item X) := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Item<X>> for fictionet_codec::parse::Item<X>}::eq]:
+    Source: 'codec/src/parse.rs', lines 589:29-589:38
+    Visibility: public -/
+def parse.Item.Insts.CoreCmpPartialEqItem.eq
+  {X : Type _} (corecmpPartialEqInst : core.cmp.PartialEq X X)
+  (self : parse.Item X) (other : parse.Item X) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | parse.Item.Nth __self_0 __self_1 =>
+      match other with
+      | parse.Item.Nth __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+        if b
+        then
+          core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_1
+            __arg1_1
+        else ok false
+      | parse.Item.End => ok true
+    | parse.Item.End => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Item<X>> for fictionet_codec::parse::Item<X>}]
+    Source: 'codec/src/parse.rs', lines 589:29-589:38 -/
+@[reducible]
+impl_def parse.Item.Insts.CoreCmpPartialEqItem {X : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq X X) : core.cmp.PartialEq
+  (parse.Item X) (parse.Item X) := {
+  eq := parse.Item.Insts.CoreCmpPartialEqItem.eq corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (parse.Item.Insts.CoreCmpPartialEqItem corecmpPartialEqInst)
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Item<X>}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 589:40-589:42
+    Visibility: public -/
+def parse.Item.Insts.CoreCmpEq.assert_fields_are_eq
+  {X : Type _} (corecmpEqInst : core.cmp.Eq X) (self : parse.Item X) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Item<X>}]
+    Source: 'codec/src/parse.rs', lines 589:40-589:42 -/
+@[reducible]
+def parse.Item.Insts.CoreCmpEq {X : Type _} (corecmpEqInst : core.cmp.Eq X) :
+  core.cmp.Eq (parse.Item X) := {
+  partialEqInst := parse.Item.Insts.CoreCmpPartialEqItem
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := parse.Item.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst
+}
+
+/-- [fictionet_codec::parse::RepeatError]
+    Source: 'codec/src/parse.rs', lines 595:0-598:1
+    Visibility: public -/
+@[discriminant isize]
+inductive parse.RepeatError (E : Type _) where
+| Item : E → parse.RepeatError E
+| Cut : parse.RepeatError E
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::RepeatError<E>}::clone]:
+    Source: 'codec/src/parse.rs', lines 594:9-594:14
+    Visibility: public -/
+def parse.RepeatError.Insts.CoreCloneClone.clone
+  {E : Type _} (corecloneCloneInst : core.clone.Clone E)
+  (self : parse.RepeatError E) :
+  Result (parse.RepeatError E)
+  := do
+  match self with
+  | parse.RepeatError.Item __self_0 =>
+    let t ← corecloneCloneInst.clone __self_0
+    ok (parse.RepeatError.Item t)
+  | parse.RepeatError.Cut => ok parse.RepeatError.Cut
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::RepeatError<E>}]
+    Source: 'codec/src/parse.rs', lines 594:9-594:14 -/
+@[reducible]
+def parse.RepeatError.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
+  core.clone.Clone E) : core.clone.Clone (parse.RepeatError E) := {
+  clone := parse.RepeatError.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::RepeatError<E>}]
+    Source: 'codec/src/parse.rs', lines 594:16-594:20 -/
+@[reducible]
+def parse.RepeatError.Insts.CoreMarkerCopy {E : Type _} (coremarkerCopyInst :
+  core.marker.Copy E) : core.marker.Copy (parse.RepeatError E) := {
+  cloneInst := parse.RepeatError.Insts.CoreCloneClone
+    coremarkerCopyInst.cloneInst
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::RepeatError<E>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 594:22-594:27
+    Visibility: public -/
+def parse.RepeatError.Insts.CoreFmtDebug.fmt
+  {E : Type _} (corefmtDebugInst : core.fmt.Debug E)
+  (self : parse.RepeatError E) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | parse.RepeatError.Item __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Item") __self_01
+  | parse.RepeatError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::RepeatError<E>}]
+    Source: 'codec/src/parse.rs', lines 594:22-594:27 -/
+@[reducible]
+def parse.RepeatError.Insts.CoreFmtDebug {E : Type _} (corefmtDebugInst :
+  core.fmt.Debug E) : core.fmt.Debug (parse.RepeatError E) := {
+  fmt := parse.RepeatError.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::RepeatError<E>}]
+    Source: 'codec/src/parse.rs', lines 594:29-594:38 -/
+@[reducible]
+def parse.RepeatError.Insts.CoreMarkerStructuralPartialEq {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) :
+  core.marker.StructuralPartialEq (parse.RepeatError E) := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::RepeatError<E>> for fictionet_codec::parse::RepeatError<E>}::eq]:
+    Source: 'codec/src/parse.rs', lines 594:29-594:38
+    Visibility: public -/
+def parse.RepeatError.Insts.CoreCmpPartialEqRepeatError.eq
+  {E : Type _} (corecmpPartialEqInst : core.cmp.PartialEq E E)
+  (self : parse.RepeatError E) (other : parse.RepeatError E) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | parse.RepeatError.Item __self_0 =>
+      match other with
+      | parse.RepeatError.Item __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+      | parse.RepeatError.Cut => ok true
+    | parse.RepeatError.Cut => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::RepeatError<E>> for fictionet_codec::parse::RepeatError<E>}]
+    Source: 'codec/src/parse.rs', lines 594:29-594:38 -/
+@[reducible]
+impl_def parse.RepeatError.Insts.CoreCmpPartialEqRepeatError {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
+  (parse.RepeatError E) (parse.RepeatError E) := {
+  eq := parse.RepeatError.Insts.CoreCmpPartialEqRepeatError.eq
+    corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (parse.RepeatError.Insts.CoreCmpPartialEqRepeatError corecmpPartialEqInst)
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::RepeatError<E>}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs', lines 594:40-594:42
+    Visibility: public -/
+def parse.RepeatError.Insts.CoreCmpEq.assert_fields_are_eq
+  {E : Type _} (corecmpEqInst : core.cmp.Eq E) (self : parse.RepeatError E) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::RepeatError<E>}]
+    Source: 'codec/src/parse.rs', lines 594:40-594:42 -/
+@[reducible]
+def parse.RepeatError.Insts.CoreCmpEq {E : Type _} (corecmpEqInst : core.cmp.Eq
+  E) : core.cmp.Eq (parse.RepeatError E) := {
+  partialEqInst := parse.RepeatError.Insts.CoreCmpPartialEqRepeatError
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq :=
+    parse.RepeatError.Insts.CoreCmpEq.assert_fields_are_eq corecmpEqInst
+}
+
+/-- [fictionet_codec::parse::Repeat]
+    Source: 'codec/src/parse.rs', lines 602:0-607:1
+    Visibility: public -/
+structure parse.Repeat (P : Type _) where
+  part : P
+  count : Std.Usize
+  done : Std.Usize
+  given : Bool
+
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Repeat<P>}::clone]:
+    Source: 'codec/src/parse.rs', lines 601:9-601:14
+    Visibility: public -/
+def parse.Repeat.Insts.CoreCloneClone.clone
+  {P : Type _} (corecloneCloneInst : core.clone.Clone P)
+  (self : parse.Repeat P) :
+  Result (parse.Repeat P)
+  := do
+  let t ← corecloneCloneInst.clone self.part
+  let i ← lift (core.clone.impls.CloneUsize.clone self.count)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.done)
+  let b ← lift (core.clone.impls.CloneBool.clone self.given)
+  ok { part := t, count := i, done := i1, given := b }
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Repeat<P>}]
+    Source: 'codec/src/parse.rs', lines 601:9-601:14 -/
+@[reducible]
+def parse.Repeat.Insts.CoreCloneClone {P : Type _} (corecloneCloneInst :
+  core.clone.Clone P) : core.clone.Clone (parse.Repeat P) := {
+  clone := parse.Repeat.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Repeat<P>}]
+    Source: 'codec/src/parse.rs', lines 601:16-601:20 -/
+@[reducible]
+def parse.Repeat.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
+  core.marker.Copy P) : core.marker.Copy (parse.Repeat P) := {
+  cloneInst := parse.Repeat.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
+/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Repeat<P>}::fmt]:
+    Source: 'codec/src/parse.rs', lines 601:22-601:27
+    Visibility: public -/
+def parse.Repeat.Insts.CoreFmtDebug.fmt
+  {P : Type _} (corefmtDebugInst : core.fmt.Debug P) (self : parse.Repeat P)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.part
+  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.count
+  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.done
+  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.given
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Repeat") (toStr
+    "part") dyn (toStr "count") dyn1 (toStr "done") dyn2 (toStr "given") dyn3
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Repeat<P>}]
+    Source: 'codec/src/parse.rs', lines 601:22-601:27 -/
+@[reducible]
+def parse.Repeat.Insts.CoreFmtDebug {P : Type _} (corefmtDebugInst :
+  core.fmt.Debug P) : core.fmt.Debug (parse.Repeat P) := {
+  fmt := parse.Repeat.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Repeat<P>}::new]:
+    Source: 'codec/src/parse.rs', lines 609:4-616:5
+    Visibility: public -/
+def parse.Repeat.new
+  {P : Type _} (part : P) (count : Std.Usize) : Result (parse.Repeat P) := do
+  ok { part, count, done := 0#usize, given := false }
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Repeat<P>}::part]:
+    Source: 'codec/src/parse.rs', lines 617:4-619:5
+    Visibility: public -/
+def parse.Repeat.impl.part
+  {P : Type _} (self : parse.Repeat P) : Result P := do
+  ok self.part
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Repeat<P>}::full]:
+    Source: 'codec/src/parse.rs', lines 622:4-624:5
+    Visibility: public -/
+def parse.Repeat.Insts.Fictionet_codecParseBytewise.full
+  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P)
+  (self : parse.Repeat P) :
+  Result Bool
+  := do
+  if self.given
+  then ok true
+  else if self.done >= self.count
+       then ok true
+       else BytewiseInst.full self.part
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Repeat<P>}::byte]:
+    Source: 'codec/src/parse.rs', lines 626:4-630:5
+    Visibility: public -/
+def parse.Repeat.Insts.Fictionet_codecParseBytewise.byte
+  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P)
+  (self : parse.Repeat P) (byte : Std.U8) :
+  Result (parse.Repeat P)
+  := do
+  let b ←
+    parse.Repeat.Insts.Fictionet_codecParseBytewise.full ParseInst BytewiseInst
+      self
+  if b
+  then ok self
+  else let t ← BytewiseInst.byte self.part byte
+       ok { self with part := t }
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Repeat<P>}]
+    Source: 'codec/src/parse.rs', lines 621:0-631:1 -/
+@[reducible]
+def parse.Repeat.Insts.Fictionet_codecParseBytewise {P : Type _} {Clause0_Out :
+  Type _} {Clause0_Error : Type _} (ParseInst : parse.Parse P Clause0_Out
+  Clause0_Error) (BytewiseInst : parse.Bytewise P) : parse.Bytewise
+  (parse.Repeat P) := {
+  full := parse.Repeat.Insts.Fictionet_codecParseBytewise.full ParseInst
+    BytewiseInst
+  byte := parse.Repeat.Insts.Fictionet_codecParseBytewise.byte ParseInst
+    BytewiseInst
+  run := parse.Bytewise.run.default
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Repeat<P>}::step]:
+    Source: 'codec/src/parse.rs', lines 633:4-635:5
+    Visibility: public -/
+def parse.Repeat.Insts.Fictionet_coreSMU8.step
+  {P : Type _} {I : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (ParseInst : parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst :
+  parse.Bytewise P) (fictionet_coreSourceIU8Inst : fictionet_core.Source I
+  Std.U8) (self : parse.Repeat P) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (parse.Repeat P) × I)
+  := do
+  parse.pull (parse.Repeat.Insts.Fictionet_codecParseBytewise ParseInst
+    BytewiseInst) fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Repeat<P>}]
+    Source: 'codec/src/parse.rs', lines 632:0-636:1 -/
+@[reducible]
+def parse.Repeat.Insts.Fictionet_coreSMU8 {P : Type _} {Clause0_Out : Type _}
+  {Clause0_Error : Type _} (ParseInst : parse.Parse P Clause0_Out
+  Clause0_Error) (BytewiseInst : parse.Bytewise P) : fictionet_core.SM
+  (parse.Repeat P) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => parse.Repeat.Insts.Fictionet_coreSMU8.step ParseInst
+    BytewiseInst fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Item<Clause0_Out>>, fictionet_codec::parse::RepeatError<Clause0_Error>>> for fictionet_codec::parse::Repeat<P>}::next]:
+    Source: 'codec/src/parse.rs', lines 638:4-660:5
+    Visibility: public -/
+def parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next
+  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) (self : parse.Repeat P) :
+  Result ((Option (core.result.Result (parse.Fed (parse.Item Clause0_Out))
+    (parse.RepeatError Clause0_Error))) × (parse.Repeat P))
+  := do
+  if self.given
+  then ok (none, self)
+  else
+    if self.done >= self.count
+    then
+      ok (some (core.result.Result.Ok (parse.Fed.Last parse.Item.End)),
+        { self with given := true })
+    else
+      let (o, t) ←
+        ParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+          self.part
+      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        match val with
+        | core.result.Result.Ok fed =>
+          let b ← parse.Fed.is_last fed
+          let (t1, i) ←
+            if b
+            then
+              do
+              let i1 ← lift (core.num.Usize.saturating_add self.done 1#usize)
+              let t2 ← ParseInst.reset t
+              ok (t2, i1)
+            else ok (t, self.done)
+          let t2 ← parse.Fed.found fed
+          ok (some (core.result.Result.Ok (parse.Fed.More (parse.Item.Nth
+            self.done t2))), { self with part := t1, done := i })
+        | core.result.Result.Err error =>
+          ok (some (core.result.Result.Err (parse.RepeatError.Item error)),
+            { self with part := t, given := true })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let o1 ←
+          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+            (core.result.Result (parse.Fed (parse.Item Clause0_Out))
+            (parse.RepeatError Clause0_Error)) residual
+        ok (o1, { self with part := t })
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Item<Clause0_Out>>, fictionet_codec::parse::RepeatError<Clause0_Error>>> for fictionet_codec::parse::Repeat<P>}]
+    Source: 'codec/src/parse.rs', lines 637:0-661:1 -/
+@[reducible]
+def parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError {P :
+  Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) : fictionet_core.Source
+  (parse.Repeat P) (core.result.Result (parse.Fed (parse.Item Clause0_Out))
+  (parse.RepeatError Clause0_Error)) := {
+  next := parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next
+    ParseInst
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    (parse.Item Clause0_Out)) (parse.RepeatError Clause0_Error))
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    (parse.Item Clause0_Out)) (parse.RepeatError Clause0_Error))
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::show]:
+    Source: 'codec/src/parse.rs', lines 684:4-691:5
+    Visibility: public -/
+def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.show
+  {P : Type _} {V : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (ParseInst : parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst :
+  parse.Bytewise P) (viewViewInst : view.View V) (self : parse.Repeat P)
+  (found : parse.Item Clause0_Out) (place : view.Place) (output : V) :
+  Result V
+  := do
+  match found with
+  | parse.Item.Nth nth found1 =>
+    let output1 ← viewViewInst.«open» output (view.Name.Nth nth) place.at
+    let output2 ←
+      ParseInst.«show» viewViewInst self.part found1
+        { place with fed := place.at.start } output1
+    viewViewInst.close output2
+  | parse.Item.End => ok output
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::reset]:
+    Source: 'codec/src/parse.rs', lines 679:4-683:5
+    Visibility: public -/
+def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.reset
+  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P)
+  (self : parse.Repeat P) :
+  Result (parse.Repeat P)
+  := do
+  let t ← ParseInst.reset self.part
+  ok { self with part := t, done := 0#usize, given := false }
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}]
+    Source: 'codec/src/parse.rs', lines 672:32-672:64 -/
+@[reducible]
+def parse.ParseRepeatItemRepeatError.end.closure (P : Type _) (Clause0_Out :
+  Type _) (Clause0_Error : Type _) :=
+Unit
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{impl core::ops::function::FnOnce<(Clause0_Error,), fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}<P, Clause0_Out, Clause0_Error>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 672:32-672:64 -/
+def
+  parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError.call_once
+  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P)
+  (c : parse.ParseRepeatItemRepeatError.end.closure P Clause0_Out
+  Clause0_Error) (tupled_args : Clause0_Error) :
+  Result (parse.RepeatError Clause0_Error)
+  := do
+  ok (parse.RepeatError.Item tupled_args)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{impl core::ops::function::FnOnce<(Clause0_Error,), fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}<P, Clause0_Out, Clause0_Error>}]
+    Source: 'codec/src/parse.rs', lines 672:32-672:64 -/
+@[reducible]
+def
+  parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError
+  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P) :
+  core.ops.function.FnOnce (parse.ParseRepeatItemRepeatError.end.closure P
+  Clause0_Out Clause0_Error) Clause0_Error (parse.RepeatError Clause0_Error)
+  := {
+  call_once :=
+    parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError.call_once
+    ParseInst BytewiseInst
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end]:
+    Source: 'codec/src/parse.rs', lines 665:4-678:5
+    Visibility: public -/
+def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end
+  {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
+  parse.Parse P Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P)
+  (self : parse.Repeat P) :
+  Result ((core.result.Result Unit (parse.RepeatError Clause0_Error)) ×
+    (parse.Repeat P))
+  := do
+  if self.given
+  then ok (core.result.Result.Ok (), self)
+  else
+    if self.done >= self.count
+    then ok (core.result.Result.Ok (), self)
+    else
+      let (r, t) ← ParseInst.«end» self.part
+      let r1 ←
+        core.result.Result.map_err
+          (parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError
+          ParseInst BytewiseInst) r ()
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        if self.done = 0#usize
+        then ok (core.result.Result.Ok (), { self with part := t })
+        else
+          ok (core.result.Result.Err parse.RepeatError.Cut,
+            { self with part := t })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame (parse.RepeatError Clause0_Error))
+            residual
+        ok (r2, { self with part := t })
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}]
+    Source: 'codec/src/parse.rs', lines 662:0-692:1 -/
+@[reducible]
+def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError {P : Type _}
+  {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst : parse.Parse P
+  Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P) : parse.Parse
+  (parse.Repeat P) (parse.Item Clause0_Out) (parse.RepeatError Clause0_Error)
+  := {
+  fictionet_coreSMSelfU8Inst := parse.Repeat.Insts.Fictionet_coreSMU8 ParseInst
+    BytewiseInst
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError ParseInst
+  «end» := parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end
+    ParseInst BytewiseInst
+  reset := parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.reset
+    ParseInst BytewiseInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.show ParseInst
+    BytewiseInst viewViewInst
+}
+
+/-- [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Name}::clone]:
+    Source: 'codec/src/view.rs', lines 8:9-8:14
+    Visibility: public -/
+def view.Name.Insts.CoreCloneClone.clone
+  (self : view.Name) : Result view.Name := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Name}]
+    Source: 'codec/src/view.rs', lines 8:9-8:14 -/
+@[reducible]
+def view.Name.Insts.CoreCloneClone : core.clone.Clone view.Name := {
+  clone := view.Name.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::marker::Copy for fictionet_codec::view::Name}]
+    Source: 'codec/src/view.rs', lines 8:16-8:20 -/
+@[reducible]
+def view.Name.Insts.CoreMarkerCopy : core.marker.Copy view.Name := {
+  cloneInst := view.Name.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Name> for fictionet_codec::view::Name}::eq]:
+    Source: 'codec/src/view.rs', lines 26:4-32:5
+    Visibility: public -/
+def view.Name.Insts.CoreCmpPartialEqName.eq
+  (self : view.Name) (other : view.Name) : Result Bool := do
+  match self with
+  | view.Name.Is a =>
+    match other with
+    | view.Name.Is b => Str.Insts.CoreCmpPartialEqStr.eq a b
+    | view.Name.Nth _ => ok false
+  | view.Name.Nth a =>
+    match other with
+    | view.Name.Is _ => ok false
+    | view.Name.Nth b => ok (a = b)
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Name> for fictionet_codec::view::Name}]
+    Source: 'codec/src/view.rs', lines 25:0-33:1 -/
+@[reducible]
+impl_def view.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq view.Name
+  view.Name := {
+  eq := view.Name.Insts.CoreCmpPartialEqName.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    view.Name.Insts.CoreCmpPartialEqName
+}
+
+/-- [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Name}::assert_fields_are_eq]:
+    Source: 'codec/src/view.rs', lines 8:22-8:24
+    Visibility: public -/
+def view.Name.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : view.Name) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Name}]
+    Source: 'codec/src/view.rs', lines 8:22-8:24 -/
+@[reducible]
+def view.Name.Insts.CoreCmpEq : core.cmp.Eq view.Name := {
+  partialEqInst := view.Name.Insts.CoreCmpPartialEqName
+  assert_fields_are_eq := view.Name.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Value<'a>}::clone]:
+    Source: 'codec/src/view.rs', lines 14:9-14:14
+    Visibility: public -/
+def view.Value.Insts.CoreCloneClone.clone
+  (self : view.Value) : Result view.Value := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Value<'a>}]
+    Source: 'codec/src/view.rs', lines 14:9-14:14 -/
+@[reducible]
+def view.Value.Insts.CoreCloneClone : core.clone.Clone view.Value := {
+  clone := view.Value.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::marker::Copy for fictionet_codec::view::Value<'a>}]
+    Source: 'codec/src/view.rs', lines 14:16-14:20 -/
+@[reducible]
+def view.Value.Insts.CoreMarkerCopy : core.marker.Copy view.Value := {
+  cloneInst := view.Value.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Value<'_0>> for fictionet_codec::view::Value<'_0>}::eq]:
+    Source: 'codec/src/view.rs', lines 36:4-59:5
+    Visibility: public -/
+def view.Value.Insts.CoreCmpPartialEqValue.eq
+  (self : view.Value) (other : view.Value) : Result Bool := do
+  match self with
+  | view.Value.Number a =>
+    match other with
+    | view.Value.Number b => ok (a = b)
+    | view.Value.Bits _ _ _ => ok false
+    | view.Value.Flag _ => ok false
+    | view.Value.Word _ => ok false
+    | view.Value.Bytes _ => ok false
+    | view.Value.Text _ => ok false
+    | view.Value.Missing => ok false
+  | view.Value.Bits a ab aw =>
+    match other with
+    | view.Value.Number _ => ok false
+    | view.Value.Bits b bb bw =>
+      if a = b
+      then if ab = bb
+           then ok (aw = bw)
+           else ok false
+      else ok false
+    | view.Value.Flag _ => ok false
+    | view.Value.Word _ => ok false
+    | view.Value.Bytes _ => ok false
+    | view.Value.Text _ => ok false
+    | view.Value.Missing => ok false
+  | view.Value.Flag a =>
+    match other with
+    | view.Value.Number _ => ok false
+    | view.Value.Bits _ _ _ => ok false
+    | view.Value.Flag b => ok (a = b)
+    | view.Value.Word _ => ok false
+    | view.Value.Bytes _ => ok false
+    | view.Value.Text _ => ok false
+    | view.Value.Missing => ok false
+  | view.Value.Word a =>
+    match other with
+    | view.Value.Number _ => ok false
+    | view.Value.Bits _ _ _ => ok false
+    | view.Value.Flag _ => ok false
+    | view.Value.Word b => Str.Insts.CoreCmpPartialEqStr.eq a b
+    | view.Value.Bytes _ => ok false
+    | view.Value.Text _ => ok false
+    | view.Value.Missing => ok false
+  | view.Value.Bytes a =>
+    match other with
+    | view.Value.Number _ => ok false
+    | view.Value.Bits _ _ _ => ok false
+    | view.Value.Flag _ => ok false
+    | view.Value.Word _ => ok false
+    | view.Value.Bytes b =>
+      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 a b
+    | view.Value.Text _ => ok false
+    | view.Value.Missing => ok false
+  | view.Value.Text a =>
+    match other with
+    | view.Value.Number _ => ok false
+    | view.Value.Bits _ _ _ => ok false
+    | view.Value.Flag _ => ok false
+    | view.Value.Word _ => ok false
+    | view.Value.Bytes _ => ok false
+    | view.Value.Text b =>
+      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 a b
+    | view.Value.Missing => ok false
+  | view.Value.Missing =>
+    match other with
+    | view.Value.Number _ => ok false
+    | view.Value.Bits _ _ _ => ok false
+    | view.Value.Flag _ => ok false
+    | view.Value.Word _ => ok false
+    | view.Value.Bytes _ => ok false
+    | view.Value.Text _ => ok false
+    | view.Value.Missing => ok true
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Value<'_0>> for fictionet_codec::view::Value<'_0>}]
+    Source: 'codec/src/view.rs', lines 35:0-60:1 -/
+@[reducible]
+impl_def view.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq view.Value
+  view.Value := {
+  eq := view.Value.Insts.CoreCmpPartialEqValue.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    view.Value.Insts.CoreCmpPartialEqValue
+}
+
+/-- [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Value<'a>}::assert_fields_are_eq]:
+    Source: 'codec/src/view.rs', lines 14:22-14:24
+    Visibility: public -/
+def view.Value.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : view.Value) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Value<'a>}]
+    Source: 'codec/src/view.rs', lines 14:22-14:24 -/
+@[reducible]
+def view.Value.Insts.CoreCmpEq : core.cmp.Eq view.Value := {
+  partialEqInst := view.Value.Insts.CoreCmpPartialEqValue
+  assert_fields_are_eq := view.Value.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_codec::view::debug_name]:
+    Source: 'codec/src/view.rs', lines 68:0-81:1 -/
+def view.debug_name
+  («name» : view.Name) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match «name» with
+  | view.Name.Is name1 =>
+    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Is(")
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, f2) ← Str.Insts.CoreFmtDebug.fmt name1 f1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        core.fmt.Formatter.write_str f2 (toStr ")")
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame core.fmt.Error) residual
+        ok (r2, f2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame core.fmt.Error) residual
+      ok (r1, f1)
+  | view.Name.Nth nth =>
+    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Nth(")
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, f2) ← core.fmt.num.DebugUsize.fmt nth f1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        core.fmt.Formatter.write_str f2 (toStr ")")
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame core.fmt.Error) residual
+        ok (r2, f2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame core.fmt.Error) residual
+      ok (r1, f1)
+
+/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Name}::fmt]:
+    Source: 'codec/src/view.rs', lines 63:4-65:5
+    Visibility: public -/
+def view.Name.Insts.CoreFmtDebug.fmt
+  (self : view.Name) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  view.debug_name self f
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Name}]
+    Source: 'codec/src/view.rs', lines 62:0-66:1 -/
+@[reducible]
+def view.Name.Insts.CoreFmtDebug : core.fmt.Debug view.Name := {
+  fmt := view.Name.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::view::debug_value::Bits]
+    Source: 'codec/src/view.rs', lines 103:12-107:13 -/
+structure view.debug_value.Bits where
+  value : Std.U64
+  below : Std.U32
+  width : Std.U32
+
+/-- [fictionet_codec::view::debug_value::{impl core::fmt::Debug for fictionet_codec::view::debug_value::Bits}::fmt]:
+    Source: 'codec/src/view.rs', lines 101:21-101:26
+    Visibility: public -/
+def view.debug_value.Bits.Insts.CoreFmtDebug.fmt
+  (self : view.debug_value.Bits) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
+  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.below
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.width
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Bits") (toStr
+    "value") dyn (toStr "below") dyn1 (toStr "width") dyn2
+
+/-- [fictionet_codec::view::debug_value]:
+    Source: 'codec/src/view.rs', lines 89:0-139:1 -/
+def view.debug_value
+  (value : view.Value) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match value with
+  | view.Value.Number number =>
+    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Number(")
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, f2) ← core.fmt.num.DebugU128.fmt number f1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        core.fmt.Formatter.write_str f2 (toStr ")")
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame core.fmt.Error) residual
+        ok (r2, f2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame core.fmt.Error) residual
+      ok (r1, f1)
+  | view.Value.Bits value1 below width =>
+    view.debug_value.Bits.Insts.CoreFmtDebug.fmt
+      { value := value1, below, width } f
+  | view.Value.Flag flag =>
+    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Flag(")
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, f2) ← core.fmt.DebugBool.fmt flag f1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        core.fmt.Formatter.write_str f2 (toStr ")")
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame core.fmt.Error) residual
+        ok (r2, f2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame core.fmt.Error) residual
+      ok (r1, f1)
+  | view.Value.Word word =>
+    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Word(")
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, f2) ← Str.Insts.CoreFmtDebug.fmt word f1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        core.fmt.Formatter.write_str f2 (toStr ")")
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame core.fmt.Error) residual
+        ok (r2, f2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame core.fmt.Error) residual
+      ok (r1, f1)
+  | view.Value.Bytes bytes =>
+    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Bytes(")
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, f2) ← Slice.Insts.CoreFmtDebug.fmt core.fmt.DebugU8 bytes f1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        core.fmt.Formatter.write_str f2 (toStr ")")
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame core.fmt.Error) residual
+        ok (r2, f2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame core.fmt.Error) residual
+      ok (r1, f1)
+  | view.Value.Text text =>
+    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Text(")
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, f2) ← Slice.Insts.CoreFmtDebug.fmt core.fmt.DebugU8 text f1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        core.fmt.Formatter.write_str f2 (toStr ")")
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame core.fmt.Error) residual
+        ok (r2, f2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame core.fmt.Error) residual
+      ok (r1, f1)
+  | view.Value.Missing => core.fmt.Formatter.write_str f (toStr "Missing")
+
+/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Value<'_0>}::fmt]:
+    Source: 'codec/src/view.rs', lines 84:4-86:5
+    Visibility: public -/
+def view.Value.Insts.CoreFmtDebug.fmt
+  (self : view.Value) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  view.debug_value self f
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Value<'_0>}]
+    Source: 'codec/src/view.rs', lines 83:0-87:1 -/
+@[reducible]
+def view.Value.Insts.CoreFmtDebug : core.fmt.Debug view.Value := {
+  fmt := view.Value.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_codec::view::debug_value::{impl core::fmt::Debug for fictionet_codec::view::debug_value::Bits}]
+    Source: 'codec/src/view.rs', lines 101:21-101:26 -/
+@[reducible]
+def view.debug_value.Bits.Insts.CoreFmtDebug : core.fmt.Debug
+  view.debug_value.Bits := {
+  fmt := view.debug_value.Bits.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::view::Moved]
+    Source: 'codec/src/view.rs', lines 149:0-152:1
+    Visibility: public -/
+structure view.Moved (V : Type _) where
+  output : V
+  «by» : Std.Usize
+
+/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Moved<V>}::fmt]:
+    Source: 'codec/src/view.rs', lines 148:9-148:14
+    Visibility: public -/
+def view.Moved.Insts.CoreFmtDebug.fmt
+  {V : Type _} (corefmtDebugInst : core.fmt.Debug V) (self : view.Moved V)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.output
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.by
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Moved") (toStr
+    "output") dyn (toStr "by") dyn1
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Moved<V>}]
+    Source: 'codec/src/view.rs', lines 148:9-148:14 -/
+@[reducible]
+def view.Moved.Insts.CoreFmtDebug {V : Type _} (corefmtDebugInst :
+  core.fmt.Debug V) : core.fmt.Debug (view.Moved V) := {
+  fmt := view.Moved.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::new]:
+    Source: 'codec/src/view.rs', lines 155:4-157:5
+    Visibility: public -/
+def view.Moved.new
+  {V : Type _} (ViewInst : view.View V) (output : V) («by» : Std.Usize) :
+  Result (view.Moved V)
+  := do
+  ok { output, «by» }
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::finish]:
+    Source: 'codec/src/view.rs', lines 159:4-161:5
+    Visibility: public -/
+def view.Moved.finish
+  {V : Type _} (ViewInst : view.View V) (self : view.Moved V) : Result V := do
+  ok self.output
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::moved]:
+    Source: 'codec/src/view.rs', lines 163:4-168:5 -/
+def view.Moved.moved
+  {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
+  (span : parse.Span) :
+  Result parse.Span
+  := do
+  let i ← lift (core.num.Usize.saturating_add span.start self.by)
+  let i1 ← lift (core.num.Usize.saturating_add span.end self.by)
+  ok { start := i, «end» := i1 }
+
+/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::close]:
+    Source: 'codec/src/view.rs', lines 178:4-180:5
+    Visibility: public -/
+def view.Moved.Insts.Fictionet_codecViewView.close
+  {V : Type _} (ViewInst : view.View V) (self : view.Moved V) :
+  Result (view.Moved V)
+  := do
+  let t ← ViewInst.close self.output
+  ok { self with output := t }
+
+/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::field]:
+    Source: 'codec/src/view.rs', lines 175:4-177:5
+    Visibility: public -/
+def view.Moved.Insts.Fictionet_codecViewView.field
+  {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
+  («name» : view.Name) (span : parse.Span) (value : view.Value) :
+  Result (view.Moved V)
+  := do
+  let s ← view.Moved.moved ViewInst self span
+  let t ← ViewInst.field self.output «name» s value
+  ok { self with output := t }
+
+/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::open]:
+    Source: 'codec/src/view.rs', lines 172:4-174:5
+    Visibility: public -/
+def view.Moved.Insts.Fictionet_codecViewView.open
+  {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
+  («name» : view.Name) (span : parse.Span) :
+  Result (view.Moved V)
+  := do
+  let s ← view.Moved.moved ViewInst self span
+  let t ← ViewInst.«open» self.output «name» s
+  ok { self with output := t }
+
+/-- Trait implementation: [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}]
+    Source: 'codec/src/view.rs', lines 171:0-181:1 -/
+@[reducible]
+def view.Moved.Insts.Fictionet_codecViewView {V : Type _} (ViewInst : view.View
+  V) : view.View (view.Moved V) := {
+  «open» := view.Moved.Insts.Fictionet_codecViewView.open ViewInst
+  field := view.Moved.Insts.Fictionet_codecViewView.field ViewInst
+  close := view.Moved.Insts.Fictionet_codecViewView.close ViewInst
+}
+
+/-- [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Place<'a>}::clone]:
+    Source: 'codec/src/view.rs', lines 183:9-183:14
+    Visibility: public -/
+def view.Place.Insts.CoreCloneClone.clone
+  (self : view.Place) : Result view.Place := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Place<'a>}]
+    Source: 'codec/src/view.rs', lines 183:9-183:14 -/
+@[reducible]
+def view.Place.Insts.CoreCloneClone : core.clone.Clone view.Place := {
+  clone := view.Place.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::marker::Copy for fictionet_codec::view::Place<'a>}]
+    Source: 'codec/src/view.rs', lines 183:16-183:20 -/
+@[reducible]
+def view.Place.Insts.CoreMarkerCopy : core.marker.Copy view.Place := {
+  cloneInst := view.Place.Insts.CoreCloneClone
+}
+
+/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Place<'a>}::fmt]:
+    Source: 'codec/src/view.rs', lines 183:22-183:27
+    Visibility: public -/
+def view.Place.Insts.CoreFmtDebug.fmt
+  (self : view.Place) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
+      self.input
+  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.fed
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared parse.Span.Insts.CoreFmtDebug) self.at
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Place") (toStr
+    "input") dyn (toStr "fed") dyn1 (toStr "at") dyn2
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Place<'a>}]
+    Source: 'codec/src/view.rs', lines 183:22-183:27 -/
+@[reducible]
+def view.Place.Insts.CoreFmtDebug : core.fmt.Debug view.Place := {
+  fmt := view.Place.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Place<'a>}::bytes]:
+    Source: 'codec/src/view.rs', lines 197:4-202:5
+    Visibility: public -/
+def view.Place.bytes
+  (self : view.Place) (span : parse.Span) : Result view.Value := do
+  let o ← parse.Span.of span self.input
+  match o with
+  | none => ok view.Value.Missing
+  | some bytes => ok (view.Value.Bytes bytes)
+
+/-- [fictionet_codec::view::read]: loop 0:
+    Source: 'codec/src/view.rs', lines 217:4-260:5
+    Visibility: public -/
+@[rust_loop]
+def view.read_loop
+  {P : Type _} {V : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (parseParseInst : parse.Parse P Clause0_Out Clause0_Error) (ViewInst :
+  view.View V) (parser : P) (input : Slice Std.U8) («from» : Std.Usize)
+  (output : V) (s : Slice Std.U8) (i : Std.Usize) (i1 : Std.Usize)
+  (start : Std.Usize) (ended : Bool) (done1 : Bool)
+  (result : core.result.Result Std.Usize Clause0_Error) :
+  Result ((core.result.Result Std.Usize Clause0_Error) × P × V)
+  := do
+  if done1
+  then ok (result, parser, output)
+  else
+    let (progress, parser1, piece) ←
+      parseParseInst.fictionet_coreSMSelfU8Inst.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+        Std.U8))) parser 0#u64 { bytes := s, start := i, «end» := i1 }
+    let (o, parser2) ←
+      parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+        parser1
+    let (parser3, piece1, ended1, done2, result1, out) ←
+      match o with
+      | none =>
+        do
+        let b ←
+          fictionet_core.piece.Piece.is_empty (Shared0T.Insts.CoreConvertAsRef
+            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece
+        let (t, b1, b2, r, o1) ←
+          if b
+          then
+            if ended
+            then ok (parser2, ended, done1, result, none)
+            else
+              do
+              let (r1, parser4) ← parseParseInst.«end» parser2
+              let (t1, b3, r2, o2) ←
+                match r1 with
+                | core.result.Result.Ok _ =>
+                  do
+                  let (out1, parser5) ←
+                    parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+                      parser4
+                  ok (parser5, done1, result, out1)
+                | core.result.Result.Err error =>
+                  ok (parser4, true, core.result.Result.Err error, none)
+              ok (t1, true, b3, r2, o2)
+          else ok (parser2, ended, done1, result, none)
+        ok (t, piece, b1, b2, r, o1)
+      | some _ => ok (parser2, piece, ended, done1, result, o)
+    let i2 ←
+      fictionet_core.piece.Piece.impl.start (Shared0T.Insts.CoreConvertAsRef
+        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+    let used ← lift (core.num.Usize.saturating_add «from» i2)
+    match out with
+    | none =>
+      if done2
+      then
+        view.read_loop parseParseInst ViewInst parser3 input «from» output
+          piece1.bytes piece1.start piece1.end start ended1 done2 result1
+      else
+        if ended1
+        then
+          view.read_loop parseParseInst ViewInst parser3 input «from» output
+            piece1.bytes piece1.start piece1.end start ended1 true
+            (core.result.Result.Ok used)
+        else
+          let done3 := core.option.Option.is_none progress
+          view.read_loop parseParseInst ViewInst parser3 input «from» output
+            piece1.bytes piece1.start piece1.end start ended1 done3
+            (core.result.Result.Ok used)
+    | some r =>
+      match r with
+      | core.result.Result.Ok fed =>
+        let done3 ← parse.Fed.is_last fed
+        let t ← parse.Fed.found fed
+        let output1 ←
+          parseParseInst.«show» ViewInst parser3 t
+            { input, fed := «from», «at» := { start, «end» := used } }
+            output
+        view.read_loop parseParseInst ViewInst parser3 input «from» output1
+          piece1.bytes piece1.start piece1.end used ended1 done3
+          (core.result.Result.Ok used)
+      | core.result.Result.Err error =>
+        view.read_loop parseParseInst ViewInst parser3 input «from» output
+          piece1.bytes piece1.start piece1.end start ended1 true
+          (core.result.Result.Err error)
+partial_fixpoint
+
+/-- [fictionet_codec::view::read]:
+    Source: 'codec/src/view.rs', lines 206:0-262:1
+    Visibility: public -/
+def view.read
+  {P : Type _} {V : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (parseParseInst : parse.Parse P Clause0_Out Clause0_Error) (ViewInst :
+  view.View V) (parser : P) (input : Slice Std.U8) («from» : Std.Usize)
+  (output : V) :
+  Result ((core.result.Result Std.Usize Clause0_Error) × P × V)
+  := do
+  let s ← parse.rest input «from»
+  let piece ←
+    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s
+  view.read_loop parseParseInst ViewInst parser input «from» output
+    piece.bytes piece.start piece.end «from» false false
+    (core.result.Result.Ok «from»)
+
+/-- [fictionet_codec::view::laid_out]:
+    Source: 'codec/src/view.rs', lines 264:0-271:1
+    Visibility: public -/
+def view.laid_out
+  {L : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _} (layoutLayoutInst : layout.Layout L Clause0_Value Clause0_Error
+  Clause0_Parser Clause0_Emitter Clause0_Clause2_Error) (ViewInst : view.View
+  V) (value : Clause0_Value) («name» : view.Name) (place : view.Place)
+  (output : V) :
+  Result V
+  := do
+  let s ← parse.rest place.input place.fed
+  layoutLayoutInst.«show» ViewInst value «name» place.fed s output
+
+/-- [fictionet_codec::view::Print]
+    Source: 'codec/src/view.rs', lines 275:0-279:1
+    Visibility: public -/
+structure view.Print (W : Type _) where
+  out : W
+  depth : Std.Usize
+  sound : core.result.Result Unit core.fmt.Error
+
+/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Print<W>}::fmt]:
+    Source: 'codec/src/view.rs', lines 274:9-274:14
+    Visibility: public -/
+def view.Print.Insts.CoreFmtDebug.fmt
+  {W : Type _} (corefmtDebugInst : core.fmt.Debug W) (self : view.Print W)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.out
+  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.depth
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.result.Result.Insts.CoreFmtDebug
+      core.fmt.DebugUnit core.fmt.Error.Insts.CoreFmtDebug)) self.sound
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Print") (toStr "out")
+    dyn (toStr "depth") dyn1 (toStr "sound") dyn2
+
+/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Print<W>}]
+    Source: 'codec/src/view.rs', lines 274:9-274:14 -/
+@[reducible]
+def view.Print.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
+  core.fmt.Debug W) : core.fmt.Debug (view.Print W) := {
+  fmt := view.Print.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::new]:
+    Source: 'codec/src/view.rs', lines 282:4-288:5
+    Visibility: public -/
+def view.Print.new
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (out : W) :
+  Result (view.Print W)
+  := do
+  ok { out, depth := 0#usize, sound := (core.result.Result.Ok ()) }
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::finish]:
+    Source: 'codec/src/view.rs', lines 289:4-294:5
+    Visibility: public -/
+def view.Print.finish
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W) :
+  Result (core.result.Result W core.fmt.Error)
+  := do
+  match self.sound with
+  | core.result.Result.Ok _ => ok (core.result.Result.Ok self.out)
+  | core.result.Result.Err error => ok (core.result.Result.Err error)
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::text]:
+    Source: 'codec/src/view.rs', lines 296:4-300:5 -/
+def view.Print.text
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (text : Str) :
+  Result (view.Print W)
+  := do
+  let b ← core.result.Result.is_ok self.sound
+  if b
+  then
+    let (r, t) ← corefmtWriteInst.write_str self.out text
+    ok { self with out := t, sound := r }
+  else ok self
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::character]:
+    Source: 'codec/src/view.rs', lines 302:4-306:5 -/
+def view.Print.character
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (character : Char) :
+  Result (view.Print W)
+  := do
+  let b ← core.result.Result.is_ok self.sound
+  if b
+  then
+    let (r, t) ← corefmtWriteInst.write_char self.out character
+    ok { self with out := t, sound := r }
+  else ok self
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]: loop 0:
+    Source: 'codec/src/view.rs', lines 312:8-321:9 -/
+@[rust_loop]
+def view.Print.number_loop0
+  (number : Std.U128) (radix : Std.U128) (digits : Array Std.U8 39#usize)
+  (count : Std.Usize) :
+  Result ((Array Std.U8 39#usize) × Std.Usize)
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut digits)
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+      count
+  let digits1 ←
+    match o with
+    | none => let s1 := get_mut_back none
+              ok (to_slice_mut_back s1)
+    | some _ =>
+      do
+      let i ← number % radix
+      let slot ← lift (UScalar.cast .U8 i)
+      let s1 := get_mut_back (some slot)
+      ok (to_slice_mut_back s1)
+  let count1 ← lift (core.num.Usize.saturating_add count 1#usize)
+  let number1 ← number / radix
+  if number1 = 0#u128
+  then ok (digits1, count1)
+  else view.Print.number_loop0 number1 radix digits1 count1
+partial_fixpoint
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]: loop 1:
+    Source: 'codec/src/view.rs', lines 322:8-327:9 -/
+@[rust_loop]
+def view.Print.number_loop1
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (digits : Array Std.U8 39#usize) (count : Std.Usize) :
+  Result (view.Print W)
+  := do
+  if count != 0#usize
+  then
+    let count1 ← lift (core.num.Usize.saturating_sub count 1#usize)
+    let s ← lift (Array.to_slice digits)
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+        count1
+    match o with
+    | none => view.Print.number_loop1 corefmtWriteInst self digits count1
+    | some digit =>
+      let i ← ascii.hex_lower digit
+      let c ← Char.Insts.CoreConvertFromU8.from i
+      let self1 ← view.Print.character corefmtWriteInst self c
+      view.Print.number_loop1 corefmtWriteInst self1 digits count1
+  else ok self
+partial_fixpoint
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]:
+    Source: 'codec/src/view.rs', lines 308:4-328:5 -/
+def view.Print.number
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (number : Std.U128) (hex : Bool) :
+  Result (view.Print W)
+  := do
+  let radix ← if hex
+                then ok 16#u128
+                else ok 10#u128
+  let digits := Array.repeat 39#usize 0#u8
+  let (digits1, count) ← view.Print.number_loop0 number radix digits 0#usize
+  view.Print.number_loop1 corefmtWriteInst self digits1 count
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::octet]:
+    Source: 'codec/src/view.rs', lines 330:4-333:5 -/
+def view.Print.octet
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (byte : Std.U8) :
+  Result (view.Print W)
+  := do
+  let i ← byte >>> 4#i32
+  let i1 ← ascii.hex_lower i
+  let c ← Char.Insts.CoreConvertFromU8.from i1
+  let self1 ← view.Print.character corefmtWriteInst self c
+  let i2 ← ascii.hex_lower byte
+  let c1 ← Char.Insts.CoreConvertFromU8.from i2
+  view.Print.character corefmtWriteInst self1 c1
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]: loop 0:
+    Source: 'codec/src/view.rs', lines 388:16-396:17 -/
+@[rust_loop]
+def view.Print.value_loop0
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (bytes : Slice Std.U8) («at» : Std.Usize) :
+  Result (view.Print W)
+  := do
+  let i := Slice.len bytes
+  if «at» < i
+  then
+    let b ← core.result.Result.is_ok self.sound
+    if b
+    then
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes «at»
+      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+      let self1 ←
+        match o1 with
+        | none => ok self
+        | some byte =>
+          do
+          let self2 ←
+            if «at» != 0#usize
+            then view.Print.text corefmtWriteInst self (toStr " ")
+            else ok self
+          view.Print.octet corefmtWriteInst self2 byte
+      let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+      view.Print.value_loop0 corefmtWriteInst self1 bytes at1
+    else ok self
+  else ok self
+partial_fixpoint
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]: loop 1:
+    Source: 'codec/src/view.rs', lines 401:16-416:17 -/
+@[rust_loop]
+def view.Print.value_loop1
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (text : Slice Std.U8) («at» : Std.Usize) :
+  Result (view.Print W)
+  := do
+  let i := Slice.len text
+  if «at» < i
+  then
+    let b ← core.result.Result.is_ok self.sound
+    if b
+    then
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          text «at»
+      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+      let self1 ←
+        match o1 with
+        | none => ok self
+        | some byte =>
+          match byte with
+          | 34#uscalar =>
+            do
+            let c ← Char.Insts.CoreConvertFromU8.from 92#u8
+            let self2 ← view.Print.character corefmtWriteInst self c
+            let c1 ← Char.Insts.CoreConvertFromU8.from byte
+            view.Print.character corefmtWriteInst self2 c1
+          | 92#uscalar =>
+            do
+            let c ← Char.Insts.CoreConvertFromU8.from 92#u8
+            let self2 ← view.Print.character corefmtWriteInst self c
+            let c1 ← Char.Insts.CoreConvertFromU8.from byte
+            view.Print.character corefmtWriteInst self2 c1
+          | _ =>
+            if 32#u8 <= byte
+            then
+              if byte <= 126#u8
+              then
+                do
+                let c ← Char.Insts.CoreConvertFromU8.from byte
+                view.Print.character corefmtWriteInst self c
+              else
+                do
+                let self2 ←
+                  view.Print.text corefmtWriteInst self (toStr "\\x")
+                view.Print.octet corefmtWriteInst self2 byte
+            else
+              do
+              let self2 ← view.Print.text corefmtWriteInst self (toStr "\\x")
+              view.Print.octet corefmtWriteInst self2 byte
+      let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+      view.Print.value_loop1 corefmtWriteInst self1 text at1
+    else ok self
+  else ok self
+partial_fixpoint
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]:
+    Source: 'codec/src/view.rs', lines 363:4-421:5 -/
+def view.Print.value
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (value : view.Value) :
+  Result (view.Print W)
+  := do
+  match value with
+  | view.Value.Number number =>
+    let self1 ← view.Print.number corefmtWriteInst self number false
+    let self2 ← view.Print.text corefmtWriteInst self1 (toStr " (0x")
+    let self3 ← view.Print.number corefmtWriteInst self2 number true
+    view.Print.text corefmtWriteInst self3 (toStr ")")
+  | view.Value.Bits value1 below width =>
+    let i ← lift (core.convert.num.FromU128U64.from value1)
+    let self1 ← view.Print.number corefmtWriteInst self i false
+    let self2 ← view.Print.text corefmtWriteInst self1 (toStr " (bits ")
+    let i1 ← lift (core.convert.num.FromU128U32.from below)
+    let self3 ← view.Print.number corefmtWriteInst self2 i1 false
+    let self4 ← view.Print.text corefmtWriteInst self3 (toStr "..")
+    let i2 ← lift (core.num.U32.saturating_add below width)
+    let i3 ← lift (core.convert.num.FromU128U32.from i2)
+    let self5 ← view.Print.number corefmtWriteInst self4 i3 false
+    view.Print.text corefmtWriteInst self5 (toStr ")")
+  | view.Value.Flag flag =>
+    if flag
+    then view.Print.text corefmtWriteInst self (toStr "yes")
+    else view.Print.text corefmtWriteInst self (toStr "no")
+  | view.Value.Word word => view.Print.text corefmtWriteInst self word
+  | view.Value.Bytes bytes =>
+    let b ← core.slice.Slice.is_empty bytes
+    if b
+    then view.Print.text corefmtWriteInst self (toStr "(none)")
+    else view.Print.value_loop0 corefmtWriteInst self bytes 0#usize
+  | view.Value.Text text =>
+    let c ← Char.Insts.CoreConvertFromU8.from 34#u8
+    let self1 ← view.Print.character corefmtWriteInst self c
+    let self2 ← view.Print.value_loop1 corefmtWriteInst self1 text 0#usize
+    view.Print.character corefmtWriteInst self2 c
+  | view.Value.Missing =>
+    view.Print.text corefmtWriteInst self (toStr "(not in these bytes)")
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::line]: loop 0:
+    Source: 'codec/src/view.rs', lines 337:8-340:9 -/
+@[rust_loop]
+def view.Print.line_loop
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  (depth : Std.Usize) :
+  Result (W × Std.Usize × (core.result.Result Unit core.fmt.Error))
+  := do
+  if depth < self.depth
+  then
+    let b ← core.result.Result.is_ok self.sound
+    if b
+    then
+      let self1 ← view.Print.text corefmtWriteInst self (toStr "  ")
+      let depth1 ← lift (core.num.Usize.saturating_add depth 1#usize)
+      view.Print.line_loop corefmtWriteInst self1 depth1
+    else ok (self.out, self.depth, self.sound)
+  else ok (self.out, self.depth, self.sound)
+partial_fixpoint
+
+/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::line]:
+    Source: 'codec/src/view.rs', lines 335:4-361:5 -/
+def view.Print.line
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  («name» : view.Name) (span : parse.Span) (value : Option view.Value) :
+  Result (view.Print W)
+  := do
+  let (t, i, r) ← view.Print.line_loop corefmtWriteInst self 0#usize
+  let self1 ←
+    match «name» with
+    | view.Name.Is name1 =>
+      view.Print.text corefmtWriteInst { out := t, depth := i, sound := r }
+        name1
+    | view.Name.Nth nth =>
+      do
+      let self2 ←
+        view.Print.text corefmtWriteInst { out := t, depth := i, sound := r }
+          (toStr "#")
+      let i1 ← lift (UScalar.cast .U128 nth)
+      view.Print.number corefmtWriteInst self2 i1 false
+  let self2 ← view.Print.text corefmtWriteInst self1 (toStr " [")
+  let i1 ← lift (UScalar.cast .U128 span.start)
+  let self3 ← view.Print.number corefmtWriteInst self2 i1 false
+  let self4 ← view.Print.text corefmtWriteInst self3 (toStr "..")
+  let i2 ← lift (UScalar.cast .U128 span.end)
+  let self5 ← view.Print.number corefmtWriteInst self4 i2 false
+  let self6 ← view.Print.text corefmtWriteInst self5 (toStr "]")
+  match value with
+  | none => view.Print.text corefmtWriteInst self6 (toStr "\n")
+  | some value1 =>
+    let self7 ← view.Print.text corefmtWriteInst self6 (toStr ": ")
+    let self8 ← view.Print.value corefmtWriteInst self7 value1
+    view.Print.text corefmtWriteInst self8 (toStr "\n")
+
+/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::close]:
+    Source: 'codec/src/view.rs', lines 436:4-438:5
+    Visibility: public -/
+def view.Print.Insts.Fictionet_codecViewView.close
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W) :
+  Result (view.Print W)
+  := do
+  let i ← lift (core.num.Usize.saturating_sub self.depth 1#usize)
+  ok { self with depth := i }
+
+/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::field]:
+    Source: 'codec/src/view.rs', lines 431:4-435:5
+    Visibility: public -/
+def view.Print.Insts.Fictionet_codecViewView.field
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  («name» : view.Name) (span : parse.Span) (value : view.Value) :
+  Result (view.Print W)
+  := do
+  let b ← core.result.Result.is_ok self.sound
+  if b
+  then view.Print.line corefmtWriteInst self «name» span (some value)
+  else ok self
+
+/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::open]:
+    Source: 'codec/src/view.rs', lines 425:4-430:5
+    Visibility: public -/
+def view.Print.Insts.Fictionet_codecViewView.open
+  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
+  («name» : view.Name) (span : parse.Span) :
+  Result (view.Print W)
+  := do
+  let b ← core.result.Result.is_ok self.sound
+  let self1 ←
+    if b
+    then view.Print.line corefmtWriteInst self «name» span none
+    else ok self
+  let i ← lift (core.num.Usize.saturating_add self1.depth 1#usize)
+  ok { self1 with depth := i }
+
+/-- Trait implementation: [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}]
+    Source: 'codec/src/view.rs', lines 424:0-439:1 -/
+@[reducible]
+def view.Print.Insts.Fictionet_codecViewView {W : Type _} (corefmtWriteInst :
+  core.fmt.Write W) : view.View (view.Print W) := {
+  «open» := view.Print.Insts.Fictionet_codecViewView.open corefmtWriteInst
+  field := view.Print.Insts.Fictionet_codecViewView.field corefmtWriteInst
+  close := view.Print.Insts.Fictionet_codecViewView.close corefmtWriteInst
 }
 
 end fictionet_codec

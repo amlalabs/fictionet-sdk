@@ -277,6 +277,21 @@ axiom Slice.Insts.CoreHashHash.hash
   core.hash.Hasher H) :
   Slice T → H → Result H
 
+/-- [core::f64::{f64}::from_bits]:
+    Source: '/rustc/library/core/src/num/f64.rs', lines 1365:4-1365:42
+    Name pattern: [core::f64::{f64}::from_bits]
+    Visibility: public -/
+@[rust_fun "core::f64::{f64}::from_bits"]
+axiom core.f64.F64.from_bits : Std.U64 → Result F64
+
+/-- [core::num::{u64}::checked_shl]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Name pattern: [core::num::{u64}::checked_shl]
+    Visibility: public -/
+@[rust_fun "core::num::{u64}::checked_shl"]
+axiom core.num.U64.checked_shl
+  : Std.U64 → Std.U32 → Result (Option Std.U64)
+
 /-- [core::num::{u64}::wrapping_neg]:
     Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2890:8-2890:47; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
     Name pattern: [core::num::{u64}::wrapping_neg]
@@ -639,6 +654,26 @@ structure rand_core.Rng (Self : Type _) where
   next_u64 : Self → Result (Std.U64 × Self)
   fill_bytes : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
 
+/-- Trait declaration: [rand_core::TryCryptoRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 249:0-249:30
+    Name pattern: [rand_core::TryCryptoRng]
+    Visibility: public -/
+@[rust_trait "rand_core::TryCryptoRng" (parentClauses := ["TryRngInst"])]
+structure rand_core.TryCryptoRng (Self : Type _) (Self_Clause0_Error : Type _)
+  where
+  TryRngInst : rand_core.TryRng Self Self_Clause0_Error
+
+/-- Trait declaration: [rand_core::CryptoRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 95:0-95:59
+    Name pattern: [rand_core::CryptoRng]
+    Visibility: public -/
+@[rust_trait "rand_core::CryptoRng"
+  (parentClauses := ["RngInst", "TryCryptoRngInst"])]
+structure rand_core.CryptoRng (Self : Type _) (Self_Clause1_Clause0_Error :
+  Type _) where
+  RngInst : rand_core.Rng Self
+  TryCryptoRngInst : rand_core.TryCryptoRng Self Self_Clause1_Clause0_Error
+
 /-- [fictionet_core::entropy::Stream]
     Source: 'core/src/entropy.rs', lines 6:0-10:1
     Visibility: public -/
@@ -647,8 +682,29 @@ structure entropy.Stream (R : Type _) where
   bytes : Array Std.U8 64#usize
   «at» : Std.Usize
 
+/-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}::clone]:
+    Source: 'core/src/entropy.rs', lines 5:9-5:14
+    Visibility: public -/
+def entropy.Stream.Insts.CoreCloneClone.clone
+  {R : Type _} (corecloneCloneInst : core.clone.Clone R)
+  (self : entropy.Stream R) :
+  Result (entropy.Stream R)
+  := do
+  let t ← corecloneCloneInst.clone self.rng
+  let a ← core.array.CloneArray.clone core.clone.CloneU8 self.bytes
+  let i ← lift (core.clone.impls.CloneUsize.clone self.at)
+  ok { rng := t, bytes := a, «at» := i }
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}]
+    Source: 'core/src/entropy.rs', lines 5:9-5:14 -/
+@[reducible]
+def entropy.Stream.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
+  core.clone.Clone R) : core.clone.Clone (entropy.Stream R) := {
+  clone := entropy.Stream.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
 /-- [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}::from_seed]:
-    Source: 'core/src/entropy.rs', lines 102:4-108:5
+    Source: 'core/src/entropy.rs', lines 110:4-116:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
   {R : Type _} (rand_coreseedable_rngSeedableRngRArrayU832Inst :
@@ -757,8 +813,41 @@ def entropy.Stream.random_u64
   let i ← lift (core.num.U64.from_le_bytes bytes1)
   ok (i, self1)
 
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_f64]:
+    Source: 'core/src/entropy.rs', lines 44:4-54:5
+    Visibility: public -/
+def entropy.Stream.random_f64
+  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
+  Result (F64 × (entropy.Stream R))
+  := do
+  let (i, self1) ← entropy.Stream.random_u64 rand_coreRngInst self
+  let value ← i >>> 11#i32
+  let i1 ← lift (core.num.U64.leading_zeros value)
+  let o ← core.num.U64.checked_shl value i1
+  let (self2, bits) ←
+    match o with
+    | none => ok (self1, 0#u64)
+    | some normalized =>
+      do
+      let i2 ←
+        if value != 0#u64
+        then
+          do
+          let i3 ← lift (core.num.U64.leading_zeros value)
+          let i4 ← lift (core.convert.num.FromU64U32.from i3)
+          let exponent ← lift (core.num.U64.saturating_sub 1033#u64 i4)
+          let i5 ← exponent <<< 52#i32
+          let i6 ← core.num.U64.MAX >>> 1#i32
+          let i7 ← lift (normalized &&& i6)
+          let i8 ← i7 >>> 11#i32
+          ok (i5 ||| i8)
+        else ok 0#u64
+      ok (self1, i2)
+  let fl ← core.f64.F64.from_bits bits
+  ok (fl, self2)
+
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop body 0:
-    Source: 'core/src/entropy.rs', lines 55:8-60:9
+    Source: 'core/src/entropy.rs', lines 63:8-68:9
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.random_below_loop.body
@@ -772,7 +861,7 @@ def entropy.Stream.random_below_loop.body
   else ok (cont self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop 0:
-    Source: 'core/src/entropy.rs', lines 55:8-60:9
+    Source: 'core/src/entropy.rs', lines 63:8-68:9
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.random_below_loop
@@ -786,7 +875,7 @@ def entropy.Stream.random_below_loop
     self
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]:
-    Source: 'core/src/entropy.rs', lines 50:4-61:5
+    Source: 'core/src/entropy.rs', lines 58:4-69:5
     Visibility: public -/
 def entropy.Stream.random_below
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
@@ -804,7 +893,7 @@ def entropy.Stream.random_below
     ok (i1, self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fork]:
-    Source: 'core/src/entropy.rs', lines 68:4-72:5
+    Source: 'core/src/entropy.rs', lines 76:4-80:5
     Visibility: public -/
 def entropy.Stream.fork
   {R : Type _} (rand_coreRngInst : rand_core.Rng R)
@@ -823,7 +912,7 @@ def entropy.Stream.fork
   ok (s2, self1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_fill_bytes]:
-    Source: 'core/src/entropy.rs', lines 88:4-91:5
+    Source: 'core/src/entropy.rs', lines 96:4-99:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
@@ -835,7 +924,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
   ok (core.result.Result.Ok (), self1, bytes1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u64]:
-    Source: 'core/src/entropy.rs', lines 84:4-86:5
+    Source: 'core/src/entropy.rs', lines 92:4-94:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -845,7 +934,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
   ok (core.result.Result.Ok i, self1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u32]:
-    Source: 'core/src/entropy.rs', lines 78:4-82:5
+    Source: 'core/src/entropy.rs', lines 86:4-90:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -859,7 +948,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
   ok (core.result.Result.Ok i, self1)
 
 /-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 75:0-92:1 -/
+    Source: 'core/src/entropy.rs', lines 83:0-100:1 -/
 @[reducible]
 def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
   rand_core.Rng R) : rand_core.TryRng (entropy.Stream R) Never := {
@@ -872,8 +961,19 @@ def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
     rand_coreRngInst
 }
 
+/-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryCryptoRng<!> for fictionet_core::entropy::Stream<R>}]
+    Source: 'core/src/entropy.rs', lines 102:0-105:1 -/
+@[reducible]
+def entropy.Stream.Insts.Rand_coreTryCryptoRngNever {R : Type _}
+  {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngInst : rand_core.Rng R)
+  (rand_coreCryptoRngInst : rand_core.CryptoRng R
+  Clause1_Clause1_Clause0_Error) : rand_core.TryCryptoRng (entropy.Stream R)
+  Never := {
+  TryRngInst := entropy.Stream.Insts.Rand_coreTryRngNever rand_coreRngInst
+}
+
 /-- Trait implementation: [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 99:0-109:1 -/
+    Source: 'core/src/entropy.rs', lines 107:0-117:1 -/
 @[reducible]
 def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
   (rand_coreseedable_rngSeedableRngRArrayU832Inst :
@@ -893,7 +993,7 @@ def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
 }
 
 /-- [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}::fmt]:
-    Source: 'core/src/entropy.rs', lines 112:4-114:5
+    Source: 'core/src/entropy.rs', lines 120:4-122:5
     Visibility: public -/
 def entropy.Stream.Insts.CoreFmtDebug.fmt
   {R : Type _} (self : entropy.Stream R) (f : core.fmt.Formatter) :
@@ -908,7 +1008,7 @@ def entropy.Stream.Insts.CoreFmtDebug.fmt
   ok (r, f1)
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 111:0-115:1 -/
+    Source: 'core/src/entropy.rs', lines 119:0-123:1 -/
 @[reducible]
 def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
   (entropy.Stream R) := {
@@ -916,7 +1016,7 @@ def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
 }
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}::eq]:
-    Source: 'core/src/entropy.rs', lines 119:4-121:5
+    Source: 'core/src/entropy.rs', lines 127:4-129:5
     Visibility: public -/
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
@@ -938,7 +1038,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 118:0-122:1 -/
+    Source: 'core/src/entropy.rs', lines 126:0-130:1 -/
 @[reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) : core.cmp.PartialEq
@@ -946,8 +1046,19 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
   eq := entropy.Stream.Insts.CoreCmpPartialEqStream.eq corecmpPartialEqInst
 }
 
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::Stream<R>}]
+    Source: 'core/src/entropy.rs', lines 132:0-132:31 -/
+@[reducible]
+impl_def entropy.Stream.Insts.CoreCmpEq {R : Type _} (corecmpEqInst :
+  core.cmp.Eq R) : core.cmp.Eq (entropy.Stream R) := {
+  partialEqInst := entropy.Stream.Insts.CoreCmpPartialEqStream
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    (entropy.Stream.Insts.CoreCmpEq corecmpEqInst)
+}
+
 /-- [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::hash]:
-    Source: 'core/src/entropy.rs', lines 127:4-132:5
+    Source: 'core/src/entropy.rs', lines 135:4-140:5
     Visibility: public -/
 def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
   {H : Type _} (corehashHasherInst : core.hash.Hasher H)
@@ -970,7 +1081,7 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
     state3
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}]
-    Source: 'core/src/entropy.rs', lines 126:0-133:1 -/
+    Source: 'core/src/entropy.rs', lines 134:0-141:1 -/
 @[reducible]
 def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
   (entropy.Stream rand_chacha.chacha.ChaCha20Rng) := {
@@ -979,33 +1090,77 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
 }
 
 /-- [fictionet_core::Time]
-    Source: 'core/src/lib.rs', lines 14:0-14:25
+    Source: 'core/src/lib.rs', lines 16:0-16:25
     Visibility: public -/
 @[reducible]
 def Time := Std.U64
 
+/-- [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}::clone]:
+    Source: 'core/src/lib.rs', lines 15:9-15:14
+    Visibility: public -/
+def Time.Insts.CoreCloneClone.clone (self : Time) : Result Time := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}]
+    Source: 'core/src/lib.rs', lines 15:9-15:14 -/
+@[reducible]
+def Time.Insts.CoreCloneClone : core.clone.Clone Time := {
+  clone := Time.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::{impl core::marker::Copy for fictionet_core::Time}]
+    Source: 'core/src/lib.rs', lines 15:16-15:20 -/
+@[reducible]
+def Time.Insts.CoreMarkerCopy : core.marker.Copy Time := {
+  cloneInst := Time.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}::fmt]:
+    Source: 'core/src/lib.rs', lines 15:22-15:27
+    Visibility: public -/
+def Time.Insts.CoreFmtDebug.fmt
+  (self : Time) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
+  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
+
+/-- Trait implementation: [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}]
+    Source: 'core/src/lib.rs', lines 15:22-15:27 -/
+@[reducible]
+def Time.Insts.CoreFmtDebug : core.fmt.Debug Time := {
+  fmt := Time.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_core::{impl core::marker::StructuralPartialEq for fictionet_core::Time}]
+    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
+@[reducible]
+def Time.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
+  Time := {
+}
+
 /-- [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}::eq]:
-    Source: 'core/src/lib.rs', lines 13:29-13:38
+    Source: 'core/src/lib.rs', lines 15:29-15:38
     Visibility: public -/
 def Time.Insts.CoreCmpPartialEqTime.eq
   (self : Time) (other : Time) : Result Bool := do
   ok (self = other)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 13:29-13:38 -/
+    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
 @[reducible]
 def Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq Time Time := {
   eq := Time.Insts.CoreCmpPartialEqTime.eq
 }
 
 /-- [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}::assert_fields_are_eq]:
-    Source: 'core/src/lib.rs', lines 13:40-13:42
+    Source: 'core/src/lib.rs', lines 15:40-15:42
     Visibility: public -/
 def Time.Insts.CoreCmpEq.assert_fields_are_eq (self : Time) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 13:40-13:42 -/
+    Source: 'core/src/lib.rs', lines 15:40-15:42 -/
 @[reducible]
 def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1013,14 +1168,14 @@ def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
 }
 
 /-- [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}::cmp]:
-    Source: 'core/src/lib.rs', lines 13:56-13:59
+    Source: 'core/src/lib.rs', lines 15:56-15:59
     Visibility: public -/
 def Time.Insts.CoreCmpOrd.cmp
   (self : Time) (other : Time) : Result Ordering := do
   ok (core.cmp.impls.OrdU64.cmp self other)
 
 /-- [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}::partial_cmp]:
-    Source: 'core/src/lib.rs', lines 13:44-13:54
+    Source: 'core/src/lib.rs', lines 15:44-15:54
     Visibility: public -/
 def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   (self : Time) (other : Time) : Result (Option Ordering) := do
@@ -1028,7 +1183,7 @@ def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 13:44-13:54 -/
+    Source: 'core/src/lib.rs', lines 15:44-15:54 -/
 @[reducible]
 impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1038,7 +1193,7 @@ impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 13:56-13:59 -/
+    Source: 'core/src/lib.rs', lines 15:56-15:59 -/
 @[reducible]
 impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
   eqInst := Time.Insts.CoreCmpEq
@@ -1047,27 +1202,65 @@ impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
   min := core.cmp.Ord.min.trait_default Time.Insts.CoreCmpOrd
 }
 
+/-- [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}::hash]:
+    Source: 'core/src/lib.rs', lines 15:61-15:65
+    Visibility: public -/
+def Time.Insts.CoreHashHash.hash
+  {__H : Type _} (corehashHasherInst : core.hash.Hasher __H) (self : Time)
+  (state : __H) :
+  Result __H
+  := do
+  U64.Insts.CoreHashHash.hash corehashHasherInst self state
+
+/-- Trait implementation: [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}]
+    Source: 'core/src/lib.rs', lines 15:61-15:65 -/
+@[reducible]
+def Time.Insts.CoreHashHash : core.hash.Hash Time := {
+  hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
+    Time.Insts.CoreHashHash.hash corehashHasherInst
+}
+
 /-- Trait declaration: [fictionet_core::Source]
-    Source: 'core/src/lib.rs', lines 17:0-19:1
+    Source: 'core/src/lib.rs', lines 19:0-31:1
     Visibility: public -/
 structure Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
+  ready : Self → Result (Slice T)
+  skip : Self → Std.Usize → Result Self
+
+/-- [fictionet_core::Source::ready]:
+    Source: 'core/src/lib.rs', lines 23:4-25:5
+    Visibility: public -/
+@[trait_default]
+def Source.ready.default
+  {Self : Type _} (T : Type _) (self : Self) : Result (Slice T) := do
+  ok (Array.to_slice (Std.Array.empty T))
+
+/-- [fictionet_core::Source::skip]:
+    Source: 'core/src/lib.rs', lines 28:4-30:5
+    Visibility: public -/
+@[trait_default]
+def Source.skip.default
+  {Self : Type _} (T : Type _) (self : Self) (n : Std.Usize) :
+  Result Self
+  := do
+  ok self
 
 /-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 22:0-27:1
+    Source: 'core/src/lib.rs', lines 34:0-39:1
     Visibility: public -/
 structure SM (Self : Type _) (T : Type _) where
   step : forall {I : Type} (SourceInst : Source I T), Self → Time → I →
     Result ((Option Time) × Self × I)
 
 /-- [fictionet_core::FromIter]
-    Source: 'core/src/lib.rs', lines 30:0-30:30
+    Source: 'core/src/lib.rs', lines 42:0-42:30
     Visibility: public -/
 @[reducible]
 def FromIter (I : Type _) := I
 
 /-- [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}::next]:
-    Source: 'core/src/lib.rs', lines 33:4-35:5
+    Source: 'core/src/lib.rs', lines 45:4-47:5
     Visibility: public -/
 def FromIter.Insts.Fictionet_coreSource.next
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
@@ -1078,14 +1271,300 @@ def FromIter.Insts.Fictionet_coreSource.next
   ok (o, t)
 
 /-- Trait implementation: [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}]
-    Source: 'core/src/lib.rs', lines 32:0-36:1 -/
+    Source: 'core/src/lib.rs', lines 44:0-48:1 -/
 @[reducible]
 def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
   (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
   Clause0_Item) : Source (FromIter I) Clause0_Item := {
   next := FromIter.Insts.Fictionet_coreSource.next
     coreitertraitsiteratorIteratorInst
+  ready := Source.ready.default Clause0_Item
+  skip := Source.skip.default Clause0_Item
 }
+
+/-- [fictionet_core::piece::Piece]
+    Source: 'core/src/piece.rs', lines 7:0-11:1
+    Visibility: public -/
+structure piece.Piece (B : Type _) where
+  bytes : B
+  start : Std.Usize
+  «end» : Std.Usize
+
+/-- [fictionet_core::piece::{impl core::clone::Clone for fictionet_core::piece::Piece<B>}::clone]:
+    Source: 'core/src/piece.rs', lines 6:9-6:14
+    Visibility: public -/
+def piece.Piece.Insts.CoreCloneClone.clone
+  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : piece.Piece B)
+  :
+  Result (piece.Piece B)
+  := do
+  let t ← corecloneCloneInst.clone self.bytes
+  let i ← lift (core.clone.impls.CloneUsize.clone self.start)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.end)
+  ok { bytes := t, start := i, «end» := i1 }
+
+/-- Trait implementation: [fictionet_core::piece::{impl core::clone::Clone for fictionet_core::piece::Piece<B>}]
+    Source: 'core/src/piece.rs', lines 6:9-6:14 -/
+@[reducible]
+def piece.Piece.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
+  core.clone.Clone B) : core.clone.Clone (piece.Piece B) := {
+  clone := piece.Piece.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}::fmt]:
+    Source: 'core/src/piece.rs', lines 6:16-6:21
+    Visibility: public -/
+def piece.Piece.Insts.CoreFmtDebug.fmt
+  {B : Type _} (corefmtDebugInst : core.fmt.Debug B) (self : piece.Piece B)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.bytes
+  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.start
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.end
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Piece") (toStr
+    "bytes") dyn (toStr "start") dyn1 (toStr "end") dyn2
+
+/-- Trait implementation: [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}]
+    Source: 'core/src/piece.rs', lines 6:16-6:21 -/
+@[reducible]
+def piece.Piece.Insts.CoreFmtDebug {B : Type _} (corefmtDebugInst :
+  core.fmt.Debug B) : core.fmt.Debug (piece.Piece B) := {
+  fmt := piece.Piece.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::new]:
+    Source: 'core/src/piece.rs', lines 15:4-22:5
+    Visibility: public -/
+def piece.Piece.new
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (bytes : B) :
+  Result (piece.Piece B)
+  := do
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
+  let «end» := Slice.len s
+  ok { bytes, start := 0#usize, «end» }
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::len]:
+    Source: 'core/src/piece.rs', lines 25:4-27:5
+    Visibility: public -/
+def piece.Piece.len
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result Std.Usize
+  := do
+  ok (core.num.Usize.saturating_sub self.end self.start)
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::is_empty]:
+    Source: 'core/src/piece.rs', lines 30:4-32:5
+    Visibility: public -/
+def piece.Piece.is_empty
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result Bool
+  := do
+  ok (self.start >= self.end)
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::start]:
+    Source: 'core/src/piece.rs', lines 35:4-37:5
+    Visibility: public -/
+def piece.Piece.impl.start
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result Std.Usize
+  := do
+  ok self.start
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::buffer]:
+    Source: 'core/src/piece.rs', lines 40:4-42:5
+    Visibility: public -/
+def piece.Piece.buffer
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result B
+  := do
+  ok self.bytes
+
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::truncate]:
+    Source: 'core/src/piece.rs', lines 45:4-49:5
+    Visibility: public -/
+def piece.Piece.truncate
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) (len : Std.Usize) :
+  Result (piece.Piece B)
+  := do
+  let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst self
+  if len < i
+  then
+    let i1 ← lift (core.num.Usize.saturating_add self.start len)
+    ok { self with «end» := i1 }
+  else ok self
+
+/-- [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}::as_ref]:
+    Source: 'core/src/piece.rs', lines 53:4-58:5
+    Visibility: public -/
+def piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result (Slice Std.U8)
+  := do
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.bytes
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
+      { start := self.start, «end» := self.end }
+  match o with
+  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
+  | some bytes => ok bytes
+
+/-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}]
+    Source: 'core/src/piece.rs', lines 52:0-59:1 -/
+@[reducible]
+def piece.Piece.Insts.CoreConvertAsRefSliceU8 {B : Type _}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
+  core.convert.AsRef (piece.Piece B) (Slice Std.U8) := {
+  as_ref := piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+    coreconvertAsRefBSliceU8Inst
+}
+
+/-- [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}::as_mut]:
+    Source: 'core/src/piece.rs', lines 62:4-70:5
+    Visibility: public -/
+def piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : piece.Piece B) :
+  Result ((Slice Std.U8) × (Slice Std.U8 → piece.Piece B))
+  := do
+  let (bytes, as_mut_back) ← coreconvertAsMutBSliceU8Inst.as_mut self.bytes
+  let (start, «end») ←
+    if self.start <= self.end
+    then
+      let i := Slice.len bytes
+      if self.end <= i
+      then ok (self.start, self.end)
+      else ok (0#usize, 0#usize)
+    else ok (0#usize, 0#usize)
+  let (s, index_mut_back) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+      { start, «end» }
+  let back :=
+    fun s1 =>
+      let bytes1 := index_mut_back s1
+      let t := as_mut_back bytes1
+      { self with bytes := t }
+  ok (s, back)
+
+/-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}]
+    Source: 'core/src/piece.rs', lines 61:0-71:1 -/
+@[reducible]
+def piece.Piece.Insts.CoreConvertAsMutSliceU8 {B : Type _}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) :
+  core.convert.AsMut (piece.Piece B) (Slice Std.U8) := {
+  as_mut := piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+}
+
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::skip]:
+    Source: 'core/src/piece.rs', lines 87:4-89:5
+    Visibility: public -/
+def piece.Piece.Insts.Fictionet_coreSourceU8.skip
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) (n : Std.Usize) :
+  Result (piece.Piece B)
+  := do
+  let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst self
+  let i1 ← lift (core.cmp.impls.OrdUsize.min n i)
+  let i2 ← lift (core.num.Usize.saturating_add self.start i1)
+  ok { self with start := i2 }
+
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::ready]:
+    Source: 'core/src/piece.rs', lines 83:4-85:5
+    Visibility: public -/
+def piece.Piece.Insts.Fictionet_coreSourceU8.ready
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result (Slice Std.U8)
+  := do
+  piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref coreconvertAsRefBSliceU8Inst
+    self
+
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
+    Source: 'core/src/piece.rs', lines 74:4-81:5
+    Visibility: public -/
+def piece.Piece.Insts.Fictionet_coreSourceU8.next
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result ((Option Std.U8) × (piece.Piece B))
+  := do
+  let b ← piece.Piece.is_empty coreconvertAsRefBSliceU8Inst self
+  if b
+  then ok (none, self)
+  else
+    let s ← coreconvertAsRefBSliceU8Inst.as_ref self.bytes
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+        self.start
+    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let o1 ← lift (Usize.checked_add self.start 1#usize)
+      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        ok (some val, { self with start := val1 })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let o2 ←
+          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+            Std.U8 residual
+        ok (o2, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let o1 ←
+        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+          Std.U8 residual
+      ok (o1, self)
+
+/-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
+    Source: 'core/src/piece.rs', lines 73:0-90:1 -/
+@[reducible]
+def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) : Source
+  (piece.Piece B) Std.U8 := {
+  next := piece.Piece.Insts.Fictionet_coreSourceU8.next
+    coreconvertAsRefBSliceU8Inst
+  ready := piece.Piece.Insts.Fictionet_coreSourceU8.ready
+    coreconvertAsRefBSliceU8Inst
+  skip := piece.Piece.Insts.Fictionet_coreSourceU8.skip
+    coreconvertAsRefBSliceU8Inst
+}
+
+/-- [fictionet_core::piece::take]:
+    Source: 'core/src/piece.rs', lines 94:0-108:1
+    Visibility: public -/
+def piece.take
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (corecloneCloneInst : core.clone.Clone B)
+  (held : Option (piece.Piece B)) (n : Std.Usize) :
+  Result ((Option (piece.Piece B)) × (Option (piece.Piece B)))
+  := do
+  let (o, held1) := core.option.Option.take held
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst val
+    if n >= i
+    then ok (some val, held1)
+    else
+      let «end» ← lift (core.num.Usize.saturating_add val.start n)
+      let t ← corecloneCloneInst.clone val.bytes
+      ok (some { val with bytes := t, «end» }, some
+        { val with start := «end» })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let o1 ←
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        (piece.Piece B) residual
+    ok (o1, held1)
 
 /-- Trait declaration: [fictionet_core::timers::Timers]
     Source: 'core/src/timers.rs', lines 15:0-28:1

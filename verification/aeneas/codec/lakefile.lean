@@ -8,10 +8,6 @@ package codecProofs where
 
 lean_lib FictionetCodec
 
-lean_lib CodecLayouts
-
 @[default_target] lean_lib Proofs
-
-@[default_target] lean_lib LayoutProofs
 
 @[default_target] lean_lib Driver
