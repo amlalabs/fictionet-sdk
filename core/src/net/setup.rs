@@ -3,8 +3,9 @@
 //! once the network is made from it.
 
 use super::header::{Address, Prefix};
-use crate::table::{Fold, first_in, fold_in};
-use crate::{Matches, Time};
+use super::lookup::Routing;
+use super::timeline::{Phase, Windows};
+use crate::Time;
 use alloc::vec::Vec;
 
 /// A host's link: the delay a packet spends on it, and how many packets it
@@ -12,7 +13,7 @@ use alloc::vec::Vec;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link {
     pub delay: u64,
-    pub holds: usize,
+    pub holds: u64,
 }
 
 /// What a window does to packets from one port to another.
@@ -37,21 +38,6 @@ pub struct Window {
     pub effect: Condition,
 }
 
-/// A prefix and the port it sends packets to.
-#[derive(Clone, Copy)]
-struct Route {
-    prefix: Prefix,
-    port: usize,
-}
-
-/// A window and its pair: the first window added with the same two ports.
-/// Packets a window holds between those ports are counted by pair.
-#[derive(Clone, Copy)]
-pub(super) struct Rule {
-    pub(super) window: Window,
-    pub(super) pair: usize,
-}
-
 /// Links, routes, gateways and windows, each kept in the order it was
 /// added. A port is the position of its link. Routes, gateways and windows
 /// name only ports already attached, so every configuration is valid.
@@ -59,86 +45,13 @@ pub struct Config {
     links: Vec<Link>,
     /// Whether each port leads outside the world.
     gateways: Vec<bool>,
-    routes: Vec<Route>,
-    rules: Vec<Rule>,
+    routing: Routing,
+    windows: Windows,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// The windows that apply now to packets from one port to another.
-struct Applies {
-    now: Time,
-    from: usize,
-    to: usize,
-}
-
-impl Matches<Rule> for Applies {
-    fn matches(&self, rule: &Rule) -> bool {
-        let window = &rule.window;
-        if window.from != self.from {
-            return false;
-        }
-        if window.to != self.to {
-            return false;
-        }
-        if self.now.0 < window.start.0 {
-            return false;
-        }
-        match window.stop {
-            Some(stop) => self.now.0 < stop.0,
-            None => true,
-        }
-    }
-}
-
-/// The windows between two ports, whenever they apply.
-struct Between {
-    from: usize,
-    to: usize,
-}
-
-impl Matches<Rule> for Between {
-    fn matches(&self, rule: &Rule) -> bool {
-        rule.window.from == self.from && rule.window.to == self.to
-    }
-}
-
-/// The route to `wanted` with the longest prefix, the first added among
-/// equals.
-struct Longest {
-    wanted: Address,
-}
-
-impl Fold<Route, (), Option<Route>> for Longest {
-    fn row(&self, best: Option<Route>, route: &Route, _: &()) -> Option<Route> {
-        if !route.prefix.covers(self.wanted) {
-            return best;
-        }
-        match best {
-            Some(previous) => {
-                if previous.prefix.length < route.prefix.length {
-                    Some(*route)
-                } else {
-                    best
-                }
-            }
-            None => Some(*route),
-        }
-    }
-}
-
-/// The first start or stop of any window after `now`.
-struct Edge {
-    now: Time,
-}
-
-impl Fold<Rule, (), Option<Time>> for Edge {
-    fn row(&self, best: Option<Time>, rule: &Rule, _: &()) -> Option<Time> {
-        after(&rule.window, self.now, best)
     }
 }
 
@@ -148,8 +61,8 @@ impl Config {
         Self {
             links: Vec::new(),
             gateways: Vec::new(),
-            routes: Vec::new(),
-            rules: Vec::new(),
+            routing: Routing::new(),
+            windows: Windows::new(),
         }
     }
 
@@ -168,7 +81,7 @@ impl Config {
         if !self.attached(port) {
             return false;
         }
-        self.routes.push(Route { prefix, port });
+        self.routing.add(prefix, port);
         true
     }
 
@@ -199,15 +112,7 @@ impl Config {
                 return false;
             }
         }
-        let between = Between {
-            from: window.from,
-            to: window.to,
-        };
-        let pair = match first_in(&self.rules, &between) {
-            Some(first) => first,
-            None => self.rules.len(),
-        };
-        self.rules.push(Rule { window, pair });
+        self.windows.add(window);
         true
     }
 
@@ -241,69 +146,27 @@ impl Config {
 
     /// The port the routes send `wanted` to.
     pub(super) fn port_for(&self, wanted: Address) -> Option<usize> {
-        match fold_in(&self.routes, &Longest { wanted }, None) {
-            Some(route) => Some(route.port),
-            None => None,
-        }
+        self.routing.port_for(wanted)
     }
 
-    /// The window that decides now for packets from `from` to `to`: the
-    /// first added of those that apply. With none, the link is open.
-    pub(super) fn deciding(&self, now: Time, from: usize, to: usize) -> Option<Rule> {
-        match first_in(&self.rules, &Applies { now, from, to }) {
-            Some(at) => Some(self.rules[at]),
-            None => None,
-        }
+    /// How many pairs of ports have windows between them.
+    pub(super) fn pairs(&self) -> usize {
+        self.windows.pairs()
     }
 
-    /// What the windows do now to packets from `from` to `to`.
-    pub(super) fn condition(&self, now: Time, from: usize, to: usize) -> Condition {
-        match self.deciding(now, from, to) {
-            Some(rule) => rule.window.effect,
-            None => Condition::Open(0),
-        }
+    /// The pair of windows from `from` to `to`, if any window is between
+    /// them. With none, the link between them is always open.
+    pub(super) fn pair(&self, from: usize, to: usize) -> Option<usize> {
+        self.windows.pair(from, to)
     }
 
-    /// The first start or stop of any window after `now`: until then, every
-    /// condition stays as it is now.
-    pub(super) fn edge(&self, now: Time) -> Option<Time> {
-        fold_in(&self.rules, &Edge { now }, None)
+    /// The port packets of `pair` go to.
+    pub(super) fn target(&self, pair: usize) -> usize {
+        self.windows.target(pair)
     }
 
-    pub(super) fn rules(&self) -> &[Rule] {
-        &self.rules
-    }
-}
-
-/// The earlier of `best` and the first start or stop of `window` after
-/// `now`.
-pub(super) fn after(window: &Window, now: Time, best: Option<Time>) -> Option<Time> {
-    let mut found = best;
-    if now.0 < window.start.0 {
-        found = sooner(found, window.start);
-    }
-    match window.stop {
-        Some(stop) => {
-            if now.0 < stop.0 {
-                sooner(found, stop)
-            } else {
-                found
-            }
-        }
-        None => found,
-    }
-}
-
-/// The earlier of `best` and `at`; `None` is never.
-fn sooner(best: Option<Time>, at: Time) -> Option<Time> {
-    match best {
-        Some(earlier) => {
-            if earlier.0 <= at.0 {
-                best
-            } else {
-                Some(at)
-            }
-        }
-        None => Some(at),
+    /// What the windows of `pair` do at `now`, and until when.
+    pub(super) fn phase(&self, pair: usize, now: Time) -> Phase {
+        self.windows.phase(pair, now)
     }
 }

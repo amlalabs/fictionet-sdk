@@ -4,9 +4,15 @@ open Lake DSL
 require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
+require protoModbusSpec from "spec"
+require codecMeaning from "../../../codec/verification/meaning"
 
 package protoModbus where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoModbus
+
+@[default_target] lean_lib ModbusHeader
+
+@[default_target] lean_lib ModbusFrame
