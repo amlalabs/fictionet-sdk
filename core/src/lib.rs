@@ -10,6 +10,7 @@ pub mod net;
 mod piece;
 mod queue;
 pub mod serial;
+mod sorted;
 mod stack;
 mod table;
 mod timers;
