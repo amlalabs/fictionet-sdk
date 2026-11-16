@@ -1,6 +1,9 @@
 import Lake
 open Lake DSL
 
-package udpProofs
+require protoUdpSpec from "../../../protocols/udp/verification/spec"
 
-@[default_target] lean_lib Spec
+package udpProofs where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+
+@[default_target] lean_lib UdpEngineSpec
