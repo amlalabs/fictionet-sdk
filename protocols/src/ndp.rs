@@ -824,22 +824,18 @@ fn check_reserved(
     let start = at.checked_sub(header_length).ok_or(Error::Length)?;
     let end = start.checked_add(size).ok_or(Error::Length)?;
     let encoded = options.get(start..end).ok_or(Error::Length)?;
-    let reserved = match option {
+    let zero = match option {
         NdOption::PrefixInformation(_) => {
             if encoded.get(3).ok_or(Error::Cut)? & 0x3f != 0 {
                 return Err(Error::Reserved);
             }
-            encoded.get(12..16).ok_or(Error::Cut)?
+            encoded.get(12..16).ok_or(Error::Cut)? == [0; 4]
         }
-        NdOption::RedirectedHeader(_) => encoded.get(2..8).ok_or(Error::Cut)?,
-        NdOption::Mtu(_) => encoded.get(2..4).ok_or(Error::Cut)?,
-        _ => &[],
+        NdOption::RedirectedHeader(_) => encoded.get(2..8).ok_or(Error::Cut)? == [0; 6],
+        NdOption::Mtu(_) => encoded.get(2..4).ok_or(Error::Cut)? == [0; 2],
+        _ => true,
     };
-    if reserved.iter().any(|byte| *byte != 0) {
-        Err(Error::Reserved)
-    } else {
-        Ok(())
-    }
+    if zero { Ok(()) } else { Err(Error::Reserved) }
 }
 
 /// A whole message encoder, borrowing its encoded options. Options may be

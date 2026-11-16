@@ -18,6 +18,7 @@
 //! bytes with the codec's incremental Internet checksum.
 
 use fictionet_codec::emit::{PutArray, PutBytes};
+use fictionet_codec::layout::span_at;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
@@ -299,7 +300,8 @@ impl Parse for HeaderParser {
                 width: 4,
             },
         );
-        let reserved = match offset.of(place.input).and_then(|bytes| bytes.first()) {
+        let reserved = place.input.get(offset.start).copied();
+        let reserved = match reserved {
             Some(byte) => Value::Bits {
                 value: u64::from(byte & 15),
                 below: 0,
@@ -308,21 +310,26 @@ impl Parse for HeaderParser {
             None => Value::Missing,
         };
         view.field(Name::Is("reserved"), offset, reserved);
-        for (name, from, to, value) in [
-            ("flags", 13, 14, u128::from(found.flags)),
-            ("window", 14, 16, u128::from(found.window)),
-            ("checksum", 16, 18, u128::from(found.checksum)),
-            ("urgent_pointer", 18, 20, u128::from(found.urgent_pointer)),
-        ] {
-            view.field(
-                Name::Is(name),
-                Span {
-                    start: start.saturating_add(from),
-                    end: start.saturating_add(to),
-                },
-                Value::Number(value),
-            );
-        }
+        view.field(
+            Name::Is("flags"),
+            span_at(start.saturating_add(13), 1),
+            Value::Number(u128::from(found.flags)),
+        );
+        view.field(
+            Name::Is("window"),
+            span_at(start.saturating_add(14), 2),
+            Value::Number(u128::from(found.window)),
+        );
+        view.field(
+            Name::Is("checksum"),
+            span_at(start.saturating_add(16), 2),
+            Value::Number(u128::from(found.checksum)),
+        );
+        view.field(
+            Name::Is("urgent_pointer"),
+            span_at(start.saturating_add(18), 2),
+            Value::Number(u128::from(found.urgent_pointer)),
+        );
         let options = Span {
             start: start.saturating_add(HEADER_LEN),
             end: place.at.end,
@@ -650,52 +657,48 @@ impl Parse for Options {
 impl TcpOption {
     fn show<V: View>(&self, place: Place<'_>, view: &mut V) {
         let start = place.at.start;
-        let span = |from: usize, to: usize| Span {
-            start: start.saturating_add(from),
-            end: start.saturating_add(to),
-        };
-        let kind = match self {
+        let kind = match *self {
             Self::End => 0,
             Self::Nop => 1,
             Self::MaximumSegmentSize(_) => 2,
             Self::WindowScale(_) => 3,
             Self::Timestamp { .. } => 8,
-            Self::Other { kind, .. } => *kind,
+            Self::Other { kind, .. } => kind,
         };
         view.open(Name::Is("option"), place.at);
         view.field(
             Name::Is("kind"),
-            span(0, 1),
+            span_at(start, 1),
             Value::Number(u128::from(kind)),
         );
         if !matches!(self, Self::End | Self::Nop) {
             view.field(
                 Name::Is("length"),
-                span(1, 2),
+                span_at(start.saturating_add(1), 1),
                 Value::Number(place.at.len() as u128),
             );
         }
-        match self {
+        match *self {
             Self::MaximumSegmentSize(value) => view.field(
                 Name::Is("maximum_segment_size"),
-                span(2, 4),
-                Value::Number(u128::from(*value)),
+                span_at(start.saturating_add(2), 2),
+                Value::Number(u128::from(value)),
             ),
             Self::WindowScale(value) => view.field(
                 Name::Is("window_scale"),
-                span(2, 3),
-                Value::Number(u128::from(*value)),
+                span_at(start.saturating_add(2), 1),
+                Value::Number(u128::from(value)),
             ),
             Self::Timestamp { value, echo } => {
                 view.field(
                     Name::Is("timestamp"),
-                    span(2, 6),
-                    Value::Number(u128::from(*value)),
+                    span_at(start.saturating_add(2), 4),
+                    Value::Number(u128::from(value)),
                 );
                 view.field(
                     Name::Is("echo"),
-                    span(6, 10),
-                    Value::Number(u128::from(*echo)),
+                    span_at(start.saturating_add(6), 4),
+                    Value::Number(u128::from(echo)),
                 );
             }
             Self::Other { .. } => {
@@ -703,7 +706,10 @@ impl TcpOption {
                     start: start.saturating_add(2),
                     end: place.at.end,
                 };
-                view.field(Name::Is("data"), data, place.bytes(data));
+                match data.of(place.input) {
+                    Some(bytes) => view.field(Name::Is("data"), data, Value::Bytes(bytes)),
+                    None => view.field(Name::Is("data"), data, Value::Missing),
+                }
             }
             Self::End | Self::Nop => {}
         }

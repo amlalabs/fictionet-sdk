@@ -26,6 +26,16 @@ pub const MAX_PEM_LABEL: usize = 64;
 pub const PEM_CERTIFICATE: &str = "CERTIFICATE";
 pub const PEM_CRL: &str = "X509 CRL";
 
+const ED25519_BYTES: [u8; 3] = [0x2b, 0x65, 0x70];
+
+const ECDSA_WITH_SHA256_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+
+const ECDSA_WITH_SHA384_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
+
+const EC_PUBLIC_KEY_BYTES: [u8; 7] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+
+const SUBJECT_ALT_NAME_BYTES: [u8; 3] = [0x55, 0x1d, 0x11];
+
 /// Object identifiers, as content octets.
 pub mod oid {
     pub const COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];
@@ -43,7 +53,7 @@ pub mod oid {
     pub const EMAIL_ADDRESS: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x01];
     pub const SUBJECT_KEY_IDENTIFIER: &[u8] = &[0x55, 0x1d, 0x0e];
     pub const KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x0f];
-    pub const SUBJECT_ALT_NAME: &[u8] = &[0x55, 0x1d, 0x11];
+    pub const SUBJECT_ALT_NAME: &[u8] = &super::SUBJECT_ALT_NAME_BYTES;
     pub const ISSUER_ALT_NAME: &[u8] = &[0x55, 0x1d, 0x12];
     pub const BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x13];
     pub const CRL_NUMBER: &[u8] = &[0x55, 0x1d, 0x14];
@@ -63,12 +73,12 @@ pub mod oid {
     pub const CA_ISSUERS: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02];
     pub const RSA_ENCRYPTION: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
     pub const SHA256_WITH_RSA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b];
-    pub const EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+    pub const EC_PUBLIC_KEY: &[u8] = &super::EC_PUBLIC_KEY_BYTES;
     pub const PRIME256V1: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
     pub const SECP384R1: &[u8] = &[0x2b, 0x81, 0x04, 0x00, 0x22];
-    pub const ECDSA_WITH_SHA256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
-    pub const ECDSA_WITH_SHA384: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
-    pub const ED25519: &[u8] = &[0x2b, 0x65, 0x70];
+    pub const ECDSA_WITH_SHA256: &[u8] = &super::ECDSA_WITH_SHA256_BYTES;
+    pub const ECDSA_WITH_SHA384: &[u8] = &super::ECDSA_WITH_SHA384_BYTES;
+    pub const ED25519: &[u8] = &super::ED25519_BYTES;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,7 +158,7 @@ pub enum Kind {
 }
 
 /// Positions of schema nodes and fields, relative to the message start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Copy)]
 pub enum Event {
     Open {
         kind: Kind,
@@ -167,6 +177,113 @@ pub enum Event {
         fields: [Span; 10],
     },
 }
+impl core::fmt::Debug for Event {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        debug_event(*self, out)
+    }
+}
+fn debug_event(event: Event, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    match event {
+        Event::Open {
+            kind,
+            name,
+            header,
+            span,
+        } => {
+            out.write_str("Open { kind: ")?;
+            core::fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", name: ")?;
+            <str as core::fmt::Debug>::fmt(name, out)?;
+            out.write_str(", header: ")?;
+            core::fmt::Debug::fmt(&header, out)?;
+            out.write_str(", span: ")?;
+            core::fmt::Debug::fmt(&span, out)?;
+            out.write_str(" }")
+        }
+        Event::Contents { kind, span } => {
+            out.write_str("Contents { kind: ")?;
+            core::fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", span: ")?;
+            core::fmt::Debug::fmt(&span, out)?;
+            out.write_str(" }")
+        }
+        Event::Close {
+            kind,
+            tag,
+            span,
+            fields,
+        } => {
+            out.write_str("Close { kind: ")?;
+            core::fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", tag: ")?;
+            core::fmt::Debug::fmt(&tag, out)?;
+            out.write_str(", span: ")?;
+            core::fmt::Debug::fmt(&span, out)?;
+            out.write_str(", fields: ")?;
+            core::fmt::Debug::fmt(&fields, out)?;
+            out.write_str(" }")
+        }
+    }
+}
+impl Clone for Event {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl PartialEq for Event {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (
+                Self::Open {
+                    kind,
+                    name,
+                    header,
+                    span,
+                },
+                Self::Open {
+                    kind: other_kind,
+                    name: other_name,
+                    header: other_header,
+                    span: other_span,
+                },
+            ) => {
+                kind == other_kind
+                    && <str as PartialEq>::eq(name, other_name)
+                    && header == other_header
+                    && span == other_span
+            }
+            (
+                Self::Contents { kind, span },
+                Self::Contents {
+                    kind: other_kind,
+                    span: other_span,
+                },
+            ) => kind == other_kind && span == other_span,
+            (
+                Self::Close {
+                    kind,
+                    tag,
+                    span,
+                    fields,
+                },
+                Self::Close {
+                    kind: other_kind,
+                    tag: other_tag,
+                    span: other_span,
+                    fields: other_fields,
+                },
+            ) => {
+                kind == other_kind
+                    && tag == other_tag
+                    && span == other_span
+                    && fields == other_fields
+            }
+            _ => false,
+        }
+    }
+}
+impl Eq for Event {}
+
 macro_rules! message {
     ($name:ident, $tag:expr, $($field:ident : $slot:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,10 +295,13 @@ macro_rules! message {
                     Some(Self { $($field: *fields.get($slot)?),+ }), _ => None }
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
-                let mut parts = [&[][..]; 10]; let mut count = 0usize;
-                $( *parts.get_mut(count).ok_or(Error::Limit)? = self.$field.of(source).ok_or(Error::Shape)?;
-                   count = count.checked_add(1).ok_or(Error::Limit)?; )+
-                Put::new(Kind::$name, $tag, parts, count)
+                let mut parts = [Span::EMPTY; 10]; let mut count = 0usize;
+                $(
+                    let Some(part) = parts.get_mut(count) else { return Err(Error::Limit); };
+                    *part = self.$field;
+                    count = count.checked_add(1).ok_or(Error::Limit)?;
+                )+
+                Put::new(Kind::$name, $tag, source, parts, count)
             }
         }
     };
@@ -290,10 +410,12 @@ macro_rules! choice {
                 }
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
-                let mut parts = [&[][..]; 10];
-                *parts.first_mut().ok_or(Error::Shape)? =
-                    self.contents.of(source).ok_or(Error::Shape)?;
-                Put::new(Kind::$name, self.tag, parts, 1)
+                let mut parts = [Span::EMPTY; 10];
+                let Some(part) = parts.first_mut() else {
+                    return Err(Error::Shape);
+                };
+                *part = self.contents;
+                Put::new(Kind::$name, self.tag, source, parts, 1)
             }
         }
     };
@@ -308,184 +430,8 @@ impl SM<Tag> for Frame {
             return None;
         }
         let tag = inputs.next()?;
-        self.out = Some((|| {
-            use Kind::*;
-            let seq = Tag::SEQUENCE;
-            let context = |n| Tag::context(n).as_constructed();
-            let field = |slot: usize, kind: Kind, required: Option<Tag>| {
-                if required.is_some_and(|t| t != tag) || !accepts(kind, tag, required.is_some()) {
-                    return Err(Error::Shape);
-                }
-                Ok((kind, slot))
-            };
-            let (kind, slot) = match self.kind {
-                Certificate | Crl => match self.next {
-                    0 => field(
-                        0,
-                        if self.kind == Certificate {
-                            TbsCertificate
-                        } else {
-                            TbsCertList
-                        },
-                        Some(seq),
-                    ),
-                    1 => field(1, AlgorithmIdentifier, Some(seq)),
-                    2 => field(2, Bits, Some(Tag::BIT_STRING)),
-                    _ => Err(Error::Shape),
-                },
-                TbsCertificate => match self.next {
-                    0 if tag == context(0) => field(0, ExplicitVersion, Some(context(0))),
-                    0 | 1 => field(1, Integer, Some(Tag::INTEGER)),
-                    2 => field(2, AlgorithmIdentifier, Some(seq)),
-                    3 => field(3, Name, Some(seq)),
-                    4 => field(4, Validity, Some(seq)),
-                    5 => field(5, Name, Some(seq)),
-                    6 => field(6, PublicKeyInfo, Some(seq)),
-                    7 if tag == Tag::context(1) && self.flags & 3 != 0 => field(7, Bits, Some(tag)),
-                    7 | 8 if tag == Tag::context(2) && self.flags & 3 != 0 => {
-                        field(8, Bits, Some(tag))
-                    }
-                    7..=9 if tag == context(3) && self.flags & 3 == 2 => {
-                        field(9, CertificateExtensions, Some(tag))
-                    }
-                    _ => Err(Error::Version),
-                },
-                TbsCertList => match self.next {
-                    0 if tag == Tag::INTEGER => field(0, Version, Some(tag)),
-                    0 | 1 => field(1, AlgorithmIdentifier, Some(seq)),
-                    2 => field(2, Name, Some(seq)),
-                    3 => field(3, Time, None),
-                    4 if is_time(tag) => field(4, Time, None),
-                    4 | 5 if tag == seq => field(5, Revoked, Some(seq)),
-                    4..=6 if tag == context(0) && self.flags & 3 == 1 => {
-                        field(6, CrlExtensions, Some(tag))
-                    }
-                    _ => Err(Error::Version),
-                },
-                RevokedCertificate => match self.next {
-                    0 => field(0, Integer, Some(Tag::INTEGER)),
-                    1 => field(1, Time, None),
-                    2 => field(2, Extensions, Some(seq)),
-                    _ => Err(Error::Shape),
-                },
-                AlgorithmIdentifier => match self.next {
-                    0 => field(0, Oid, Some(Tag::OID)),
-                    1 if self.flags == 0 => field(1, Raw, None),
-                    1 if self.flags == 2 => field(1, Oid, Some(Tag::OID)),
-                    _ => Err(Error::Value),
-                },
-                PublicKeyInfo => match self.next {
-                    0 => field(0, AlgorithmIdentifier, Some(seq)),
-                    1 => field(1, Bits, Some(Tag::BIT_STRING)),
-                    _ => Err(Error::Shape),
-                },
-                Attribute | AccessDescription => match self.next {
-                    0 => field(0, Oid, Some(Tag::OID)),
-                    1 => field(
-                        1,
-                        if self.kind == Attribute {
-                            Value
-                        } else {
-                            GeneralName
-                        },
-                        None,
-                    ),
-                    _ => Err(Error::Shape),
-                },
-                Validity if self.next < 2 => field(self.next, Time, None),
-                Extension => match self.next {
-                    0 => field(0, Oid, Some(Tag::OID)),
-                    1 if tag == Tag::BOOLEAN => field(1, Boolean, Some(tag)),
-                    1 | 2 => field(2, Octets, Some(Tag::OCTET_STRING)),
-                    _ => Err(Error::Shape),
-                },
-                BasicConstraints => match self.next {
-                    0 if tag == Tag::BOOLEAN => field(0, Boolean, Some(tag)),
-                    0 | 1 if self.flags & 1 != 0 => field(1, Integer, Some(Tag::INTEGER)),
-                    _ => Err(Error::Value),
-                },
-                AuthorityKeyIdentifier => {
-                    let slot = match tag {
-                        t if t == Tag::context(0) => 0,
-                        t if t == context(1) => 1,
-                        t if t == Tag::context(2) => 2,
-                        _ => return Err(Error::Shape),
-                    };
-                    if slot < self.next {
-                        return Err(Error::Shape);
-                    }
-                    field(
-                        slot,
-                        match slot {
-                            0 => Octets,
-                            1 => GeneralNames,
-                            _ => Integer,
-                        },
-                        Some(tag),
-                    )
-                }
-                DistributionPoint => {
-                    let slot = match tag {
-                        t if t == context(0) => 0,
-                        t if t == Tag::context(1) => 1,
-                        t if t == context(2) => 2,
-                        _ => return Err(Error::Shape),
-                    };
-                    if slot < self.next {
-                        return Err(Error::Shape);
-                    }
-                    field(
-                        slot,
-                        match slot {
-                            0 => DistributionPointName,
-                            1 => ReasonFlags,
-                            _ => GeneralNames,
-                        },
-                        Some(tag),
-                    )
-                }
-                DistributionPointName if self.next == 0 => match tag {
-                    t if t == context(0) => field(0, GeneralNames, Some(t)),
-                    t if t == context(1) => field(0, RelativeName, Some(t)),
-                    _ => Err(Error::Shape),
-                },
-                GeneralName if self.tag == context(0) => match self.next {
-                    0 => field(0, Oid, Some(Tag::OID)),
-                    1 => field(1, OtherValue, Some(context(0))),
-                    _ => Err(Error::Shape),
-                },
-                GeneralName if self.tag == context(4) && self.next == 0 => {
-                    field(0, Name, Some(seq))
-                }
-                CertificateExtensions | CrlExtensions if self.next == 0 => {
-                    field(0, Extensions, Some(seq))
-                }
-                ExplicitVersion if self.next == 0 => field(0, Version, Some(Tag::INTEGER)),
-                OtherValue if self.next == 0 => field(0, Value, None),
-                Name => self.item(tag, Rdn, Some(Tag::SET), MAX_RDNS),
-                Rdn | RelativeName => self.item(tag, Attribute, Some(seq), MAX_RDN_ATTRIBUTES),
-                Extensions => self.item(tag, Extension, Some(seq), MAX_EXTENSIONS),
-                ExtendedKeyUsage => self.item(tag, Oid, Some(Tag::OID), MAX_KEY_PURPOSES),
-                SubjectAltName | IssuerAltName | GeneralNames => {
-                    self.item(tag, GeneralName, None, MAX_GENERAL_NAMES)
-                }
-                CrlDistributionPoints => {
-                    self.item(tag, DistributionPoint, Some(seq), MAX_DISTRIBUTION_POINTS)
-                }
-                AuthorityInfoAccess => {
-                    self.item(tag, AccessDescription, Some(seq), MAX_ACCESS_DESCRIPTIONS)
-                }
-                Revoked => self.item(tag, RevokedCertificate, Some(seq), MAX_REVOKED),
-                Raw | Value => self.item(tag, Raw, None, asn1::MAX_INPUT),
-                GeneralName if matches!(self.tag.number, 3 | 5) => {
-                    self.item(tag, Raw, None, asn1::MAX_INPUT)
-                }
-                _ => Err(Error::Shape),
-            }?;
-            self.next = slot.checked_add(1).ok_or(Error::Limit)?;
-            self.count = self.count.checked_add(1).ok_or(Error::Limit)?;
-            Ok((kind, slot))
-        })());
+        let result = self.field(tag);
+        self.out = Some(result);
         Some(now)
     }
 }
@@ -1277,7 +1223,8 @@ pub struct Get {
     frames: [Frame; asn1::MAX_DEPTH + 1],
     depth: usize,
     done: bool,
-    out: Option<Result<Fed<Event>, Error>>,
+    out: Option<Result<Fed<asn1::Event>, Error>>,
+    byte: Option<u8>,
     algorithms: [Span; 2],
     ids: [Span; MAX_EXTENSIONS],
     id_count: usize,
@@ -1297,6 +1244,89 @@ pub struct Get {
     year: u32,
 }
 impl Get {
+    fn show_event<V: View>(&self, event: Event, place: Place<'_>, view: &mut V) {
+        match event {
+            Event::Open {
+                name, header, span, ..
+            } => {
+                let at = place.span(span);
+                let end = if let Length::Definite(n) = header.length {
+                    at.end.saturating_add(n)
+                } else {
+                    place.at.end
+                };
+                view.open(
+                    ViewName::Is(name),
+                    Span {
+                        start: at.start,
+                        end,
+                    },
+                );
+                view.field(ViewName::Is("header"), at, place.bytes(at));
+            }
+            Event::Contents { kind, span } => {
+                let at = place.span(span);
+                let tag = match self.depth.checked_sub(1) {
+                    Some(index) => self.frames.get(index).map(|frame| frame.tag),
+                    None => None,
+                };
+                let text = kind == Kind::Time
+                    || kind == Kind::GeneralName
+                        && tag.is_some_and(|t| matches!(t.number, 1 | 2 | 6))
+                    || tag.is_some_and(|t| {
+                        matches!(
+                            t,
+                            Tag::UTF8_STRING
+                                | Tag::PRINTABLE_STRING
+                                | Tag::IA5_STRING
+                                | Tag::NUMERIC_STRING
+                        )
+                    });
+                if text {
+                    match at.of(place.input) {
+                        Some(bytes) => {
+                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes))
+                        }
+                        None => view.field(ViewName::Is("contents"), at, ViewValue::Missing),
+                    }
+                } else {
+                    view.field(ViewName::Is("contents"), at, place.bytes(at));
+                }
+            }
+            Event::Close { .. } => view.close(),
+        }
+    }
+
+    fn check_part(
+        &mut self,
+        source: &[u8],
+        span: Span,
+        held: &impl Fn(usize) -> Option<u8>,
+    ) -> Result<(), Error> {
+        let Some(part) = span.of(source) else {
+            return Err(Error::Shape);
+        };
+        let mut piece = Piece::new(part);
+        let mut stopped = false;
+        let mut result = Ok(());
+        while !stopped && result.is_ok() {
+            if self.done {
+                if !piece.is_empty() {
+                    result = Err(Error::Shape);
+                }
+                stopped = true;
+            } else {
+                let progress = self.step(Now(0), &mut piece).is_some();
+                match self.next() {
+                    Some(Ok(_)) => result = self.check_with(held),
+                    Some(Err(error)) => result = Err(error),
+                    None => stopped = !progress,
+                }
+            }
+        }
+        result
+    }
+
     fn new(root: Kind) -> Self {
         Self {
             root,
@@ -1305,6 +1335,7 @@ impl Get {
             depth: 0,
             done: false,
             out: None,
+            byte: None,
             algorithms: [Span::EMPTY; 2],
             ids: [Span::EMPTY; MAX_EXTENSIONS],
             id_count: 0,
@@ -1327,7 +1358,8 @@ impl Get {
     /// Checks equality of the recorded signature algorithms and uniqueness
     /// of extension identifiers against bytes retained by the caller.
     pub fn check<B: AsRef<[u8]>>(&self, bytes: B) -> Result<(), Error> {
-        self.check_with(&|at| bytes.as_ref().get(at).copied())
+        let bytes = bytes.as_ref();
+        self.check_with(&move |at| bytes.get(at).copied())
     }
     fn check_with(&self, held: &impl Fn(usize) -> Option<u8>) -> Result<(), Error> {
         let [inner, outer] = self.algorithms;
@@ -1335,19 +1367,7 @@ impl Get {
             return Err(Error::SignatureMismatch);
         }
         if self.compare_ids {
-            let at = self.id_count.checked_sub(1).ok_or(Error::Shape)?;
-            let left = *self.ids.get(at).ok_or(Error::Shape)?;
-            let mut result = Ok(());
-            for right in self.ids.iter().take(at) {
-                if result.is_ok() {
-                    result = match equal(held, left, *right) {
-                        Ok(true) => Err(Error::DuplicateExtension),
-                        Ok(false) => Ok(()),
-                        Err(error) => Err(error),
-                    };
-                }
-            }
-            result?;
+            check_ids(held, &self.ids, self.id_count)?;
         }
         Ok(())
     }
@@ -1363,29 +1383,42 @@ impl Get {
         let Length::Definite(length) = header.length else {
             return Err(Error::Shape);
         };
-        let (kind, slot) =
-            if let Some(parent) = depth.checked_sub(1).and_then(|n| self.frames.get_mut(n)) {
-                {
-                    parent.step(
-                        Now(0),
-                        &mut fictionet_core::FromIter(core::iter::once(header.tag)),
-                    );
-                    parent.next().ok_or(Error::Shape)??
-                }
-            } else {
-                if !accepts(self.root, header.tag, false) {
-                    return Err(Error::Shape);
-                }
-                (self.root, 0)
+        let parent_index = depth.checked_sub(1);
+        let (kind, slot) = if let Some(index) = parent_index {
+            let Some(parent) = self.frames.get_mut(index) else {
+                return Err(Error::Shape);
             };
-        let parent = depth.checked_sub(1).and_then(|n| self.frames.get(n));
-        let name = parent.map_or(kind.name(), |p| p.field_name(slot, kind));
+            {
+                parent.step(
+                    Now(0),
+                    &mut fictionet_core::FromIter(core::iter::once(header.tag)),
+                );
+                parent.next().ok_or(Error::Shape)??
+            }
+        } else {
+            if !accepts(self.root, header.tag, false) {
+                return Err(Error::Shape);
+            }
+            (self.root, 0)
+        };
+        let parent = match parent_index {
+            Some(index) => self
+                .frames
+                .get(index)
+                .map(|parent| (parent.kind, parent.slot)),
+            None => None,
+        };
+        let issuer_names = matches!(parent, Some((Kind::GeneralNames, 2)));
+        let distribution_point = match depth.checked_sub(2) {
+            Some(index) => match self.frames.get(index) {
+                Some(parent) => parent.kind == Kind::DistributionPoint,
+                None => false,
+            },
+            None => false,
+        };
         if kind == Kind::GeneralName
-            && parent.is_some_and(|p| p.kind == Kind::GeneralNames && p.slot == 2)
-            && depth
-                .checked_sub(2)
-                .and_then(|n| self.frames.get(n))
-                .is_some_and(|p| p.kind == Kind::DistributionPoint)
+            && issuer_names
+            && distribution_point
             && header.tag != Tag::context(4).as_constructed()
         {
             return Err(Error::Value);
@@ -1401,7 +1434,7 @@ impl Get {
         {
             return Err(Error::Limit);
         }
-        *self.frames.get_mut(depth).ok_or(Error::Limit)? = Frame {
+        let next_frame = Frame {
             kind,
             tag: header.tag,
             span: Span {
@@ -1415,16 +1448,30 @@ impl Get {
             slot,
             ..Frame::EMPTY
         };
+        {
+            let Some(frame) = self.frames.get_mut(depth) else {
+                return Err(Error::Limit);
+            };
+            *frame = next_frame;
+        }
         self.depth = depth.checked_add(1).ok_or(Error::Limit)?;
         if kind == Kind::Extensions {
             self.id_count = 0;
-            let mut invalid = false;
-            for frame in self.frames.iter().take(depth) {
-                invalid |= frame.kind == Kind::TbsCertList && frame.flags & 3 != 1;
+            let mut index = 0usize;
+            let mut result = Ok(());
+            while index < depth && result.is_ok() {
+                let frame = self
+                    .frames
+                    .get(index)
+                    .map(|frame| (frame.kind, frame.flags));
+                result = match frame {
+                    Some((Kind::TbsCertList, flags)) if flags & 3 != 1 => Err(Error::Version),
+                    Some(_) => Ok(()),
+                    None => Err(Error::Shape),
+                };
+                index = index.saturating_add(1);
             }
-            if invalid {
-                return Err(Error::Version);
-            }
+            result?;
         }
         if !header.tag.constructed {
             self.length = 0;
@@ -1440,6 +1487,10 @@ impl Get {
             self.uri = 0;
             self.year = 0;
         }
+        let name = match parent {
+            Some((parent_kind, _)) => Frame::field_name(parent_kind, slot, kind),
+            None => kind.name(),
+        };
         Ok((kind, name))
     }
     fn advance_byte(&mut self, byte: u8) -> Result<Kind, Error> {
@@ -1507,21 +1558,28 @@ impl Get {
         self.length = self.length.checked_add(1).ok_or(Error::Limit)?;
         Ok(frame.kind)
     }
-    fn is_oid(&self, bytes: &[u8]) -> bool {
+    fn is_oid<const N: usize>(length: usize, value: Option<u128>, bytes: [u8; N]) -> bool {
         let mut number = Some(0u128);
-        for &byte in bytes {
-            number = number
-                .and_then(|n| n.checked_mul(256))
-                .and_then(|n| n.checked_add(u128::from(byte)));
+        let mut index = 0usize;
+        while let Some(byte) = bytes.get(index).copied() {
+            number = match number {
+                Some(number) => match number.checked_mul(256) {
+                    Some(number) => number.checked_add(u128::from(byte)),
+                    None => None,
+                },
+                None => None,
+            };
+            index = index.saturating_add(1);
         }
-        self.length == bytes.len() && self.number == number
+        length == bytes.len() && value == number
     }
     fn primitive_check(&mut self, frame: Frame) -> Result<(), Error> {
         use Kind::*;
         let parent_index = self.depth.checked_sub(2);
-        let p = parent_index
-            .and_then(|d| self.frames.get(d))
-            .map(|p| p.kind);
+        let p = match parent_index {
+            Some(index) => self.frames.get(index).map(|parent| parent.kind),
+            None => None,
+        };
         match frame.kind {
             Version => {
                 if self.length != 1
@@ -1530,38 +1588,45 @@ impl Get {
                 {
                     return Err(Error::Version);
                 }
+                let mut index = 0usize;
                 let mut result = Ok(());
-                for ancestor in self.frames.iter_mut().take(self.depth.saturating_sub(1)) {
-                    if result.is_ok() {
-                        if ancestor.kind == TbsCertificate {
-                            ancestor.flags = (ancestor.flags & !3) | self.first;
-                        }
-                        if ancestor.kind == TbsCertList {
-                            if self.first != 1 {
-                                result = Err(Error::Version);
-                            } else {
-                                ancestor.flags |= 1;
+                while index < self.depth.saturating_sub(1) && result.is_ok() {
+                    match self.frames.get_mut(index) {
+                        Some(ancestor) => {
+                            if ancestor.kind == TbsCertificate {
+                                ancestor.flags = (ancestor.flags & !3) | self.first;
+                            }
+                            if ancestor.kind == TbsCertList {
+                                if self.first != 1 {
+                                    result = Err(Error::Version);
+                                } else {
+                                    ancestor.flags |= 1;
+                                }
                             }
                         }
+                        None => result = Err(Error::Shape),
                     }
+                    index = index.saturating_add(1);
                 }
                 result?;
             }
             Oid if matches!(p, Some(AlgorithmIdentifier | Extension)) => {
-                let flags = if self.is_oid(oid::ED25519)
-                    || self.is_oid(oid::ECDSA_WITH_SHA256)
-                    || self.is_oid(oid::ECDSA_WITH_SHA384)
+                let flags = if Self::is_oid(self.length, self.number, ED25519_BYTES)
+                    || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA256_BYTES)
+                    || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA384_BYTES)
                 {
                     1
-                } else if self.is_oid(oid::EC_PUBLIC_KEY) {
+                } else if Self::is_oid(self.length, self.number, EC_PUBLIC_KEY_BYTES) {
                     2
                 } else {
                     0
                 };
-                let alternative_names = self.is_oid(oid::SUBJECT_ALT_NAME);
-                let parent = parent_index
-                    .and_then(|n| self.frames.get_mut(n))
-                    .ok_or(Error::Shape)?;
+                let alternative_names =
+                    Self::is_oid(self.length, self.number, SUBJECT_ALT_NAME_BYTES);
+                let index = parent_index.ok_or(Error::Shape)?;
+                let Some(parent) = self.frames.get_mut(index) else {
+                    return Err(Error::Shape);
+                };
                 if p == Some(AlgorithmIdentifier) && frame.slot == 0 {
                     parent.flags = flags;
                 }
@@ -1569,7 +1634,10 @@ impl Get {
                     if alternative_names {
                         parent.flags |= 1;
                     }
-                    *self.ids.get_mut(self.id_count).ok_or(Error::Limit)? = frame.body;
+                    let Some(slot) = self.ids.get_mut(self.id_count) else {
+                        return Err(Error::Limit);
+                    };
+                    *slot = frame.body;
                     self.id_count = self.id_count.checked_add(1).ok_or(Error::Limit)?;
                     self.compare_ids = true;
                 }
@@ -1579,9 +1647,10 @@ impl Get {
                     return Err(Error::Value);
                 }
                 if self.first != 0 {
-                    let parent = parent_index
-                        .and_then(|n| self.frames.get_mut(n))
-                        .ok_or(Error::Shape)?;
+                    let index = parent_index.ok_or(Error::Shape)?;
+                    let Some(parent) = self.frames.get_mut(index) else {
+                        return Err(Error::Shape);
+                    };
                     parent.flags |= if p == Some(Extension) { 2 } else { 1 };
                 }
             }
@@ -1659,56 +1728,49 @@ impl Get {
             return Err(Error::Value);
         }
         self.depth = depth;
-        if let Some(parent) = depth.checked_sub(1).and_then(|n| self.frames.get_mut(n)) {
-            *parent.fields.get_mut(frame.slot).ok_or(Error::Shape)? = frame.span;
-            if frame.kind == Kind::AlgorithmIdentifier
-                && matches!(self.root, Kind::Certificate | Kind::Crl)
-            {
-                let slot = if matches!(parent.kind, Kind::TbsCertificate | Kind::TbsCertList) {
-                    Some(0)
-                } else if matches!(parent.kind, Kind::Certificate | Kind::Crl) {
-                    Some(1)
-                } else {
-                    None
+        if let Some(index) = depth.checked_sub(1) {
+            let parent_kind = {
+                let Some(parent) = self.frames.get_mut(index) else {
+                    return Err(Error::Shape);
                 };
-                if let Some(slot) = slot {
-                    *self.algorithms.get_mut(slot).ok_or(Error::Shape)? = frame.span;
-                    self.compare_algorithms = slot == 1;
-                }
-            }
-            if frame.kind == Kind::Name {
-                if matches!(
-                    (parent.kind, frame.slot),
-                    (Kind::TbsCertificate, 3) | (Kind::TbsCertList, 2)
-                ) && frame.count == 0
-                {
-                    return Err(Error::Empty);
-                }
-                if parent.kind == Kind::TbsCertificate && frame.slot == 5 && frame.count == 0 {
-                    parent.flags |= 4;
-                }
-                if parent.kind == Kind::GeneralName && frame.count == 0 {
-                    return Err(Error::Empty);
-                }
-            }
-            if frame.kind == Kind::RelativeName
-                || frame.kind == Kind::DistributionPointName && frame.flags & 4 != 0
-            {
-                parent.flags |= 4;
-            }
-            if frame.kind == Kind::GeneralNames
-                && parent.kind == Kind::DistributionPoint
-                && parent.flags & 4 != 0
-                && frame.count > 1
-            {
-                return Err(Error::Value);
+                parent.child(frame)?;
+                parent.kind
+            };
+            let slot = match (frame.kind, self.root, parent_kind) {
+                (
+                    Kind::AlgorithmIdentifier,
+                    Kind::Certificate | Kind::Crl,
+                    Kind::TbsCertificate | Kind::TbsCertList,
+                ) => Some(0),
+                (
+                    Kind::AlgorithmIdentifier,
+                    Kind::Certificate | Kind::Crl,
+                    Kind::Certificate | Kind::Crl,
+                ) => Some(1),
+                _ => None,
+            };
+            if let Some(slot) = slot {
+                let Some(algorithm) = self.algorithms.get_mut(slot) else {
+                    return Err(Error::Shape);
+                };
+                *algorithm = frame.span;
+                self.compare_algorithms = slot == 1;
             }
             if frame.kind == Kind::Extension && frame.flags & 3 == 3 {
-                for ancestor in self.frames.iter_mut().take(depth) {
-                    if ancestor.kind == Kind::TbsCertificate {
-                        ancestor.flags |= 8;
+                let mut index = 0usize;
+                let mut result = Ok(());
+                while index < depth && result.is_ok() {
+                    match self.frames.get_mut(index) {
+                        Some(ancestor) => {
+                            if ancestor.kind == Kind::TbsCertificate {
+                                ancestor.flags |= 8;
+                            }
+                        }
+                        None => result = Err(Error::Shape),
                     }
+                    index = index.saturating_add(1);
                 }
+                result?;
             }
         }
         Ok(frame)
@@ -1753,6 +1815,75 @@ impl Get {
         })
     }
 }
+fn held_byte(
+    head: &[u8],
+    source: &[u8],
+    parts: &[Span],
+    count: usize,
+    mut at: usize,
+) -> Option<u8> {
+    if let Some(&byte) = head.get(at) {
+        return Some(byte);
+    }
+    at = at.checked_sub(head.len())?;
+    let mut index = 0usize;
+    let mut found = None;
+    while index < count && found.is_none() {
+        let span = parts.get(index).map(|span| (span.start, span.len()));
+        match span {
+            Some((start, length)) => {
+                if at < length {
+                    found = match start.checked_add(at) {
+                        Some(at) => source.get(at).copied(),
+                        None => None,
+                    };
+                    index = count;
+                } else {
+                    at = at.saturating_sub(length);
+                }
+            }
+            None => index = count,
+        }
+        index = index.saturating_add(1);
+    }
+    found
+}
+
+fn check_ids(held: &impl Fn(usize) -> Option<u8>, ids: &[Span], count: usize) -> Result<(), Error> {
+    let at = count.checked_sub(1).ok_or(Error::Shape)?;
+    let left = ids
+        .get(at)
+        .map(|span| Span {
+            start: span.start,
+            end: span.end,
+        })
+        .ok_or(Error::Shape)?;
+    let mut index = 0usize;
+    let mut result = Ok(());
+    while index < at && result.is_ok() {
+        let right = ids
+            .get(index)
+            .map(|span| Span {
+                start: span.start,
+                end: span.end,
+            })
+            .ok_or(Error::Shape);
+        result = match right {
+            Ok(right) => equal(held, left, right).and_then(|same| {
+                if same {
+                    Err(Error::DuplicateExtension)
+                } else {
+                    Ok(())
+                }
+            }),
+            Err(error) => Err(error),
+        };
+        index = index.saturating_add(1);
+    }
+    result?;
+    Ok(())
+}
+
 fn equal(held: &impl Fn(usize) -> Option<u8>, left: Span, right: Span) -> Result<bool, Error> {
     if left.start > left.end || right.start > right.end {
         return Err(Error::Shape);
@@ -1768,7 +1899,13 @@ fn equal(held: &impl Fn(usize) -> Option<u8>, left: Span, right: Span) -> Result
             right.start.checked_add(offset),
         ) {
             (Some(a), Some(b)) => match (held(a), held(b)) {
-                (Some(a), Some(b)) => Ok(a == b),
+                (Some(a), Some(b)) => {
+                    if a == b {
+                        Ok(true)
+                    } else {
+                        Ok(false)
+                    }
+                }
                 _ => Err(Error::Shape),
             },
             _ => Err(Error::Limit),
@@ -1788,14 +1925,8 @@ impl fictionet_codec::parse::Bytewise for Get {
         }
         self.der.byte(byte);
         if let Some(event) = self.der.next() {
-            let out = match event {
-                Ok(event) => self.event(event, Some(byte)),
-                Err(error) => Err(error.into()),
-            };
-            if out.is_err() {
-                self.done = true;
-            }
-            self.out = Some(out);
+            self.out = Some(event.map_err(Error::from));
+            self.byte = Some(byte);
         }
     }
 }
@@ -1807,19 +1938,23 @@ impl SM<u8> for Get {
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        if self.out.is_none() && !self.done {
-            if let Some(event) = self.der.next() {
-                let out = match event {
-                    Ok(event) => self.event(event, None),
-                    Err(error) => Err(error.into()),
-                };
-                if out.is_err() {
-                    self.done = true;
+        let (event, byte) = match self.out.take() {
+            Some(event) => (event, self.byte.take()),
+            None => {
+                if self.done {
+                    return None;
                 }
-                self.out = Some(out);
+                (self.der.next()?.map_err(Error::from), None)
             }
+        };
+        let out = match event {
+            Ok(event) => self.event(event, byte),
+            Err(error) => Err(error),
+        };
+        if out.is_err() {
+            self.done = true;
         }
-        self.out.take()
+        Some(out)
     }
 }
 impl Parse for Get {
@@ -1832,73 +1967,63 @@ impl Parse for Get {
         *self = Self::new(self.root);
     }
     fn show<V: View>(&self, event: &Event, place: Place<'_>, view: &mut V) {
-        match *event {
-            Event::Open {
-                name, header, span, ..
-            } => {
-                let at = place.span(span);
-                let end = if let Length::Definite(n) = header.length {
-                    at.end.saturating_add(n)
-                } else {
-                    place.at.end
-                };
-                view.open(
-                    ViewName::Is(name),
-                    Span {
-                        start: at.start,
-                        end,
-                    },
-                );
-                view.field(ViewName::Is("header"), at, place.bytes(at));
-            }
-            Event::Contents { kind, span } => {
-                let at = place.span(span);
-                let tag = self
-                    .depth
-                    .checked_sub(1)
-                    .and_then(|n| self.frames.get(n))
-                    .map(|f| f.tag);
-                let text = kind == Kind::Time
-                    || kind == Kind::GeneralName
-                        && tag.is_some_and(|t| matches!(t.number, 1 | 2 | 6))
-                    || tag.is_some_and(|t| {
-                        matches!(
-                            t,
-                            Tag::UTF8_STRING
-                                | Tag::PRINTABLE_STRING
-                                | Tag::IA5_STRING
-                                | Tag::NUMERIC_STRING
-                        )
-                    });
-                if text {
-                    match at.of(place.input) {
-                        Some(bytes) => {
-                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes))
-                        }
-                        None => view.field(ViewName::Is("contents"), at, ViewValue::Missing),
-                    }
-                } else {
-                    view.field(ViewName::Is("contents"), at, place.bytes(at));
-                }
-            }
-            Event::Close { .. } => view.close(),
-        }
+        self.show_event(*event, place, view);
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Put<'a> {
     header: asn1::PutHeader,
-    parts: [&'a [u8]; 10],
+    source: &'a [u8],
+    parts: [Span; 10],
     count: usize,
     at: usize,
     offset: usize,
 }
+impl Clone for Put<'_> {
+    fn clone(&self) -> Self {
+        Self {
+            header: self.header.clone(),
+            source: self.source,
+            parts: self.parts,
+            count: self.count,
+            at: self.at,
+            offset: self.offset,
+        }
+    }
+}
 impl<'a> Put<'a> {
-    fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
+    fn new(
+        kind: Kind,
+        tag: Tag,
+        source: &'a [u8],
+        parts: [Span; 10],
+        count: usize,
+    ) -> Result<Self, Error> {
+        if count > parts.len() {
+            return Err(Error::Shape);
+        }
+        let mut index = 0usize;
+        let mut valid = true;
+        let source_len = source.len();
+        while index < count && valid {
+            valid = parts
+                .get(index)
+                .is_some_and(|span| span.start <= span.end && span.end <= source_len);
+            index = index.saturating_add(1);
+        }
+        if !valid {
+            return Err(Error::Shape);
+        }
         let mut length = Some(0usize);
-        for part in parts.get(..count).ok_or(Error::Shape)? {
-            length = length.and_then(|n| n.checked_add(part.len()));
+        let mut index = 0usize;
+        while index < count {
+            let part_length = parts.get(index).map(|span| span.len());
+            length = match (length, part_length) {
+                (Some(length), Some(part_length)) => length.checked_add(part_length),
+                _ => None,
+            };
+            index = index.saturating_add(1);
         }
         let length = length.ok_or(Error::Limit)?;
         let header = Header {
@@ -1912,46 +2037,31 @@ impl<'a> Put<'a> {
         if !done {
             return Err(Error::Shape);
         }
-        let head = encoded.get(..used).ok_or(Error::Shape)?;
-        let fields = parts.get(..count).ok_or(Error::Shape)?;
-        let held = |mut at: usize| {
-            let mut found = None;
-            let mut valid = true;
-            for part in core::iter::once(head).chain(fields.iter().map(|part| *part)) {
-                if found.is_none() && valid {
-                    found = part.get(at).copied();
-                    if found.is_none() {
-                        match at.checked_sub(part.len()) {
-                            Some(next) => at = next,
-                            None => valid = false,
-                        }
-                    }
-                }
-            }
-            found
+        let Some(head) = encoded.get(..used) else {
+            return Err(Error::Shape);
         };
+        let held = move |at| held_byte(head, source, &parts, count, at);
         let mut parser = Get::new(kind);
+        parser.check_part(
+            &encoded,
+            Span {
+                start: 0,
+                end: used,
+            },
+            &held,
+        )?;
+        let mut index = 0usize;
         let mut result = Ok(());
-        for part in core::iter::once(head).chain(fields.iter().map(|part| *part)) {
-            if result.is_ok() {
-                let mut piece = Piece::new(part);
-                let mut stopped = false;
-                while !stopped && result.is_ok() {
-                    if parser.done {
-                        if !piece.is_empty() {
-                            result = Err(Error::Shape);
-                        }
-                        stopped = true;
-                    } else {
-                        let progress = parser.step(Now(0), &mut piece).is_some();
-                        match parser.next() {
-                            Some(Ok(_)) => result = parser.check_with(&held),
-                            Some(Err(error)) => result = Err(error),
-                            None => stopped = !progress,
-                        }
-                    }
-                }
-            }
+        while index < count && result.is_ok() {
+            let span = parts.get(index).map(|span| Span {
+                start: span.start,
+                end: span.end,
+            });
+            result = match span {
+                Some(span) => parser.check_part(source, span, &held),
+                None => Err(Error::Shape),
+            };
+            index = index.saturating_add(1);
         }
         result?;
         parser.end()?;
@@ -1960,6 +2070,7 @@ impl<'a> Put<'a> {
         }
         Ok(Self {
             header,
+            source,
             parts,
             count,
             at: 0,
@@ -1974,10 +2085,23 @@ impl Emit for Put<'_> {
             return (used, false);
         }
         let mut stopped = false;
+        let source = self.source;
         while self.at < self.count && !stopped {
-            match self.parts.get(self.at) {
-                Some(part) => {
-                    let (n, done) = PutBytes::new(rest(part, self.offset)).emit(room(out, used));
+            let span = self.parts.get(self.at).map(|span| Span {
+                start: span.start,
+                end: span.end,
+            });
+            let progress = match span {
+                Some(span) => match span.of(source) {
+                    Some(part) => {
+                        Some(PutBytes::new(rest(part, self.offset)).emit(room(out, used)))
+                    }
+                    None => None,
+                },
+                None => None,
+            };
+            match progress {
+                Some((n, done)) => {
                     self.offset = self.offset.saturating_add(n);
                     used = used.saturating_add(n);
                     if done {
@@ -1994,22 +2118,25 @@ impl Emit for Put<'_> {
     }
 }
 
-const PEM_BEGIN: &[u8] = b"-----BEGIN ";
-const PEM_END: &[u8] = b"-----END ";
+const PEM_BEGIN: [u8; 11] = *b"-----BEGIN ";
+const PEM_END: [u8; 9] = *b"-----END ";
 const MAX_PEM_CHARS: usize = MAX_PEM_DATA.div_ceil(3) * 4;
 pub const MAX_PEM_FRAME: usize = 2 * MAX_PEM_CHARS + 2 * MAX_PEM_LINE;
 fn valid_label(label: &[u8]) -> bool {
-    let character = |b: u8| (33..=126).contains(&b) && b != b'-';
-    label.len() <= MAX_PEM_LABEL
-        && (label.is_empty()
-            || label.first().is_some_and(|b| character(*b))
-                && label.last().is_some_and(|b| character(*b))
-                && label
-                    .iter()
-                    .all(|b| character(*b) || matches!(*b, b' ' | b'-'))
-                && label
-                    .windows(2)
-                    .all(|pair| pair.iter().any(|b| character(*b))))
+    if label.len() > MAX_PEM_LABEL {
+        return false;
+    }
+    let mut index = 0usize;
+    let mut separator = true;
+    while let Some(&byte) = label.get(index) {
+        let character = (33..=126).contains(&byte) && byte != b'-';
+        if !character && (!matches!(byte, b' ' | b'-') || separator) {
+            return false;
+        }
+        separator = !character;
+        index = index.saturating_add(1);
+    }
+    label.is_empty() || !separator
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PemBlock<'a> {
@@ -2095,9 +2222,10 @@ impl PemBlocks {
     }
     /// The owner compares the BEGIN and END label spans in its held text.
     pub fn check<B: AsRef<[u8]>>(&self, bytes: B) -> Result<(), Error> {
+        let bytes = bytes.as_ref();
         if self.state == 3
             && !equal(
-                &|at| bytes.as_ref().get(at).copied(),
+                &move |at| bytes.get(at).copied(),
                 self.labels.first().copied().ok_or(Error::Pem)?,
                 self.labels.get(1).copied().ok_or(Error::Pem)?,
             )?
@@ -2107,9 +2235,13 @@ impl PemBlocks {
         Ok(())
     }
     fn boundary(&mut self, byte: u8, at: usize) -> Result<bool, Error> {
-        let prefix = if self.state == 2 { PEM_END } else { PEM_BEGIN };
-        if let Some(expected) = prefix.get(self.prefix) {
-            if *expected != byte {
+        let (expected, length) = if self.state == 2 {
+            (PEM_END.get(self.prefix).copied(), PEM_END.len())
+        } else {
+            (PEM_BEGIN.get(self.prefix).copied(), PEM_BEGIN.len())
+        };
+        if let Some(expected) = expected {
+            if expected != byte {
                 if self.state == 2 {
                     return Err(Error::Pem);
                 }
@@ -2117,7 +2249,7 @@ impl PemBlocks {
                 return Ok(false);
             }
             self.prefix = self.prefix.checked_add(1).ok_or(Error::Limit)?;
-            if self.prefix == prefix.len() {
+            if self.prefix == length {
                 self.label_start = at.checked_add(1).ok_or(Error::Limit)?;
             }
             return Ok(false);
@@ -2198,7 +2330,10 @@ impl PemBlocks {
                     .ok_or(Error::Limit)?,
             };
             if begin {
-                *self.labels.first_mut().ok_or(Error::Pem)? = label;
+                let Some(slot) = self.labels.first_mut() else {
+                    return Err(Error::Pem);
+                };
+                *slot = label;
                 self.frame_len = self.line_len;
                 self.state = 1;
             }
@@ -2230,7 +2365,10 @@ impl PemBlocks {
                         .checked_add(self.label_len)
                         .ok_or(Error::Limit)?,
                 };
-                *self.labels.get_mut(1).ok_or(Error::Pem)? = label;
+                let Some(slot) = self.labels.get_mut(1) else {
+                    return Err(Error::Pem);
+                };
+                *slot = label;
                 self.state = 3;
                 return Ok(Some(Fed::Last(PemEvent::End { label })));
             }
@@ -2300,7 +2438,6 @@ impl fictionet_codec::parse::Bytewise for PemBlocks {
                 Some(Err(e))
             }
         };
-        return;
     }
 }
 impl SM<u8> for PemBlocks {
@@ -2330,20 +2467,21 @@ impl Parse for PemBlocks {
         match event {
             PemEvent::Begin { label } | PemEvent::End { label } => {
                 let at = place.span(*label);
-                view.field(
-                    ViewName::Is("PEM label"),
-                    at,
-                    at.of(place.input)
-                        .map_or(ViewValue::Missing, |bytes| ViewValue::Text(bytes)),
-                );
+                match at.of(place.input) {
+                    Some(bytes) => {
+                        view.field(ViewName::Is("PEM label"), at, ViewValue::Text(bytes))
+                    }
+                    None => view.field(ViewName::Is("PEM label"), at, ViewValue::Missing),
+                }
             }
-            PemEvent::Data { bytes, len } => view.field(
-                ViewName::Is("decoded data"),
-                place.at,
-                bytes
-                    .get(..*len)
-                    .map_or(ViewValue::Missing, |bytes| ViewValue::Bytes(bytes)),
-            ),
+            PemEvent::Data { bytes, len } => match bytes.get(..*len) {
+                Some(bytes) => view.field(
+                    ViewName::Is("decoded data"),
+                    place.at,
+                    ViewValue::Bytes(bytes),
+                ),
+                None => view.field(ViewName::Is("decoded data"), place.at, ViewValue::Missing),
+            },
         }
     }
 }
@@ -2363,6 +2501,211 @@ struct Frame {
 }
 
 impl Frame {
+    fn child(&mut self, frame: Frame) -> Result<(), Error> {
+        let Some(field) = self.fields.get_mut(frame.slot) else {
+            return Err(Error::Shape);
+        };
+        *field = frame.span;
+        match (frame.kind, self.kind, frame.slot) {
+            (Kind::Name, Kind::TbsCertificate, 3)
+            | (Kind::Name, Kind::TbsCertList, 2)
+            | (Kind::Name, Kind::GeneralName, _)
+                if frame.count == 0 =>
+            {
+                return Err(Error::Empty);
+            }
+            (Kind::Name, Kind::TbsCertificate, 5) if frame.count == 0 => self.flags |= 4,
+            (Kind::RelativeName, _, _) => self.flags |= 4,
+            (Kind::DistributionPointName, _, _) if frame.flags & 4 != 0 => self.flags |= 4,
+            (Kind::GeneralNames, Kind::DistributionPoint, _)
+                if self.flags & 4 != 0 && frame.count > 1 =>
+            {
+                return Err(Error::Value);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn select(&self, tag: Tag) -> Result<(Kind, usize), Error> {
+        use Kind::*;
+        let seq = Tag::SEQUENCE;
+        let context = |n| Tag::context(n).as_constructed();
+        let field = |slot: usize, kind: Kind, required: Option<Tag>| {
+            if required.is_some_and(|t| t != tag) || !accepts(kind, tag, required.is_some()) {
+                return Err(Error::Shape);
+            }
+            Ok((kind, slot))
+        };
+        match self.kind {
+            Certificate | Crl => match self.next {
+                0 => field(
+                    0,
+                    if self.kind == Certificate {
+                        TbsCertificate
+                    } else {
+                        TbsCertList
+                    },
+                    Some(seq),
+                ),
+                1 => field(1, AlgorithmIdentifier, Some(seq)),
+                2 => field(2, Bits, Some(Tag::BIT_STRING)),
+                _ => Err(Error::Shape),
+            },
+            TbsCertificate => match self.next {
+                0 if tag == context(0) => field(0, ExplicitVersion, Some(context(0))),
+                0 | 1 => field(1, Integer, Some(Tag::INTEGER)),
+                2 => field(2, AlgorithmIdentifier, Some(seq)),
+                3 => field(3, Name, Some(seq)),
+                4 => field(4, Validity, Some(seq)),
+                5 => field(5, Name, Some(seq)),
+                6 => field(6, PublicKeyInfo, Some(seq)),
+                7 if tag == Tag::context(1) && self.flags & 3 != 0 => field(7, Bits, Some(tag)),
+                7 | 8 if tag == Tag::context(2) && self.flags & 3 != 0 => field(8, Bits, Some(tag)),
+                7..=9 if tag == context(3) && self.flags & 3 == 2 => {
+                    field(9, CertificateExtensions, Some(tag))
+                }
+                _ => Err(Error::Version),
+            },
+            TbsCertList => match self.next {
+                0 if tag == Tag::INTEGER => field(0, Version, Some(tag)),
+                0 | 1 => field(1, AlgorithmIdentifier, Some(seq)),
+                2 => field(2, Name, Some(seq)),
+                3 => field(3, Time, None),
+                4 if is_time(tag) => field(4, Time, None),
+                4 | 5 if tag == seq => field(5, Revoked, Some(seq)),
+                4..=6 if tag == context(0) && self.flags & 3 == 1 => {
+                    field(6, CrlExtensions, Some(tag))
+                }
+                _ => Err(Error::Version),
+            },
+            RevokedCertificate => match self.next {
+                0 => field(0, Integer, Some(Tag::INTEGER)),
+                1 => field(1, Time, None),
+                2 => field(2, Extensions, Some(seq)),
+                _ => Err(Error::Shape),
+            },
+            AlgorithmIdentifier => match self.next {
+                0 => field(0, Oid, Some(Tag::OID)),
+                1 if self.flags == 0 => field(1, Raw, None),
+                1 if self.flags == 2 => field(1, Oid, Some(Tag::OID)),
+                _ => Err(Error::Value),
+            },
+            PublicKeyInfo => match self.next {
+                0 => field(0, AlgorithmIdentifier, Some(seq)),
+                1 => field(1, Bits, Some(Tag::BIT_STRING)),
+                _ => Err(Error::Shape),
+            },
+            Attribute | AccessDescription => match self.next {
+                0 => field(0, Oid, Some(Tag::OID)),
+                1 => field(
+                    1,
+                    if self.kind == Attribute {
+                        Value
+                    } else {
+                        GeneralName
+                    },
+                    None,
+                ),
+                _ => Err(Error::Shape),
+            },
+            Validity if self.next < 2 => field(self.next, Time, None),
+            Extension => match self.next {
+                0 => field(0, Oid, Some(Tag::OID)),
+                1 if tag == Tag::BOOLEAN => field(1, Boolean, Some(tag)),
+                1 | 2 => field(2, Octets, Some(Tag::OCTET_STRING)),
+                _ => Err(Error::Shape),
+            },
+            BasicConstraints => match self.next {
+                0 if tag == Tag::BOOLEAN => field(0, Boolean, Some(tag)),
+                0 | 1 if self.flags & 1 != 0 => field(1, Integer, Some(Tag::INTEGER)),
+                _ => Err(Error::Value),
+            },
+            AuthorityKeyIdentifier => {
+                let slot = match tag {
+                    t if t == Tag::context(0) => 0,
+                    t if t == context(1) => 1,
+                    t if t == Tag::context(2) => 2,
+                    _ => return Err(Error::Shape),
+                };
+                if slot < self.next {
+                    return Err(Error::Shape);
+                }
+                field(
+                    slot,
+                    match slot {
+                        0 => Octets,
+                        1 => GeneralNames,
+                        _ => Integer,
+                    },
+                    Some(tag),
+                )
+            }
+            DistributionPoint => {
+                let slot = match tag {
+                    t if t == context(0) => 0,
+                    t if t == Tag::context(1) => 1,
+                    t if t == context(2) => 2,
+                    _ => return Err(Error::Shape),
+                };
+                if slot < self.next {
+                    return Err(Error::Shape);
+                }
+                field(
+                    slot,
+                    match slot {
+                        0 => DistributionPointName,
+                        1 => ReasonFlags,
+                        _ => GeneralNames,
+                    },
+                    Some(tag),
+                )
+            }
+            DistributionPointName if self.next == 0 => match tag {
+                t if t == context(0) => field(0, GeneralNames, Some(t)),
+                t if t == context(1) => field(0, RelativeName, Some(t)),
+                _ => Err(Error::Shape),
+            },
+            GeneralName if self.tag == context(0) => match self.next {
+                0 => field(0, Oid, Some(Tag::OID)),
+                1 => field(1, OtherValue, Some(context(0))),
+                _ => Err(Error::Shape),
+            },
+            GeneralName if self.tag == context(4) && self.next == 0 => field(0, Name, Some(seq)),
+            CertificateExtensions | CrlExtensions if self.next == 0 => {
+                field(0, Extensions, Some(seq))
+            }
+            ExplicitVersion if self.next == 0 => field(0, Version, Some(Tag::INTEGER)),
+            OtherValue if self.next == 0 => field(0, Value, None),
+            Name => self.item(tag, Rdn, Some(Tag::SET), MAX_RDNS),
+            Rdn | RelativeName => self.item(tag, Attribute, Some(seq), MAX_RDN_ATTRIBUTES),
+            Extensions => self.item(tag, Extension, Some(seq), MAX_EXTENSIONS),
+            ExtendedKeyUsage => self.item(tag, Oid, Some(Tag::OID), MAX_KEY_PURPOSES),
+            SubjectAltName | IssuerAltName | GeneralNames => {
+                self.item(tag, GeneralName, None, MAX_GENERAL_NAMES)
+            }
+            CrlDistributionPoints => {
+                self.item(tag, DistributionPoint, Some(seq), MAX_DISTRIBUTION_POINTS)
+            }
+            AuthorityInfoAccess => {
+                self.item(tag, AccessDescription, Some(seq), MAX_ACCESS_DESCRIPTIONS)
+            }
+            Revoked => self.item(tag, RevokedCertificate, Some(seq), MAX_REVOKED),
+            Raw | Value => self.item(tag, Raw, None, asn1::MAX_INPUT),
+            GeneralName if matches!(self.tag.number, 3 | 5) => {
+                self.item(tag, Raw, None, asn1::MAX_INPUT)
+            }
+            _ => Err(Error::Shape),
+        }
+    }
+
+    fn field(&mut self, tag: Tag) -> Result<(Kind, usize), Error> {
+        let (kind, slot) = self.select(tag)?;
+        self.next = slot.checked_add(1).ok_or(Error::Limit)?;
+        self.count = self.count.checked_add(1).ok_or(Error::Limit)?;
+        Ok((kind, slot))
+    }
+
     const EMPTY: Self = Self {
         out: None,
         kind: Kind::Raw,
@@ -2376,48 +2719,59 @@ impl Frame {
         flags: 0,
     };
 
-    fn field_name(&self, slot: usize, kind: Kind) -> &'static str {
+    fn field_name(parent: Kind, slot: usize, kind: Kind) -> &'static str {
         use Kind::*;
-        let names: &[&str] = match self.kind {
-            Certificate | Crl => &["to be signed", "signature algorithm", "signature"],
-            TbsCertificate => &[
-                "version",
-                "serial number",
-                "signature algorithm",
-                "issuer",
-                "validity",
-                "subject",
-                "public key",
-                "issuer unique identifier",
-                "subject unique identifier",
-                "extensions",
-            ],
-            TbsCertList => &[
-                "version",
-                "signature algorithm",
-                "issuer",
-                "this update",
-                "next update",
-                "revoked certificates",
-                "extensions",
-            ],
-            RevokedCertificate => &["serial number", "revocation date", "extensions"],
-            AlgorithmIdentifier => &["algorithm", "parameters"],
-            PublicKeyInfo => &["algorithm", "public key"],
-            Attribute => &["type", "value"],
-            Validity => &["not before", "not after"],
-            Extension => &["identifier", "critical", "value"],
-            BasicConstraints => &["certificate authority", "path length"],
-            AuthorityKeyIdentifier => &["key identifier", "issuer", "serial number"],
-            DistributionPoint => &["distribution point", "reasons", "CRL issuer"],
-            AccessDescription => &["access method", "location"],
-            _ => &[],
-        };
-        names.get(slot).copied().map_or(kind.name(), |name| name)
+        match (parent, slot) {
+            (Certificate | Crl, 0) => "to be signed",
+            (Certificate | Crl, 1) => "signature algorithm",
+            (Certificate | Crl, 2) => "signature",
+            (TbsCertificate, 0) => "version",
+            (TbsCertificate, 1) => "serial number",
+            (TbsCertificate, 2) => "signature algorithm",
+            (TbsCertificate, 3) => "issuer",
+            (TbsCertificate, 4) => "validity",
+            (TbsCertificate, 5) => "subject",
+            (TbsCertificate, 6) => "public key",
+            (TbsCertificate, 7) => "issuer unique identifier",
+            (TbsCertificate, 8) => "subject unique identifier",
+            (TbsCertificate, 9) => "extensions",
+            (TbsCertList, 0) => "version",
+            (TbsCertList, 1) => "signature algorithm",
+            (TbsCertList, 2) => "issuer",
+            (TbsCertList, 3) => "this update",
+            (TbsCertList, 4) => "next update",
+            (TbsCertList, 5) => "revoked certificates",
+            (TbsCertList, 6) => "extensions",
+            (RevokedCertificate, 0) => "serial number",
+            (RevokedCertificate, 1) => "revocation date",
+            (RevokedCertificate, 2) => "extensions",
+            (AlgorithmIdentifier, 0) => "algorithm",
+            (AlgorithmIdentifier, 1) => "parameters",
+            (PublicKeyInfo, 0) => "algorithm",
+            (PublicKeyInfo, 1) => "public key",
+            (Attribute, 0) => "type",
+            (Attribute, 1) => "value",
+            (Validity, 0) => "not before",
+            (Validity, 1) => "not after",
+            (Extension, 0) => "identifier",
+            (Extension, 1) => "critical",
+            (Extension, 2) => "value",
+            (BasicConstraints, 0) => "certificate authority",
+            (BasicConstraints, 1) => "path length",
+            (AuthorityKeyIdentifier, 0) => "key identifier",
+            (AuthorityKeyIdentifier, 1) => "issuer",
+            (AuthorityKeyIdentifier, 2) => "serial number",
+            (DistributionPoint, 0) => "distribution point",
+            (DistributionPoint, 1) => "reasons",
+            (DistributionPoint, 2) => "CRL issuer",
+            (AccessDescription, 0) => "access method",
+            (AccessDescription, 1) => "location",
+            _ => kind.name(),
+        }
     }
 
     fn item(
-        &mut self,
+        &self,
         tag: Tag,
         kind: Kind,
         required: Option<Tag>,
@@ -2432,9 +2786,9 @@ impl Frame {
         Ok((kind, 0))
     }
 
-    fn finish(&mut self) -> Result<(), Error> {
+    fn complete(&self) -> bool {
         use Kind::*;
-        let enough = match self.kind {
+        match self.kind {
             Certificate | Crl => self.next == 3,
             TbsCertificate => self.next >= 7,
             TbsCertList => self.next >= 4,
@@ -2459,16 +2813,30 @@ impl Frame {
             | CrlDistributionPoints
             | AuthorityInfoAccess => self.count != 0,
             DistributionPoint => {
-                self.fields.first().is_some_and(|s| *s != Span::EMPTY)
-                    || self.fields.get(2).is_some_and(|s| *s != Span::EMPTY)
+                self.fields
+                    .first()
+                    .is_some_and(|s| s.start != Span::EMPTY.start || s.end != Span::EMPTY.end)
+                    || self
+                        .fields
+                        .get(2)
+                        .is_some_and(|s| s.start != Span::EMPTY.start || s.end != Span::EMPTY.end)
             }
             AuthorityKeyIdentifier => {
-                (self.fields.get(1) == Some(&Span::EMPTY))
-                    == (self.fields.get(2) == Some(&Span::EMPTY))
+                self.fields
+                    .get(1)
+                    .is_some_and(|s| s.start == Span::EMPTY.start && s.end == Span::EMPTY.end)
+                    == self
+                        .fields
+                        .get(2)
+                        .is_some_and(|s| s.start == Span::EMPTY.start && s.end == Span::EMPTY.end)
             }
             _ => true,
-        };
-        if !enough {
+        }
+    }
+
+    fn finish(&mut self) -> Result<(), Error> {
+        use Kind::*;
+        if !self.complete() {
             return Err(Error::Shape);
         }
         if matches!(
@@ -2493,7 +2861,10 @@ impl Frame {
                 | Value
                 | Raw
         ) {
-            *self.fields.first_mut().ok_or(Error::Shape)? = self.body;
+            let Some(slot) = self.fields.first_mut() else {
+                return Err(Error::Shape);
+            };
+            *slot = self.body;
         }
         Ok(())
     }

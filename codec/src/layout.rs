@@ -187,8 +187,8 @@ pub struct Prefixed<P>(PhantomData<P>);
 
 /// The parser for [`Prefixed`]: it reads the length, then counts the bytes
 /// past without keeping them, and gives their span.
-pub struct Counted<'a, P: Layout<'a>> {
-    length: P::Parser,
+pub struct Counted<P> {
+    length: P,
     head: usize,
     count: usize,
     left: Option<usize>,
@@ -196,9 +196,9 @@ pub struct Counted<'a, P: Layout<'a>> {
     out: Option<Result<Fed<Span>, Flaw>>,
 }
 
-impl<'a, P: Layout<'a, Error = Flaw>> Counted<'a, P>
+impl<P: Parse<Error: Into<Flaw>> + Bytewise> Counted<P>
 where
-    P::Value: Into<u64> + TryFrom<u64>,
+    P::Out: Copy + Into<u64>,
 {
     fn settle(&mut self) {
         if self.given {
@@ -206,24 +206,26 @@ where
         }
         if self.left.is_none() {
             match self.length.next() {
-                Some(Ok(Fed::Last(length))) => {
-                    self.head = P::size(&P::EMPTY);
-                    match usize::try_from(length.into()) {
-                        Ok(count) => {
-                            self.count = count;
-                            self.left = Some(count);
-                        }
-                        Err(_) => {
-                            self.out = Some(Err(Flaw::Long));
-                            self.given = true;
-                        }
+                Some(found) => match found {
+                    Ok(fed) => match fed {
+                        Fed::Last(length) => match usize::try_from(length.into()) {
+                            Ok(count) => {
+                                self.count = count;
+                                self.left = Some(count);
+                            }
+                            Err(_) => {
+                                self.out = Some(Err(Flaw::Long));
+                                self.given = true;
+                            }
+                        },
+                        Fed::More(_) => {}
+                    },
+                    Err(failure) => {
+                        self.out = Some(Err(failure.into()));
+                        self.given = true;
                     }
-                }
-                Some(Err(failure)) => {
-                    self.out = Some(Err(failure.into()));
-                    self.given = true;
-                }
-                _ => {}
+                },
+                None => {}
             }
         }
         if !self.given && self.left == Some(0) {
@@ -239,9 +241,9 @@ where
     }
 }
 
-impl<'a, P: Layout<'a, Error = Flaw>> Bytewise for Counted<'a, P>
+impl<P: Parse<Error: Into<Flaw>> + Bytewise> Bytewise for Counted<P>
 where
-    P::Value: Into<u64> + TryFrom<u64>,
+    P::Out: Copy + Into<u64>,
 {
     fn full(&self) -> bool {
         self.given || self.left == Some(0) || (self.left.is_none() && self.length.full())
@@ -274,26 +276,26 @@ where
     }
 }
 
-impl<'a, P: Layout<'a, Error = Flaw>> SM<u8> for Counted<'a, P>
+impl<P: Parse<Error: Into<Flaw>> + Bytewise> SM<u8> for Counted<P>
 where
-    P::Value: Into<u64> + TryFrom<u64>,
+    P::Out: Copy + Into<u64>,
 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         pull(self, now, inputs)
     }
 }
-impl<'a, P: Layout<'a, Error = Flaw>> Source<Result<Fed<Span>, Flaw>> for Counted<'a, P>
+impl<P: Parse<Error: Into<Flaw>> + Bytewise> Source<Result<Fed<Span>, Flaw>> for Counted<P>
 where
-    P::Value: Into<u64> + TryFrom<u64>,
+    P::Out: Copy + Into<u64>,
 {
     fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
         self.settle();
         self.out.take()
     }
 }
-impl<'a, P: Layout<'a, Error = Flaw>> Parse for Counted<'a, P>
+impl<P: Parse<Error: Into<Flaw>> + Bytewise> Parse for Counted<P>
 where
-    P::Value: Into<u64> + TryFrom<u64>,
+    P::Out: Copy + Into<u64>,
 {
     type Out = Span;
     type Error = Flaw;
@@ -308,14 +310,14 @@ where
     }
     fn reset(&mut self) {
         self.length.reset();
-        self.head = 0;
         self.count = 0;
         self.left = None;
         self.given = false;
         self.out = None;
     }
     fn show<V: View>(&self, found: &Span, place: Place<'_>, output: &mut V) {
-        Prefixed::<P>::show_fields(
+        show_prefixed(
+            self.head,
             found,
             Name::Is("bytes"),
             place.fed,
@@ -331,14 +333,14 @@ where
 {
     type Value = Span;
     type Error = Flaw;
-    type Parser = Counted<'a, P>;
+    type Parser = Counted<P::Parser>;
     type Emitter = Seq<P::Emitter, PutBytes<'a>>;
     const EMPTY: Span = Span::EMPTY;
 
     fn parser() -> Self::Parser {
         Counted {
             length: P::parser(),
-            head: 0,
+            head: P::size(&P::EMPTY),
             count: 0,
             left: None,
             given: false,
@@ -366,32 +368,30 @@ where
 
     /// A group of two fields: the length, then the bytes.
     fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
-        Prefixed::<P>::show_fields(value, name, at, bytes, output);
+        show_prefixed(P::size(&P::EMPTY), value, name, at, bytes, output);
     }
 }
 
-impl<'a, P: Layout<'a, Error = Flaw>> Prefixed<P>
-where
-    P::Value: Into<u64> + TryFrom<u64>,
-{
-    fn show_fields<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], output: &mut V) {
-        let head = P::size(&P::EMPTY);
-        output.open(
-            name,
-            span_at(at, P::size(&P::EMPTY).saturating_add(value.len())),
-        );
-        output.field(
-            Name::Is("length"),
-            span_at(at, head),
-            Value::Number(value.len() as u128),
-        );
-        output.field(
-            Name::Is("bytes"),
-            span_at(at.saturating_add(head), value.len()),
-            payload(*value, bytes),
-        );
-        output.close();
-    }
+fn show_prefixed<V: View>(
+    head: usize,
+    value: &Span,
+    name: Name,
+    at: usize,
+    bytes: &[u8],
+    output: &mut V,
+) {
+    output.open(name, span_at(at, head.saturating_add(value.len())));
+    output.field(
+        Name::Is("length"),
+        span_at(at, head),
+        Value::Number(value.len() as u128),
+    );
+    output.field(
+        Name::Is("bytes"),
+        span_at(at.saturating_add(head), value.len()),
+        payload(*value, bytes),
+    );
+    output.close();
 }
 /// The wire type of every byte to the end. `layout!` writes it for `bytes`.
 #[derive(Clone, Copy, Debug)]
@@ -542,9 +542,10 @@ impl<T> List<T> {
 
 impl<T: Layout<'static>> List<T> {
     /// The values, read from `bytes`, which the list's span is counted in.
-    pub fn items<'a>(&self, bytes: &'a [u8]) -> Items<'a, T> {
+    pub fn items<'a>(&self, bytes: &'a [u8]) -> Items<'a, T, T::Parser> {
         Items {
             parser: T::parser(),
+            item: PhantomData,
             rest: match self.span.of(bytes) {
                 Some(items) => items,
                 None => &[],
@@ -589,14 +590,15 @@ impl<T> fmt::Debug for List<T> {
 
 /// The values of a [`List`], read one at a time from its bytes. It stops
 /// early if the bytes are not the ones the list was read from.
-pub struct Items<'a, T: Layout<'static>> {
-    parser: T::Parser,
+pub struct Items<'a, T, P> {
+    parser: P,
+    item: PhantomData<T>,
     rest: &'a [u8],
     at: usize,
     left: usize,
 }
 
-impl<T: Layout<'static>> Iterator for Items<'_, T> {
+impl<T: Layout<'static>> Iterator for Items<'_, T, T::Parser> {
     type Item = T::Value;
     fn next(&mut self) -> Option<T::Value> {
         self.left = self.left.checked_sub(1)?;
@@ -622,16 +624,16 @@ impl<T: Layout<'static>> Iterator for Items<'_, T> {
 }
 
 /// Counts list items and their positions without retaining their bytes.
-pub struct Listed<T: Layout<'static>> {
-    part: T::Parser,
+pub struct Listed<T, P, E> {
+    part: P,
     count: Option<usize>,
     done: usize,
     used: usize,
     inside: usize,
     given: bool,
-    out: Option<Result<Fed<List<T>>, T::Error>>,
+    out: Option<Result<Fed<List<T>>, E>>,
 }
-impl<T: Layout<'static>> Listed<T> {
+impl<T: Layout<'static>> Listed<T, T::Parser, T::Error> {
     pub fn set_count(&mut self, count: usize) {
         self.count = Some(count);
     }
@@ -656,29 +658,34 @@ impl<T: Layout<'static>> Listed<T> {
                 settling = false;
             } else {
                 match self.part.next() {
-                    Some(Ok(Fed::Last(_))) => {
-                        if self.inside == 0 {
-                            result = Err(Flaw::Empty.into());
-                        } else {
-                            match self.done.checked_add(1) {
-                                Some(done) => {
-                                    self.done = done;
-                                    self.inside = 0;
-                                    self.part.reset();
+                    Some(found) => match found {
+                        Ok(fed) => match fed {
+                            Fed::Last(_) => {
+                                if self.inside == 0 {
+                                    result = Err(Flaw::Empty.into());
+                                } else {
+                                    match self.done.checked_add(1) {
+                                        Some(done) => {
+                                            self.done = done;
+                                            self.inside = 0;
+                                            self.part.reset();
+                                        }
+                                        None => result = Err(Flaw::Long.into()),
+                                    }
                                 }
-                                None => result = Err(Flaw::Long.into()),
                             }
-                        }
-                    }
-                    Some(Err(failure)) => result = Err(failure.into()),
-                    _ => settling = false,
+                            Fed::More(_) => settling = false,
+                        },
+                        Err(failure) => result = Err(failure.into()),
+                    },
+                    None => settling = false,
                 }
             }
         }
         result
     }
 }
-impl<T: Layout<'static>> Bytewise for Listed<T> {
+impl<T: Layout<'static>> Bytewise for Listed<T, T::Parser, T::Error> {
     fn full(&self) -> bool {
         self.given || self.count.is_some_and(|count| self.done >= count) || self.part.full()
     }
@@ -728,12 +735,12 @@ impl<T: Layout<'static>> Bytewise for Listed<T> {
     }
 }
 
-impl<T: Layout<'static>> SM<u8> for Listed<T> {
+impl<T: Layout<'static>> SM<u8> for Listed<T, T::Parser, T::Error> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         pull(self, now, inputs)
     }
 }
-impl<T: Layout<'static>> Source<Result<Fed<List<T>>, T::Error>> for Listed<T> {
+impl<T: Layout<'static>> Source<Result<Fed<List<T>>, T::Error>> for Listed<T, T::Parser, T::Error> {
     fn next(&mut self) -> Option<Result<Fed<List<T>>, T::Error>> {
         if !self.given {
             if let Err(error) = self.settle() {
@@ -744,7 +751,7 @@ impl<T: Layout<'static>> Source<Result<Fed<List<T>>, T::Error>> for Listed<T> {
         self.out.take()
     }
 }
-impl<T: Layout<'static>> Parse for Listed<T> {
+impl<T: Layout<'static>> Parse for Listed<T, T::Parser, T::Error> {
     type Out = List<T>;
     type Error = T::Error;
     fn end(&mut self) -> Result<(), T::Error> {
@@ -758,12 +765,17 @@ impl<T: Layout<'static>> Parse for Listed<T> {
         if self.inside != 0 {
             self.part.end().map_err(|failure| failure.into())?;
             match self.part.next() {
-                Some(Ok(Fed::Last(_))) => {
-                    self.done = self.done.checked_add(1).ok_or(Flaw::Long)?;
-                    self.inside = 0;
-                }
-                Some(Err(failure)) => return Err(failure.into()),
-                _ => return Err(Flaw::Cut.into()),
+                Some(found) => match found {
+                    Ok(fed) => match fed {
+                        Fed::Last(_) => {
+                            self.done = self.done.checked_add(1).ok_or(Flaw::Long)?;
+                            self.inside = 0;
+                        }
+                        Fed::More(_) => return Err(Flaw::Cut.into()),
+                    },
+                    Err(failure) => return Err(failure.into()),
+                },
+                None => return Err(Flaw::Cut.into()),
             }
         }
         match self.count {
@@ -803,11 +815,11 @@ impl<T: Layout<'static>> Parse for Listed<T> {
 impl<'a, T: Layout<'static>> Layout<'a> for ListOf<T> {
     type Value = List<T>;
     type Error = T::Error;
-    type Parser = Listed<T>;
+    type Parser = Listed<T, T::Parser, T::Error>;
     type Emitter = PutBytes<'a>;
     const EMPTY: List<T> = List::EMPTY;
 
-    fn parser() -> Listed<T> {
+    fn parser() -> Listed<T, T::Parser, T::Error> {
         Listed {
             part: <T as Layout<'static>>::parser(),
             count: None,
@@ -828,11 +840,20 @@ impl<'a, T: Layout<'static>> Layout<'a> for ListOf<T> {
         parser.step(Time(0), &mut piece);
         parser.end()?;
         match parser.next() {
-            Some(Ok(Fed::Last(list))) if piece.is_empty() && list.count == value.count => {
-                Ok(PutBytes::new(items))
-            }
-            Some(Err(failure)) => Err(failure),
-            _ => Err(Flaw::Size.into()),
+            Some(found) => match found {
+                Ok(fed) => match fed {
+                    Fed::Last(list) => {
+                        if piece.is_empty() && list.count == value.count {
+                            Ok(PutBytes::new(items))
+                        } else {
+                            Err(Flaw::Size.into())
+                        }
+                    }
+                    Fed::More(_) => Err(Flaw::Size.into()),
+                },
+                Err(failure) => Err(failure),
+            },
+            None => Err(Flaw::Size.into()),
         }
     }
 
@@ -1098,10 +1119,10 @@ macro_rules! layout {
                 }
 
                 #[allow(unused_variables)]
-                fn settle(&mut self, ending: bool) -> Result<(), $error> {
-                    if self.at >= DONE { return Ok(()); }
+                fn settle_field(&mut self, ending: bool) -> Result<bool, $error> {
+                    match self.at {
                     $(
-                        if self.at == At::$field as usize {
+                        at if at == At::$field as usize => {
                             $crate::layout!(@count $count self $field);
                             let boundary = $crate::layout!(@boundary $role self);
                             if ending || boundary {
@@ -1114,15 +1135,33 @@ macro_rules! layout {
                                 Some(Err(failure)) => return Err(<$error>::from(
                                     Into::<<$wire as Layout<'static>>::Error>::into(failure))),
                                 _ if ending || boundary => {
-                                    if self.used == 0 && self.at == 0 && !boundary { return Ok(()); }
+                                    if self.used == 0 && self.at == 0 && !boundary { return Ok(false); }
                                     return Err(<$error>::from(if boundary { Flaw::Short } else { Flaw::Cut }));
                                 }
-                                _ => return Ok(()),
+                                _ => return Ok(false),
                             };
                             $crate::layout!(@settle self $names $field [$wire] $role $rule found);
-                        }
+                            Ok(true)
+                        },
                     )+
-                    self.out = Some(Ok(Fed::Last(self.value())));
+                        _ => Ok(false),
+                    }
+                }
+
+                fn settle(&mut self, ending: bool) -> Result<(), $error> {
+                    if self.at >= DONE { return Ok(()); }
+                    let mut advancing = true;
+                    let mut result = Ok(());
+                    while self.at < DONE && advancing && result.is_ok() {
+                        match self.settle_field(ending) {
+                            Ok(moved) => advancing = moved,
+                            Err(error) => result = Err(error),
+                        }
+                    }
+                    result?;
+                    if self.at == DONE {
+                        self.out = Some(Ok(Fed::Last(self.value())));
+                    }
                     Ok(())
                 }
 
@@ -1169,10 +1208,8 @@ macro_rules! layout {
                             let count = self.parts.$field.run(bytes);
                             if count == 0 { return 0; }
                             self.used = self.used.saturating_add(count);
-                            let result: Result<(), $error> = (|| {
-                                $crate::layout!(@spend $role self count);
-                                self.settle(false)
-                            })();
+                            $crate::layout!(@spend $role self count);
+                            let result = self.settle(false);
                             if let Err(error) = result {
                                 self.at = DONE;
                                 self.out = Some(Err(error));
@@ -1216,40 +1253,7 @@ macro_rules! layout {
                 }
             }
 
-            struct Writers<'a> {
-                $($field: <$wire as Layout<'a>>::Emitter,)+
-            }
-
-            /// Writes one field after another. `at` is the field being
-            /// written.
-            pub struct Emitter<'a> {
-                at: usize,
-                parts: Writers<'a>,
-            }
-
-            impl Emit for Emitter<'_> {
-                #[inline]
-                fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-                    let mut written = 0usize;
-                    let mut stopped = false;
-                    while self.at < DONE && !stopped {
-                        let (count, done) = match self.at {
-                            $(
-                                at if at == At::$field as usize =>
-                                    self.parts.$field.emit($crate::emit::room(out, written)),
-                            )+
-                            _ => (0, true),
-                        };
-                        written = written.saturating_add(count);
-                        if done {
-                            self.at = self.at.saturating_add(1);
-                        } else {
-                            stopped = true;
-                        }
-                    }
-                    (written, !stopped)
-                }
-            }
+            pub type Emitter<'a> = $crate::layout!(@emitter_type 'a $([$wire])+);
 
             impl<'a> Layout<'a> for $name {
                 type Value = $name;
@@ -1284,13 +1288,9 @@ macro_rules! layout {
                         $crate::layout!(@bind seen $names);
                         $crate::layout!(@check $rule $field);
                     })+
-                    Ok(Emitter {
-                        at: 0,
-                        parts: Writers {
-                            $($field: <$wire as Layout<'a>>::emitter(&seen.$field, bytes)
-                                .map_err(|failure| <$error>::from(failure))?,)+
-                        },
-                    })
+                    $(let $field = <$wire as Layout<'a>>::emitter(&seen.$field, bytes)
+                        .map_err(|failure| <$error>::from(failure))?;)+
+                    Ok($crate::layout!(@emitter_value $names))
                 }
 
                 fn size(value: &$name) -> usize { wire_size(value) }
@@ -1333,15 +1333,26 @@ macro_rules! layout {
         }; }
     };
 
+    (@emitter_type $life:lifetime [$wire:ty]) => {
+        <$wire as $crate::layout::Layout<$life>>::Emitter
+    };
+    (@emitter_type $life:lifetime [$wire:ty] $([$rest:ty])+) => {
+        $crate::parse::Seq<
+            <$wire as $crate::layout::Layout<$life>>::Emitter,
+            $crate::layout!(@emitter_type $life $([$rest])+),
+        >
+    };
+    (@emitter_value [$field:ident]) => { $field };
+    (@emitter_value [$field:ident $($rest:ident)+]) => {
+        $crate::parse::Seq::new($field, $crate::layout!(@emitter_value [$($rest)+]))
+    };
+
     // A length shows the size of what it covers. Any other field shows
     // its value. Each moves the place on by its own size.
     (@show opens $covered:ident $value:ident $field:ident [$wire:ty]
         $at:ident $bytes:ident $output:ident) => {
         let width = <$wire as Layout<'static>>::size(&<$wire as Layout<'static>>::EMPTY);
-        let length = match $covered.get(At::$field as usize) {
-            Some(&sum) => sum,
-            None => 0,
-        };
+        let length = $covered.get(At::$field as usize).copied().unwrap_or(0);
         $output.field(
             $crate::view::Name::Is(stringify!($field)),
             $crate::layout::span_at($at, width),
@@ -1589,7 +1600,7 @@ macro_rules! layout {
                 }
             }
 
-            fn wire_size(_: &$name) -> usize {
+            fn wire_size(_value: &$name) -> usize {
                     (BITS / 8) as usize
                 }
 
@@ -1668,10 +1679,9 @@ macro_rules! layout {
             type Tag = <$tag as Layout<'static>>::Value;
 
             // The tag, then the place of each choice, in order.
+            #[derive(Clone, Copy, PartialEq, Eq)]
             enum At { Tag, $($choice,)+ $($flagged,)? $($other,)? }
 
-            // The value has been given.
-            const DONE: usize = usize::MAX;
 
             #[allow(non_snake_case)]
             struct Parts {
@@ -1681,7 +1691,7 @@ macro_rules! layout {
             }
 
             pub struct Parser {
-                at: usize,
+                at: Option<At>,
                 base: usize,
                 tag: Tag,
                 head: <$tag as Layout<'static>>::Parser,
@@ -1691,106 +1701,123 @@ macro_rules! layout {
             impl Parser {
                 // The place a tag names.
                 #[allow(unreachable_code)]
-                fn place(&mut self, tag: Tag) -> Result<usize, $error> {
+                fn place(&mut self, tag: Tag) -> Result<At, $error> {
                     self.tag = tag;
                     $(
                         if tag & $bit != 0 {
                             self.tag = tag & !$bit;
-                            return Ok(At::$flagged as usize);
+                            return Ok(At::$flagged);
                         }
                     )?
                     Ok(match tag {
-                        $( $value => At::$choice as usize, )+
+                        $( $value => At::$choice, )+
                         _ => {
-                            $( return Ok(At::$other as usize); )?
+                            $( return Ok(At::$other); )?
                             return Err(<$error>::from(Flaw::Tag));
                         }
                     })
                 }
-                fn settle(&mut self, ending: bool) -> Result<(), $error> {
-                    if self.at == DONE { return Ok(()); }
-                    if self.at == At::Tag as usize {
+                $(
+                #[allow(non_snake_case)]
+                fn $choice(&mut self, ending: bool) -> Result<(), $error> {
+                    if ending {
+                        self.parts.$choice.end().map_err(|failure| <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure)))?;
+                    }
+                    match self.parts.$choice.next() {
+                        Some(Ok(Fed::Last(found))) => {
+                            let found = <$wire as Layout<'static>>::shifted(found, self.base)?;
+                            self.out = Some(Ok(Fed::Last($name::$choice(found))));
+                            self.at = None;
+                        }
+                        Some(Err(failure)) => return Err(<$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure))),
+                        _ if ending => return Err(Flaw::Cut.into()),
+                        _ => {}
+                    }
+                    Ok(())
+                }
+                )+
+                $(
+                #[allow(non_snake_case)]
+                fn $flagged(&mut self, ending: bool) -> Result<(), $error> {
+                    if ending {
+                        self.parts.$flagged.end().map_err(|failure| <$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure)))?;
+                    }
+                    match self.parts.$flagged.next() {
+                        Some(Ok(Fed::Last(found))) => {
+                            let found = <$fwire as Layout<'static>>::shifted(found, self.base)?;
+                            self.out = Some(Ok(Fed::Last($name::$flagged(self.tag, found))));
+                            self.at = None;
+                        }
+                        Some(Err(failure)) => return Err(<$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure))),
+                        _ if ending => return Err(Flaw::Cut.into()),
+                        _ => {}
+                    }
+                    Ok(())
+                }
+                )?
+                $(
+                #[allow(non_snake_case)]
+                fn $other(&mut self, ending: bool) -> Result<(), $error> {
+                    if ending {
+                        self.parts.$other.end().map_err(|failure| <$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure)))?;
+                    }
+                    match self.parts.$other.next() {
+                        Some(Ok(Fed::Last(found))) => {
+                            let found = <$owire as Layout<'static>>::shifted(found, self.base)?;
+                            self.out = Some(Ok(Fed::Last($name::$other(self.tag, found))));
+                            self.at = None;
+                        }
+                        Some(Err(failure)) => return Err(<$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure))),
+                        _ if ending => return Err(Flaw::Cut.into()),
+                        _ => {}
+                    }
+                    Ok(())
+                }
+                )?
+                fn settle_tag(&mut self, ending: bool) -> Result<(), $error> {
+                    if self.at == Some(At::Tag) {
                         if ending {
                             self.head.end().map_err(|failure| <$error>::from(Into::<<$tag as Layout<'static>>::Error>::into(failure)))?;
                         }
                         match self.head.next() {
-                            Some(Ok(Fed::Last(tag))) => self.at = self.place(tag)?,
+                            Some(Ok(Fed::Last(tag))) => self.at = Some(self.place(tag)?),
                             Some(Err(failure)) => return Err(<$error>::from(Into::<<$tag as Layout<'static>>::Error>::into(failure))),
                             _ => return Ok(()),
                         }
                     }
 
+                    Ok(())
+                }
+
+                fn settle(&mut self, ending: bool) -> Result<(), $error> {
+                    if self.at.is_none() { return Ok(()); }
+                    self.settle_tag(ending)?;
                     match self.at {
                     $(
-                        at if at == At::$choice as usize => {
-                            if ending {
-                                self.parts.$choice.end().map_err(|failure| <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure)))?;
-                            }
-                            match self.parts.$choice.next() {
-                                Some(Ok(Fed::Last(found))) => {
-                                    let found = <$wire as Layout<'static>>::shifted(found, self.base)?;
-                                    self.out = Some(Ok(Fed::Last($name::$choice(found))));
-                                    self.at = DONE;
-                                }
-                                Some(Err(failure)) => return Err(<$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure))),
-                                _ if ending => return Err(Flaw::Cut.into()),
-                                _ => {}
-                            }
-                            Ok(())
-                        },
+                        Some(At::$choice) => self.$choice(ending),
                     )+
 
                     $(
-                        at if at == At::$flagged as usize => {
-                            if ending {
-                                self.parts.$flagged.end().map_err(|failure| <$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure)))?;
-                            }
-                            match self.parts.$flagged.next() {
-                                Some(Ok(Fed::Last(found))) => {
-                                    let found = <$fwire as Layout<'static>>::shifted(found, self.base)?;
-                                    self.out = Some(Ok(Fed::Last($name::$flagged(self.tag, found))));
-                                    self.at = DONE;
-                                }
-                                Some(Err(failure)) => return Err(<$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure))),
-                                _ if ending => return Err(Flaw::Cut.into()),
-                                _ => {}
-                            }
-                            Ok(())
-                        },
+                        Some(At::$flagged) => self.$flagged(ending),
                     )?
 
                     $(
-                        at if at == At::$other as usize => {
-                            if ending {
-                                self.parts.$other.end().map_err(|failure| <$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure)))?;
-                            }
-                            match self.parts.$other.next() {
-                                Some(Ok(Fed::Last(found))) => {
-                                    let found = <$owire as Layout<'static>>::shifted(found, self.base)?;
-                                    self.out = Some(Ok(Fed::Last($name::$other(self.tag, found))));
-                                    self.at = DONE;
-                                }
-                                Some(Err(failure)) => return Err(<$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure))),
-                                _ if ending => return Err(Flaw::Cut.into()),
-                                _ => {}
-                            }
-                            Ok(())
-                        },
+                        Some(At::$other) => self.$other(ending),
                     )?
 
                     _ => Ok(()),
                     }
                 }
                 fn advance_byte(&mut self, byte: u8) -> Result<(), $error> {
-                    if self.at == At::Tag as usize {
+                    if self.at == Some(At::Tag) {
                         self.head.byte(byte);
                         self.base = self.base.checked_add(1).ok_or(Flaw::Long)?;
                     } else {
 
                     match self.at {
-                        $( at if at == At::$choice as usize => self.parts.$choice.byte(byte), )+
-                        $( at if at == At::$flagged as usize => self.parts.$flagged.byte(byte), )?
-                        $( at if at == At::$other as usize => self.parts.$other.byte(byte), )?
+                        $( Some(At::$choice) => self.parts.$choice.byte(byte), )+
+                        $( Some(At::$flagged) => self.parts.$flagged.byte(byte), )?
+                        $( Some(At::$other) => self.parts.$other.byte(byte), )?
                         _ => {}
                     }
 
@@ -1800,12 +1827,12 @@ macro_rules! layout {
             }
             impl $crate::parse::Bytewise for Parser {
                 fn full(&self) -> bool {
-                    if self.at == DONE || self.out.is_some() { return true; }
+                    if self.at.is_none() || self.out.is_some() { return true; }
                     match self.at {
-                        at if at == At::Tag as usize => self.head.full(),
-                        $( at if at == At::$choice as usize => self.parts.$choice.full(), )+
-                        $( at if at == At::$flagged as usize => self.parts.$flagged.full(), )?
-                        $( at if at == At::$other as usize => self.parts.$other.full(), )?
+                        Some(At::Tag) => self.head.full(),
+                        $( Some(At::$choice) => self.parts.$choice.full(), )+
+                        $( Some(At::$flagged) => self.parts.$flagged.full(), )?
+                        $( Some(At::$other) => self.parts.$other.full(), )?
                         _ => false,
                     }
                 }
@@ -1813,7 +1840,7 @@ macro_rules! layout {
                 fn byte(&mut self, byte: u8) {
                     if self.full() { return; }
                     if let Err(error) = self.advance_byte(byte) {
-                        self.at = DONE;
+                        self.at = None;
                         self.out = Some(Err(error));
                     }
                 }
@@ -1821,14 +1848,14 @@ macro_rules! layout {
                 fn run(&mut self, bytes: &[u8]) -> usize {
                     if self.full() { return 0; }
                     let count = match self.at {
-                        $( at if at == At::$choice as usize => self.parts.$choice.run(bytes), )+
-                        $( at if at == At::$flagged as usize => self.parts.$flagged.run(bytes), )?
-                        $( at if at == At::$other as usize => self.parts.$other.run(bytes), )?
+                        $( Some(At::$choice) => self.parts.$choice.run(bytes), )+
+                        $( Some(At::$flagged) => self.parts.$flagged.run(bytes), )?
+                        $( Some(At::$other) => self.parts.$other.run(bytes), )?
                         _ => 0,
                     };
                     if count != 0 {
                         if let Err(error) = self.settle(false) {
-                            self.at = DONE;
+                            self.at = None;
                             self.out = Some(Err(error));
                         }
                     }
@@ -1847,7 +1874,7 @@ macro_rules! layout {
                 fn next(&mut self) -> Option<Result<Fed<$name>, $error>> {
                     if self.out.is_none() {
                         if let Err(error) = self.settle(false) {
-                            self.at = DONE;
+                            self.at = None;
                             self.out = Some(Err(error));
                         }
                     }
@@ -1859,7 +1886,7 @@ macro_rules! layout {
                 type Error = $error;
                 fn end(&mut self) -> Result<(), $error> { self.settle(true) }
                 fn reset(&mut self) {
-                    self.at = At::Tag as usize; self.base = 0; self.out = None;
+                    self.at = Some(At::Tag); self.base = 0; self.out = None;
                     self.head.reset();
                     $( self.parts.$choice.reset(); )+
                     $( self.parts.$flagged.reset(); )?
@@ -1870,38 +1897,20 @@ macro_rules! layout {
                 }
             }
 
-            enum Writer<'a> {
-                $($choice(<$wire as Layout<'a>>::Emitter),)+
-                $($flagged(<$fwire as Layout<'a>>::Emitter),)?
-                $($other(<$owire as Layout<'a>>::Emitter),)?
-            }
-
-            /// Writes the tag, then the choice.
-            pub struct Emitter<'a> {
-                tag: <$tag as Layout<'a>>::Emitter,
-                tag_done: bool,
-                choice: Writer<'a>,
+            pub enum Emitter<'a> {
+                $( $choice($crate::parse::Seq<<$tag as Layout<'a>>::Emitter, <$wire as Layout<'a>>::Emitter>), )+
+                $( $flagged($crate::parse::Seq<<$tag as Layout<'a>>::Emitter, <$fwire as Layout<'a>>::Emitter>), )?
+                $( $other($crate::parse::Seq<<$tag as Layout<'a>>::Emitter, <$owire as Layout<'a>>::Emitter>), )?
             }
 
             impl Emit for Emitter<'_> {
                 #[inline]
                 fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-                    let mut written = 0usize;
-                    if !self.tag_done {
-                        let (count, done) = self.tag.emit(out);
-                        if !done {
-                            return (count, false);
-                        }
-                        written = count;
-                        self.tag_done = true;
+                    match self {
+                        $( Self::$choice(emitter) => emitter.emit(out), )+
+                        $( Self::$flagged(emitter) => emitter.emit(out), )?
+                        $( Self::$other(emitter) => emitter.emit(out), )?
                     }
-                    let room = $crate::emit::room(out, written);
-                    let (count, done) = match &mut self.choice {
-                        $( Writer::$choice(emitter) => emitter.emit(room), )+
-                        $( Writer::$flagged(emitter) => emitter.emit(room), )?
-                        $( Writer::$other(emitter) => emitter.emit(room), )?
-                    };
-                    (written.saturating_add(count), done)
                 }
             }
 
@@ -1914,7 +1923,7 @@ macro_rules! layout {
 
                 fn parser() -> Parser {
                     Parser {
-                        at: At::Tag as usize,
+                        at: Some(At::Tag),
                         base: 0,
                         tag: <$tag as Layout<'static>>::EMPTY,
                         out: None,
@@ -1935,38 +1944,35 @@ macro_rules! layout {
                     // names a choice.
                     let flag: Tag = 0 $( | $bit )?;
                     let named = |tag: Tag| matches!(tag, $($value)|+);
-                    let (tag, choice): (Tag, _) = match value {
-                        $( $name::$choice(value) => (
-                            $value,
-                            Writer::$choice(<$wire as Layout<'a>>::emitter(value, bytes)
-                                .map_err(|failure| <$error>::from(failure))?),
-                        ), )+
+                    match value {
+                        $( $name::$choice(value) => {
+                            let choice = <$wire as Layout<'a>>::emitter(value, bytes)
+                                .map_err(|failure| <$error>::from(failure))?;
+                            let tag = <$tag as Layout<'a>>::emitter(&$value, bytes)
+                                .map_err(|failure| <$error>::from(failure))?;
+                            Ok(Emitter::$choice($crate::parse::Seq::new(tag, choice)))
+                        }, )+
                         $( $name::$flagged(tag, value) => {
                             if tag & $bit != 0 {
                                 return Err(<$error>::from(Flaw::Tag));
                             }
-                            (
-                                tag | $bit,
-                                Writer::$flagged(<$fwire as Layout<'a>>::emitter(value, bytes)
-                                    .map_err(|failure| <$error>::from(failure))?),
-                            )
+                            let choice = <$fwire as Layout<'a>>::emitter(value, bytes)
+                                .map_err(|failure| <$error>::from(failure))?;
+                            let tag = <$tag as Layout<'a>>::emitter(&(tag | $bit), bytes)
+                                .map_err(|failure| <$error>::from(failure))?;
+                            Ok(Emitter::$flagged($crate::parse::Seq::new(tag, choice)))
                         } )?
                         $( $name::$other(tag, value) => {
                             if tag & flag != 0 || named(*tag) {
                                 return Err(<$error>::from(Flaw::Tag));
                             }
-                            (
-                                *tag,
-                                Writer::$other(<$owire as Layout<'a>>::emitter(value, bytes)
-                                    .map_err(|failure| <$error>::from(failure))?),
-                            )
+                            let choice = <$owire as Layout<'a>>::emitter(value, bytes)
+                                .map_err(|failure| <$error>::from(failure))?;
+                            let tag = <$tag as Layout<'a>>::emitter(tag, bytes)
+                                .map_err(|failure| <$error>::from(failure))?;
+                            Ok(Emitter::$other($crate::parse::Seq::new(tag, choice)))
                         } )?
-                    };
-                    Ok(Emitter {
-                        tag: <$tag as Layout<'a>>::emitter(&tag, bytes).map_err(|failure| <$error>::from(failure))?,
-                        tag_done: false,
-                        choice,
-                    })
+                    }
                 }
 
                 fn size(value: &$name) -> usize { wire_size(value) }

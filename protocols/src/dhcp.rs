@@ -215,79 +215,90 @@ pub struct ReadMessage {
 }
 
 impl ReadMessage {
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.have >= MAX_MESSAGE {
-            return Err(Error::Length);
-        }
-        let value = &mut self.value;
+    fn fixed_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.have {
             0 => {
                 if !matches!(byte, BOOTREQUEST | BOOTREPLY) {
                     return Err(Error::Operation);
                 }
-                value.op = byte;
+                self.value.op = byte;
             }
             1 => {
-                value.htype = byte;
+                self.value.htype = byte;
             }
             2 => {
                 if byte > 16 {
                     return Err(Error::HardwareLength);
                 }
-                value.hlen = byte;
+                self.value.hlen = byte;
             }
             3 => {
-                value.hops = byte;
+                self.value.hops = byte;
             }
             4..=7 => {
-                value.xid = value.xid << 8 | u32::from(byte);
+                self.value.xid = self.value.xid << 8 | u32::from(byte);
             }
             8..=9 => {
-                value.secs = value.secs << 8 | u16::from(byte);
+                self.value.secs = self.value.secs << 8 | u16::from(byte);
             }
             10 => {
-                value.broadcast = byte & 0x80 != 0;
-            }
-            12..=15 => {
-                *value
-                    .ciaddr
-                    .get_mut(self.have.saturating_sub(12))
-                    .ok_or(Error::Length)? = byte;
-            }
-            16..=19 => {
-                *value
-                    .yiaddr
-                    .get_mut(self.have.saturating_sub(16))
-                    .ok_or(Error::Length)? = byte;
-            }
-            20..=23 => {
-                *value
-                    .siaddr
-                    .get_mut(self.have.saturating_sub(20))
-                    .ok_or(Error::Length)? = byte;
-            }
-            24..=27 => {
-                *value
-                    .giaddr
-                    .get_mut(self.have.saturating_sub(24))
-                    .ok_or(Error::Length)? = byte;
-            }
-            28..=43 => {
-                *value
-                    .chaddr
-                    .get_mut(self.have.saturating_sub(28))
-                    .ok_or(Error::Length)? = byte;
-            }
-            236..=239 => {
-                if MAGIC.get(self.have.saturating_sub(236)) != Some(&byte) {
-                    return Err(Error::Magic);
-                }
-            }
-            MIN_MESSAGE.. => {
-                self.options.step(Time(0), &mut Piece::new([byte]));
-                self.options.result?;
+                self.value.broadcast = byte & 0x80 != 0;
             }
             _ => {}
+        }
+        Ok(())
+    }
+
+    fn address_byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.have {
+            12..=15 => {
+                let Some(slot) = self.value.ciaddr.get_mut(self.have.saturating_sub(12)) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
+            }
+            16..=19 => {
+                let Some(slot) = self.value.yiaddr.get_mut(self.have.saturating_sub(16)) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
+            }
+            20..=23 => {
+                let Some(slot) = self.value.siaddr.get_mut(self.have.saturating_sub(20)) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
+            }
+            24..=27 => {
+                let Some(slot) = self.value.giaddr.get_mut(self.have.saturating_sub(24)) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
+            }
+            28..=43 => {
+                let Some(slot) = self.value.chaddr.get_mut(self.have.saturating_sub(28)) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.have >= MAX_MESSAGE {
+            return Err(Error::Length);
+        }
+        if self.have < 12 {
+            self.fixed_byte(byte)?;
+        } else if self.have < 44 {
+            self.address_byte(byte)?;
+        } else if self.have >= MIN_MESSAGE {
+            self.options.step(Time(0), &mut Piece::new([byte]));
+            self.options.result?;
+        } else if self.have >= 236 && MAGIC.get(self.have.saturating_sub(236)) != Some(&byte) {
+            return Err(Error::Magic);
         }
         self.have = self.have.checked_add(1).ok_or(Error::Length)?;
         Ok(())
@@ -330,7 +341,10 @@ impl Bytewise for ReadMessage {
             .len()
             .min(available)
             .min(MAX_MESSAGE.saturating_sub(self.have));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();

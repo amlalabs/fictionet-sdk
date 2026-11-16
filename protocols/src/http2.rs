@@ -35,23 +35,27 @@ pub enum ErrorCode {
 }
 impl ErrorCode {
     pub fn name(code: u32) -> Option<&'static str> {
-        const NAMES: [&str; 14] = [
-            "NO_ERROR",
-            "PROTOCOL_ERROR",
-            "INTERNAL_ERROR",
-            "FLOW_CONTROL_ERROR",
-            "SETTINGS_TIMEOUT",
-            "STREAM_CLOSED",
-            "FRAME_SIZE_ERROR",
-            "REFUSED_STREAM",
-            "CANCEL",
-            "COMPRESSION_ERROR",
-            "CONNECT_ERROR",
-            "ENHANCE_YOUR_CALM",
-            "INADEQUATE_SECURITY",
-            "HTTP_1_1_REQUIRED",
+        const NAMES: [u8; 202] = *b"NO_ERRORPROTOCOL_ERRORINTERNAL_ERRORFLOW_CONTROL_ERRORSETTINGS_TIMEOUTSTREAM_CLOSEDFRAME_SIZE_ERRORREFUSED_STREAMCANCELCOMPRESSION_ERRORCONNECT_ERRORENHANCE_YOUR_CALMINADEQUATE_SECURITYHTTP_1_1_REQUIRED";
+        const ROWS: [(u8, u8); 14] = [
+            (0, 8),
+            (8, 14),
+            (22, 14),
+            (36, 18),
+            (54, 16),
+            (70, 13),
+            (83, 16),
+            (99, 14),
+            (113, 6),
+            (119, 17),
+            (136, 13),
+            (149, 17),
+            (166, 19),
+            (185, 17),
         ];
-        NAMES.get(usize::try_from(code).ok()?).copied()
+        let &(start, len) = ROWS.get(usize::try_from(code).ok()?)?;
+        let start = usize::from(start);
+        let end = start.checked_add(usize::from(len))?;
+        core::str::from_utf8(NAMES.get(start..end)?).ok()
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -528,7 +532,10 @@ impl Bytewise for FrameParser {
             .len()
             .min(self.left)
             .min(usize::MAX.saturating_sub(self.read));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -696,10 +703,10 @@ impl Emit for PutFrame<'_> {
 }
 fn put_fields(fields: &mut [u8; 8], len: &mut usize, bytes: &[u8]) -> Result<(), Error> {
     let end = len.checked_add(bytes.len()).ok_or(Error::Length)?;
-    fields
-        .get_mut(*len..end)
-        .ok_or(Error::Length)?
-        .copy_from_slice(bytes);
+    let Some(output) = fields.get_mut(*len..end) else {
+        return Err(Error::Length);
+    };
+    output.copy_from_slice(bytes);
     *len = end;
     Ok(())
 }
@@ -720,7 +727,6 @@ impl Frame {
     pub fn emitter<'a>(&self, storage: &'a [u8]) -> Result<PutFrame<'a>, Error> {
         let mut fields = [0; 8];
         let mut len = 0usize;
-        let get = |span: Span| span.of(storage).ok_or(Error::Shape(Flaw::Span));
         let mut content = &[][..];
         let mut padding = &[][..];
         let padded = match self.payload {
@@ -734,7 +740,7 @@ impl Frame {
                 return Err(Error::Padding);
             }
             if let Some(span) = span {
-                padding = get(span)?;
+                padding = span.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 let n = u8::try_from(padding.len()).map_err(|_| Error::Padding)?;
                 let mut nonzero = false;
                 for &byte in padding {
@@ -748,7 +754,7 @@ impl Frame {
         }
         let kind = match self.payload {
             Payload::Data { data, .. } => {
-                content = get(data)?;
+                content = data.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 0
             }
             Payload::Headers {
@@ -760,7 +766,7 @@ impl Frame {
                 if let Some(priority) = priority {
                     put_dependency(&mut fields, &mut len, priority)?;
                 }
-                content = get(fragment)?;
+                content = fragment.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 1
             }
             Payload::Priority(p) => {
@@ -773,7 +779,7 @@ impl Frame {
             }
             Payload::Settings(entries) => {
                 let _ = ListOf::<Setting>::emitter(&entries, storage)?;
-                content = get(entries.span)?;
+                content = entries.span.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 4
             }
             Payload::PushPromise {
@@ -783,7 +789,7 @@ impl Frame {
                     return Err(Error::Stream);
                 }
                 put_fields(&mut fields, &mut len, &promised.to_be_bytes())?;
-                content = get(fragment)?;
+                content = fragment.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 5
             }
             Payload::Ping(opaque) => {
@@ -800,7 +806,7 @@ impl Frame {
                 }
                 put_fields(&mut fields, &mut len, &last_stream.to_be_bytes())?;
                 put_fields(&mut fields, &mut len, &code.to_be_bytes())?;
-                content = get(debug)?;
+                content = debug.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 7
             }
             Payload::WindowUpdate(n) => {
@@ -811,14 +817,14 @@ impl Frame {
                 8
             }
             Payload::Continuation(s) => {
-                content = get(s)?;
+                content = s.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 9
             }
             Payload::Unknown { kind, bytes } => {
                 if kind <= 9 {
                     return Err(Error::Kind);
                 }
-                content = get(bytes)?;
+                content = bytes.of(storage).ok_or(Error::Shape(Flaw::Span))?;
                 kind
             }
         };
