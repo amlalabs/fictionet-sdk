@@ -32,7 +32,7 @@ required by this existing endpoint profile remain so.
 | 4.2.1 | Advertise TLS 1.3 supported_versions, ignore ClientHello.legacy_version, select only an offered version, and reject older handshakes. | `SentHello`, `helloChecks`, `commonHelloChecks`, `SentServerHello` |
 | 4.2.2 | Initial ClientHello has no cookie; retry copies the cookie exactly. | `SentHello`, `RetryHello`, `RetryChecks` |
 | 4.2.3 | Advertised signatures are supported, SHA-1 is last, and unallocated legacy algorithms are never offered or used. | `SentHello`, `SenderChecks`, `unallocatedSignature`, `legacySignature`, `cvChecks`, `SentVerify` |
-| 4.2.3 | PSS hash/MGF/salt and key OID restrictions hold; certificate PSS-PSS parameters are DER and equal signing-key parameters when present. | `Crypto.keyCompatible`, `CertificateServicesOk`, `Tls.PssCertificateParametersOk`, `Tls.TlsSignatureVerifies` |
+| 4.2.3 | Both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; certificate PSS parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `Crypto.keyCompatible`, `CertificateServicesOk`, `Tls.PssCertificateParametersOk`, `Tls.TlsSignatureVerifies` |
 | 4.2.5 | OID filters are unique, well formed, exclude anyExtendedKeyUsage, and recognized filters match all values. | `messageChecks`, `SentCertificate`, `Crypto.matchesFilter`, `Tls.CertificateRequestOk`, `Tls.CertFacts.keyUsageMatching`, `Tls.CertFacts.extendedKeyUsageMatching` |
 | 4.2.6, 4.3.2 | No post-handshake request without the offer; no server post_handshake_auth extension. | `requestChecks`, `extChecks`, `placements` |
 | 4.2.7 | Server group preferences are not exposed before handshake completion. | `commitMessage`, `messageEffects`, `Tls.RuntimeTraceOk` |
@@ -56,7 +56,7 @@ required by this existing endpoint profile remain so.
 | 4.4.2.1 | Certificate status bodies have the protocol grammar; status_request_v2 is ignored in ClientHello and prohibited in server messages; verify stapled OCSP freshness. | `placements`, `interpreted`, `certificateChecks`, `Tls.certificateStatusG`, `Tls.OcspRequestExtensions`, `Crypto.ocsp` |
 | 4.4.2.2, 4.4.2.3 | Use X.509v3 unless negotiated otherwise, keys permit signing and fit peer schemes, chains use offered signatures when available, SHA-1 needs the permitted fallback, filters match. | `SentCertificate`, `ChainFits`, `NoSha1`, `UsableCredential`, `CertificateServicesOk`, `Tls.DerX509v3`, `X509Spec.KeyUsageAllows`, `Keys.KeyMaterial.Permits` |
 | 4.4.2.4 | Reject empty server certificates, paths requiring MD5 and unacceptable certificate validation; use the corresponding certificate alert. | `certificateFailure`, `certificateChecks`, `Abort` |
-| 4.4.3 | CertificateVerify immediately follows a nonempty certificate, uses an offered compatible nonlegacy signature, and verifies the exact side-specific content. | `nextPhase`, `cvContent`, `cvChecks`, `SentVerify`, `Tls.TlsSignatureVerifies` |
+| 4.4.3 | CertificateVerify immediately follows a nonempty certificate, uses a compatible nonlegacy signature offered by the peer unless a server cannot produce a valid chain without unsupported algorithms, and verifies the exact side-specific content. | `nextPhase`, `cvContent`, `cvChecks`, `SentVerify`, `Tls.TlsSignatureVerifies` |
 | 4.4.4 | Verify Finished over the correct side's traffic secret and transcript; failure is decrypt_error; following traffic uses application keys. | `finishedBase`, `finished`, `messageChecks`, `installApplication`, `readTraffic`, `writeTraffic` |
 | 4.5 | Only the client sends EndOfEarlyData, after accepted early data and verified server Finished, under early keys. | `nextPhase`, `messageChecks`, `recordTraffic`, `commitMessage` |
 | 4.6.1 | Resume with the same hash and valid new SNI; application sees the new SNI; ticket lifetime/cache use does not exceed seven days. | `SentHello`, `ServerChecks`, `messageEffects`, `ticketPsk`, `SenderChecks` |
@@ -617,15 +617,17 @@ def GroupServicesOk (k : Crypto) (groups : List UInt16) : Prop :=
 
 /-- RFC 8446 sections 4.2.3 and 4.4.2, RFC 7250 section 3: the fixed
 certificate service recognizes the actual protocol-spec DER syntax and
-enforces PSS-PSS certificate parameters, including the signing key's exact
-parameters when present. Path validation remains the separate chain service. -/
+enforces both families' PSS certificate parameters, including the PSS signing
+key's exact parameters when present. RSAE key parameters are not PSS
+parameters. Path validation remains the separate chain service. -/
 def CertificateServicesOk (k : Crypto) : Prop :=
   (∀ bytes, k.certificateSyntax 0 bytes = true ↔ Tls.DerX509v3 bytes) ∧
   (∀ bytes, k.certificateSyntax 2 bytes = true ↔ Tls.DerSubjectPublicKeyInfo bytes) ∧
-  (∀ certificate scheme hash, k.beginsPath certificate = false →
+  (∀ certificate scheme hash pssKeyOid, k.beginsPath certificate = false →
     k.certScheme certificate = some scheme →
-    Tls.signatureParameters scheme = some (.pss hash true) →
-    Tls.CertificatePssSignatureOk hash certificate (k.signerKeyParameters certificate))
+    Tls.signatureParameters scheme = some (.pss hash pssKeyOid) →
+    Tls.CertificatePssSignatureOk hash certificate
+      (if pssKeyOid then k.signerKeyParameters certificate else none))
 
 /-- RFC 8446 section 7.1: Codec.label serializes the complete HkdfLabel;
 expandLabel supplies the tls13 prefix before invoking it. -/
@@ -2097,6 +2099,23 @@ end
 The published wire examples are checked in TlsProtoSpec. These endpoint
 checks cover the corresponding record content and key-schedule framing.
 -/
+
+/-- RFC 8446 section 4.2.3: the certificate service enforces each RSAE
+scheme's digest/MGF1/salt parameters on non-anchor certificate signatures. -/
+example (k : Crypto) (valid : CertificateServicesOk k) (certificate : Bytes)
+    (nonAnchor : k.beginsPath certificate = false) :
+    (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha256 →
+      Tls.CertificatePssSignatureOk .sha256 certificate none) ∧
+    (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha384 →
+      Tls.CertificatePssSignatureOk .sha384 certificate none) ∧
+    (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha512 →
+      Tls.CertificatePssSignatureOk .sha512 certificate none) := by
+  exact ⟨fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha256 .sha256 false
+      nonAnchor scheme rfl,
+    fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha384 .sha384 false
+      nonAnchor scheme rfl,
+    fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha512 .sha512 false
+      nonAnchor scheme rfl⟩
 
 /-- RFC 8446 section 7.1: the finished label is the full tls13-prefixed
 HkdfLabel with a thirty-two-octet output and empty context. -/
