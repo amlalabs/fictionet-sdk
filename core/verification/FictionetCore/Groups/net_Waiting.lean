@@ -26,9 +26,6 @@ namespace fictionet_core
 structure net.Waiting (P : Type _) where
   packet : P
   ordinal : Std.U64
-  source : Std.Usize
-  target : Std.Usize
   base : Std.U128
-  pair : Std.Usize
 
 end fictionet_core

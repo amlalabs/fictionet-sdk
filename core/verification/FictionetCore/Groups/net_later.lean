@@ -2,11 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.table_Fold
-public import FictionetCore.Groups.net_Due
-public import FictionetCore.Groups.net_Lane
-public import FictionetCore.Groups.net_Earliest
-public import FictionetCore.Groups.net_sooner
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,31 +29,5 @@ def net.later (due : Std.U128) (now : Time) : Result Std.U128 := do
   if due < now1
   then ok now1
   else ok due
-
-/-- [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::Lane<P>, (), core::option::Option<u128>> for fictionet_core::net::Earliest}::row]:
-    Source: 'core/src/net.rs' -/
-def net.Earliest.Insts.Fictionet_coreTableFoldLaneTupleOptionU128.row
-  {P : Type _} (self : net.Earliest) (best : Option Std.U128)
-  (lane : net.Lane P) (_ : Unit) :
-  Result (Option Std.U128)
-  := do
-  if lane.scheduled = 0#usize
-  then ok best
-  else
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
-        (net.Due P))) lane.rows 0#usize
-    match o with
-    | none => ok best
-    | some first => let i ← net.later first.due self.now
-                    net.sooner best i
-
-/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::Lane<P>, (), core::option::Option<u128>> for fictionet_core::net::Earliest}]
-    Source: 'core/src/net.rs' -/
-@[reducible]
-def net.Earliest.Insts.Fictionet_coreTableFoldLaneTupleOptionU128 (P : Type _)
-  : table.Fold net.Earliest (net.Lane P) Unit (Option Std.U128) := {
-  row := net.Earliest.Insts.Fictionet_coreTableFoldLaneTupleOptionU128.row
-}
 
 end fictionet_core

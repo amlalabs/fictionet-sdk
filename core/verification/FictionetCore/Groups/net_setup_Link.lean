@@ -26,7 +26,7 @@ namespace fictionet_core
     Visibility: public -/
 structure net.setup.Link where
   delay : Std.U64
-  holds : Std.Usize
+  holds : Std.U64
 
 /-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Link}::clone]:
     Source: 'core/src/net/setup.rs'

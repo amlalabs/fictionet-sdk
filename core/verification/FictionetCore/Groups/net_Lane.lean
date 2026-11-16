@@ -27,6 +27,6 @@ namespace fictionet_core
 structure net.Lane (P : Type _) where
   rows : alloc.vec.Vec (Option (net.Due P))
   scheduled : Std.Usize
-  held : Std.Usize
+  held : Std.U64
 
 end fictionet_core

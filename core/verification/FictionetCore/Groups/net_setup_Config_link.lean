@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_setup_Link
-public import FictionetCore.Groups.net_setup_Rule
+public import FictionetCore.Groups.net_timeline_Segment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,11 +24,5 @@ namespace fictionet_proto_modbus
     Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.HEADER_LEN : Std.Usize := 7#usize
-
-/-- [fictionet_proto_modbus::modbus::MAX_FRAME]
-    Source: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def modbus.MAX_FRAME : Result Std.Usize := modbus.HEADER_LEN + modbus.MAX_PDU
 
 end fictionet_proto_modbus
