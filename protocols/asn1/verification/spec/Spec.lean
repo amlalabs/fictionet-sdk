@@ -22,8 +22,9 @@ definition names its source.
 * `PrimDecodes` states, for each primitive type in scope, exactly which
   contents octets are valid DER and the value they denote.
 * `Enc` states which tree of TLVs encodes a value of a schema. Since DER
-  allows no alternative encodings (X.690 7.4; TeletexString is the one
-  exception, 8.23.5 Table 3 NOTE), this is also what an encoder must produce.
+  allows no alternative encodings (X.690 7.4, with no exception), this is
+  also what an encoder must produce. For TeletexString, X.690 11.4 fixes the
+  escape sequences and shifts (`teletexDerCoding`).
   `Decodes` turns it into bytes. An absent DEFAULT component decodes to its
   default value, and a component whose value is its default is left out.
 * `Fails` states which errors a decoder may report for an input that is not a
@@ -49,8 +50,11 @@ with SIZE constraints on strings and on SEQUENCE OF / SET OF.
 * REAL, EXTERNAL, INSTANCE OF, EMBEDDED PDV, CHARACTER STRING, RELATIVE-OID,
   ObjectDescriptor, VideotexString, GraphicString, GeneralString, TIME, DATE,
   TIME-OF-DAY, DATE-TIME, DURATION and the two OID-IRI types (X.690 8.5,
-  8.16-8.18, 8.20-8.22, 8.24, 8.26, 11.3, 11.4, 11.9): no field of RFC 5280,
-  RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one of these types. When one
+  8.16-8.18, 8.20-8.22, 8.24, 8.26, 11.3, 11.9): no field of RFC 5280,
+  RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one of these types. X.690 11.4
+  is in scope: it covers every restricted character string type defined by
+  reference to the International Register, TeletexString among them, and is
+  stated in `teletexDerCoding`. When one
   appears inside an open type, its TLV structure and its primitive or
   constructed form are still checked (`OpenValid`), and its contents are
   carried as bytes.
@@ -807,8 +811,16 @@ The code structure is ECMA-35 clause 8: LS0 and LS1 invoke G0 or G1 in GL
 (8.5.1) and C1 in CR (8.5.2: 107 is designated by its ESC 2/2 F sequence, and
 its ESC Fe form is not an escape sequence any registration specifies).
 ECMA-35 8.4 leaves the choice of the single-shift area, GL or GR, to the
-specification of the code version, and X.690 does not make it; both choices
-are allowed (`TeletexContent`). -/
+specification of the code version, and X.690 does not make it; `teletexParse`
+reads either.
+
+That is the coding the basic encoding rules allow, with many codings of one
+value (X.690 7.3 and the Table 3 NOTE). DER allows exactly one (X.690 7.4),
+and X.690 11.4 fixes it: an escape sequence designates a register entry only
+when the entry of the character is not designated as G0, G1, G2, G3, C0 or
+C1, and every designation and invocation is into the smallest numbered G or
+C set for which the entry has an escape sequence (NOTE 1: G0, G1, G2, G3; C0,
+C1). `teletexDerCoding` states the one coding this leaves. -/
 
 /-- Set sizes (ECMA-35 6.3). -/
 inductive SetSize where
@@ -965,7 +977,8 @@ def teletexDesignations : List (List Nat × Nat × Nat) :=
 
 /-- The control set designations, ESC 2/1 4/5 (106 as C0) and ESC 2/2 4/8
 (107 as C1). They are the only control sets of X.680 Table 8, so these
-designate again the sets already in place. -/
+designate again the sets already in place, and X.690 11.4 keeps them out of
+every DER coding (`teletexDerCoding` never emits them). -/
 def teletexControlDesignations : List (List Nat) := [[0x21, 0x45], [0x22, 0x48]]
 
 /-- The single-shift area (ECMA-35 8.4). -/
@@ -1125,14 +1138,96 @@ def T61Combining : List TeletexElem → Prop
     T61Combining rest
   | _ :: rest => T61Combining rest
 
-/-- TeletexString contents `c` code the characters `chars` (X.690 8.23.5):
-they read as a valid coding from the initial state of Table 3, under one of
-the two single-shift areas, and meet the T.61 combination rules of ISO-IR
-103. The non-spacing marks of ISO-IR 156 carry no combination rule: its entry
-states none. -/
+/-! ### The DER coding of a TeletexString (X.690 11.4, 7.4)
+
+X.690 11.4 NOTE 2: each character is associated with one register entry, so
+a value (`TeletexElem` list) names the entry of every graphic character, and
+11.4 then leaves one coding:
+* A character whose entry is designated as some G element is coded with no
+  escape sequence. If that element is not in GL it is invoked (LS0 0/15 for
+  G0, LS1 0/14 for G1, ECMA-35 8.3.1).
+* A character whose entry is not designated is preceded by the entry's
+  escape sequence for the smallest numbered G element it has one for, then
+  by the locking shift that invokes that element, if it is not in GL. The
+  designation comes before the shift, as in the assumed sequences of Table 3
+  (ESC 2/8 7/5 LS0).
+Every entry of X.680 Table 8 has a G0 or a G1 sequence (the 94 and 94×94
+sets G0, the 96 sets G1), so G2 and G3 are never designated and no single
+shift occurs. 106 and 107 are C0 and C1 from the start and no other control
+set is allowed, so no control set designation occurs. X.690 7.4 allows no
+alternative encoding, so nothing else occurs either: no escape sequence or
+shift a character does not need, none at the end, and no shift that invokes
+the element already in GL. -/
+
+/-- The element (0 to 3) where registration `r` is designated, if any. -/
+def TeletexState.find? (st : TeletexState) (r : Nat) : Option Nat :=
+  [0, 1, 2, 3].find? (fun i => st.g[i]? == some (some r))
+
+/-- X.690 11.4: the escape sequence (octets after ESC) that designates
+registration `r` into the smallest numbered G element for which its entry
+has one, and that element. -/
+def teletexLowestDesignation (r : Nat) : Option (List Nat × Nat) :=
+  [0, 1, 2, 3].findSome? (fun i =>
+    (teletexDesignations.find? (fun (_, j, r') => j == i && r' == r)).map (fun (s, _, _) => (s, i)))
+
+/-- Invoke element `i` in GL: nothing when it is there already, else LS0
+(0/15) for G0 or LS1 (0/14) for G1 (ECMA-35 8.3.1; the only locking shifts of
+registration 106). -/
+def TeletexState.invoke (st : TeletexState) (i : Nat) : Option (List Nat × TeletexState) :=
+  if st.gl == i then some ([], st)
+  else if i == 0 then some ([0x0F], { st with gl := 0 })
+  else if i == 1 then some ([0x0E], { st with gl := 1 })
+  else none
+
+/-- SPACE 2/0 or DELETE 7/15 (`b`): coded in GL while a 94 or 94×94 set is
+there (ECMA-35 8.3.1). While a 96 set is in GL, where 2/0 and 7/15 are its
+own characters, G0 (always a 94 or 94×94 set) is invoked first. -/
+def teletexSpaceDelete (st : TeletexState) (b : Nat) : Option (List Nat × TeletexState) :=
+  match st.set? st.gl with
+  | some (_, sz) =>
+    if sz != .s96 then some ([b], st)
+    else (st.invoke 0).map (fun (pre, st') => (pre ++ [b], st'))
+  | none => none
+
+/-- The DER octets for one element in state `st`, and the state after. -/
+def teletexDerStep (st : TeletexState) : TeletexElem → Option (List Nat × TeletexState)
+  | .space => teletexSpaceDelete st 0x20
+  | .delete => teletexSpaceDelete st 0x7F
+  | .graphic r cells =>
+    match st.find? r with
+    | some i => (st.invoke i).map (fun (pre, st') => (pre ++ cells, st'))
+    | none =>
+      match teletexLowestDesignation r with
+      | none => none
+      | some (s, i) =>
+        let st1 : TeletexState := { st with g := st.g.set i (some r) }
+        (st1.invoke i).map (fun (pre, st') => (0x1B :: s ++ pre ++ cells, st'))
+  -- 106 is C0 and 107 is C1 throughout: the control is its own octet.
+  | .control r b => if r == 106 || r == 107 then some ([b], st) else none
+  -- CSI 9/11, then the sequence (ECMA-48 5.4).
+  | .controlSequence ps is f => some (0x9B :: ps ++ is ++ [f], st)
+
+/-- The one DER coding of the elements `es` from state `st` (X.690 11.4,
+7.4). -/
+def teletexDerCoding : TeletexState → List TeletexElem → Option (List Nat)
+  | _, [] => some []
+  | st, e :: rest =>
+    match teletexDerStep st e with
+    | none => none
+    | some (out, st') => (teletexDerCoding st' rest).map (out ++ ·)
+
+/-- TeletexString contents `c` code the characters `chars` in DER:
+* they read as a valid coding of `chars` from the initial state of Table 3
+  (X.690 8.23.5). The DER coding has no single shift, so the single-shift
+  area plays no part; GL is used;
+* `chars` meet the T.61 combination rules of ISO-IR 103. The non-spacing
+  marks of ISO-IR 156 carry no combination rule: its entry states none;
+* `c` is exactly the coding X.690 11.4 and 7.4 leave (`teletexDerCoding`).
+-/
 def TeletexContent (c : Bytes) (chars : List TeletexElem) : Prop :=
-  ∃ area, teletexParse area (c.length + 1) TeletexState.initial (c.map UInt8.toNat) = some chars ∧
-    T61Combining chars
+  teletexParse .gl (c.length + 1) TeletexState.initial (c.map UInt8.toNat) = some chars ∧
+    T61Combining chars ∧
+    teletexDerCoding TeletexState.initial chars = some (c.map UInt8.toNat)
 
 /-- Two decimal digits as characters. -/
 def digits2 (n : Nat) : List Nat := [0x30 + n / 10 % 10, 0x30 + n % 10]
@@ -1326,9 +1421,8 @@ inductive OpenValid : Node → Prop where
 
 `Enc s v n` holds when `n` is the DER encoding of value `v` of schema `s`.
 DER permits no alternative encodings (X.690 7.4), so for a given abstract
-value the tree is fixed, with one exception X.690 itself names: a
-TeletexString value may have several codings (8.23.5 Table 3 NOTE), and each
-valid one is allowed. Several `Value` terms can denote one abstract value
+value the tree is fixed; for a TeletexString, X.690 11.4 fixes the escape
+sequences and shifts (`TeletexContent`). Several `Value` terms can denote one abstract value
 (`SameValue`): SET OF items in any order (X.690 8.12.3), a named-bit BIT
 STRING with any number of trailing 0 bits (X.680 22.7), and a DEFAULT
 component given as any of its default's terms. -/
