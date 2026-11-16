@@ -1,6 +1,7 @@
 //! ASCII wire syntax without string pattern machinery.
 
 use crate::emit::Emit;
+use crate::parse::{byte_at, last_byte, rest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BadEscape;
@@ -28,8 +29,24 @@ pub fn hex_upper(value: u8) -> u8 {
     }
 }
 
+/// Whether `c` is an ASCII digit.
+#[inline]
+#[expect(
+    clippy::manual_is_ascii_check,
+    reason = "u8::is_ascii_digit translates to an axiom."
+)]
+fn is_digit(c: u8) -> bool {
+    matches!(c, b'0'..=b'9')
+}
+
+/// Whether `c` is an ASCII letter or digit.
+#[inline]
+fn is_alphanumeric(c: u8) -> bool {
+    matches!(c, b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z')
+}
+
 pub fn is_tchar(c: u8) -> bool {
-    c.is_ascii_alphanumeric()
+    is_alphanumeric(c)
         || matches!(
             c,
             b'!' | b'#'
@@ -50,24 +67,32 @@ pub fn is_tchar(c: u8) -> bool {
 }
 
 pub fn is_sip_token_byte(c: u8) -> bool {
-    c.is_ascii_alphanumeric()
+    is_alphanumeric(c)
         || matches!(
             c,
             b'-' | b'.' | b'!' | b'%' | b'*' | b'_' | b'+' | b'`' | b'\'' | b'~'
         )
 }
 
-pub fn trim_ows(mut bytes: &[u8]) -> &[u8] {
-    while bytes.first().is_some_and(|b| *b == b' ' || *b == b'\t') {
-        bytes = crate::parse::rest(bytes, 1);
+/// Whether there is a byte and it is optional whitespace: a space or a tab.
+#[inline]
+fn is_ows(byte: Option<u8>) -> bool {
+    matches!(byte, Some(b' ' | b'\t'))
+}
+
+pub fn trim_ows(bytes: &[u8]) -> &[u8] {
+    let mut start = 0usize;
+    while is_ows(byte_at(bytes, start)) {
+        start = start.saturating_add(1);
     }
-    while bytes.last().is_some_and(|b| *b == b' ' || *b == b'\t') {
-        bytes = match bytes.get(..bytes.len().saturating_sub(1)) {
-            Some(rest) => rest,
-            None => &[],
-        };
+    let mut end = bytes.len();
+    while end > start && is_ows(byte_at(bytes, end.saturating_sub(1))) {
+        end = end.saturating_sub(1);
     }
-    bytes
+    match bytes.get(start..end) {
+        Some(trimmed) => trimmed,
+        None => &[],
+    }
 }
 
 pub fn trim_ows_str(text: &str) -> &str {
@@ -76,7 +101,7 @@ pub fn trim_ows_str(text: &str) -> &str {
     let mut bytes = text.as_bytes();
     while bytes.first().is_some_and(|b| *b == b' ' || *b == b'\t') {
         start = start.saturating_add(1);
-        bytes = crate::parse::rest(bytes, 1);
+        bytes = rest(bytes, 1);
     }
     while bytes.last().is_some_and(|b| *b == b' ' || *b == b'\t') {
         end = end.saturating_sub(1);
@@ -92,7 +117,7 @@ pub fn trim_ows_str(text: &str) -> &str {
 }
 
 pub fn trim_cr(line: &[u8]) -> &[u8] {
-    if line.last() == Some(&b'\r') {
+    if matches!(last_byte(line), Some(b'\r')) {
         match line.get(..line.len().saturating_sub(1)) {
             Some(rest) => rest,
             None => &[],
@@ -111,18 +136,16 @@ pub fn decimal(digits: &[u8], most_digits: usize, most: u64) -> Option<u64> {
     for &c in digits {
         if valid {
             match c.checked_sub(b'0') {
-                Some(digit) if digit < 10 => {
-                    match number
-                        .checked_mul(10)
-                        .and_then(|n| n.checked_add(u64::from(digit)))
-                    {
+                Some(digit) if digit < 10 => match number.checked_mul(10) {
+                    Some(tens) => match tens.checked_add(u64::from(digit)) {
                         Some(n) => {
                             number = n;
                             valid = n <= most;
                         }
                         None => valid = false,
-                    }
-                }
+                    },
+                    None => valid = false,
+                },
                 _ => valid = false,
             }
         }
@@ -153,7 +176,7 @@ pub fn is_percent_encoded(bytes: &[u8], allowed: impl Fn(u8) -> bool) -> bool {
 }
 
 pub fn is_uri_reg_name_char(c: u8) -> bool {
-    c.is_ascii_alphanumeric()
+    is_alphanumeric(c)
         || matches!(
             c,
             b'-' | b'.'
@@ -189,13 +212,15 @@ fn ipv4(bytes: &[u8]) -> bool {
             groups = groups.saturating_add(1);
             digits = 0;
             value = 0;
-        } else if byte.is_ascii_digit() {
+        } else if is_digit(byte) {
             valid = valid && !(zero && digits != 0);
             zero = digits == 0 && byte == b'0';
             digits = digits.saturating_add(1);
-            value = value
-                .saturating_mul(10)
-                .saturating_add(u16::from(byte.wrapping_sub(b'0')));
+            // Past 255 the address is refused for good, so the group's
+            // value stops growing there and never overflows.
+            if value <= 255 {
+                value = value * 10 + u16::from(byte.wrapping_sub(b'0'));
+            }
             valid = valid && digits <= 3 && value <= 255;
         } else {
             valid = false;
@@ -209,14 +234,14 @@ fn ipv6(bytes: &[u8]) -> bool {
     let mut groups = 0usize;
     let mut valid = !bytes.is_empty();
     let mut at = 0usize;
-    if bytes.first().copied() == Some(b':') && bytes.get(1).copied() == Some(b':') {
+    if matches!(byte_at(bytes, 0), Some(b':')) && matches!(byte_at(bytes, 1), Some(b':')) {
         compressed = true;
         at = 2;
     }
     while valid && at < bytes.len() {
         let mut end = at;
         let mut hex = true;
-        while let Some(byte) = bytes.get(end).copied() {
+        while let Some(byte) = byte_at(bytes, end) {
             if byte == b':' {
                 break;
             }
@@ -224,7 +249,7 @@ fn ipv6(bytes: &[u8]) -> bool {
             end = end.saturating_add(1);
         }
         if !hex {
-            valid = ipv4(crate::parse::rest(bytes, at));
+            valid = ipv4(rest(bytes, at));
             groups = groups.saturating_add(2);
             at = bytes.len();
         } else {
@@ -235,7 +260,7 @@ fn ipv6(bytes: &[u8]) -> bool {
                 at = end;
             } else {
                 at = end.saturating_add(1);
-                if bytes.get(at).copied() == Some(b':') {
+                if matches!(byte_at(bytes, at), Some(b':')) {
                     valid = valid && !compressed;
                     compressed = true;
                     at = at.saturating_add(1);
@@ -253,7 +278,7 @@ fn ipvfuture(bytes: &[u8]) -> bool {
     let mut at = 0usize;
     let mut dotted = false;
     while valid && !dotted && at < bytes.len() {
-        match bytes.get(at).copied() {
+        match byte_at(bytes, at) {
             Some(b'.') => dotted = true,
             Some(byte) => valid = hex_value(byte).is_some(),
             None => valid = false,
@@ -264,7 +289,7 @@ fn ipvfuture(bytes: &[u8]) -> bool {
         return false;
     }
     while valid && at < bytes.len() {
-        match bytes.get(at).copied() {
+        match byte_at(bytes, at) {
             Some(byte) => valid = is_uri_reg_name_char(byte) || byte == b':',
             None => valid = false,
         }
@@ -273,10 +298,9 @@ fn ipvfuture(bytes: &[u8]) -> bool {
     valid
 }
 
-pub fn is_uri_ip_literal(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    if matches!(bytes.first().copied(), Some(b'v' | b'V')) {
-        ipvfuture(crate::parse::rest(bytes, 1))
+pub fn is_uri_ip_literal(bytes: &[u8]) -> bool {
+    if matches!(byte_at(bytes, 0), Some(b'v' | b'V')) {
+        ipvfuture(rest(bytes, 1))
     } else {
         ipv6(bytes)
     }
@@ -304,17 +328,24 @@ impl<'a> PercentDecode<'a> {
     }
 }
 
+/// The value of the hex digit at `at`, if there is one.
+#[inline]
+fn hex_at(bytes: &[u8], at: usize) -> Option<u8> {
+    match byte_at(bytes, at) {
+        Some(byte) => hex_value(byte),
+        None => None,
+    }
+}
+
 impl Emit for PercentDecode<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
         while written < out.len() && !self.rest.is_empty() {
-            let Some(first) = self.rest.first().copied() else {
+            let Some(first) = byte_at(self.rest, 0) else {
                 break;
             };
             let (byte, used) = if first == b'%' {
-                let high = self.rest.get(1).copied().and_then(|b| hex_value(b));
-                let low = self.rest.get(2).copied().and_then(|b| hex_value(b));
-                match (high, low) {
+                match (hex_at(self.rest, 1), hex_at(self.rest, 2)) {
                     (Some(high), Some(low)) => ((high << 4) | low, 3),
                     _ => (b'%', 1),
                 }
@@ -331,7 +362,7 @@ impl Emit for PercentDecode<'_> {
             if let Some(slot) = out.get_mut(written) {
                 *slot = byte;
             }
-            self.rest = crate::parse::rest(self.rest, used);
+            self.rest = rest(self.rest, used);
             written = written.saturating_add(1);
         }
         (written, self.rest.is_empty())
@@ -355,7 +386,7 @@ mod tests {
                         std::format!("{first}::{last}::"),
                     ] {
                         assert!(
-                            super::is_uri_ip_literal(&text)
+                            super::is_uri_ip_literal(text.as_bytes())
                                 == text.parse::<core::net::Ipv6Addr>().is_ok()
                         );
                     }
@@ -373,7 +404,8 @@ mod tests {
             ] {
                 let text = std::format!("{prefix}{tail}");
                 assert!(
-                    super::is_uri_ip_literal(&text) == text.parse::<core::net::Ipv6Addr>().is_ok()
+                    super::is_uri_ip_literal(text.as_bytes())
+                        == text.parse::<core::net::Ipv6Addr>().is_ok()
                 );
             }
         }

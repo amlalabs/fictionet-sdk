@@ -114,6 +114,37 @@ pub fn rest(input: &[u8], used: usize) -> &[u8] {
     }
 }
 
+/// The byte at `at`, if there is one.
+#[inline]
+pub fn byte_at(bytes: &[u8], at: usize) -> Option<u8> {
+    match bytes.get(at) {
+        Some(&byte) => Some(byte),
+        None => None,
+    }
+}
+
+/// The last byte, if there is one.
+#[inline]
+pub fn last_byte(bytes: &[u8]) -> Option<u8> {
+    match bytes.len().checked_sub(1) {
+        Some(at) => byte_at(bytes, at),
+        None => None,
+    }
+}
+
+/// Borrowed bytes as the buffer of a [`Piece`](fictionet_core::Piece). `&[u8]` reaches
+/// `AsRef<[u8]>` only through the standard library's blanket impls, which
+/// the translation leaves as axioms; this impl is plain code.
+#[derive(Clone, Copy, Debug)]
+pub struct Borrowed<'a>(pub &'a [u8]);
+
+impl AsRef<[u8]> for Borrowed<'_> {
+    #[inline]
+    fn as_ref(&self) -> &[u8] {
+        self.0
+    }
+}
+
 /// A byte order for numbers on the wire.
 pub trait Endian {
     /// Adds the next wire byte to a number that has `have` bytes so far.
@@ -226,7 +257,7 @@ pub enum UintError {
 }
 
 /// A number of one to eight bytes in byte order `E`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct Uint<const N: usize, E, T = u64> {
     so_far: u64,
     have: usize,
@@ -234,6 +265,17 @@ pub struct Uint<const N: usize, E, T = u64> {
     out: Option<Result<Fed<T>, UintError>>,
     kind: PhantomData<E>,
 }
+
+// Written out rather than derived: the derived `clone` clones each field,
+// and the translation has no definition of `clone` for `Option`, `Result`
+// or `PhantomData`.
+impl<const N: usize, E, T: Copy> Clone for Uint<N, E, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<const N: usize, E, T: Copy> Copy for Uint<N, E, T> {}
 
 impl<const N: usize, E, T> Uint<N, E, T> {
     pub const fn new() -> Self {
