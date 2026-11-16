@@ -311,10 +311,6 @@ impl Slot {
             restart: false,
         }
     }
-
-    fn advance(&mut self, signal: Signal) {
-        self.state = transition(self.state, signal);
-    }
 }
 
 /// A bounded table, not a collection of owned connection machines.
@@ -484,7 +480,10 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
 
     fn advance(&mut self, at: usize, signal: Signal) {
         if let Some(slot) = self.slots.get_mut(at) {
-            slot.advance(signal);
+            slot.step(
+                self.now,
+                &mut fictionet_core::FromIter(core::iter::once(signal)),
+            );
             if matches!(slot.state, State::Vacant | State::Draining) {
                 if let Some(received) = self.received.get_mut(at) {
                     *received = None;
@@ -777,7 +776,10 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         };
         if retried {
             self.random.fill(&mut slot.token);
-            slot.advance(Signal::Challenge);
+            slot.step(
+                self.now,
+                &mut fictionet_core::FromIter(core::iter::once(Signal::Challenge)),
+            );
         } else {
             let Some(place) = self.received.get_mut(at) else {
                 return Err(Error::Capacity);
@@ -1312,6 +1314,17 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Netwo
             visited = visited.saturating_add(1);
         }
         output
+    }
+}
+
+impl SM<Signal> for Slot {
+    fn step<I: Source<Signal>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while let Some(signal) = inputs.next() {
+            self.state = transition(self.state, signal);
+            did = true;
+        }
+        if did { Some(now) } else { None }
     }
 }
 

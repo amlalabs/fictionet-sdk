@@ -241,6 +241,7 @@ fn position(offset: u64, capacity: usize) -> Result<usize, Error> {
 }
 
 struct Slot {
+    result: Result<(), Error>,
     id: u64,
     local: bool,
     opened: bool,
@@ -280,52 +281,6 @@ impl Slot {
         self.receive = ReceiveState::DataRead;
         self.rx.clear();
         released
-    }
-
-    fn write_byte(&mut self, value: u8) -> Result<(), Error> {
-        let pos = position(self.written, self.tx.len())?;
-        let target = match self.tx.get_mut(pos) {
-            Some(byte) => byte,
-            None => return Err(Error::Capacity),
-        };
-        *target = Byte {
-            value,
-            present: true,
-            sent: false,
-            acked: false,
-        };
-        self.written = self.written.checked_add(1).ok_or(Error::Encoding)?;
-        Ok(())
-    }
-
-    fn receive_byte(&mut self, offset: u64, value: u8) -> Result<(), Error> {
-        if offset >= self.read {
-            let pos = position(offset, self.rx.len())?;
-            let target = match self.rx.get_mut(pos) {
-                Some(byte) => byte,
-                None => return Err(Error::Capacity),
-            };
-            if !target.present {
-                target.present = true;
-                target.value = value;
-                self.received = self.received.checked_add(1).ok_or(Error::Encoding)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn mark(&mut self, offset: u64, acknowledged: bool) -> Result<(), Error> {
-        let pos = position(offset, self.tx.len())?;
-        let byte = match self.tx.get_mut(pos) {
-            Some(byte) => byte,
-            None => return Err(Error::Capacity),
-        };
-        if acknowledged {
-            byte.acked = true;
-        } else if !byte.acked {
-            byte.sent = false;
-        }
-        Ok(())
     }
 
     fn release(&mut self) -> Result<bool, Error> {
@@ -519,6 +474,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
         };
         self.slots.try_reserve(1).or(Err(Error::Capacity))?;
         self.slots.push(Slot {
+            result: Ok(()),
             id,
             local,
             opened: false,
@@ -693,13 +649,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                         if length > slot.credit {
                             self.reset(at, 0)?;
                         } else {
-                            let mut result = Ok(());
-                            for byte in bytes.as_ref() {
-                                if result.is_ok() {
-                                    result = slot.write_byte(*byte);
-                                }
-                            }
-                            result?;
+                            slot.step(Time(0), &mut Piece::new(bytes.as_ref()));
+                            slot.result?;
                             slot.credit =
                                 slot.credit.checked_sub(length).ok_or(Error::FlowControl)?;
                         }
@@ -813,7 +764,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
             let mut result = Ok(());
             for byte in data {
                 if result.is_ok() {
-                    result = slot.receive_byte(current, *byte);
+                    slot.step(
+                        Time(0),
+                        &mut fictionet_core::FromIter(core::iter::once((current, *byte))),
+                    );
+                    result = slot.result;
                 }
                 current = current.saturating_add(1);
             }
@@ -980,7 +935,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                         let mut current = offset.max(slot.acknowledged);
                         let mut result = Ok(());
                         while current < end && result.is_ok() {
-                            result = slot.mark(current, acknowledged);
+                            slot.step(
+                                Time(0),
+                                &mut fictionet_core::FromIter(core::iter::once((
+                                    current,
+                                    acknowledged,
+                                ))),
+                            );
+                            result = slot.result;
                             current = current.saturating_add(1);
                         }
                         result?;
@@ -1415,6 +1377,88 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Source<Event<B>> for Streams<B> {
             }
         }
         output
+    }
+}
+
+impl SM<u8> for Slot {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(value) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                let pos = position(self.written, self.tx.len())?;
+                let target = match self.tx.get_mut(pos) {
+                    Some(byte) => byte,
+                    None => return Err(Error::Capacity),
+                };
+                *target = Byte {
+                    value,
+                    present: true,
+                    sent: false,
+                    acked: false,
+                };
+                self.written = self.written.checked_add(1).ok_or(Error::Encoding)?;
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl SM<(u64, u8)> for Slot {
+    fn step<I: Source<(u64, u8)>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some((offset, value)) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                if offset >= self.read {
+                    let pos = position(offset, self.rx.len())?;
+                    let target = match self.rx.get_mut(pos) {
+                        Some(byte) => byte,
+                        None => return Err(Error::Capacity),
+                    };
+                    if !target.present {
+                        target.present = true;
+                        target.value = value;
+                        self.received = self.received.checked_add(1).ok_or(Error::Encoding)?;
+                    }
+                }
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl SM<(u64, bool)> for Slot {
+    fn step<I: Source<(u64, bool)>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some((offset, acknowledged)) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                let pos = position(offset, self.tx.len())?;
+                let byte = match self.tx.get_mut(pos) {
+                    Some(byte) => byte,
+                    None => return Err(Error::Capacity),
+                };
+                if acknowledged {
+                    byte.acked = true;
+                } else if !byte.acked {
+                    byte.sent = false;
+                }
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
     }
 }
 

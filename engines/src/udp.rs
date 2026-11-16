@@ -3,8 +3,8 @@
 //! Full places drop incoming datagrams and count the loss. No timers or allocation.
 
 use fictionet_codec::Fed;
+use fictionet_codec::checksum::Internet;
 use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_protocols::ip::checksum::Checksum;
 use fictionet_protocols::udp::{HEADER_LEN, Header};
 
 /// An IP payload beginning at its UDP header. Buffers move without cloning.
@@ -95,13 +95,13 @@ fn decode(now: Time, source: [u8; 4], destination: [u8; 4], bytes: &[u8]) -> Opt
     let length = header.payload_length.checked_add(8)?;
     let wire = bytes.get(..usize::from(length))?;
     if header.checksum != 0 {
-        let mut sum = Checksum::new();
-        sum.add(&source);
-        sum.add(&destination);
-        sum.add(&[0, 17]);
-        sum.add(&length.to_be_bytes());
-        sum.add(wire);
-        if sum.finish() != 0 {
+        let mut sum = Internet::new();
+        sum.step(Time(0), &mut Piece::new(&source));
+        sum.step(Time(0), &mut Piece::new(&destination));
+        sum.step(Time(0), &mut Piece::new(&[0, 17]));
+        sum.step(Time(0), &mut Piece::new(&length.to_be_bytes()));
+        sum.step(Time(0), &mut Piece::new(wire));
+        if sum.value() != 0 {
             return None;
         }
     }
@@ -204,14 +204,14 @@ impl<B: AsRef<[u8]>, const PORTS: usize> Source<IpOutput<B>> for Udp<B, PORTS> {
                 let [s0, s1] = source_port.to_be_bytes();
                 let [d0, d1] = destination_port.to_be_bytes();
                 let [l0, l1] = length.to_be_bytes();
-                let mut sum = Checksum::new();
-                sum.add(&source);
-                sum.add(&destination);
-                sum.add(&[0, 17]);
-                sum.add(&[l0, l1]);
-                sum.add(&[s0, s1, d0, d1, l0, l1, 0, 0]);
-                sum.add(payload.as_ref());
-                let checksum = sum.finish();
+                let mut sum = Internet::new();
+                sum.step(Time(0), &mut Piece::new(&source));
+                sum.step(Time(0), &mut Piece::new(&destination));
+                sum.step(Time(0), &mut Piece::new(&[0, 17]));
+                sum.step(Time(0), &mut Piece::new(&[l0, l1]));
+                sum.step(Time(0), &mut Piece::new(&[s0, s1, d0, d1, l0, l1, 0, 0]));
+                sum.step(Time(0), &mut Piece::new(payload.as_ref()));
+                let checksum = sum.value();
                 let [c0, c1] = if checksum == 0 { u16::MAX } else { checksum }.to_be_bytes();
                 Some(IpOutput::Send {
                     source,

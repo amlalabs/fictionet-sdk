@@ -15,7 +15,6 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-#[cfg(test)]
 use fictionet_core::Piece;
 use fictionet_core::{SM, Source, Time};
 
@@ -103,6 +102,7 @@ enum Content {
 /// Incremental content validation, including characters cut inside UTF-8.
 #[derive(Clone, Copy, Debug)]
 struct ContentState {
+    result: Result<(), Error>,
     kind: Content,
     count: usize,
     name_len: usize,
@@ -119,6 +119,7 @@ struct ContentState {
 impl ContentState {
     fn new(kind: Content) -> Self {
         Self {
+            result: Ok(()),
             kind,
             count: 0,
             name_len: 0,
@@ -131,92 +132,6 @@ impl ContentState {
             low: 0x80,
             high: 0xbf,
         }
-    }
-
-    fn push(&mut self, byte: u8) -> Result<(), Error> {
-        match self.kind {
-            Content::Binary => {}
-            Content::Utf8 => {
-                if self.continuation > 0 {
-                    if !(self.low..=self.high).contains(&byte) {
-                        return Err(Error::Utf8);
-                    }
-                    self.continuation = self.continuation.saturating_sub(1);
-                    self.low = 0x80;
-                    self.high = 0xbf;
-                } else {
-                    let (left, low, high) = match byte {
-                        0..=0x7f => (0, 0x80, 0xbf),
-                        0xc2..=0xdf => (1, 0x80, 0xbf),
-                        0xe0 => (2, 0xa0, 0xbf),
-                        0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
-                        0xed => (2, 0x80, 0x9f),
-                        0xf0 => (3, 0x90, 0xbf),
-                        0xf1..=0xf3 => (3, 0x80, 0xbf),
-                        0xf4 => (3, 0x80, 0x8f),
-                        _ => return Err(Error::Utf8),
-                    };
-                    self.continuation = left;
-                    self.low = low;
-                    self.high = high;
-                }
-            }
-            Content::Name | Content::Names | Content::Language | Content::Languages => {
-                if byte == b',' && matches!(self.kind, Content::Names | Content::Languages) {
-                    self.finish_name()?;
-                    self.name_len = 0;
-                    self.at = false;
-                    self.subtag = false;
-                    self.part_len = 0;
-                } else {
-                    if !(0x21..=0x7e).contains(&byte) || byte == b',' {
-                        return Err(Error::Name);
-                    }
-                    if matches!(self.kind, Content::Language | Content::Languages) {
-                        if byte == b'-' {
-                            if self.part_len == 0 {
-                                return Err(Error::Name);
-                            }
-                            self.part_len = 0;
-                            self.subtag = true;
-                        } else {
-                            if !(byte.is_ascii_alphabetic()
-                                || (self.subtag && byte.is_ascii_digit()))
-                            {
-                                return Err(Error::Name);
-                            }
-                            self.part_len = self.part_len.saturating_add(1);
-                            if self.part_len > 8 {
-                                return Err(Error::Name);
-                            }
-                        }
-                    } else if byte == b'@' {
-                        if self.at || self.name_len == 0 {
-                            return Err(Error::Name);
-                        }
-                        self.at = true;
-                    }
-                    self.name_len = self.name_len.checked_add(1).ok_or(Error::Length)?;
-                    if matches!(self.kind, Content::Name | Content::Names)
-                        && self.name_len > MAX_NAME
-                    {
-                        return Err(Error::Name);
-                    }
-                }
-            }
-            Content::Mpint => {
-                if self.count == 0 {
-                    self.first = byte;
-                } else if self.count == 1
-                    && ((self.first == 0 && byte < 0x80) || (self.first == 0xff && byte >= 0x80))
-                {
-                    return Err(Error::Mpint);
-                }
-            }
-        }
-        self.last = byte;
-        self.count = self.count.checked_add(1).ok_or(Error::Length)?;
-        Ok(())
     }
 
     fn finish_name(&self) -> Result<(), Error> {
@@ -277,7 +192,8 @@ impl ReadOctets {
                 return Err(Error::Length);
             }
         } else {
-            self.state.push(byte)?;
+            self.state.step(Time(0), &mut Piece::new([byte]));
+            self.state.result?;
         }
         let length = usize::try_from(self.length).map_err(|_| Error::Length)?;
         if self.state.count == length {
@@ -398,7 +314,8 @@ macro_rules! string_type {
                 }
                 let mut state = ContentState::new(Content::$kind);
                 for &byte in data {
-                    state.push(byte)?;
+                    state.step(Time(0), &mut Piece::new([byte]));
+                    state.result?;
                 }
                 state.finish()?;
                 let length = u32::try_from(data.len()).map_err(|_| Error::Length)?;
@@ -1017,6 +934,106 @@ impl Emit for PutLine<'_> {
             self.at = self.at.saturating_add(1);
         }
         (used, true)
+    }
+}
+
+impl SM<u8> for ContentState {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                match self.kind {
+                    Content::Binary => {}
+                    Content::Utf8 => {
+                        if self.continuation > 0 {
+                            if !(self.low..=self.high).contains(&byte) {
+                                return Err(Error::Utf8);
+                            }
+                            self.continuation = self.continuation.saturating_sub(1);
+                            self.low = 0x80;
+                            self.high = 0xbf;
+                        } else {
+                            let (left, low, high) = match byte {
+                                0..=0x7f => (0, 0x80, 0xbf),
+                                0xc2..=0xdf => (1, 0x80, 0xbf),
+                                0xe0 => (2, 0xa0, 0xbf),
+                                0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
+                                0xed => (2, 0x80, 0x9f),
+                                0xf0 => (3, 0x90, 0xbf),
+                                0xf1..=0xf3 => (3, 0x80, 0xbf),
+                                0xf4 => (3, 0x80, 0x8f),
+                                _ => return Err(Error::Utf8),
+                            };
+                            self.continuation = left;
+                            self.low = low;
+                            self.high = high;
+                        }
+                    }
+                    Content::Name | Content::Names | Content::Language | Content::Languages => {
+                        if byte == b',' && matches!(self.kind, Content::Names | Content::Languages)
+                        {
+                            self.finish_name()?;
+                            self.name_len = 0;
+                            self.at = false;
+                            self.subtag = false;
+                            self.part_len = 0;
+                        } else {
+                            if !(0x21..=0x7e).contains(&byte) || byte == b',' {
+                                return Err(Error::Name);
+                            }
+                            if matches!(self.kind, Content::Language | Content::Languages) {
+                                if byte == b'-' {
+                                    if self.part_len == 0 {
+                                        return Err(Error::Name);
+                                    }
+                                    self.part_len = 0;
+                                    self.subtag = true;
+                                } else {
+                                    if !(byte.is_ascii_alphabetic()
+                                        || (self.subtag && byte.is_ascii_digit()))
+                                    {
+                                        return Err(Error::Name);
+                                    }
+                                    self.part_len = self.part_len.saturating_add(1);
+                                    if self.part_len > 8 {
+                                        return Err(Error::Name);
+                                    }
+                                }
+                            } else if byte == b'@' {
+                                if self.at || self.name_len == 0 {
+                                    return Err(Error::Name);
+                                }
+                                self.at = true;
+                            }
+                            self.name_len = self.name_len.checked_add(1).ok_or(Error::Length)?;
+                            if matches!(self.kind, Content::Name | Content::Names)
+                                && self.name_len > MAX_NAME
+                            {
+                                return Err(Error::Name);
+                            }
+                        }
+                    }
+                    Content::Mpint => {
+                        if self.count == 0 {
+                            self.first = byte;
+                        } else if self.count == 1
+                            && ((self.first == 0 && byte < 0x80)
+                                || (self.first == 0xff && byte >= 0x80))
+                        {
+                            return Err(Error::Mpint);
+                        }
+                    }
+                }
+                self.last = byte;
+                self.count = self.count.checked_add(1).ok_or(Error::Length)?;
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
     }
 }
 
