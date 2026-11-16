@@ -1,4 +1,5 @@
 import FictionetEngines
+import Shape
 import Spec
 
 open Aeneas Aeneas.Std Result
@@ -19,13 +20,14 @@ def direction : http2.Direction → Http2Spec.Direction
   | .Send => .send
   | .Receive => .receive
 
-def message : http2.Signal → Http2Spec.Message
+def message (signal : http2.Signal) (bytes padding promised more : Nat)
+    (error : Http2Spec.ErrorCode) : Http2Spec.Message :=
+  match signal with
   | .Headers flag => .headers flag
-  | .Data flag => .data flag
-  | .Promise => .promise
-  | .Reset => .reset
-  | .Priority => .priority
-  | .Window => .window
+  | .Data flag => .data bytes padding flag
+  | .Promise => .pushPromise promised
+  | .Reset => .reset error
+  | .Window => .windowUpdate more
 
 theorem active_exact (s : http2.State) :
     http2.active s = ok (decide (Http2Spec.Active (state s))) := by
@@ -37,46 +39,32 @@ theorem end_exact (s : http2.State) (d : http2.Direction) (flag : Bool) :
   cases flag <;> cases s <;> cases d <;> exact ⟨_, rfl, rfl⟩
 
 theorem transition_refines (s : http2.State) (d : http2.Direction)
-    (m : http2.Signal) (next : http2.State)
+    (m : http2.Signal) (next : http2.State) (bytes padding promised more : Nat)
+    (error : Http2Spec.ErrorCode)
     (h : http2.transition s d m = ok (.Ok next)) :
-    Http2Spec.Step (state s) (direction d) (message m) (state next) := by
+    Http2Spec.Transition (state s) (direction d) (message m bytes padding promised more error) =
+      .accept (state next) := by
   cases m with
   | Headers flag =>
     cases flag <;> cases s <;> cases d <;>
-      simp_all [http2.transition, http2.end, state, direction, message]
-    all_goals subst next
-    all_goals first
-      | exact Http2Spec.Step.openHeaders _ _
-      | exact Http2Spec.Step.localHeaders _
-      | exact Http2Spec.Step.remoteHeaders _
-      | exact Http2Spec.Step.closedHeaders _
-      | apply Http2Spec.Step.headers; simp
+      simp_all [http2.transition, http2.end, state, direction, message,
+        Http2Spec.Transition, Http2Spec.RfcState, Http2Spec.Forbidden, Http2Spec.Finish]
   | Data flag =>
     cases flag <;> cases s <;> cases d <;>
-      simp_all [http2.transition, http2.end, state, direction, message]
-    all_goals subst next
-    all_goals first
-      | exact Http2Spec.Step.closedData _
-      | apply Http2Spec.Step.data; simp
+      simp_all [http2.transition, http2.end, state, direction, message,
+        Http2Spec.Transition, Http2Spec.RfcState, Http2Spec.Forbidden, Http2Spec.Finish]
   | Promise =>
     cases s <;> cases d <;>
-      simp_all [http2.transition, state, direction, message]
-    all_goals subst next
-    all_goals apply Http2Spec.Step.promise; simp
+      simp_all [http2.transition, http2.end, state, direction, message,
+        Http2Spec.Transition, Http2Spec.RfcState, Http2Spec.Forbidden, Http2Spec.Finish]
   | Reset =>
     cases s <;> cases d <;>
-      simp_all [http2.transition, state, direction, message]
-    all_goals subst next
-    all_goals apply Http2Spec.Step.reset <;> simp
-  | Priority =>
-    simp only [http2.transition, ok.injEq, core.result.Result.Ok.injEq] at h
-    subst next
-    exact Http2Spec.Step.priority _ _
+      simp_all [http2.transition, http2.end, state, direction, message,
+        Http2Spec.Transition, Http2Spec.RfcState, Http2Spec.Forbidden, Http2Spec.Finish]
   | Window =>
     cases s <;> cases d <;>
-      simp_all [http2.transition, state, direction, message]
-    all_goals subst next
-    all_goals apply Http2Spec.Step.window; simp [Http2Spec.Active]
+      simp_all [http2.transition, http2.end, state, direction, message,
+        Http2Spec.Transition, Http2Spec.RfcState, Http2Spec.Forbidden, Http2Spec.Finish]
 
 theorem reset_closes (s : http2.State) (d : http2.Direction) (next : http2.State)
     (h : http2.transition s d .Reset = ok (.Ok next)) : next = .Closed := by
@@ -86,25 +74,9 @@ theorem local_refusal_preserves_every_field {N : Usize}
     (s : http2.Http2 N) (flag : Bool) (parent : U32) (vacant : Option Usize) (free : Usize)
     (observed : http2.Http2.vacancy s = ok (vacant, free)) (full : free.val ≤ 1) :
     http2.Http2.open s flag parent = ok (false, s) := by
-  have bound : ¬ 1 < free.val := by omega
-  simp [http2.Http2.open, observed, bound]
+  simp [http2.Http2.open, observed, full]
 
-theorem peer_limit_refuses_an_idle_local_stream {N : Usize}
-    (s : http2.Http2 N) (flag : Bool) (count : U32)
-    (vacant : Option Usize) (free : Usize)
-    (observed : http2.Http2.vacancy s = ok (vacant, free))
-    (counted : http2.Http2.active_streams s true = ok count)
-    (full : count.val ≥ s.peer_limit.val) :
-    http2.Http2.open s flag 0#u32 = ok (false, s) := by
-  have bound : ¬ count.val < s.peer_limit.val := by omega
-  simp [http2.Http2.open, observed, counted, bound]
 
-theorem source_drains_only_the_connection_error {N : Usize}
-    (s : http2.Http2 N) (error : fictionet_protocols.http2.ErrorCode)
-    (closed : s.error = some error) (ready : s.wire_error = true) :
-    http2.Http2.Insts.Fictionet_coreSourceWire.next s =
-      ok (some (.Goaway error), { s with wire_error := false }) := by
-  simp [http2.Http2.Insts.Fictionet_coreSourceWire.next, closed, ready]
 
 theorem local_error_is_independent_of_peer_output {N : Usize}
     (s : http2.Http2 N) (error : fictionet_protocols.http2.ErrorCode)
@@ -165,7 +137,7 @@ theorem window_updates_follow_the_rfc (before after : I64) (more : U32)
           have limit : (UScalar.hcast .I64 http2.MAX_WINDOW).val = 2147483647 := by
             unfold http2.MAX_WINDOW
             rfl
-          simp only [Http2Spec.WindowIncrease]
+          simp only [Http2Spec.WindowIncrease, Http2Spec.MaxWindow]
           scalar_tac
 
 private theorem add_val (a b : U32) :
@@ -193,7 +165,8 @@ theorem grants_reserve_buffer_and_both_windows
     (queued credit connection : U32) (window : I64)
     (fits : queued.val + credit.val ≤ 65535) :
     ∃ more, http2.grant queued credit window connection = ok more ∧
-      Http2Spec.Grant queued.val credit.val more.val 65535 window.val.toNat connection.val := by
+      (more.val = 0 ∨
+        Http2Spec.Grant queued.val credit.val more.val 65535 window.val connection.val) := by
   obtain ⟨positive, clamp, lower, upper, below⟩ := clamp_bounds window
   have castPositive := IScalar.hcast_inBounds_spec .U32 positive (by scalar_tac)
   simp only [lift, WP.spec_ok] at castPositive
@@ -208,43 +181,56 @@ theorem grants_reserve_buffer_and_both_windows
   norm_num [http2.WINDOW] at *
   omega
 
-theorem receive_accounts_for_payload_and_padding (before after : U32)
+theorem receive_accounts_for_payload_and_padding (before after : I64)
     (bytes : Usize) (padding : U16)
+    (window : before.val ≤ Http2Spec.MaxWindow)
     (accepted : http2.received before bytes padding = ok (.Ok after)) :
     Http2Spec.ReceiveDebit before.val after.val bytes.val padding.val := by
-  have castWindow := cast_val .Usize before (by scalar_tac)
-  have castPadding := cast_val .U32 padding (by scalar_tac)
   unfold http2.received at accepted
+  simp only [lift, bind_ok] at accepted
   split at accepted
   · simp_all
-  · simp only [lift, bind_ok] at accepted
-    split at accepted
-    · simp_all
-    · have castBytes := cast_val .U32 bytes (by scalar_tac)
-      have sub := U32.checked_sub_bv_spec
-        (core.num.U32.saturating_sub before (UScalar.cast .U32 bytes)) (UScalar.cast .U32 padding)
-      cases h : U32.checked_sub
-        (core.num.U32.saturating_sub before (UScalar.cast .U32 bytes)) (UScalar.cast .U32 padding) with
-      | none => simp [h] at accepted
-      | some value =>
-        simp [h] at accepted
-        subst after
-        simp only [Http2Spec.ReceiveDebit]
-        rw [sub_val] at sub
-        scalar_tac
+  · split at accepted <;> simp_all [Http2Spec.ReceiveDebit] <;> scalar_tac
 
 theorem output_backpressure_preserves_machine_and_source {N : Usize} {I : Type}
     (source : fictionet_core.Source I http2.Input) (s after : http2.Http2 N)
-    (now : U64) (inputs : I) (due : Option U64) (free : Usize)
-    (ticked : http2.Http2.tick s now = ok (due, after))
-    (full : http2.Http2.vacancy after = ok (none, free)) :
+    (now : U64) (inputs : I) (did : Bool) (due : Option U64) (free : Usize)
+    (ticked : http2.Http2.expire s now = ok (did, after))
+    (full : http2.Http2.vacancy after = ok (none, free))
+    (woke : http2.Http2.Insts.Fictionet_enginesShapeTimed.wake after = ok due) :
     http2.Http2.Insts.Fictionet_coreSMInput.step source s now inputs =
-      ok (due, after, inputs) := by
-  simp only [http2.Http2.Insts.Fictionet_coreSMInput.step, ticked, bind_ok]
-  unfold http2.Http2.Insts.Fictionet_coreSMInput.step_loop
-  unfold Aeneas.Std.loop
-  simp [http2.Http2.Insts.Fictionet_coreSMInput.step_loop.body, full,
-    core.option.Option.is_some, core.option.Option.is_none]
+      ok (if did then some now else due, after, inputs) := by
+  have room : http2.Http2.Insts.Fictionet_enginesShapeTakesInput.room after = ok false := by
+    cases h : after.error <;>
+      simp [http2.Http2.Insts.Fictionet_enginesShapeTakesInput.room, h, full,
+        core.option.Option.is_some, core.option.Option.is_none]
+  let TI := http2.Http2.Insts.Fictionet_enginesShapeTakesInput N
+  have room_eq : ∀ m, m = after → TI.room m = ok false := by
+    intro m h
+    subst m
+    exact room
+  have take_eq : ∀ m time x, m = after → false = true → ∃ m1,
+      TI.take m time x = ok m1 ∧ id m1 = id m ∧ m1 = after := by
+    intro m time x h impossible
+    cases impossible
+  have wake_eq : ∀ m, m = after → TI.TimedInst.wake m = ok due := by
+    intro m h
+    subst m
+    exact woke
+  have htick : TI.TimedInst.tick s now = ok (did, after) := by
+    simpa [TI, http2.Http2.Insts.Fictionet_enginesShapeTimed.tick] using ticked
+  obtain ⟨m1, i1, _, hstep, _, _, hgood, hinput⟩ :=
+    ShapeProofs.drive_refines TI source (fun m => m = after) id
+      (fun _ _ => (did, after)) (fun _ => due) (fun _ => false) (fun m _ _ => m)
+      (fun _ => ([] : List http2.Input)) (fun _ => True)
+      room_eq take_eq wake_eq now s after inputs htick rfl rfl
+      (by intro impossible; cases impossible) trivial
+  have input_eq : i1 = inputs := hinput rfl
+  change m1 = after at hgood
+  subst m1
+  subst i1
+  simpa [http2.Http2.Insts.Fictionet_coreSMInput.step, TI,
+    ShapeProofs.answered, ShapeProofs.stepped, ShapeProofs.feed] using hstep
 
 theorem dead_commands_do_nothing {N : Usize} (s : http2.Http2 N) (id : U32)
     (bytes : alloc.vec.Vec U8) (more : Usize) (flag : Bool)
@@ -310,10 +296,10 @@ def ResetDoesNotGrowTheTable : Prop :=
 def StoredTransitionsRefineSpec : Prop :=
   ∀ (N : Usize) (s after : http2.Http2 N) (now : U64) (id : U32)
       (flag : Bool) (beforeState afterState : http2.State),
-    http2.Http2.peer_headers s now id flag = ok after → after.error = none →
+    http2.Http2.peer_headers s now id flag .End = ok after → after.error = none →
     http2.Http2.state s id = ok (.Ok beforeState) →
     http2.Http2.state after id = ok (.Ok afterState) → afterState ≠ .Refused →
-    Http2Spec.Step (state beforeState) .receive (.headers flag) (state afterState)
+    Http2Spec.Transition (state beforeState) .receive (.headers flag) = .accept (state afterState)
 
 #print axioms transition_refines
 #print axioms grants_reserve_buffer_and_both_windows

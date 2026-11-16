@@ -280,6 +280,9 @@ fn translate_crate(
         ])
         .arg(output)
         .arg(&llbc);
+    if crate_name == "engines" {
+        generate.arg("-sequential");
+    }
     if crate_name != "core" {
         generate.arg("-loops-to-rec");
     }

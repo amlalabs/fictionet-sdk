@@ -6,6 +6,92 @@ open fictionet_engines.quic_conn.state
 
 namespace QuicProofs
 
+namespace Projection
+open QuicSpec
+
+private theorem completion_projection (context : Machine) (parameters : Parameters)
+    (role : Role) (phase next : QuicSpec.State) :
+    (∃ before after out, before.role = role ∧ before.phase = phase ∧
+      Step before (.complete true true) out after ∧ after.phase = next) ↔
+    phase = .handshaking ∧
+      ((role = .client ∧ next = .active) ∨ (role = .server ∧ next = .confirmed)) := by
+  constructor
+  · rintro ⟨before, after, out, roleEq, phaseEq, edge, afterEq⟩
+    cases edge <;> simp_all [discard]
+  · rintro ⟨rfl, (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)⟩
+    · let before := { context with
+        role := .client
+        phase := .handshaking
+        parameters := some parameters
+        writeKeys := fun _ => true }
+      exact ⟨before, _, _, rfl, rfl,
+        .completeClient rfl rfl ⟨parameters, rfl⟩ ⟨rfl, rfl⟩, rfl⟩
+    · let before := { context with
+        role := .server
+        phase := .handshaking
+        parameters := some parameters
+        writeKeys := fun _ => true }
+      exact ⟨before, _, _, rfl, rfl,
+        .completeServer rfl rfl ⟨parameters, rfl⟩ ⟨rfl, rfl⟩, rfl⟩
+
+
+private theorem confirmation_projection (context : Machine) (role : Role) (phase next : QuicSpec.State) :
+    (∃ before after out, before.role = role ∧ before.phase = phase ∧
+      FrameStep before .application .handshakeDone out after ∧ after.phase = next) ↔
+    role = .client ∧ (phase = .active ∨ phase = .confirmed) ∧ next = .confirmed := by
+  constructor
+  · rintro ⟨before, after, out, roleEq, phaseEq, edge, afterEq⟩
+    cases edge <;> simp_all [discard]
+  · rintro ⟨rfl, complete, rfl⟩
+    let before := { context with role := .client, phase := phase }
+    exact ⟨before, _, _, rfl, rfl, .handshakeDone rfl rfl complete, rfl⟩
+
+private theorem close_projection (context : Machine) (role : Role) (phase next : QuicSpec.State) :
+    (∃ before after error out, before.role = role ∧ before.phase = phase ∧
+      Step before (.close error) out after ∧ after.phase = next) ↔
+    Live phase ∧ next = .closing := by
+  constructor
+  · rintro ⟨before, after, error, out, roleEq, phaseEq, edge, afterEq⟩
+    cases edge <;> simp_all [closing]
+  · rintro ⟨live, rfl⟩
+    let before := { context with
+      role := role
+      phase := phase
+      closingPeriod := 3 * context.pto }
+    exact ⟨before, _, .internal, _, rfl, rfl,
+      .close live (Nat.le_refl _) (by decide), rfl⟩
+
+private theorem peer_close_projection (context : Machine) (role : Role) (phase next : QuicSpec.State) :
+    (∃ before after error out, before.phase ≠ .closed ∧
+      before.role = role ∧ before.phase = phase ∧
+      FrameStep before .application (.transportClose error) out after ∧ after.phase = next) ↔
+    phase ≠ .closed ∧ next = .draining := by
+  constructor
+  · rintro ⟨before, after, error, out, retained, roleEq, phaseEq, edge, afterEq⟩
+    cases edge <;> simp_all [draining]
+  · rintro ⟨retained, rfl⟩
+    let before := { context with role := role, phase := phase }
+    exact ⟨before, _, .internal, _, retained, rfl, rfl, .transportClose, rfl⟩
+
+private theorem expiry_projection (context : Machine) (role : Role) (phase next : QuicSpec.State) :
+    (∃ before after now deadline out, before.role = role ∧ before.phase = phase ∧
+      Retiring before.phase ∧ before.closeDeadline = some deadline ∧ deadline ≤ now ∧
+      Step before (.clock now) out after ∧ after.phase = next) ↔
+    Retiring phase ∧ next = .closed := by
+  constructor
+  · rintro ⟨before, after, now, deadline, out, roleEq, phaseEq, retiring, dueAt, due, edge, afterEq⟩
+    have closed := expired_clock edge retiring dueAt due
+    simp_all
+  · rintro ⟨retiring, rfl⟩
+    let before := { context with
+      role := role
+      phase := phase
+      closeDeadline := some context.now }
+    exact ⟨before, _, context.now, context.now, _, rfl, rfl, retiring, rfl,
+      Nat.le_refl _, .expire retiring rfl (Nat.le_max_left _ _), rfl⟩
+
+end Projection
+
 private theorem result_value {α : Type} {m : Result α} {P : α → Prop}
     (h : m ⦃ P ⦄) : ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -18,46 +104,53 @@ def abstractState : State → QuicSpec.State
   | .Draining => .draining
   | .Closed => .closed
 
-def abstractMessage : Signal → QuicSpec.Message
-  | .Complete => .tlsComplete
-  | .Confirm => .handshakeDone
-  | .Close => .localClose
-  | .PeerClose => .peerClose
-  | .Expire => .timeout
+def abstractMessage (role : QuicSpec.Role) (phase : QuicSpec.State)
+    (message : Signal) (next : QuicSpec.State) : Prop :=
+  match message with
+  | .Complete =>
+      ∃ before after out, before.role = role ∧ before.phase = phase ∧
+        QuicSpec.Step before (.complete true true) out after ∧ after.phase = next
+  | .Confirm =>
+      ∃ before after out, before.role = role ∧ before.phase = phase ∧
+        QuicSpec.FrameStep before .application .handshakeDone out after ∧ after.phase = next
+  | .Close =>
+      ∃ before after error out, before.role = role ∧ before.phase = phase ∧
+        QuicSpec.Step before (.close error) out after ∧ after.phase = next
+  | .PeerClose =>
+      ∃ before after error out, before.phase ≠ .closed ∧ before.role = role ∧
+        before.phase = phase ∧
+        QuicSpec.FrameStep before .application (.transportClose error) out after ∧
+        after.phase = next
+  | .Expire =>
+      ∃ before after now deadline out, before.role = role ∧ before.phase = phase ∧
+        QuicSpec.Retiring before.phase ∧ before.closeDeadline = some deadline ∧
+        deadline ≤ now ∧ QuicSpec.Step before (.clock now) out after ∧ after.phase = next
 
 def abstractRole (server : Bool) : QuicSpec.Role :=
   if server then .server else .client
 
-/-- Every translated phase transition terminates and refines the independent
-RFC transition relation, for both roles and every input and phase. -/
-theorem transition_refines (s : State) (m : Signal) (server : Bool) :
+/-- Phase changes project the RFC machine and frame operations. A signal
+without any changing RFC edge preserves the phase. -/
+theorem transition_refines (context : QuicSpec.Machine) (parameters : QuicSpec.Parameters)
+    (s : State) (m : Signal) (server : Bool) :
     ∃ t, transition s m server = ok t ∧
-      QuicSpec.Step (abstractRole server) (abstractState s)
-        (abstractMessage m) (abstractState t) := by
-  cases s <;> cases m <;> cases server <;>
-    refine ⟨_, rfl, ?_⟩ <;>
-    simp only [abstractState, abstractMessage, abstractRole, Bool.false_eq_true,
-      ite_false, ite_true] <;>
-    solve
-    | exact .completeClient
-    | exact .completeServer
-    | exact .confirm
-    | apply QuicSpec.Step.close; simp
-    | apply QuicSpec.Step.peerClose; simp
-    | exact .expireClosing
-    | exact .expireDraining
-    | exact .closed
-    | apply QuicSpec.Step.closing; simp
-    | apply QuicSpec.Step.draining; simp
-    | apply QuicSpec.Step.unchanged <;> simp
+      (abstractMessage (abstractRole server) (abstractState s) m (abstractState t) ∨
+        (t = s ∧ ∀ next, abstractMessage (abstractRole server) (abstractState s) m next →
+          next = abstractState s)) := by
+  cases s <;> cases m <;> cases server <;> refine ⟨_, rfl, ?_⟩ <;>
+    simp [abstractState, abstractRole, abstractMessage,
+      Projection.completion_projection context parameters,
+      Projection.confirmation_projection context,
+      Projection.close_projection context, Projection.peer_close_projection context,
+      Projection.expiry_projection context, QuicSpec.Live, QuicSpec.Retiring]
 
 theorem send_gate (s : State) :
-    sending s = ok true ↔ QuicSpec.CanSend (abstractState s) := by
-  cases s <;> simp [sending, abstractState, QuicSpec.CanSend]
+    sending s = ok true ↔ (QuicSpec.Live (abstractState s) ∨ abstractState s = .closing) := by
+  cases s <;> simp [sending, abstractState, QuicSpec.Live]
 
 theorem delivery_gate (s : State) :
-    receiving s = ok true ↔ QuicSpec.CanDeliver (abstractState s) := by
-  cases s <;> simp [receiving, abstractState, QuicSpec.CanDeliver]
+    receiving s = ok true ↔ QuicSpec.Live (abstractState s) := by
+  cases s <;> simp [receiving, abstractState, QuicSpec.Live]
 
 theorem draining_is_silent : sending .Draining = ok false := by simp [sending]
 
@@ -190,22 +283,39 @@ inductive Run : State → State → Prop where
 
 inductive SpecRun : QuicSpec.State → QuicSpec.State → Prop where
   | initial : SpecRun s s
-  | next : SpecRun s t → QuicSpec.Step role t message u → SpecRun s u
+  | next : SpecRun s t →
+      (abstractMessage role t message u ∨
+        (u = t ∧ ∀ next, abstractMessage role t message next → next = t)) → SpecRun s u
 
-theorem histories_refine (run : Run s t) : SpecRun (abstractState s) (abstractState t) := by
+theorem histories_refine (context : QuicSpec.Machine) (parameters : QuicSpec.Parameters)
+    (run : Run s t) : SpecRun (abstractState s) (abstractState t) := by
   induction run with
   | initial => exact .initial
   | next _ edge ih =>
-      obtain ⟨u, step, allowed⟩ := transition_refines _ _ _
+      obtain ⟨u, step, allowed⟩ := transition_refines context parameters _ _ _
       rw [edge] at step
       simp only [ok.injEq] at step
       rw [← step] at allowed
-      exact .next ih allowed
+      rcases allowed with changed | ⟨same, unchanged⟩
+      · exact .next ih (Or.inl changed)
+      · exact .next ih (Or.inr ⟨congrArg abstractState same, unchanged⟩)
 
-/-- A deliberate packet-number-reuse control violates the independent trace
-property even when the two packets occupy the same space and key generation. -/
-theorem reuse_control (s : QuicSpec.Space) (number : Nat) :
-    ¬ QuicSpec.NoNumberReuse [(s, number), (s, number)] := by
-  simp [QuicSpec.NoNumberReuse]
+/-- Repeating a number in one space contradicts the RFC run's strict order. -/
+theorem reuse_control (run : QuicSpec.Run) (first second : Nat) (space : QuicSpec.Space)
+    (number bytes otherBytes : Nat) (frames otherFrames : List QuicSpec.Frame)
+    (order : first < second)
+    (firstEvent : run.event first = .send space bytes frames)
+    (firstSent : QuicSpec.Effect.transmit space number bytes frames ∈ run.output first)
+    (secondEvent : run.event second = .send space otherBytes otherFrames)
+    (secondSent : QuicSpec.Effect.transmit space number otherBytes otherFrames ∈ run.output second) :
+    False := by
+  exact (Nat.lt_irrefl number)
+    (QuicSpec.no_number_reuse run order firstEvent firstSent secondEvent secondSent)
+
+#print axioms transition_refines
+#print axioms histories_refine
+#print axioms reservation_history_no_reuse
+#print axioms reuse_control
 
 end QuicProofs
+

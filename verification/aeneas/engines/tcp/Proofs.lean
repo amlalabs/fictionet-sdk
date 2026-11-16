@@ -156,29 +156,32 @@ theorem name_exhaustion {B R S : Type} (socket : tcp.TcpSocket S)
   simp [tcp.Tcp.name, exhausted, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
     core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
 
-/-- The specification never permits a send before synchronization. -/
-theorem send_requires_established_or_close_wait (s after : TcpSpec.State)
-    (h : TcpSpec.Lifecycle s .send after) : s = .established ∨ s = .closeWait := by
-  cases h with
-  | send s h => cases s <;> simp_all [TcpSpec.writable]
+/-- Writable credit is offered only after synchronization, including half closure. -/
+theorem send_requires_established_or_close_wait {B S : Type}
+    (buffer : core.convert.AsRef B (Slice U8))
+    (owned : core.convert.From B (alloc.vec.Vec U8)) (socket : tcp.TcpSocket S)
+    (s after : tcp.Live S) (conn : tcp.Conn) (localEndpoint remote : core.net.socket_addr.SocketAddr)
+    (more : Usize)
+    (granted : tcp.Live.event socket buffer owned s conn localEndpoint remote =
+      ok (some (tcp.Event.Writable conn more), after)) :
+    socket.state s.socket = ok .Established ∨ socket.state s.socket = ok .CloseWait := by
+  simp only [tcp.Live.event] at granted
+  repeat' first | split at granted | simp_all
 
-/-- Receiving a prefix once preserves the specification's byte invariant. -/
-theorem delivery_preserves_bytes (s after : TcpSpec.Stream) (bytes : List UInt8)
-    (safe : TcpSpec.ConservesBytes s) (step : TcpSpec.Delivery s bytes after) :
-    TcpSpec.ConservesBytes after := by
-  cases step with
-  | take rest contiguous credit =>
-      obtain ⟨tail, invariant⟩ := safe
-      refine ⟨tail, ?_⟩
-      simp only [contiguous, List.append_assoc] at invariant ⊢
-      exact invariant
-
-/-- The specification's byte invariant implies in-order, duplicate-free
-    delivery as a prefix of the submitted stream. -/
-theorem conserved_delivery_is_prefix (s : TcpSpec.Stream) (safe : TcpSpec.ConservesBytes s) :
-    TcpSpec.ReliableDelivery s := by
+/-- A credited read moves a prefix without losing or reordering bytes. -/
+theorem delivery_preserves_bytes (s : TcpSpec.Tcb) (submitted : List UInt8)
+    (safe : ∃ rest, submitted = s.delivered ++ s.ready ++ rest) :
+    ∃ rest, submitted =
+      (TcpSpec.deliver s).1.delivered ++ (TcpSpec.deliver s).1.ready ++ rest := by
   obtain ⟨rest, h⟩ := safe
-  exact ⟨s.ready ++ rest, h.symm⟩
+  exact ⟨rest, by rw [TcpSpec.delivery_conserves]; exact h⟩
+
+/-- Conserved bytes imply in-order, duplicate-free prefix delivery. -/
+theorem conserved_delivery_is_prefix (s : TcpSpec.Tcb) (submitted : List UInt8)
+    (safe : ∃ rest, submitted = s.delivered ++ s.ready ++ rest) :
+    s.delivered <+: submitted := by
+  obtain ⟨rest, h⟩ := safe
+  exact ⟨s.ready ++ rest, by simpa only [List.append_assoc] using h.symm⟩
 
 #print axioms establish_once
 #print axioms grant_preserves_capacity
@@ -192,3 +195,4 @@ theorem conserved_delivery_is_prefix (s : TcpSpec.Stream) (safe : TcpSpec.Conser
 #print axioms name_exhaustion
 
 end TcpProofs
+

@@ -280,7 +280,7 @@ fn credit_bounds_writes_and_a_fault_resets_only_its_connection() -> Result<(), &
             bytes: vec![83],
         },
     );
-    assert!(matches!(event(&mut tcp), Some(Event::Reset { conn }) if conn == first));
+    assert!(matches!(event(&mut tcp), Some(Event::Reset { conn, .. }) if conn == first));
     while let Some(packet) = segment(&mut tcp) {
         let (_, header, _) = decode(&packet).ok_or("outgoing")?;
         if header.destination == other.port() {
@@ -454,7 +454,7 @@ fn active_open_uses_the_same_credit_interface_and_names_do_not_wrap() -> Result<
     );
     assert!(tcp.slots.len() == count);
     command(&mut tcp, Time(u64::MAX), Command::Reset { conn });
-    assert!(matches!(event(&mut tcp), Some(Event::Reset { conn: id }) if id == conn));
+    assert!(matches!(event(&mut tcp), Some(Event::Reset { conn: id, .. }) if id == conn));
     Ok(())
 }
 
@@ -498,7 +498,7 @@ fn pending_requests_are_bounded_expire_and_never_reuse_a_name() -> Result<(), &'
     network(&mut tcp, Time(1), other_syn);
     assert!(tcp.dropped() > before && event(&mut tcp).is_none());
     tick(&mut tcp, Time(limits().pending_timeout.total_micros()));
-    assert!(matches!(event(&mut tcp), Some(Event::Reset { conn }) if conn == first));
+    assert!(matches!(event(&mut tcp), Some(Event::Reset { conn, .. }) if conn == first));
     assert!(tcp.half_open() == 0);
     command(
         &mut tcp,
@@ -701,6 +701,54 @@ fn streams_preserve_bytes_once_in_order_under_loss_reorder_and_duplication()
             assert!(ended && deliveries > 0 && (!damaged || dropped));
             assert!(tcp.completed_handshakes() > 0);
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn an_open_that_cannot_start_is_reset_under_its_own_name() -> Result<(), &'static str> {
+    for v6 in [false, true] {
+        let (local, remote) = endpoints(v6);
+        let mut tcp = Tcp::new(local.ip(), Seeds(3), limits()).ok_or("engine")?;
+        let open = |local, remote| Command::Open {
+            local,
+            remote,
+            settings: Settings::default(),
+        };
+        command(&mut tcp, Time(0), open(local, remote));
+        assert!(segment(&mut tcp).is_some());
+        // The same pair again, and a local address that is not the engine's.
+        let elsewhere = Endpoint::new(remote.ip(), local.port());
+        command(&mut tcp, Time(0), open(local, remote));
+        command(&mut tcp, Time(0), open(elsewhere, remote));
+        let mut resets = Vec::new();
+        while let Some(event) = event(&mut tcp) {
+            let Event::Reset {
+                conn,
+                local,
+                remote,
+            } = event
+            else {
+                return Err("only the refused opens report");
+            };
+            resets.push((conn, local, remote));
+        }
+        let [(one, first), (two, second)] = resets
+            .iter()
+            .map(|(conn, local, remote)| (*conn, (*local, *remote)))
+            .collect::<Vec<_>>()
+            .try_into()
+            .map_err(|_| "one reset per refused open")?;
+        assert!(one != two);
+        assert!([first, second].contains(&(local, remote)));
+        assert!([first, second].contains(&(elsewhere, remote)));
+        // The first open goes on, alone, under its pair.
+        assert!(tcp.slots.len() == 1);
+        assert!(
+            tcp.pairs
+                .get(&(local, remote))
+                .is_some_and(|conn| tcp.slots.contains_key(conn))
+        );
     }
     Ok(())
 }

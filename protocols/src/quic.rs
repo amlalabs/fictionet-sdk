@@ -696,11 +696,9 @@ impl<'a> Layout<'a> for Ack {
         }
     }
     fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        let header = AckHead::emitter(&value.head, bytes)?;
         if value.head.count.value != value.ranges.count as u64 {
             return Err(Error::Range);
         }
-        let ranges = ListOf::<AckRange>::emitter(&value.ranges, bytes)?;
         let mut low = value
             .head
             .largest
@@ -717,7 +715,10 @@ impl<'a> Layout<'a> for Ack {
             }
         }
         result?;
-        Ok(Seq::new(header, ranges))
+        Ok(Seq::new(
+            AckHead::emitter(&value.head, bytes)?,
+            ListOf::<AckRange>::emitter(&value.ranges, bytes)?,
+        ))
     }
     fn size(value: &Self) -> usize {
         Self::wire_size(value)

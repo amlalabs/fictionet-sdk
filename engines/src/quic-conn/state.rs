@@ -34,7 +34,7 @@ pub(crate) fn transition(state: State, signal: Signal, server: bool) -> State {
                 State::Active
             }
         }
-        (State::Active, Signal::Confirm) => State::Confirmed,
+        (State::Active, Signal::Confirm) if !server => State::Confirmed,
         _ => state,
     }
 }
@@ -66,5 +66,24 @@ pub(crate) fn deliver(cursor: usize, limit: usize, present: bool) -> Option<usiz
         cursor.checked_add(1)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Signal, State, transition};
+
+    #[test]
+    fn peer_confirmation_preserves_every_server_phase() {
+        for state in [
+            State::Handshaking,
+            State::Active,
+            State::Confirmed,
+            State::Closing,
+            State::Draining,
+            State::Closed,
+        ] {
+            assert!(transition(state, Signal::Confirm, true) == state);
+        }
     }
 }

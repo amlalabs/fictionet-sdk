@@ -26,14 +26,17 @@ pub(crate) enum Message {
     Disconnect,
 }
 
-pub(crate) fn transition(state: State, message: Message) -> Option<State> {
+pub(crate) fn transition(state: State, message: Message, resume: State) -> Option<State> {
     match (state, message) {
         (State::Closed, _) => None,
         (_, Message::Disconnect) => Some(State::Closed),
         (State::Version, Message::Version) => Some(State::Algorithms),
         (State::Algorithms, Message::Algorithms) => Some(State::Exchange),
         (State::Exchange, Message::Exchange) => Some(State::NewKeys),
-        (State::NewKeys, Message::NewKeys) => Some(State::Service),
+        (State::NewKeys, Message::NewKeys) => match resume {
+            State::Service | State::Authentication | State::Connection => Some(resume),
+            _ => None,
+        },
         (State::Service, Message::Service) => Some(State::Authentication),
         (State::Authentication, Message::Authentication) => Some(State::Authentication),
         (State::Authentication, Message::Authenticated) => Some(State::Connection),

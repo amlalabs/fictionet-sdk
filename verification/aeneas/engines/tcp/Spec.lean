@@ -811,6 +811,18 @@ def AdmissionRequirements (halfOpen inbound halfOpenLimit connectionLimit : Nat)
     (freshName pairUnused : Prop) : Prop :=
   halfOpen < halfOpenLimit ∧ inbound < connectionLimit ∧ freshName ∧ pairUnused
 
+/-- RFC 9293 section 3.10.1: OPEN gives the user a local connection name, or
+    "connection already exists". The engine gives every open a fresh name, and
+    the first effect under that name, established or reset, carries the socket
+    pair the user chose, so the user finds its connection by that pair. An open
+    that cannot start (the pair in use, a local address not the engine's,
+    settings refused) has reset as its only effect. -/
+def OpenRequirements (freshName pairUnused localAddress started : Prop)
+    (effects : List Effect) : Prop :=
+  freshName ∧
+  (∃ first rest, effects = first :: rest ∧ (first = .established ∨ first = .reset)) ∧
+  (¬(pairUnused ∧ localAddress ∧ started) → effects = [.reset])
+
 /-- RFC 9293 sections 3.9 and 3.10.8: eventuality includes the starting observation. -/
 def Eventually (r : Run) (start : Nat) (property : Tcb → Prop) : Prop :=
   ∃ later, start ≤ later ∧ property (r.tcb later)

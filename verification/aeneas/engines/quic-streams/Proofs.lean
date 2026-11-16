@@ -26,17 +26,19 @@ def abstractMessage : SendSignal → QuicStreamSpec.SendMessage
 
 theorem sending_transitions_refine (s : SendState) (m : SendSignal) :
     ∃ t, transition s m = ok t ∧
-      QuicStreamSpec.SendStep (abstractSend s) (abstractMessage m) (abstractSend t) := by
-  cases s <;> cases m <;>
-    refine ⟨_, rfl, ?_⟩ <;>
-    simp only [abstractSend, abstractMessage] <;>
-    solve
-    | apply QuicStreamSpec.SendStep.data; simp
-    | apply QuicStreamSpec.SendStep.finish; simp
-    | exact QuicStreamSpec.SendStep.acknowledge
-    | apply QuicStreamSpec.SendStep.reset; simp
-    | exact QuicStreamSpec.SendStep.acknowledgeReset
-    | apply QuicStreamSpec.SendStep.ignore; simp [QuicStreamSpec.Advances]
+      (QuicStreamSpec.SendStep (abstractSend s) (abstractMessage m) (abstractSend t) ∨
+        (t = s ∧ ∀ next, ¬ QuicStreamSpec.SendStep (abstractSend s) (abstractMessage m) next)) := by
+  cases s <;> cases m <;> refine ⟨_, rfl, ?_⟩ <;>
+    simp only [abstractSend, abstractMessage]
+  all_goals
+    first
+    | exact Or.inl (.data (by simp))
+    | exact Or.inl (.finish (by simp))
+    | exact Or.inl .acknowledge
+    | exact Or.inl (.reset (by simp))
+    | exact Or.inl .acknowledgeReset
+    | exact Or.inl .retransmitReset
+    | exact Or.inr ⟨rfl, by intro next h; cases h <;> simp_all⟩
 
 theorem terminal_sending_halves_are_permanent (s : SendState) (m : SendSignal)
     (terminal : send_terminal s = ok true) : transition s m = ok s := by
@@ -45,6 +47,46 @@ theorem terminal_sending_halves_are_permanent (s : SendState) (m : SendSignal)
 theorem write_gate_matches_the_specification (s : SendState) :
     writable s = ok true ↔ abstractSend s ∈ [QuicStreamSpec.SendState.ready, .send] := by
   cases s <;> simp [writable, abstractSend]
+
+def abstractReceive : ReceiveState → QuicStreamSpec.ReceiveState
+  | .Disabled => .disabled
+  | .Receive => .receive
+  | .SizeKnown => .sizeKnown
+  | .DataReceived => .dataReceived
+  | .DataRead => .dataRead
+  | .ResetReceived => .resetReceived
+  | .ResetRead => .resetRead
+
+private def abstractReceiveMessage : ReceiveSignal → QuicStreamSpec.ReceiveMessage
+  | .Fin => .fin
+  | .Complete => .complete
+  | .Read => .read
+  | .Reset => .reset
+  | .ReadReset => .readReset
+
+/-- The optional completion after reset is not selected by this receiver. -/
+theorem receiving_transitions_refine (s : ReceiveState) (m : ReceiveSignal) :
+    ∃ t, receive_transition s m = ok t ∧
+      (QuicStreamSpec.ReceiveStep (abstractReceive s) (abstractReceiveMessage m)
+          (abstractReceive t) ∨
+        (t = s ∧ ((s = .ResetReceived ∧ m = .Complete) ∨
+          ∀ next, ¬ QuicStreamSpec.ReceiveStep
+            (abstractReceive s) (abstractReceiveMessage m) next))) := by
+  cases s <;> cases m <;> refine ⟨_, rfl, ?_⟩ <;>
+    simp only [abstractReceive, abstractReceiveMessage]
+  all_goals
+    first
+    | exact Or.inl .fin
+    | exact Or.inl .complete
+    | exact Or.inl .read
+    | exact Or.inl (.reset (by simp))
+    | exact Or.inl .readReset
+    | exact Or.inr ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
+    | exact Or.inr ⟨rfl, Or.inr (by intro next h; cases h <;> simp_all)⟩
+
+theorem terminal_receiving_halves_are_permanent (s : ReceiveState) (m : ReceiveSignal)
+    (terminal : receive_terminal s = ok true) : receive_transition s m = ok s := by
+  cases s <;> cases m <;> simp_all [receive_terminal, receive_transition]
 
 /-- The named law required of Rust's opaque core arithmetic. -/
 def SaturatingSubLaw : Prop :=
@@ -107,21 +149,12 @@ def FlowInvariant {B : Type} (s : Streams B) : Prop :=
     slot.written.val + slot.credit.val ≤ slot.peer_limit.val ∧
     slot.acknowledged.val ≤ slot.emitted.val ∧ slot.emitted.val ≤ slot.written.val
 
-def abstractReceive : ReceiveState → QuicStreamSpec.ReceiveState
-  | .Disabled => .disabled
-  | .Receive => .receive
-  | .SizeKnown => .sizeKnown
-  | .DataReceived => .dataReceived
-  | .DataRead => .dataRead
-  | .ResetReceived => .resetReceived
-  | .ResetRead => .resetRead
-
 /-- Representation relates the implementation's table to RFC state, rather
 than computing a second implementation of its transition function. -/
 def Represents {B : Type} (s : Streams B) (t : QuicStreamSpec.Machine) : Prop :=
-  s.claimed.val = t.claimed ∧ s.settings.peer_max_data.val = t.peerMaxData ∧
-  s.receive_used.val = t.received ∧ s.receive_limit.val = t.receiveMaxData ∧
-  s.receive_maximum.val = t.receiveMaximum ∧ s.closed = t.closed ∧
+  s.claimed.val = QuicStreamSpec.claimed t ∧ s.settings.peer_max_data.val = t.peerMaxData ∧
+  s.receive_used.val = QuicStreamSpec.received t ∧ s.receive_limit.val = t.receiveMaxData ∧
+  s.closed = t.closed ∧ s.settings.server = t.server ∧
   t.nextNames (if s.settings.server then 1 else 0) = s.next_bidi.val ∧
   t.nextNames (if s.settings.server then 3 else 2) = s.next_uni.val ∧
   t.nextNames (if s.settings.server then 0 else 1) = s.peer_bidi.val ∧
@@ -132,18 +165,23 @@ def Represents {B : Type} (s : Streams B) (t : QuicStreamSpec.Machine) : Prop :=
   t.nameLimit (if s.settings.server then 2 else 3) = s.settings.receive_streams_uni.val ∧
   List.Forall₂ (fun slot stream =>
     slot.id.val = stream.id ∧ abstractSend slot.send = stream.send ∧
-    abstractReceive slot.receive = stream.receive ∧ slot.written.val = stream.written ∧
-    slot.emitted.val = stream.emitted ∧ slot.acknowledged.val = stream.acknowledged ∧
+    abstractReceive slot.receive = stream.receive ∧ slot.written.val = stream.sendBytes.length ∧
+    slot.emitted.val = stream.emitted ∧ slot.fin_acked = stream.finAcknowledged ∧
     slot.credit.val = stream.writeCredit ∧ slot.peer_limit.val = stream.peerLimit ∧
     slot.read.val = stream.read ∧ slot.read_credit.val = stream.readCredit ∧
     slot.high.val = stream.high ∧ slot.receive_limit.val = stream.receiveLimit ∧
-    slot.receive_maximum.val = stream.receiveMaximum ∧
-    slot.final_size.map UScalar.val = stream.finalSize ∧
-    slot.finishing = stream.finishing ∧ slot.stopped = stream.stopped ∧
+    slot.final_size.map UScalar.val = stream.finalSize ∧ slot.stopped = stream.stopped ∧
+    slot.send_error.val = stream.sendError ∧ slot.receive_error.val = stream.receiveError ∧
+    (∀ i, stream.sent i ↔ i < slot.emitted.val) ∧
+    (∀ i, i < slot.acknowledged.val → stream.acknowledged i) ∧
     (slot.send ∈ [SendState.Ready, .Send, .DataSent] →
+      stream.sendFinal = (if slot.finishing then some slot.written.val else none) ∧
+      (∀ i, slot.acknowledged.val ≤ i → i < slot.emitted.val →
+        (stream.acknowledged i ↔ ∃ byte,
+          slot.tx.val[i % slot.tx.length]? = some byte ∧ byte.acked = true)) ∧
       ∀ i, slot.acknowledged.val ≤ i → i < slot.written.val →
       ∃ byte, slot.tx.val[i % slot.tx.length]? = some byte ∧
-        stream.sendBytes i = some (UInt8.ofNat byte.value.val)) ∧
+        stream.sendBytes[i]? = some (UInt8.ofNat byte.value.val)) ∧
     (slot.receive ∈ [ReceiveState.Receive, .SizeKnown, .DataReceived] →
       ∀ i, slot.read.val ≤ i → i < slot.high.val →
       ∃ byte, slot.rx.val[i % slot.rx.length]? = some byte ∧
@@ -161,7 +199,9 @@ def WholeEngineRefinement : Prop :=
   ∀ (B : Type) (read : core.convert.AsRef B (Slice U8))
     (write : core.convert.AsMut B (Slice U8)) (s t : Streams B) (before : QuicStreamSpec.Machine),
     Reachable read write s → Represents s before → RustStep read write s t →
-    ∃ after, Represents t after ∧ QuicStreamSpec.Run before after
+    ∃ after, Represents t after ∧ Relation.ReflTransGen
+      (fun before after => ∃ action effects, QuicStreamSpec.MachineStep before action effects after)
+      before after
 
 def WholeEngineTransmit : Prop :=
   ∀ (B : Type) (read : core.convert.AsRef B (Slice U8))
@@ -174,4 +214,9 @@ def WholeEngineTransmit : Prop :=
       offset.val + length.val ≤ slot.peer_limit.val ∧
       (t.slots.val.map fun child => child.emitted.val).sum ≤ t.settings.peer_max_data.val
 
+#print axioms sending_transitions_refine
+#print axioms receiving_transitions_refine
+#print axioms terminal_receiving_halves_are_permanent
+
 end QuicStreamProofs
+

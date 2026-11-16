@@ -2,15 +2,21 @@
 //! The world owns the connections. Local identifiers have eight bytes and are
 //! issued once per endpoint lifetime; restart with a fresh reset secret.
 
+#[path = "quic-endpoint/front.rs"]
+mod front;
+#[cfg(test)]
+use fictionet_codec::Fed;
+#[cfg(test)]
+use fictionet_protocols::quic::route::ReadRoute;
+#[cfg(test)]
+use front::{decode, put};
+
+use crate::shape::{Gives, Row, Takes, Timed, drive, sweep};
 use alloc::vec::Vec;
 use core::marker::PhantomData;
-use fictionet_codec::{Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time, Timers};
 use fictionet_crypto::{Aead, Hash, Random};
-use fictionet_protocols::quic::{
-    Packet, ReadPacket, VERSION_1, VERSION_2,
-    route::{ReadRoute, Route},
-};
+use fictionet_protocols::quic::{VERSION_1, VERSION_2, route::Route};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Conn(pub u64);
@@ -177,6 +183,10 @@ enum State {
 
 #[derive(Clone, Copy)]
 enum Signal {
+    Incoming,
+    Negotiate,
+    StatelessReset,
+    Open,
     Challenge,
     Sent,
     Validated,
@@ -189,6 +199,10 @@ enum Signal {
 
 fn transition(state: State, signal: Signal) -> State {
     match (state, signal) {
+        (State::Vacant, Signal::Incoming) => State::Pending,
+        (State::Vacant, Signal::Negotiate) => State::Negotiation,
+        (State::Vacant, Signal::StatelessReset) => State::Reset,
+        (State::Vacant, Signal::Open) => State::Active,
         (State::Retry, Signal::Sent) => State::Retrying,
         (State::Retrying, Signal::Validated) => State::Pending,
         (State::Pending, Signal::Accept) => State::Active,
@@ -313,6 +327,15 @@ impl Slot {
     }
 }
 
+impl Row<Signal> for Slot {
+    fn on(mut self, signal: Signal) -> (Self, bool) {
+        let next = transition(self.state, signal);
+        let changed = next != self.state;
+        self.state = next;
+        (self, changed)
+    }
+}
+
 /// A bounded table, not a collection of owned connection machines.
 /// `A` supplies RFC AES-128-GCM for Retry, `H` a keyed reset PRF, and `R`
 /// unpredictable bytes. The world supplies an initially empty timer store.
@@ -326,35 +349,12 @@ pub struct Endpoint<B, A: Aead, H: Hash, R: Random, T: Timers<usize>> {
     connection_cursor: usize,
     network_cursor: usize,
     now: Time,
+    deadline: Option<Time>,
     secret: [u8; 32],
     random: R,
     timers: T,
     dropped: u64,
     crypto: PhantomData<(A, H)>,
-}
-
-fn decode(bytes: &[u8]) -> Result<Route, Error> {
-    let mut parser = ReadRoute::new(8).or(Err(Error::Encoding))?;
-    parser.step(Time(0), &mut Piece::new(bytes));
-    match parser.next() {
-        Some(Ok(Fed::Last(route))) => Ok(route),
-        _ => Err(Error::Encoding),
-    }
-}
-
-fn put(out: &mut [u8], at: &mut usize, bytes: &[u8]) -> Result<(), Error> {
-    let end = at.checked_add(bytes.len()).ok_or(Error::Encoding)?;
-    let Some(target) = out.get_mut(*at..end) else {
-        return Err(Error::Encoding);
-    };
-    target.copy_from_slice(bytes);
-    *at = end;
-    Ok(())
-}
-
-fn next_index(cursor: usize, length: usize) -> (usize, usize) {
-    let at = if cursor < length { cursor } else { 0 };
-    (at, at.saturating_add(1))
 }
 
 fn check_header(identity: Identity, route: Route, bytes: &[u8]) -> Result<(), Error> {
@@ -466,6 +466,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             connection_cursor: 0,
             network_cursor: 0,
             now: Time(0),
+            deadline: None,
             secret,
             random,
             timers,
@@ -480,10 +481,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
 
     fn advance(&mut self, at: usize, signal: Signal) {
         if let Some(slot) = self.slots.get_mut(at) {
-            slot.step(
-                self.now,
-                &mut fictionet_core::FromIter(core::iter::once(signal)),
-            );
+            *slot = slot.on(signal).0;
             if matches!(slot.state, State::Vacant | State::Draining) {
                 if let Some(received) = self.received.get_mut(at) {
                     *received = None;
@@ -499,7 +497,8 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         self.dropped = self.dropped.saturating_add(1);
     }
 
-    fn clock(&mut self, now: Time) {
+    fn clock(&mut self, now: Time) -> bool {
+        let mut changed = false;
         if now > self.now {
             self.now = now;
         }
@@ -509,17 +508,12 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                 None => running = false,
                 Some(at) => {
                     self.advance(at, Signal::Expire);
+                    changed = true;
                 }
             }
         }
-    }
-
-    fn wake(&mut self, did: bool) -> Option<Time> {
-        if did {
-            Some(self.now)
-        } else {
-            self.timers.next_deadline()
-        }
+        self.deadline = self.timers.next_deadline();
+        changed
     }
 
     fn find(&self, conn: Conn) -> Option<usize> {
@@ -592,14 +586,15 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         at: usize,
         route: Route,
         datagram: Datagram<B>,
+        restarted: bool,
     ) -> Result<(), Error> {
         let slot = self.slots.get(at).copied().ok_or(Error::Encoding)?;
         let identity = slot.identity;
         if slot.client {
-            if identity.peer != datagram.peer || slot.restart {
+            if identity.peer != datagram.peer {
                 return Err(Error::Encoding);
             }
-            if self.client_control(at, route, &datagram)? {
+            if restarted {
                 if let Some(received) = self.received.get_mut(at) {
                     *received = Some(datagram);
                 }
@@ -672,19 +667,8 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         Ok(())
     }
 
-    fn receive(&mut self, datagram: Datagram<B>) -> Result<(), Error> {
-        if datagram.bytes.is_empty() || datagram.bytes.len() > 65_527 {
-            return Err(Error::Encoding);
-        }
-        if let Some(at) = self.reset_match(&datagram) {
-            self.drain(at);
-            return Ok(());
-        }
+    fn received(&mut self, route: Route, datagram: Datagram<B>) -> Result<(), Error> {
         let bytes = datagram.bytes.as_ref();
-        let route = decode(bytes)?;
-        if let Some(at) = self.route(route, &datagram) {
-            return self.receive_known(at, route, datagram);
-        }
         let at = self.vacant().ok_or(Error::Capacity)?;
         let first = route.first;
         let version = route.version;
@@ -727,7 +711,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             let Some(slot) = self.slots.get_mut(at) else {
                 return Err(Error::Capacity);
             };
-            slot.state = state;
+            *slot = slot.on(Signal::Negotiate).0;
             let Some(place) = self.received.get_mut(at) else {
                 return Err(Error::Capacity);
             };
@@ -739,7 +723,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             let Some(slot) = self.slots.get_mut(at) else {
                 return Err(Error::Capacity);
             };
-            slot.state = state;
+            *slot = slot.on(Signal::StatelessReset).0;
             slot.identity.original_id = original_id;
             slot.identity.peer = datagram.peer;
             slot.trigger_length = bytes.len();
@@ -764,7 +748,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             return Err(Error::Capacity);
         };
         *slot = Slot::new();
-        slot.state = State::Pending;
+        *slot = slot.on(Signal::Incoming).0;
         slot.identity = Identity {
             conn,
             peer: datagram.peer,
@@ -776,10 +760,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         };
         if retried {
             self.random.fill(&mut slot.token);
-            slot.step(
-                self.now,
-                &mut fictionet_core::FromIter(core::iter::once(Signal::Challenge)),
-            );
+            *slot = slot.on(Signal::Challenge).0;
         } else {
             let Some(place) = self.received.get_mut(at) else {
                 return Err(Error::Capacity);
@@ -800,7 +781,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         let at = self.vacant().ok_or(Error::Capacity)?;
         let (conn, next) = reserve(self.next)?;
         let mut slot = Slot::new();
-        slot.state = State::Active;
+        slot = slot.on(Signal::Open).0;
         slot.client = true;
         slot.identity = Identity {
             conn,
@@ -814,107 +795,6 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         *self.slots.get_mut(at).ok_or(Error::Capacity)? = slot;
         self.next = next;
         Ok(())
-    }
-
-    fn client_control(
-        &mut self,
-        at: usize,
-        route: Route,
-        datagram: &Datagram<B>,
-    ) -> Result<bool, Error> {
-        let slot = self.slots.get(at).copied().ok_or(Error::Capacity)?;
-        let identity = slot.identity;
-        let kind = (route.first >> 4) & 3;
-        let retry = route.first & 128 != 0
-            && ((route.version == VERSION_1 && kind == 3)
-                || (route.version == VERSION_2 && kind == 0));
-        if route.version != 0 && !retry {
-            return Ok(false);
-        }
-        if slot.authenticated || identity.retried || slot.restart {
-            return Err(Error::Encoding);
-        }
-        let bytes = datagram.bytes.as_ref();
-        let source = route.source.of(bytes).ok_or(Error::Encoding)?;
-        let peer_id;
-        let version;
-        if retry {
-            if route.version != identity.version || source == identity.initial_id.bytes() {
-                return Err(Error::Encoding);
-            }
-            let end = bytes.len().checked_sub(16).ok_or(Error::Encoding)?;
-            if end <= route.end {
-                return Err(Error::Encoding);
-            }
-            let (key, nonce) = retry_parameters(identity.version)?;
-            let mut pseudo = [0u8; 65_548];
-            let mut length = 0;
-            put(&mut pseudo, &mut length, &[identity.original_id.length])?;
-            put(&mut pseudo, &mut length, identity.original_id.bytes())?;
-            put(
-                &mut pseudo,
-                &mut length,
-                bytes.get(..end).ok_or(Error::Encoding)?,
-            )?;
-            let mut empty = [];
-            let tag = bytes
-                .get(end..)
-                .ok_or(Error::Encoding)?
-                .try_into()
-                .or(Err(Error::Encoding))?;
-            A::new(&key)
-                .or(Err(Error::Crypto))?
-                .open(
-                    &nonce,
-                    pseudo.get(..length).ok_or(Error::Encoding)?,
-                    &mut empty,
-                    tag,
-                )
-                .or(Err(Error::Crypto))?;
-            peer_id = Id::new(source)?;
-            version = identity.version;
-        } else {
-            if slot.negotiated || source != identity.initial_id.bytes() {
-                return Err(Error::Encoding);
-            }
-            let mut parser = ReadPacket::new(8).or(Err(Error::Encoding))?;
-            parser.step(Time(0), &mut Piece::new(bytes));
-            parser.end().or(Err(Error::Encoding))?;
-            let Some(Ok(Fed::Last(Packet::VersionNegotiation { versions, .. }))) = parser.next()
-            else {
-                return Err(Error::Encoding);
-            };
-            let mut selected = None;
-            let mut current = false;
-            for offered in versions.items(bytes) {
-                let offered = offered.value;
-                current |= offered == identity.version;
-                if matches!(offered, VERSION_1 | VERSION_2) && selected.is_none() {
-                    selected = Some(offered);
-                }
-            }
-            if current {
-                return Err(Error::Encoding);
-            }
-            version = selected.ok_or(Error::Encoding)?;
-            let mut fresh = [0; 8];
-            self.random.fill(&mut fresh);
-            peer_id = Id::new(&fresh)?;
-        }
-        let slot = self.slots.get_mut(at).ok_or(Error::Capacity)?;
-        slot.identity.version = version;
-        slot.identity.peer_id = peer_id;
-        slot.identity.initial_id = peer_id;
-        slot.identity.retried = retry;
-        if !retry {
-            slot.identity.original_id = peer_id;
-            slot.negotiated = true;
-        }
-        slot.restart = true;
-        if let Some(send) = self.send.get_mut(at) {
-            *send = None;
-        }
-        Ok(true)
     }
 
     fn command(&mut self, command: Command) {
@@ -997,235 +877,140 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         }
         Ok(())
     }
-
-    fn control(&mut self, at: usize) -> Result<Option<NetworkOutput<B>>, Error> {
-        let slot = self.slots.get(at).copied().ok_or(Error::Capacity)?;
-        let state = slot.state;
-        let identity = slot.identity;
-        let mut bytes = [0; 544];
-        let mut length = 0usize;
-        let mut peer = identity.peer;
-        match state {
-            State::Retry => {
-                let first = if identity.version == VERSION_1 {
-                    0xf0
-                } else {
-                    0xc0
-                };
-                put(&mut bytes, &mut length, &[first])?;
-                put(&mut bytes, &mut length, &identity.version.to_be_bytes())?;
-                put(&mut bytes, &mut length, &[identity.peer_id.length])?;
-                put(&mut bytes, &mut length, identity.peer_id.bytes())?;
-                put(&mut bytes, &mut length, &[8])?;
-                put(&mut bytes, &mut length, &identity.conn.0.to_be_bytes())?;
-                put(&mut bytes, &mut length, &slot.token)?;
-                let mut pseudo = [0; 128];
-                let mut used = 0;
-                put(&mut pseudo, &mut used, &[identity.original_id.length])?;
-                put(&mut pseudo, &mut used, identity.original_id.bytes())?;
-                put(
-                    &mut pseudo,
-                    &mut used,
-                    bytes.get(..length).ok_or(Error::Encoding)?,
-                )?;
-                let (key, nonce) = retry_parameters(identity.version)?;
-                let mut tag = [0; 16];
-                let mut empty = [0u8; 0];
-                A::new(&key)
-                    .or(Err(Error::Crypto))?
-                    .seal(
-                        &nonce,
-                        pseudo.get(..used).ok_or(Error::Encoding)?,
-                        &mut empty,
-                        &mut tag,
-                    )
-                    .or(Err(Error::Crypto))?;
-                put(&mut bytes, &mut length, &tag)?;
-            }
-            State::Negotiation => {
-                let datagram = self
-                    .received
-                    .get(at)
-                    .ok_or(Error::Capacity)?
-                    .as_ref()
-                    .ok_or(Error::Encoding)?;
-                peer = datagram.peer;
-                let wire = datagram.bytes.as_ref();
-                let route = decode(wire)?;
-                let dcid = route.destination.of(wire).ok_or(Error::Encoding)?;
-                let scid = route.source.of(wire).ok_or(Error::Encoding)?;
-                let mut random = [0];
-                self.random.fill(&mut random);
-                put(
-                    &mut bytes,
-                    &mut length,
-                    &[128 | random.first().copied().ok_or(Error::Encoding)?],
-                )?;
-                put(&mut bytes, &mut length, &0u32.to_be_bytes())?;
-                put(
-                    &mut bytes,
-                    &mut length,
-                    &[u8::try_from(scid.len()).or(Err(Error::Encoding))?],
-                )?;
-                put(&mut bytes, &mut length, scid)?;
-                put(
-                    &mut bytes,
-                    &mut length,
-                    &[u8::try_from(dcid.len()).or(Err(Error::Encoding))?],
-                )?;
-                put(&mut bytes, &mut length, dcid)?;
-                put(&mut bytes, &mut length, &VERSION_1.to_be_bytes())?;
-                put(&mut bytes, &mut length, &VERSION_2.to_be_bytes())?;
-            }
-            State::Reset => {
-                length = slot.trigger_length.saturating_sub(1).min(43);
-                let id = identity.original_id;
-                let token = self.reset_token(id.bytes())?;
-                let prefix = length.checked_sub(16).ok_or(Error::Encoding)?;
-                let Some(prefix_bytes) = bytes.get_mut(..prefix) else {
-                    return Err(Error::Encoding);
-                };
-                self.random.fill(prefix_bytes);
-                let Some(first) = bytes.first_mut() else {
-                    return Err(Error::Encoding);
-                };
-                *first = (*first & 63) | 64;
-                let mut position = prefix;
-                put(&mut bytes, &mut position, &token)?;
-            }
-            _ => return Ok(None),
-        }
-        self.advance(at, Signal::Sent);
-        Ok(Some(NetworkOutput::Control {
-            peer,
-            bytes,
-            length,
-        }))
-    }
 }
 
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Timed
+    for Endpoint<B, A, H, R, T>
+{
+    fn tick(&mut self, now: Time) -> bool {
+        self.clock(now)
+    }
+    fn wake(&self) -> Option<Time> {
+        self.deadline
+    }
+}
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<Network<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, input: Network<B>) {
+        let Network::Datagram(datagram) = input;
+        if self.receive(datagram).is_err() {
+            self.discard();
+        }
+        self.deadline = self.timers.next_deadline();
+    }
+}
 impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<Network<B>>
     for Endpoint<B, A, H, R, T>
 {
     fn step<I: Source<Network<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        self.clock(now);
-        let mut did = false;
-        let mut running = true;
-        while running {
-            match inputs.next() {
-                None => running = false,
-                Some(Network::Datagram(datagram)) => {
-                    did = true;
-                    if self.receive(datagram).is_err() {
-                        self.discard();
-                    }
-                }
-            }
-        }
-        self.wake(did)
+        drive(self, now, inputs)
     }
 }
-
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<Command>
+    for Endpoint<B, A, H, R, T>
+{
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, command: Command) {
+        self.command(command);
+        self.deadline = self.timers.next_deadline();
+    }
+}
 impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<Command>
     for Endpoint<B, A, H, R, T>
 {
     fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        self.clock(now);
-        let mut did = false;
-        let mut running = true;
-        while running {
-            match inputs.next() {
-                None => running = false,
-                Some(command) => {
-                    did = true;
-                    self.command(command);
-                }
-            }
-        }
-        self.wake(did)
+        drive(self, now, inputs)
     }
 }
-
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<ConnectionInput<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, input: ConnectionInput<B>) {
+        if self.connection(input).is_err() {
+            self.discard();
+        }
+        self.deadline = self.timers.next_deadline();
+    }
+}
 impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<ConnectionInput<B>>
     for Endpoint<B, A, H, R, T>
 {
     fn step<I: Source<ConnectionInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        self.clock(now);
-        let mut did = false;
-        let mut running = true;
-        while running {
-            match inputs.next() {
-                None => running = false,
-                Some(input) => {
-                    did = true;
-                    if self.connection(input).is_err() {
-                        self.discard();
+        drive(self, now, inputs)
+    }
+}
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<Event>
+    for Endpoint<B, A, H, R, T>
+{
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
+    fn give(&mut self, at: usize) -> Option<Event> {
+        let mut output = None;
+        let candidate = match self.slots.get(at).copied() {
+            Some(slot) => {
+                let state = slot.state;
+                let reported = slot.reported;
+                if (state == State::Pending || state == State::Active && slot.client) && !reported {
+                    Some(slot.identity)
+                } else {
+                    None
+                }
+            }
+            None => None,
+        };
+        if let Some(identity) = candidate {
+            let local_id = identity.conn.0.to_be_bytes();
+            match self.reset_token(&local_id) {
+                Err(_) => self.discard(),
+                Ok(reset_token) => {
+                    if let Some(slot) = self.slots.get_mut(at) {
+                        slot.reported = true;
                     }
+                    output = Some(if self.slots.get(at)?.client {
+                        Event::Opened {
+                            conn: identity.conn,
+                            peer: identity.peer,
+                            version: identity.version,
+                            local_id,
+                            initial_id: identity.initial_id,
+                        }
+                    } else {
+                        Event::Request {
+                            conn: identity.conn,
+                            peer: identity.peer,
+                            version: identity.version,
+                            local_id,
+                            peer_id: identity.peer_id,
+                            original_id: identity.original_id,
+                            initial_id: identity.initial_id,
+                            retried: identity.retried,
+                            reset_token,
+                        }
+                    });
                 }
             }
         }
-        self.wake(did)
+
+        output
     }
 }
-
 impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Event>
     for Endpoint<B, A, H, R, T>
 {
     fn next(&mut self) -> Option<Event> {
-        let mut output = None;
-        let mut visited = 0usize;
-        while visited < self.slots.len() && output.is_none() {
-            let (at, next) = next_index(self.event_cursor, self.slots.len());
-            self.event_cursor = next;
-            let candidate = match self.slots.get(at).copied() {
-                Some(slot) => {
-                    let state = slot.state;
-                    let reported = slot.reported;
-                    if (state == State::Pending || state == State::Active && slot.client)
-                        && !reported
-                    {
-                        Some(slot.identity)
-                    } else {
-                        None
-                    }
-                }
-                None => None,
-            };
-            if let Some(identity) = candidate {
-                let local_id = identity.conn.0.to_be_bytes();
-                match self.reset_token(&local_id) {
-                    Err(_) => self.discard(),
-                    Ok(reset_token) => {
-                        if let Some(slot) = self.slots.get_mut(at) {
-                            slot.reported = true;
-                        }
-                        output = Some(if self.slots.get(at)?.client {
-                            Event::Opened {
-                                conn: identity.conn,
-                                peer: identity.peer,
-                                version: identity.version,
-                                local_id,
-                                initial_id: identity.initial_id,
-                            }
-                        } else {
-                            Event::Request {
-                                conn: identity.conn,
-                                peer: identity.peer,
-                                version: identity.version,
-                                local_id,
-                                peer_id: identity.peer_id,
-                                original_id: identity.original_id,
-                                initial_id: identity.initial_id,
-                                retried: identity.retried,
-                                reset_token,
-                            }
-                        });
-                    }
-                }
-            }
-            visited = visited.saturating_add(1);
-        }
-        output
+        let (row, output) = sweep(self, self.event_cursor)?;
+        self.event_cursor = row.saturating_add(1);
+        Some(output)
     }
 }
 
@@ -1233,98 +1018,48 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Conne
     for Endpoint<B, A, H, R, T>
 {
     fn next(&mut self) -> Option<ConnectionOutput<B>> {
-        let mut output = None;
-        let mut visited = 0usize;
-        while visited < self.slots.len() && output.is_none() {
-            let (at, next) = next_index(self.connection_cursor, self.slots.len());
-            self.connection_cursor = next;
-            if let Some(slot) = self.slots.get(at).copied() {
-                let state = slot.state;
-                let reset_reported = slot.reset_reported;
-                if state == State::Active {
-                    if slot.restart {
-                        let mut datagram = self.received.get_mut(at)?.take()?;
-                        let route = decode(datagram.bytes.as_ref()).ok()?;
-                        let (start, length) = if route.version == 0 {
-                            (0, 0)
-                        } else {
-                            let tag = datagram.bytes.len().checked_sub(16)?;
-                            (route.end, tag.checked_sub(route.end)?)
-                        };
-                        for _ in 0..start {
-                            let _ = Source::<u8>::next(&mut datagram.bytes);
-                        }
-                        datagram.bytes.truncate(length);
-                        self.slots.get_mut(at)?.restart = false;
-                        output = Some(ConnectionOutput::Restart {
-                            conn: slot.identity.conn,
-                            version: slot.identity.version,
-                            peer_id: slot.identity.peer_id,
-                            token: datagram.bytes,
-                        });
-                    } else if let Some(received) = self.received.get_mut(at)
-                        && let Some(datagram) = received.take()
-                    {
-                        output = Some(ConnectionOutput::Datagram {
-                            conn: slot.identity.conn,
-                            datagram,
-                        });
-                    }
-                } else if state == State::Draining && !reset_reported {
-                    if let Some(slot) = self.slots.get_mut(at) {
-                        slot.reset_reported = true;
-                    }
-                    output = Some(ConnectionOutput::Reset {
-                        conn: slot.identity.conn,
-                    });
-                }
-            }
-            visited = visited.saturating_add(1);
-        }
-        output
+        let (row, output) = sweep(self, self.connection_cursor)?;
+        self.connection_cursor = row.saturating_add(1);
+        Some(output)
     }
 }
 
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<NetworkOutput<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
+    fn give(&mut self, at: usize) -> Option<NetworkOutput<B>> {
+        let mut output = None;
+        let slot = self.slots.get(at).copied()?;
+        let state = slot.state;
+        if state == State::Active {
+            if let Some(send) = self.send.get_mut(at)
+                && let Some(datagram) = send.take()
+            {
+                output = Some(NetworkOutput::Datagram(datagram));
+            }
+        } else {
+            match self.control(at) {
+                Ok(value) => output = value,
+                Err(_) => {
+                    self.discard();
+                    self.advance(at, Signal::Expire);
+                }
+            }
+        }
+
+        output
+    }
+}
 impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<NetworkOutput<B>>
     for Endpoint<B, A, H, R, T>
 {
     fn next(&mut self) -> Option<NetworkOutput<B>> {
-        let mut output = None;
-        let mut visited = 0usize;
-        while visited < self.slots.len() && output.is_none() {
-            let (at, next) = next_index(self.network_cursor, self.slots.len());
-            self.network_cursor = next;
-            let slot = self.slots.get(at).copied()?;
-            let state = slot.state;
-            if state == State::Active {
-                if let Some(send) = self.send.get_mut(at)
-                    && let Some(datagram) = send.take()
-                {
-                    output = Some(NetworkOutput::Datagram(datagram));
-                }
-            } else {
-                match self.control(at) {
-                    Ok(value) => output = value,
-                    Err(_) => {
-                        self.discard();
-                        self.advance(at, Signal::Expire);
-                    }
-                }
-            }
-            visited = visited.saturating_add(1);
-        }
-        output
-    }
-}
-
-impl SM<Signal> for Slot {
-    fn step<I: Source<Signal>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while let Some(signal) = inputs.next() {
-            self.state = transition(self.state, signal);
-            did = true;
-        }
-        if did { Some(now) } else { None }
+        let (row, output) = sweep(self, self.network_cursor)?;
+        self.network_cursor = row.saturating_add(1);
+        Some(output)
     }
 }
 
