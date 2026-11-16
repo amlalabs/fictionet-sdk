@@ -938,6 +938,321 @@ pub fn take<T: Layout<'static>>(
     }
 }
 
+/// The value a tagged choice's parser has to give, its spans counted from
+/// `base`, or `None` while more bytes can come. `ending` says the input is
+/// over. `layout!` uses it.
+#[doc(hidden)]
+pub fn chosen<T: Layout<'static>, E: From<T::Error> + From<Flaw>>(
+    part: &mut T::Parser,
+    ending: bool,
+    base: usize,
+) -> Result<Option<T::Value>, E> {
+    let found = match take::<T>(part, ending, false, false) {
+        Ok(found) => found,
+        Err(stop) => {
+            return match stop {
+                Stop::Flaw(flaw) => Err(E::from(flaw)),
+                Stop::Part(failure) => Err(E::from(failure)),
+            };
+        }
+    };
+    let found = match found {
+        Some(found) => found,
+        None => return Ok(None),
+    };
+    match T::shifted(found, base) {
+        Ok(found) => Ok(Some(found)),
+        Err(flaw) => Err(E::from(flaw)),
+    }
+}
+
+/// The emitter of a tagged choice: the tag's, then the choice's. Either
+/// one's failure is the choice's. `layout!` uses it.
+#[doc(hidden)]
+pub fn tagged<'a, G: Layout<'a>, T: Layout<'a>, E: From<G::Error> + From<T::Error>>(
+    tag: &G::Value,
+    value: &T::Value,
+    bytes: &'a [u8],
+) -> Result<Seq<G::Emitter, T::Emitter>, E> {
+    let choice = match T::emitter(value, bytes) {
+        Ok(choice) => choice,
+        Err(failure) => return Err(E::from(failure)),
+    };
+    match G::emitter(tag, bytes) {
+        Ok(tag) => Ok(Seq::new(tag, choice)),
+        Err(failure) => Err(E::from(failure)),
+    }
+}
+
+/// The parsers of a struct layout's fields, as nested pairs: `(A, (B, ()))`,
+/// the way an emitter is `Seq<A, Seq<B, C>>`. Each method acts on the
+/// parser at place `at`. `layout!` uses it.
+#[doc(hidden)]
+pub trait Parts {
+    /// Whether the parser at `at` is full. There is no parser past the last.
+    fn full_at(&self, at: usize) -> bool;
+    /// Gives one byte to the parser at `at`.
+    fn byte_at(&mut self, at: usize, byte: u8);
+    /// Gives the parser at `at` what [`run_part`] allows of `bytes`.
+    fn run_at(&mut self, at: usize, bytes: &[u8], used: usize, limit: usize) -> usize;
+    /// Every parser back at its start.
+    fn reset(&mut self);
+}
+
+impl Parts for () {
+    fn full_at(&self, _: usize) -> bool {
+        false
+    }
+
+    fn byte_at(&mut self, _: usize, _: u8) {}
+
+    fn run_at(&mut self, _: usize, _: &[u8], _: usize, _: usize) -> usize {
+        0
+    }
+
+    fn reset(&mut self) {}
+}
+
+impl<A: Parse + Bytewise, B: Parts> Parts for (A, B) {
+    fn full_at(&self, at: usize) -> bool {
+        match at.checked_sub(1) {
+            None => self.0.full(),
+            Some(at) => self.1.full_at(at),
+        }
+    }
+
+    fn byte_at(&mut self, at: usize, byte: u8) {
+        match at.checked_sub(1) {
+            None => self.0.byte(byte),
+            Some(at) => self.1.byte_at(at, byte),
+        }
+    }
+
+    fn run_at(&mut self, at: usize, bytes: &[u8], used: usize, limit: usize) -> usize {
+        match at.checked_sub(1) {
+            None => run_part(&mut self.0, bytes, used, limit),
+            Some(at) => self.1.run_at(at, bytes, used, limit),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.0.reset();
+        self.1.reset();
+    }
+}
+
+/// What differs between struct layouts: the fields read so far, their
+/// parsers, which fields a length covers, and what each field does when it
+/// arrives. `layout!` implements it for each struct, and [`Record`] is the
+/// parser of every one.
+#[doc(hidden)]
+pub trait Fields: Sized {
+    type Error: From<Flaw>;
+    /// Every field read so far, the lengths among them.
+    type Seen: Copy;
+    /// The fields' parsers, in order.
+    type Parts: Parts;
+    /// One past the last field: the value has been given.
+    const DONE: usize;
+    /// Bit `at` is set when a length covers the field at place `at`.
+    const COVERED: u64;
+    /// No field read yet.
+    const NOTHING: Self::Seen;
+
+    /// Settles the field at `record.at` if its parser has a value: places
+    /// its spans, checks its rules and moves on. `Ok(false)` while the
+    /// field waits for more bytes.
+    fn settle_field(record: &mut Record<Self>, ending: bool) -> Result<bool, Self::Error>;
+
+    /// The struct the fields make.
+    fn value(seen: &Self::Seen) -> Self;
+
+    /// The struct's name, as a output shows it.
+    fn name() -> &'static str;
+
+    /// Shows `value` as [`Layout::show`] does.
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], output: &mut V);
+}
+
+/// Reads one field after another: the parser of every struct layout. `at`
+/// is the field being read, `used` the bytes of the message read so far,
+/// `base` where the field being read began, and `left` the bytes still to
+/// come of the length that covers it. `layout!` uses it.
+#[doc(hidden)]
+pub struct Record<F: Fields> {
+    pub at: usize,
+    pub used: usize,
+    pub base: usize,
+    pub left: usize,
+    pub seen: F::Seen,
+    pub parts: F::Parts,
+    out: Option<Result<Fed<F>, F::Error>>,
+}
+
+impl<F: Fields> Record<F> {
+    /// A parser at the start of a struct, with its fields' parsers.
+    pub fn new(parts: F::Parts) -> Self {
+        Record {
+            at: 0,
+            used: 0,
+            base: 0,
+            left: 0,
+            seen: F::NOTHING,
+            parts,
+            out: None,
+        }
+    }
+
+    /// Whether a length covers the field being read.
+    fn covered(&self) -> bool {
+        match u32::try_from(self.at) {
+            Ok(at) => match F::COVERED.checked_shr(at) {
+                Some(bits) => bits & 1 != 0,
+                None => false,
+            },
+            Err(_) => false,
+        }
+    }
+
+    fn settle(&mut self, ending: bool) -> Result<(), F::Error> {
+        if self.at >= F::DONE {
+            return Ok(());
+        }
+        let mut advancing = true;
+        let mut result = Ok(());
+        while self.at < F::DONE && advancing && result.is_ok() {
+            match F::settle_field(self, ending) {
+                Ok(moved) => advancing = moved,
+                Err(error) => result = Err(error),
+            }
+        }
+        result?;
+        if self.at == F::DONE {
+            self.out = Some(Ok(Fed::Last(F::value(&self.seen))));
+        }
+        Ok(())
+    }
+
+    /// One transition on the next message byte.
+    fn advance_byte(&mut self, byte: u8) -> Result<(), F::Error> {
+        if self.at >= F::DONE {
+            return Ok(());
+        }
+        if self.parts.full_at(self.at) {
+            return Err(Flaw::Empty.into());
+        }
+        self.parts.byte_at(self.at, byte);
+        let spent = if self.covered() { 1 } else { 0 };
+        self.fed(spent)
+    }
+
+    /// A field took one byte, `spent` of it from the length that covers
+    /// the field.
+    fn fed(&mut self, spent: usize) -> Result<(), F::Error> {
+        match self.used.checked_add(1) {
+            Some(used) => self.used = used,
+            None => return Err(Flaw::Long.into()),
+        }
+        self.left = self.left.saturating_sub(spent);
+        self.settle(false)
+    }
+
+    /// A field took `count` bytes, `spent` of them from the length that
+    /// covers the field.
+    fn ran(&mut self, count: usize, spent: usize) -> usize {
+        self.used = self.used.saturating_add(count);
+        self.left = self.left.saturating_sub(spent);
+        if let Err(error) = self.settle(false) {
+            self.at = F::DONE;
+            self.out = Some(Err(error));
+        }
+        count
+    }
+}
+
+impl<F: Fields> Bytewise for Record<F> {
+    fn full(&self) -> bool {
+        if self.at >= F::DONE {
+            return true;
+        }
+        if self.out.is_some() {
+            return true;
+        }
+        self.parts.full_at(self.at)
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.at = F::DONE;
+            self.out = Some(Err(error));
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let covered = self.covered();
+        let limit = if covered { self.left } else { usize::MAX };
+        let count = self.parts.run_at(self.at, bytes, self.used, limit);
+        if count == 0 {
+            return 0;
+        }
+        let spent = if covered { count } else { 0 };
+        self.ran(count, spent)
+    }
+}
+
+impl<F: Fields> SM<u8> for Record<F> {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        pull(self, now, inputs)
+    }
+}
+
+impl<F: Fields> Source<Result<Fed<F>, F::Error>> for Record<F> {
+    fn next(&mut self) -> Option<Result<Fed<F>, F::Error>> {
+        if self.out.is_none() {
+            if let Err(error) = self.settle(false) {
+                self.at = F::DONE;
+                self.out = Some(Err(error));
+            }
+        }
+        self.out.take()
+    }
+}
+
+impl<F: Fields> Parse for Record<F> {
+    type Out = F;
+    type Error = F::Error;
+
+    fn end(&mut self) -> Result<(), F::Error> {
+        self.settle(true)
+    }
+
+    fn reset(&mut self) {
+        self.at = 0;
+        self.used = 0;
+        self.base = 0;
+        self.left = 0;
+        self.seen = F::NOTHING;
+        self.out = None;
+        self.parts.reset();
+    }
+
+    fn show<V: View>(&self, found: &F, place: Place<'_>, output: &mut V) {
+        F::show_fields(
+            found,
+            Name::Is(F::name()),
+            place.fed,
+            rest(place.input, place.fed),
+            output,
+        );
+    }
+}
+
 /// The bits of `number` that are `width` wide and have `below` bits under
 /// them. `layout!` uses it.
 #[doc(hidden)]
@@ -1116,14 +1431,43 @@ macro_rules! layout {
     };
 
     (@names $head:tt [$({ $m:tt $field:ident $($more:tt)* })+] $all:tt $kept:tt) => {
-        $crate::layout!(@build $head [$($field)+] $all $kept);
+        $crate::layout!(@paths $head [$($field)+] [] [] $all $kept);
     };
+
+    // Each field's place among the nested pairs of parsers: a `1` for each
+    // field before it.
+    (@paths $head:tt $names:tt [$($done:tt)*] [$($path:tt)*]
+        [{ $m:tt $field:ident $($more:tt)* } $($rest:tt)*] $kept:tt) => {
+        $crate::layout!(@paths $head $names [$($done)* { $m $field [$($path)*] $($more)* }]
+            [$($path)* 1] [$($rest)*] $kept);
+    };
+    (@paths $head:tt $names:tt $done:tt $path:tt [] $kept:tt) => {
+        $crate::layout!(@build $head $names $done $kept);
+    };
+
+    // The parser of a field, by its place among the nested pairs.
+    (@part $this:ident [$($one:tt)*]) => {
+        ($this.parts $(.$one)*).0
+    };
+    (@parts_type [$wire:ty] $([$rest:ty])*) => {
+        (<$wire as $crate::layout::Layout<'static>>::Parser, $crate::layout!(@parts_type $([$rest])*))
+    };
+    (@parts_type) => { () };
+    (@parts_value [$wire:ty] $([$rest:ty])*) => {
+        (<$wire as $crate::layout::Layout<'static>>::parser(), $crate::layout!(@parts_value $([$rest])*))
+    };
+    (@parts_value) => { () };
+
+    // Whether a length covers a field.
+    (@covers plain) => { 0u64 };
+    (@covers opens) => { 0u64 };
+    (@covers $covered:ident) => { 1u64 };
 
     // Every field has its type and its place: write the struct and its two
     // machines. The first list has every field on the wire. The second
     // leaves out the lengths, which the struct does not hold.
     (@build [[$(#[$meta:meta])*] $vis:vis $name:ident [$error:ty]] $names:tt
-        [$({ [$(#[$m:meta])*] $field:ident [$wire:ty] $role:tt $count:tt $rule:tt })+]
+        [$({ [$(#[$m:meta])*] $field:ident $path:tt [$wire:ty] $role:tt $count:tt $rule:tt })+]
         [$({ [$(#[$km:meta])*] $keep:ident [$kwire:ty] })+]) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1136,8 +1480,6 @@ macro_rules! layout {
             use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
-            use $crate::parse::{Bytewise, Fed, Parse};
-            use $crate::layout::{SM, Source};
 
             // The place of each field, in order.
             #[allow(non_camel_case_types)]
@@ -1148,191 +1490,73 @@ macro_rules! layout {
 
             // Every field read so far, the lengths among them.
             #[derive(Clone, Copy)]
-            struct Seen { $($field: <$wire as Layout<'static>>::Value,)+ }
+            pub struct Seen { $($field: <$wire as Layout<'static>>::Value,)+ }
 
             const NOTHING: Seen = Seen { $($field: <$wire as Layout<'static>>::EMPTY,)+ };
 
-            struct Parts { $($field: <$wire as Layout<'static>>::Parser,)+ }
-
-            /// Reads one field after another. `at` is the field being
-            /// read, `used` the bytes of the message read so far, `base`
-            /// where the field being read began, and `left` the bytes
-            /// still to come of the length that covers it.
-            pub struct Parser {
-                at: usize,
-                used: usize,
-                base: usize,
-                left: usize,
-                seen: Seen,
-                parts: Parts,
-                out: Option<Result<Fed<$name>, $error>>,
-            }
-
-            impl Parser {
-                fn value(&mut self) -> $name {
-                    self.at = DONE;
-                    $name { $($keep: self.seen.$keep,)+ }
-                }
+            impl $crate::layout::Fields for $name {
+                type Error = $error;
+                type Seen = Seen;
+                type Parts = $crate::layout!(@parts_type $([$wire])+);
+                const DONE: usize = DONE;
+                const COVERED: u64 = 0u64
+                    $(| ($crate::layout!(@covers $role) << (At::$field as u32)))+;
+                const NOTHING: Seen = NOTHING;
 
                 #[allow(unused_variables)]
-                fn settle_field(&mut self, ending: bool) -> Result<bool, $error> {
+                fn settle_field(
+                    this: &mut $crate::layout::Record<$name>,
+                    ending: bool,
+                ) -> Result<bool, $error> {
                     $(
-                        if self.at == At::$field as usize {
-                            $crate::layout!(@count $count self $field);
-                            let boundary = $crate::layout!(@boundary $role self);
-                            let untouched = (self.used == 0) & (self.at == 0);
+                        if this.at == At::$field as usize {
+                            $crate::layout!(@count $count this $path);
+                            let boundary = $crate::layout!(@boundary $role this);
+                            let untouched = (this.used == 0) & (this.at == 0);
                             let found = match $crate::layout::take::<$wire>(
-                                &mut self.parts.$field, ending, boundary, untouched,
+                                &mut $crate::layout!(@part this $path), ending, boundary, untouched,
                             ) {
                                 Ok(Some(found)) => found,
                                 Ok(None) => return Ok(false),
                                 Err($crate::layout::Stop::Flaw(flaw)) => return Err(<$error>::from(flaw)),
                                 Err($crate::layout::Stop::Part(failure)) => return Err(<$error>::from(failure)),
                             };
-                            $crate::layout!(@settle self $names $field [$wire] $role $rule found);
+                            $crate::layout!(@settle this $names $field [$wire] $role $rule found);
                             return Ok(true);
                         }
                     )+
                     Ok(false)
                 }
 
-                fn settle(&mut self, ending: bool) -> Result<(), $error> {
-                    if self.at >= DONE { return Ok(()); }
-                    let mut advancing = true;
-                    let mut result = Ok(());
-                    while self.at < DONE && advancing && result.is_ok() {
-                        match self.settle_field(ending) {
-                            Ok(moved) => advancing = moved,
-                            Err(error) => result = Err(error),
-                        }
-                    }
-                    result?;
-                    if self.at == DONE {
-                        self.out = Some(Ok(Fed::Last(self.value())));
-                    }
-                    Ok(())
+                fn value(seen: &Seen) -> $name {
+                    $name { $($keep: seen.$keep,)+ }
                 }
 
-                /// One transition on the next message byte.
-                fn advance_byte(&mut self, byte: u8) -> Result<(), $error> {
-                    $(
-                        if self.at == At::$field as usize {
-                            if self.parts.$field.full() { return Err(Flaw::Empty.into()); }
-                            self.parts.$field.byte(byte);
-                            return self.fed($crate::layout!(@spent $role 1usize));
-                        }
-                    )+
-                    Ok(())
+                fn name() -> &'static str {
+                    stringify!($name)
                 }
 
-                /// A field took one byte, `spent` of it from the length
-                /// that covers the field.
-                fn fed(&mut self, spent: usize) -> Result<(), $error> {
-                    match self.used.checked_add(1) {
-                        Some(used) => self.used = used,
-                        None => return Err(Flaw::Long.into()),
-                    }
-                    self.left = self.left.saturating_sub(spent);
-                    self.settle(false)
-                }
-
-                /// A field took `count` bytes, `spent` of them from the
-                /// length that covers the field.
-                fn ran(&mut self, count: usize, spent: usize) -> usize {
-                    self.used = self.used.saturating_add(count);
-                    self.left = self.left.saturating_sub(spent);
-                    if let Err(error) = self.settle(false) {
-                        self.at = DONE;
-                        self.out = Some(Err(error));
-                    }
-                    count
+                fn show_fields<V: $crate::view::View>(
+                    value: &$name,
+                    name: $crate::view::Name,
+                    at: usize,
+                    bytes: &[u8],
+                    output: &mut V,
+                ) {
+                    show_fields(value, name, at, bytes, output);
                 }
             }
-
-            impl $crate::parse::Bytewise for Parser {
-                fn full(&self) -> bool {
-                    if self.at >= DONE || self.out.is_some() { return true; }
-                    match self.at {
-                        $( at if at == At::$field as usize => self.parts.$field.full(), )+
-                        _ => false,
-                    }
-                }
-
-                fn byte(&mut self, byte: u8) {
-                    if self.full() { return; }
-                    if let Err(error) = self.advance_byte(byte) {
-                        self.at = DONE;
-                        self.out = Some(Err(error));
-                    }
-                }
-
-                fn run(&mut self, bytes: &[u8]) -> usize {
-                    if self.full() { return 0; }
-                    $(
-                        if self.at == At::$field as usize {
-                            let limit = $crate::layout!(@available $role self usize::MAX);
-                            let count = $crate::layout::run_part(
-                                &mut self.parts.$field, bytes, self.used, limit,
-                            );
-                            if count == 0 { return 0; }
-                            return self.ran(count, $crate::layout!(@spent $role count));
-                        }
-                    )+
-                    0
-                }
-            }
-
-            impl $crate::layout::SM<u8> for Parser {
-                fn step<I: $crate::layout::Source<u8>>(
-                    &mut self, now: $crate::layout::Time, inputs: &mut I,
-                ) -> Option<$crate::layout::Time> {
-                    $crate::parse::pull(self, now, inputs)
-                }
-            }
-            impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
-                fn next(&mut self) -> Option<Result<Fed<$name>, $error>> {
-                    if self.out.is_none() {
-                        if let Err(error) = self.settle(false) {
-                            self.at = DONE;
-                            self.out = Some(Err(error));
-                        }
-                    }
-                    self.out.take()
-                }
-            }
-            impl Parse for Parser {
-                type Out = $name;
-                type Error = $error;
-                fn end(&mut self) -> Result<(), $error> { self.settle(true) }
-                fn reset(&mut self) {
-                    self.at = 0; self.used = 0; self.base = 0; self.left = 0;
-                    self.seen = NOTHING; self.out = None;
-                    $( self.parts.$field.reset(); )+
-                }
-                fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, output: &mut V) {
-                    show_fields(found, $crate::view::Name::Is(stringify!($name)), place.fed, $crate::parse::rest(place.input, place.fed), output);
-                }
-            }
-
             pub type Emitter<'a> = $crate::layout!(@emitter_type 'a $([$wire])+);
 
             impl<'a> Layout<'a> for $name {
                 type Value = $name;
                 type Error = $error;
-                type Parser = Parser;
+                type Parser = $crate::layout::Record<$name>;
                 type Emitter = Emitter<'a>;
                 const EMPTY: $name = $name { $($keep: <$kwire as Layout<'static>>::EMPTY,)+ };
 
-                fn parser() -> Parser {
-                    Parser {
-                        at: 0,
-                        used: 0,
-                        base: 0,
-                        left: 0,
-                        seen: NOTHING,
-                        out: None,
-                        parts: Parts { $($field: <$wire as Layout<'static>>::parser(),)+ },
-                    }
+                fn parser() -> $crate::layout::Record<$name> {
+                    $crate::layout::Record::new($crate::layout!(@parts_value $([$wire])+))
                 }
 
                 #[allow(unused_variables, unused_mut, unused_assignments)]
@@ -1433,9 +1657,9 @@ macro_rules! layout {
     };
 
     // A counted list is told its count, from the field that holds it.
-    (@count none $this:ident $field:ident) => {};
-    (@count [$count:ident] $this:ident $field:ident) => {
-        $this.parts.$field.set_count(match usize::try_from($this.seen.$count) {
+    (@count none $this:ident $path:tt) => {};
+    (@count [$count:ident] $this:ident $path:tt) => {
+        $crate::layout!(@part $this $path).set_count(match usize::try_from($this.seen.$count) {
             Ok(count) => count,
             Err(_) => return Err(Flaw::Long.into()),
         });
@@ -1601,7 +1825,10 @@ macro_rules! layout {
                     if let Some(out) = self.number.next() {
                         self.given = true;
                         self.out = Some(match out {
-                            Ok(Fed::Last(number)) => Self::split(number).map(Fed::Last),
+                            Ok(Fed::Last(number)) => match Self::split(number) {
+                                Ok(found) => Ok(Fed::Last(found)),
+                                Err(error) => Err(error),
+                            },
                             Ok(Fed::More(_)) => Err(Flaw::Size.into()),
                             Err(failure) => Err(<$error>::from(Into::<Flaw>::into(failure))),
                         });
@@ -1630,7 +1857,12 @@ macro_rules! layout {
             impl Parse for Parser {
                 type Out = $name;
                 type Error = $error;
-                fn end(&mut self) -> Result<(), $error> { self.number.end().map_err(|failure| <$error>::from(Into::<Flaw>::into(failure))) }
+                fn end(&mut self) -> Result<(), $error> {
+                    match self.number.end() {
+                        Ok(()) => Ok(()),
+                        Err(failure) => Err(<$error>::from(Into::<Flaw>::into(failure))),
+                    }
+                }
                 fn reset(&mut self) { self.number.reset(); self.out = None; self.given = false; }
                 fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, output: &mut V) {
                     show_fields(found, $crate::view::Name::Is(stringify!($name)), place.fed, $crate::parse::rest(place.input, place.fed), output);
@@ -1664,7 +1896,10 @@ macro_rules! layout {
                         number |= $crate::layout::bits_at(u64::from($field), below);
                     )+
                     $( $crate::layout!(@check [$($rule)*] $field); )+
-                    <$wire as Layout<'a>>::emitter(&(number as $int), bytes).map_err(|failure| <$error>::from(failure))
+                    match <$wire as Layout<'a>>::emitter(&(number as $int), bytes) {
+                        Ok(emitter) => Ok(emitter),
+                        Err(failure) => Err(<$error>::from(failure)),
+                    }
                 }
 
                 fn size(value: &$name) -> usize { wire_size(value) }
@@ -1798,96 +2033,57 @@ macro_rules! layout {
                         }
                     })
                 }
-                $(
-                #[allow(non_snake_case)]
-                fn $choice(&mut self, ending: bool) -> Result<(), $error> {
-                    if ending {
-                        self.parts.$choice.end().map_err(|failure| <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure)))?;
+                // The choice has arrived: give it.
+                fn give(&mut self, found: Option<$name>) {
+                    if let Some(found) = found {
+                        self.out = Some(Ok(Fed::Last(found)));
+                        self.at = None;
                     }
-                    match self.parts.$choice.next() {
-                        Some(Ok(Fed::Last(found))) => {
-                            let found = <$wire as Layout<'static>>::shifted(found, self.base)?;
-                            self.out = Some(Ok(Fed::Last($name::$choice(found))));
-                            self.at = None;
-                        }
-                        Some(Err(failure)) => return Err(<$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure))),
-                        _ if ending => return Err(Flaw::Cut.into()),
-                        _ => {}
-                    }
-                    Ok(())
                 }
-                )+
-                $(
-                #[allow(non_snake_case)]
-                fn $flagged(&mut self, ending: bool) -> Result<(), $error> {
-                    if ending {
-                        self.parts.$flagged.end().map_err(|failure| <$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure)))?;
-                    }
-                    match self.parts.$flagged.next() {
-                        Some(Ok(Fed::Last(found))) => {
-                            let found = <$fwire as Layout<'static>>::shifted(found, self.base)?;
-                            self.out = Some(Ok(Fed::Last($name::$flagged(self.tag, found))));
-                            self.at = None;
-                        }
-                        Some(Err(failure)) => return Err(<$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure))),
-                        _ if ending => return Err(Flaw::Cut.into()),
-                        _ => {}
-                    }
-                    Ok(())
-                }
-                )?
-                $(
-                #[allow(non_snake_case)]
-                fn $other(&mut self, ending: bool) -> Result<(), $error> {
-                    if ending {
-                        self.parts.$other.end().map_err(|failure| <$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure)))?;
-                    }
-                    match self.parts.$other.next() {
-                        Some(Ok(Fed::Last(found))) => {
-                            let found = <$owire as Layout<'static>>::shifted(found, self.base)?;
-                            self.out = Some(Ok(Fed::Last($name::$other(self.tag, found))));
-                            self.at = None;
-                        }
-                        Some(Err(failure)) => return Err(<$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure))),
-                        _ if ending => return Err(Flaw::Cut.into()),
-                        _ => {}
-                    }
-                    Ok(())
-                }
-                )?
+
                 fn settle_tag(&mut self, ending: bool) -> Result<(), $error> {
                     if self.at == Some(At::Tag) {
-                        if ending {
-                            self.head.end().map_err(|failure| <$error>::from(Into::<<$tag as Layout<'static>>::Error>::into(failure)))?;
-                        }
-                        match self.head.next() {
-                            Some(Ok(Fed::Last(tag))) => self.at = Some(self.place(tag)?),
-                            Some(Err(failure)) => return Err(<$error>::from(Into::<<$tag as Layout<'static>>::Error>::into(failure))),
-                            _ => return Ok(()),
+                        match $crate::layout::take::<$tag>(&mut self.head, ending, false, true) {
+                            Ok(Some(tag)) => self.at = Some(self.place(tag)?),
+                            Ok(None) => {}
+                            Err($crate::layout::Stop::Flaw(flaw)) => return Err(<$error>::from(flaw)),
+                            Err($crate::layout::Stop::Part(failure)) => return Err(<$error>::from(failure)),
                         }
                     }
-
                     Ok(())
                 }
 
                 fn settle(&mut self, ending: bool) -> Result<(), $error> {
                     if self.at.is_none() { return Ok(()); }
                     self.settle_tag(ending)?;
-                    match self.at {
-                    $(
-                        Some(At::$choice) => self.$choice(ending),
-                    )+
-
-                    $(
-                        Some(At::$flagged) => self.$flagged(ending),
-                    )?
-
-                    $(
-                        Some(At::$other) => self.$other(ending),
-                    )?
-
-                    _ => Ok(()),
-                    }
+                    let base = self.base;
+                    let tag = self.tag;
+                    let found = match self.at {
+                        $( Some(At::$choice) => {
+                            match $crate::layout::chosen::<$wire, $error>(&mut self.parts.$choice, ending, base) {
+                                Ok(Some(found)) => Some($name::$choice(found)),
+                                Ok(None) => None,
+                                Err(error) => return Err(error),
+                            }
+                        } )+
+                        $( Some(At::$flagged) => {
+                            match $crate::layout::chosen::<$fwire, $error>(&mut self.parts.$flagged, ending, base) {
+                                Ok(Some(found)) => Some($name::$flagged(tag, found)),
+                                Ok(None) => None,
+                                Err(error) => return Err(error),
+                            }
+                        } )?
+                        $( Some(At::$other) => {
+                            match $crate::layout::chosen::<$owire, $error>(&mut self.parts.$other, ending, base) {
+                                Ok(Some(found)) => Some($name::$other(tag, found)),
+                                Ok(None) => None,
+                                Err(error) => return Err(error),
+                            }
+                        } )?
+                        _ => None,
+                    };
+                    self.give(found);
+                    Ok(())
                 }
                 fn advance_byte(&mut self, byte: u8) -> Result<(), $error> {
                     if self.at == Some(At::Tag) {
@@ -1908,13 +2104,13 @@ macro_rules! layout {
             }
             impl $crate::parse::Bytewise for Parser {
                 fn full(&self) -> bool {
-                    if self.at.is_none() || self.out.is_some() { return true; }
+                    if self.out.is_some() { return true; }
                     match self.at {
+                        None => true,
                         Some(At::Tag) => self.head.full(),
                         $( Some(At::$choice) => self.parts.$choice.full(), )+
                         $( Some(At::$flagged) => self.parts.$flagged.full(), )?
                         $( Some(At::$other) => self.parts.$other.full(), )?
-                        _ => false,
                     }
                 }
 
@@ -2021,37 +2217,33 @@ macro_rules! layout {
                 /// another choice: a flagged or other tag that names a
                 /// choice, or that has the flag bit set.
                 fn emitter(value: &$name, bytes: &'a [u8]) -> Result<Emitter<'a>, $error> {
-                    // The flag bit, if tags have one, and whether a tag
-                    // names a choice.
-                    let flag: Tag = 0 $( | $bit )?;
-                    let named = |tag: Tag| matches!(tag, $($value)|+);
                     match value {
                         $( $name::$choice(value) => {
-                            let choice = <$wire as Layout<'a>>::emitter(value, bytes)
-                                .map_err(|failure| <$error>::from(failure))?;
-                            let tag = <$tag as Layout<'a>>::emitter(&$value, bytes)
-                                .map_err(|failure| <$error>::from(failure))?;
-                            Ok(Emitter::$choice($crate::parse::Seq::new(tag, choice)))
+                            match $crate::layout::tagged::<$tag, $wire, $error>(&$value, value, bytes) {
+                                Ok(emitter) => Ok(Emitter::$choice(emitter)),
+                                Err(error) => Err(error),
+                            }
                         }, )+
                         $( $name::$flagged(tag, value) => {
                             if tag & $bit != 0 {
                                 return Err(<$error>::from(Flaw::Tag));
                             }
-                            let choice = <$fwire as Layout<'a>>::emitter(value, bytes)
-                                .map_err(|failure| <$error>::from(failure))?;
-                            let tag = <$tag as Layout<'a>>::emitter(&(tag | $bit), bytes)
-                                .map_err(|failure| <$error>::from(failure))?;
-                            Ok(Emitter::$flagged($crate::parse::Seq::new(tag, choice)))
+                            match $crate::layout::tagged::<$tag, $fwire, $error>(&(tag | $bit), value, bytes) {
+                                Ok(emitter) => Ok(Emitter::$flagged(emitter)),
+                                Err(error) => Err(error),
+                            }
                         } )?
                         $( $name::$other(tag, value) => {
-                            if tag & flag != 0 || named(*tag) {
+                            if tag & FLAG != 0 {
                                 return Err(<$error>::from(Flaw::Tag));
                             }
-                            let choice = <$owire as Layout<'a>>::emitter(value, bytes)
-                                .map_err(|failure| <$error>::from(failure))?;
-                            let tag = <$tag as Layout<'a>>::emitter(tag, bytes)
-                                .map_err(|failure| <$error>::from(failure))?;
-                            Ok(Emitter::$other($crate::parse::Seq::new(tag, choice)))
+                            if named(*tag) {
+                                return Err(<$error>::from(Flaw::Tag));
+                            }
+                            match $crate::layout::tagged::<$tag, $owire, $error>(tag, value, bytes) {
+                                Ok(emitter) => Ok(Emitter::$other(emitter)),
+                                Err(error) => Err(error),
+                            }
                         } )?
                     }
                 }
@@ -2077,6 +2269,16 @@ macro_rules! layout {
                 fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {
                     show_fields(value, name, at, bytes, output);
                 }
+            }
+
+            // The flag bit, if tags have one.
+            #[allow(dead_code)]
+            const FLAG: Tag = 0 $( | $bit )?;
+
+            // Whether a tag names a choice.
+            #[allow(dead_code)]
+            fn named(tag: Tag) -> bool {
+                matches!(tag, $($value)|+)
             }
 
             fn wire_size(value: &$name) -> usize {
