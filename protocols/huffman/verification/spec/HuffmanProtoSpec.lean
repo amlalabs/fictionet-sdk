@@ -1,6 +1,16 @@
 /-!
 # HPACK string literals and the HPACK Huffman code (RFC 7541)
 
+## MUST and MUST NOT coverage
+
+| RFC section | Requirement | Definition |
+| --- | --- | --- |
+| §5.1 | Reject integers exceeding the chosen value limit. | `WithinLimits`, `IntErrorApplies`, `IntDecoderCorrect` |
+| §5.1 | Reject integers exceeding the chosen encoded length limit. | `WithinLimits`, `IntErrorApplies`, `IntDecoderCorrect` |
+| §5.2 | Reject Huffman padding longer than seven bits. | `HuffmanErrorApplies`, `HuffmanDecoderCorrect`, `StringErrorApplies` |
+| §5.2 | Reject padding that is not a prefix of EOS. | `ValidPadding`, `HuffmanErrorApplies`, `HuffmanDecoderCorrect` |
+| §5.2 | Reject an EOS symbol in encoded string data. | `HuffmanErrorApplies`, `HuffmanDecoderCorrect`, `StringDecoderCorrect` |
+
 This file states, in Lean and independent of any implementation, what RFC 7541
 says about string literals:
 
@@ -952,5 +962,37 @@ example : decodeHuffman [0x07] = .ok (ascii "0") := by decide +kernel
 /-- Prefix sizes outside 1 to 8 give no representation. -/
 example : ¬ IntRep 0 0 0x00 [] := by decide +kernel
 example : ¬ IntRep 9 1 0x01 [] := by decide +kernel
+
+/-! ## Remaining Huffman strings in Appendix C.6
+
+The first response's literals and all request literals are checked above.
+The second and third responses add these four distinct values.
+-/
+
+/-- Appendix C.6.2: the redirect status. -/
+example : HuffmanEncodes (ascii "307") [0x64, 0x0e, 0xff] := by decide +kernel
+example : decodeHuffman [0x64, 0x0e, 0xff] = .ok (ascii "307") := by decide +kernel
+
+/-- Appendix C.6.3: the updated date. -/
+example : HuffmanEncodes (ascii "Mon, 21 Oct 2013 20:13:22 GMT")
+    [0xd0, 0x7a, 0xbe, 0x94, 0x10, 0x54, 0xd4, 0x44, 0xa8, 0x20, 0x05,
+      0x95, 0x04, 0x0b, 0x81, 0x66, 0xe0, 0x84, 0xa6, 0x2d, 0x1b, 0xff] := by decide +kernel
+
+/-- Appendix C.6.3: the content coding. -/
+example : HuffmanEncodes (ascii "gzip") [0x9b, 0xd9, 0xab] := by decide +kernel
+example : decodeString ⟨4096, 4⟩ [0x83, 0x9b, 0xd9, 0xab] =
+    .ok (ascii "gzip", []) := by decide +kernel
+
+/-- Appendix C.6.3: the full cookie value, including its EOS-prefix padding. -/
+example : HuffmanEncodes
+    (ascii "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1")
+    [0x94, 0xe7, 0x82, 0x1d, 0xd7, 0xf2, 0xe6, 0xc7, 0xb3, 0x35, 0xdf, 0xdf,
+      0xcd, 0x5b, 0x39, 0x60, 0xd5, 0xaf, 0x27, 0x08, 0x7f, 0x36, 0x72, 0xc1,
+      0xab, 0x27, 0x0f, 0xb5, 0x29, 0x1f, 0x95, 0x87, 0x31, 0x60, 0x65, 0xc0,
+      0x03, 0xed, 0x4e, 0xe5, 0xb1, 0x06, 0x3d, 0x50, 0x07] := by decide +kernel
+
+/-- Section 5.2: a declared string length cannot consume missing octets. -/
+example : decodeString ⟨4096, 4⟩ [0x83, 0x9b, 0xd9] =
+    .error .incomplete := by decide +kernel
 
 end Fictionet.Spec.Huffman
