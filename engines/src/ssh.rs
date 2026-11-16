@@ -289,9 +289,13 @@ struct Channel {
     x11: X11Grant,
     exit: Exit,
     exited: bool,
+    /// A session channel (RFC 4254 section 6): the only kind that takes
+    /// channel requests, X11 grants, and exit notices.
+    session: bool,
 }
 impl Channel {
     const EMPTY: Self = Self {
+        session: false,
         open: false,
         deciding: false,
         local: Local::None,
@@ -406,6 +410,7 @@ impl Row<ChannelSignal> for Channel {
                     packet,
                     confirm: true,
                     opened: true,
+                    session: true,
                     ..Self::EMPTY
                 };
             }
@@ -1243,6 +1248,7 @@ where
         for (i, slot) in self.channels.iter().enumerate() {
             if found.is_none()
                 && slot.open
+                && slot.session
                 && !slot.deciding
                 && slot.local == Local::None
                 && !slot.sent_close
@@ -1254,14 +1260,14 @@ where
         found
     }
 
-    /// A channel that can still report its program's exit: open, not
+    /// A session that can still report its program's exit: open, not
     /// closing, and with no exit reported yet.
     fn exiting(&self, id: u32) -> Result<Option<usize>, Error> {
         let Some(index) = self.channel(id) else {
             return Ok(None);
         };
         let slot = self.channels.get(index).ok_or(Error::Channel)?;
-        if slot.sent_close || slot.exited {
+        if !slot.session || slot.sent_close || slot.exited {
             Ok(None)
         } else {
             Ok(Some(index))
@@ -1650,7 +1656,11 @@ where
                 };
                 match self.insert(question) {
                     Ok(index) => {
-                        if notice(value.request.request) {
+                        // RFC 4254 section 6 defines its requests for
+                        // session channels; other kinds refuse them.
+                        if !slot.session {
+                            self.pending_signal(index, PendingSignal::Reject)?;
+                        } else if notice(value.request.request) {
                             self.pending_signal(index, PendingSignal::Notice)?;
                         } else if starts && slot.started {
                             self.pending_signal(index, PendingSignal::Reject)?;

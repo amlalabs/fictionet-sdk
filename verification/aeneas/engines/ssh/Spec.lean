@@ -394,7 +394,9 @@ def grantAfter : Request → Bool → X11Grant → X11Grant
 
 /- RFC 4254 sections 5.1 and 5.3: a number remains allocated until BOTH
    CLOSE messages have been exchanged. EOF is independent in each direction.
-   X11 is the session's forwarding grant (section 6.3.1). -/
+   X11 is the session's forwarding grant (section 6.3.1). Session marks a
+   session channel, the only kind section 6 gives requests, X11 grants,
+   and exit notices; direct-tcpip, forwarded-tcpip and x11 channels are not. -/
 structure Channel where
   localId : Nat
   peer : Nat
@@ -418,6 +420,7 @@ structure Channel where
   x11 : X11Grant := .off
   exit : Option Exit := none
   exited : Bool := false
+  session : Bool := false
   emitted : Nat := 0
   received : Nat := 0
   delivered : Nat := 0
@@ -539,7 +542,7 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         adjust := 0,
         exit := none }
         (if c.sentClose then [] else [.close c.peer]) [.closed c.localId]
-  | exit (c e) (hc : c.sentClose = false) (hx : c.exited = false) :
+  | exit (c e) (hs : c.session = true) (hc : c.sentClose = false) (hx : c.exited = false) :
       ChannelStep c (.exit e) { c with exit := some e, exited := true, credit := 0 } [] []
   | sendExit (c e) (he : c.exit = some e) (hq : c.queued = 0)
       (hconfirm : c.confirmed = true) (hc : c.sentClose = false) (hr : c.reset = false) :
@@ -878,7 +881,8 @@ def openedChannel (s : State) (peer window packet : Nat) : Channel :=
     send := window,
     receive := s.receiveWindow,
     packet,
-    receivePacket := s.receivePacket }
+    receivePacket := s.receivePacket,
+    session := true }
 
 /- RFC 4254 section 5.1: a channel number counts against the capacity
    from the open until the close handshake, whichever side opened it. -/
@@ -905,7 +909,7 @@ def openRefusal : OpenKind → Nat
    X11 grant. -/
 def State.mayOpen (s : State) : OpenKind → Bool
   | .forwarded a p _ _ => decide ((a, p) ∈ s.listeners)
-  | .x11 _ _ => s.channels.any (fun c => c.x11 != .off && !c.sentClose)
+  | .x11 _ _ => s.channels.any (fun c => c.session && c.x11 != .off && !c.sentClose)
   | _ => false
 
 /- RFC 4254 section 7.1: the engine keeps bind addresses up to 255 bytes;
@@ -1076,7 +1080,8 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         asking := s.asking ++ [{ localId := s.nextChannel, token, kind }],
         nextChannel := s.nextChannel + 1 } [] []
   | localX11 (s token originator port g) (hp : s.transport.phase = .connection)
-      (hg : g ∈ s.channels) (hx : g.x11 ≠ .off) (hclose : g.sentClose = false)
+      (hg : g ∈ s.channels) (hs : g.session = true) (hx : g.x11 ≠ .off)
+      (hclose : g.sentClose = false)
       (hc : s.used < s.capacity) (hn : s.nextChannel < modulus) :
       Step s (.localOpen token (.x11 originator port)) { s with
         channels := replaceChannel s.channels
@@ -1158,8 +1163,10 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           id := s.nextPending,
           question := .request c.localId request,
           wantReply := reply,
-          reported := !request.notice && (request = .unsupported || (request.starts && c.started)),
-          answer := if request.notice then some true
+          reported := !c.session ||
+            (!request.notice && (request = .unsupported || (request.starts && c.started))),
+          answer := if !c.session then some false
+            else if request.notice then some true
             else if request = .unsupported ∨ (request.starts = true ∧ c.started = true) then some false
             else none,
           deadline := s.now + s.timeout,
@@ -1575,8 +1582,9 @@ theorem mayOpen_forwarded (s : State) (a : List UInt8) (p : Nat) (o : List UInt8
 /- RFC 4254 section 6.3.2: the permission for x11 is an open session with
    an X11 grant. -/
 theorem mayOpen_x11 (s : State) (o : List UInt8) (op : Nat) :
-    s.mayOpen (.x11 o op) = true ↔ ∃ c ∈ s.channels, c.x11 ≠ .off ∧ c.sentClose = false := by
-  simp [State.mayOpen]
+    s.mayOpen (.x11 o op) = true ↔
+      ∃ c ∈ s.channels, c.session = true ∧ c.x11 ≠ .off ∧ c.sentClose = false := by
+  simp [State.mayOpen, and_assoc]
 
 /- RFC 4254 section 7.1: a successful reply carries a port only for a
    request for port 0, and then the nonzero port the application bound. -/
@@ -1696,11 +1704,11 @@ theorem lapsed_refused (now : Nat) (q : Pending) (hr : q.refusable = true)
 theorem x11_open_spends_grant (s t : State) (token : Nat) (originator : List UInt8) (port : Nat)
     (o a) (h : Step s (.localOpen token (.x11 originator port)) t o a)
     (hn : t.asking ≠ s.asking) :
-    ∃ g ∈ s.channels, g.x11 ≠ .off ∧ g.sentClose = false ∧
+    ∃ g ∈ s.channels, g.session = true ∧ g.x11 ≠ .off ∧ g.sentClose = false ∧
       t.channels = replaceChannel s.channels
         { g with x11 := if g.x11 = .single then .off else g.x11 } := by
   cases h
-  case localX11 => exact ⟨_, ‹_ ∈ s.channels›, ‹_›, ‹_›, rfl⟩
+  case localX11 => exact ⟨_, ‹_ ∈ s.channels›, ‹_›, ‹_›, ‹_›, rfl⟩
   all_goals simp_all
 
 /- RFC 4254 section 6.3.1: a refused x11-req grants nothing. -/
@@ -1755,11 +1763,34 @@ theorem exited_stays (c d : Channel) (m : ChannelMessage) (o a)
    and owes no reply; the application is told it as a notice. -/
 theorem notice_needs_no_decision (s t : State) (localId : Nat) (r : Request) (reply : Bool)
     (bytes : Nat) (o a) (h : Step s (.request localId r reply bytes) t o a)
-    (hn : r.notice = true) :
+    (hn : r.notice = true) (hs : ∀ c ∈ s.channels, c.localId = localId → c.session = true) :
     ∀ q ∈ t.pending, q ∉ s.pending →
       q.answer = some true ∧ q.wantReply = false ∧ q.delivery = .notice localId r := by
-  intro q hq hs
-  cases h <;> simp_all [Pending.delivery, List.mem_filter]
+  intro q hq hnew
+  cases h with
+  | request c _ _ _ hp hc =>
+    have hsession := hs c hc rfl
+    simp_all [Pending.delivery]
+  | _ => simp_all
+
+/- RFC 4254 section 6: a request on a channel that is not a session is
+   refused without a decision; the reply goes back only when wanted. -/
+theorem non_session_request_refused (s t : State) (localId : Nat) (r : Request) (reply : Bool)
+    (bytes : Nat) (o a) (h : Step s (.request localId r reply bytes) t o a)
+    (hs : ∀ d ∈ s.channels, d.localId = localId → d.session = false) :
+    ∀ q ∈ t.pending, q ∉ s.pending → q.answer = some false ∧ q.reported = true := by
+  intro q hq hnew
+  cases h with
+  | request d _ _ _ hp hd =>
+    have hsession := hs d hd rfl
+    simp_all
+  | _ => simp_all [List.mem_filter]
+
+/- RFC 4254 section 6.10: only a session reports an exit. -/
+theorem exit_needs_session (c d : Channel) (e : Exit) (o a) (h : ChannelStep c (.exit e) d o a) :
+    c.session = true := by
+  cases h
+  assumption
 
 
 /- RFC 4254 section 6.8: xon-xoff is reported to the application as a
