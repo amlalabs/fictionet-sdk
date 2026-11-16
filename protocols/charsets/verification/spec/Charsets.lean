@@ -23,6 +23,7 @@ each names its sources and their SHA-256.
 | X.680 41, Table 8 | IA5String, VisibleString characters | `IsIa5`, `IsVisible` |
 | X.680 41.6, 41.7; ISO/IEC 10646:2003 7 b) | only allocated or private use positions | `IsUcs`, `isUcs_iff`, `IsUcs.scalar` |
 | X.680 41.15 | BMPString holds the Basic Multilingual Plane | `IsBmp` |
+| X.680 (07/2002) 37; ISO/IEC 10646-1:2000 7, 10.2 | the same for the edition the 2002 X.680 cites | `IsUcs2000`, `IsBmp2000`, `IsPrivateUse2000`, `IsUcs2000.ucs` |
 | RFC 4518 2.2 | Map | `map`, `map_tables_disjoint` |
 | RFC 4518 2.3; UAX #15 R2 | Normalization Form KC | `nfkc`, `tablePair_iff`, `decompose_complete`, `nfkc_conforms`, `nfkc_hangul` |
 | RFC 4518 2.4 | Prohibit | `IsProhibited`, `prohibited_iff`, `unassigned_iff` |
