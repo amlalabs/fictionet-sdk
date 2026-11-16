@@ -5,7 +5,9 @@ import WirePrelude
 
 RFC 8684 option codecs, wire values, authentication and checksums.
 Connection state, negotiation histories and their MUST table are in
-MptcpEngineSpec.ProtocolRules in the engine package.
+MptcpEngineSpec.ProtocolRules in the engine package. The codec as the
+engine uses it, and what a codec implementation proves, is `Interface` at
+the end.
 
 ## MUST table
 
@@ -181,12 +183,12 @@ structure SegFlags where
 decoded option always has B = 0 (B = 1 is `capableExtensibility`). -/
 structure FlagsV1 where
   /-- "A": checksum required. -/
-  checksumRequired : Bool
+  checksumRequired : Bool := true
   /-- "C": the sender will not accept additional subflows to the source
   address and port; the receiver MUST NOT try to open any toward them. -/
-  noNewSubflowsToSource : Bool
+  noNewSubflowsToSource : Bool := false
   /-- Bits "D" through "H" as a 5-bit number, "H" (HMAC-SHA256) being bit 0. -/
-  crypto : Nat
+  crypto : Nat := 1
   deriving DecidableEq, Repr
 
 /-- MP_CAPABLE v0 flags (RFC 6824 §3.1). Bits "C" through "H" are the crypto
@@ -238,10 +240,10 @@ structure Mapping where
 
 /-- §3.3, Figure 9. -/
 structure Dss where
-  dataAck : Option SeqField
-  mapping : Option Mapping
+  dataAck : Option SeqField := none
+  mapping : Option Mapping := none
   /-- Flag "F": DATA_FIN. -/
-  dataFin : Bool
+  dataFin : Bool := false
   deriving DecidableEq, Repr
 
 /-- §3.4.1: IPv4 (4 octets) or IPv6 (16 octets), told apart by the length. -/
@@ -257,12 +259,12 @@ def IpAddr.bytes : IpAddr → Bytes
 /-- §3.4.1, Figure 12. -/
 structure AddAddr where
   /-- Flag "E": this is the echo of a received ADD_ADDR. -/
-  echo : Bool
+  echo : Bool := false
   addrId : UInt8
   addr : IpAddr
   port : Option UInt16
   /-- Present iff E = 0. -/
-  truncHmac : Option UInt64
+  truncHmac : Option UInt64 := none
   deriving DecidableEq, Repr
 
 /-- §3.6 and §7.4 (Table 4). The registry runs to 0xff; codes this RFC does
@@ -748,5 +750,154 @@ example : dssChecksumValid 0 1 1 [0x12] (dssChecksum 0 1 1 [0x12]) := by decide
 example : ¬ dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]) := by decide
 
 end Examples
+
+/-! ## Interface
+
+The codec as the engine uses it. Below it is the TCP option area of one
+segment (RFC 9293 §3.1 framing; RFC 8684 §3 places every MPTCP option
+there as kind 30). Above it is the MPTCP engine, which reads decoded
+`MptcpOption` values and hands back values to write. The codec reads and
+writes one option at a time and needs the segment's SYN, ACK and RST
+flags, because MP_CAPABLE and MP_JOIN have a different form on each
+handshake leg (§3.1, §3.2). Checksums and HMACs are fields the codec
+carries; the engine computes them with the primitives in `Crypto`. -/
+namespace Interface
+
+/-- A decoder: one whole TCP option, Kind and Length included, on a segment
+with flags `ctx`. -/
+abbrev Decoder := SegFlags → Bytes → Except DecodeError MptcpOption
+
+/-- An encoder: the option for value `m` on a segment with flags `ctx`, or
+`none` when it writes nothing. -/
+abbrev Encoder := SegFlags → MptcpOption → Option Bytes
+
+/-- The options for `values`, in order, written by `enc`. -/
+def encodeAll (enc : Encoder) (ctx : SegFlags) (values : List MptcpOption) :
+    Option (List Bytes) :=
+  values.mapM (enc ctx)
+
+/-- What a codec implementation proves.
+
+The decoder is `decode`, rejections included: the engine's reaction to a
+rejected MP_CAPABLE depends on which rule it breaks
+(`MptcpEngineSpec.ProtocolRules.CapableErrorReaction`). The encoder pairs a
+sound direction (what it writes meets every sender rule, `Encodes`) with a
+complete one (a value that has such an encoding gets one), so writing
+nothing for everything does not meet it. -/
+structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
+  /-- §3, §3.1 to §3.7: every option is read as `decode` reads it. -/
+  decoder : ∀ ctx b, dec ctx b = decode ctx b
+  /-- An option written for `m` decodes to `m` and keeps the sender rules. -/
+  encodeSound : ∀ ctx m b, enc ctx m = some b → Encodes ctx m b
+  /-- A value with an encoding that keeps the sender rules gets one. -/
+  encodeComplete : ∀ ctx m, (∃ b, Encodes ctx m b) → (enc ctx m).isSome
+
+/-- The hash primitives the engine computes tokens, IDSNs and HMACs with
+(RFC 8684 §3.1, §3.2, §3.4.1; RFC 6234; RFC 2104). -/
+structure Crypto where
+  sha256 : Bytes → Bytes
+  hmacSha256 : (key msg : Bytes) → Bytes
+
+/-- What an implementation of the primitives proves: they are SHA-256 and
+HMAC-SHA256. -/
+structure CryptoObligations (c : Crypto) : Prop where
+  sha256 : ∀ msg, c.sha256 msg = MptcpSpec.sha256 msg
+  hmacSha256 : ∀ key msg, c.hmacSha256 key msg = MptcpSpec.hmacSha256 key msg
+
+/-- An accepted option fits the TCP option area: at most 40 octets
+(RFC 9293 §3.1, `DecodeError.optionTooLong`). -/
+theorem decode_length {ctx : SegFlags} {b : Bytes} {m : MptcpOption}
+    (h : decode ctx b = .ok m) : b.length ≤ 40 := by
+  unfold decode at h
+  split at h
+  next k len b2 rest =>
+    by_cases h1 : k.toNat ≠ mptcpKind
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h1)] at h; cases h
+    rw [ite_eq_right_of_eq_false _ _ (eq_false h1)] at h
+    by_cases h2 : len.toNat ≠ (k :: len :: b2 :: rest).length
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h2)] at h; cases h
+    rw [ite_eq_right_of_eq_false _ _ (eq_false h2)] at h
+    by_cases h3 : (k :: len :: b2 :: rest).length > 40
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h3)] at h; cases h
+    omega
+  next => cases h
+
+/-- What the encoder writes, the decoder reads back as the same value. -/
+theorem CodecObligations.roundTrip {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) {ctx : SegFlags} {m : MptcpOption} {b : Bytes}
+    (he : enc ctx m = some b) : dec ctx b = .ok m := by
+  rw [h.decoder]
+  exact (h.encodeSound _ _ _ he).1
+
+/-- Each option `encodeAll` writes is an encoding of its value, in order. -/
+theorem CodecObligations.encodeAll_each {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) {ctx : SegFlags} :
+    ∀ {values : List MptcpOption} {wire : List Bytes}, encodeAll enc ctx values = some wire →
+      values.length = wire.length ∧ ∀ p ∈ values.zip wire, Encodes ctx p.1 p.2 := by
+  intro values
+  induction values with
+  | nil => intro ws hw; simp [encodeAll] at hw; subst hw; simp
+  | cons v vs ih =>
+    intro ws hw
+    simp only [encodeAll, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at hw
+    obtain ⟨b, hb, bs, hbs, rfl⟩ := hw
+    obtain ⟨hl, hz⟩ := ih hbs
+    refine ⟨by simp [hl], ?_⟩
+    intro p hp
+    simp only [List.zip_cons_cons, List.mem_cons] at hp
+    rcases hp with rfl | hp
+    · exact h.encodeSound _ _ _ hb
+    · exact hz p hp
+
+/-- Options written one by one meet `EncodesOptions` once the segment's other
+options and padding fit beside them. -/
+theorem CodecObligations.encodeAll_sound {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) {ctx : SegFlags} {values : List MptcpOption}
+    {wire : List Bytes} {other : Bytes} (he : encodeAll enc ctx values = some wire)
+    (hfit : (wire.map List.length).sum + other.length ≤ 40)
+    (hpad : ((wire.map List.length).sum + other.length) % 4 = 0) :
+    EncodesOptions ctx values wire other := by
+  obtain ⟨hl, hz⟩ := h.encodeAll_each he
+  exact ⟨hl, hz, hfit, hpad⟩
+
+/-- When every value has an encoding, `encodeAll` writes them all. -/
+theorem CodecObligations.encodeAll_complete {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) {ctx : SegFlags} {values : List MptcpOption}
+    (hv : ∀ m ∈ values, ∃ b, Encodes ctx m b) : (encodeAll enc ctx values).isSome := by
+  unfold encodeAll
+  induction values with
+  | nil => rfl
+  | cons v vs ih =>
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp
+      (h.encodeComplete ctx v (hv v List.mem_cons_self))
+    obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.mp
+      (ih fun m hm => hv m (List.mem_cons_of_mem _ hm))
+    simp [List.mapM_cons, hb, hbs]
+
+namespace Examples
+
+-- RFC 8684 §3.1 Figure 4: the v1 SYN with H alone keeps every sender rule.
+example : Encodes ⟨true, false, false⟩ (.capable (.synV1 1 ⟨false, false, 1⟩)) [30, 4, 1, 1] := by
+  refine ⟨rfl, ?_, ?_, rfl⟩
+  · simp [senderReservedZero, stJoin, stDss, stAddAddr, stTcpRst]
+  · simp [senderValueOk, capableSenderOk]
+
+-- §3.3: a DSS with a reserved flag bit set is read, but no sender writes it.
+example : decode ⟨false, true, false⟩ [30, 4, 0x20, 0x20] = .ok (.dss {}) := by rfl
+example : ¬ Encodes ⟨false, true, false⟩ (.dss {}) [30, 4, 0x20, 0x20] := by
+  rintro ⟨_, hr, _, _⟩
+  simp [senderReservedZero, stJoin, stDss, stAddAddr, stTcpRst] at hr
+
+-- §3.3.3: DATA_FIN without a mapping is read, but no sender writes it.
+example : decode ⟨false, true, false⟩ [30, 4, 0x20, 0x10] = .ok (.dss { dataFin := true }) := by
+  rfl
+example : ¬ Encodes ⟨false, true, false⟩ (.dss { dataFin := true }) [30, 4, 0x20, 0x10] := by
+  rintro ⟨_, _, hv, _⟩
+  simp [senderValueOk] at hv
+
+end Examples
+
+end Interface
 
 end MptcpSpec

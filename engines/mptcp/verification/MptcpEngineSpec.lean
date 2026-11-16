@@ -1,4 +1,5 @@
 import MptcpProtoSpec.EngineWire
+import TcpEngineSpec
 import MptcpEngineSpec.ProtocolRules
 
 /-!
@@ -39,7 +40,7 @@ are outside this endpoint's scope.
 | 3.2 | Reset incorrect SYN/ACK HMAC | `receiveJoin` |
 | 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
 | 3.2 | Reset SYN/ACK missing MP_JOIN | `receiveJoin` |
-| 3.2 | Demultiplex SYNs by token | `receiveJoinSyn` (host token lookup is the interface duty below) |
+| 3.2 | Demultiplex SYNs by token | `receiveJoinSyn`, `Interface.Obligations.routeJoin` (host token lookup) |
 | 3.3 | Reset when a mapping checksum is missing or unnegotiated | `receiveMapping` |
 | 3.3.1 | Never change a declared mapping | `Compatible`, `DispatchAllowed`, `mappingValid` |
 | 3.3.1 | Do not send Urgent Pointer over data outside one contiguous mapping | `DispatchAllowed`, `dispatch` |
@@ -95,7 +96,7 @@ domain contains the v1 forms; the decoder also accepts v0 forms.
 The codec handles wire lengths, reserved bits, option placement and decoding
 errors; an ignored MP_CAPABLE is absent from the decoded option list.
 
-Subflows conform to engines/tcp/verification/Spec.lean. The adapter delivers
+Subflows conform to engines/tcp/verification/TcpEngineSpec.lean. The adapter delivers
 only TCP-validated packets, retaining MPTCP options before duplicate ACK
 accounting. `Segment` projects the needed `TcpSpec.Segment` fields using
 lifted relative sequence positions and scaled windows. Transmit outputs
@@ -111,6 +112,8 @@ endpoint indexes actual live keys/tokens and demultiplexes JOIN SYNs by token,
 established traffic by tuple. The entropy service supplies hard-to-guess keys
 and nonce draws. Advertisements, priorities and the original application
 tuple belong to this connection, even after its initial subflow disappears.
+The Lean statement of this section is `Interface` at the end of this file;
+`Interface.Obligations` lists what an implementation proves.
 
 Scope and choices
 
@@ -1739,4 +1742,488 @@ example : (startJoin addressRandom addressWithoutSyn outgoingJoin).output =
   constructor <;> rfl
 
 end Examples
+
+/-! ## Interface
+
+The INTERFACE section above, in Lean. An implementation (`Impl`) has four
+parts: the engine for one connection incarnation (`start`, `step`, `view`),
+the TCP binding below it (`receive`, `send`, `progress`), the host around it
+(`route`, `liveKeys`), and the entropy service (`seeds`, `entropy`).
+`Obligations`, at the end, lists what an implementation proves.
+
+* Configuration: `Config` with `ValidConfig`, and the host's live keys when
+  an incarnation starts.
+* Inputs: `Input`, at a millisecond time, with one `RandomSource` per run.
+* Outputs: the `Output` queue in `State.output`, which `Input.drain` takes.
+* Below: TCP accepts a segment on a subflow (`TcpSpec.Segment`). The engine
+  reads it as a `Segment` (`segmentOf`), with its kind-30 options decoded by
+  `MptcpSpec.decode`. A `transmit` output goes to TCP as a send request: the
+  `Segment`'s fields, and its options written by the codec as kind-30 TCP
+  options (`SendWire`). `progressOf` reads TCP's state after an event.
+* Around: the host routes JOIN SYNs by token and other segments by their
+  subflow's tuple (`MptcpSpec.JoinDemultiplexed`,
+  `MptcpSpec.EstablishedDemultiplexed`). It gives each new incarnation the
+  keys of the live ones. -/
+namespace Interface
+
+open MptcpSpec.Interface (Decoder Encoder encodeAll CodecObligations)
+
+/-! ### Option domains -/
+
+/-- RFC 8684 §3.1: the v1 MP_CAPABLE forms. The v0 forms of RFC 6824 have no
+engine value. -/
+def capableOfWire : MptcpSpec.Capable → Option MptcpEngine.Capable
+  | .synV1 v f => some (.synV1 v f)
+  | .synAckV1 f k => some (.synAckV1 f k)
+  | .ackV1 f a b => some (.ackV1 f a b)
+  | .ackDataV1 f a b l c => some (.ackDataV1 f a b l c)
+  | .synV0 .. | .synAckV0 .. | .ackV0 .. => none
+
+/-- The wire value of an engine MP_CAPABLE. -/
+def capableToWire : MptcpEngine.Capable → MptcpSpec.Capable
+  | .synV1 v f => .synV1 v f
+  | .synAckV1 f k => .synAckV1 f k
+  | .ackV1 f a b => .ackV1 f a b
+  | .ackDataV1 f a b l c => .ackDataV1 f a b l c
+
+/-- The engine value of a decoded option: the same option, except that a v0
+MP_CAPABLE has none. -/
+def ofWire : MptcpSpec.MptcpOption → Option MptcpEngine.MptcpOption
+  | .capable c => (capableOfWire c).map .capable
+  | .joinSyn b i t n => some (.joinSyn b i t n)
+  | .joinSynAck b i m n => some (.joinSynAck b i m n)
+  | .joinAck m => some (.joinAck m)
+  | .dss d => some (.dss d)
+  | .addAddr a => some (.addAddr a)
+  | .removeAddr ids => some (.removeAddr ids)
+  | .prio b => some (.prio b)
+  | .fail d => some (.fail d)
+  | .fastClose k => some (.fastClose k)
+  | .tcpRst t r => some (.tcpRst t r)
+  | .experimental l p => some (.experimental l p)
+
+/-- The value the codec writes for an engine option. -/
+def toWire : MptcpEngine.MptcpOption → MptcpSpec.MptcpOption
+  | .capable c => .capable (capableToWire c)
+  | .joinSyn b i t n => .joinSyn b i t n
+  | .joinSynAck b i m n => .joinSynAck b i m n
+  | .joinAck m => .joinAck m
+  | .dss d => .dss d
+  | .addAddr a => .addAddr a
+  | .removeAddr ids => .removeAddr ids
+  | .prio b => .prio b
+  | .fail d => .fail d
+  | .fastClose k => .fastClose k
+  | .tcpRst t r => .tcpRst t r
+  | .experimental l p => .experimental l p
+
+theorem ofWire_toWire (o : MptcpEngine.MptcpOption) : ofWire (toWire o) = some o := by
+  cases o <;> first | rfl | (rename_i c; cases c <;> rfl)
+
+theorem toWire_of_ofWire {w : MptcpSpec.MptcpOption} {o : MptcpEngine.MptcpOption}
+    (h : ofWire w = some o) : toWire o = w := by
+  cases w
+  case capable c => cases c <;> simp [ofWire, capableOfWire] at h <;> subst h <;> rfl
+  all_goals (simp [ofWire] at h; subst h; rfl)
+
+/-! ### Below: the TCP binding -/
+
+/-- The flags the codec reads and writes the options of `r` against (§3.1,
+§3.2). -/
+def flagsOf (r : Segment) : SegFlags := ⟨r.syn, r.ack, r.rst⟩
+
+/-- The flags of a TCP segment, as the codec reads them. -/
+def tcpFlags (seg : TcpSpec.Segment) : SegFlags := ⟨seg.syn, seg.header.flags.ack, seg.rst⟩
+
+/-- RFC 9293 §3.1 and RFC 8684 §3: the TCP codec reads kind 30 as an option
+it has no format for (`TcpSpec.TcpOption.unknown`). This is the whole MPTCP
+option again, Kind and Length included. -/
+def optionBytes : TcpSpec.TcpOption → Option Bytes
+  | .unknown k d =>
+    if k.toNat = mptcpKind then some (k :: UInt8.ofNat (d.length + 2) :: d) else none
+  | _ => none
+
+/-- The MPTCP options of a TCP segment, in order. -/
+def rawOptions (seg : TcpSpec.Segment) : List Bytes := seg.options.filterMap optionBytes
+
+/-- The TCP option that carries a written MPTCP option: kind 30 and the
+octets after Kind and Length. -/
+def tcpOptionOf (b : Bytes) : TcpSpec.TcpOption :=
+  .unknown (UInt8.ofNat mptcpKind) (b.drop 2)
+
+/-- An option the codec accepts survives the TCP option list unchanged. -/
+theorem optionBytes_tcpOptionOf {ctx : SegFlags} {b : Bytes} {m : MptcpSpec.MptcpOption}
+    (h : decode ctx b = .ok m) : optionBytes (tcpOptionOf b) = some b := by
+  unfold decode at h
+  split at h
+  next k len b2 rest =>
+    by_cases h1 : k.toNat ≠ mptcpKind
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h1)] at h; cases h
+    rw [ite_eq_right_of_eq_false _ _ (eq_false h1)] at h
+    by_cases h2 : len.toNat ≠ (k :: len :: b2 :: rest).length
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h2)] at h; cases h
+    have hk : k.toNat = mptcpKind := Classical.not_not.mp h1
+    have hl : len.toNat = (k :: len :: b2 :: rest).length := Classical.not_not.mp h2
+    have ek : UInt8.ofNat mptcpKind = k := by rw [← hk, UInt8.ofNat_toNat]
+    have el : UInt8.ofNat ((b2 :: rest).length + 2) = len := by
+      have : (b2 :: rest).length + 2 = len.toNat := by simp only [List.length_cons] at hl ⊢; omega
+      rw [this, UInt8.ofNat_toNat]
+    show optionBytes (.unknown (UInt8.ofNat mptcpKind) (b2 :: rest)) = some (k :: len :: b2 :: rest)
+    rw [ek]
+    dsimp only [optionBytes]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hk), el]
+  next => cases h
+
+/-- What the TCP binding knows of a subflow when a segment arrives, before TCP
+processes it (RFC 9293 §3.3.1). `irs` is the lifted initial receive sequence
+number, which `TcpSpec.Tcb` does not keep. On the SYN that opens the subflow
+it is `TcpSpec.liftSeq tcb.rcvNext` of that SYN's sequence number, so the SYN
+is position 0. -/
+structure Subflow where
+  path : Nat
+  tuple : Tuple
+  tcb : TcpSpec.Tcb
+  irs : Int
+
+/-- RFC 8684 §3.3.1 and RFC 9293 §3.4: a relative subflow position (the SYN is
+position 0), lifted near `base`. -/
+def relative (isn base : Int) (s : TcpSpec.Seq) : Nat :=
+  (TcpSpec.liftSeq base s - isn).toNat
+
+/-- The `Segment` the engine reads for TCP segment `seg` on subflow `sub`
+with engine options `options`. Positions are relative to each direction's
+initial sequence number. The send window is scaled (`TcpSpec.offeredWindow`;
+a SYN's is not, RFC 7323 §2.2). The urgent pointer is the position it names:
+the octet after the urgent data (RFC 9293 §3.1, §3.8.5). -/
+def segmentOf (sub : Subflow) (seg : TcpSpec.Segment)
+    (options : List MptcpEngine.MptcpOption) : Segment :=
+  let seq := relative sub.irs sub.tcb.rcvNext seg.seq
+  { path := sub.path, tuple := sub.tuple, syn := seg.syn, ack := seg.header.flags.ack,
+    rst := seg.rst, fin := seg.fin, seq := seq,
+    subAck := relative sub.tcb.iss sub.tcb.sndNext seg.header.ack,
+    window := TcpSpec.offeredWindow sub.tcb seg,
+    urgent := seg.urgent.map (seq + ·), data := seg.data, options := options }
+
+/-- RFC 8684 §3 and §3.1: the engine options of a segment. They are the
+options `decode` accepts, in order, as engine values. A rejected option is
+absent (§3.1: "silently ignored", "treated as invalid and ignored"), and so is
+a v0 MP_CAPABLE, which this v1 endpoint does not answer. -/
+def optionsOf (ctx : SegFlags) (raw : List Bytes) : List MptcpEngine.MptcpOption :=
+  raw.filterMap fun b => match decode ctx b with
+    | .ok w => ofWire w
+    | .error _ => none
+
+/-- RFC 8684 §3.1 and RFC 6824 §3.1: the whole segment is ignored when an
+option is rejected for a reason that does not allow ignoring that option
+alone (a v0 SYN with B = 1). TCP must not answer such a SYN, so the binding
+decides this before TCP processes the segment. -/
+def SegmentIgnored (ctx : SegFlags) (raw : List Bytes) : Prop :=
+  ∃ b ∈ raw, ∃ e, decode ctx b = .error e ∧ ¬ CapableErrorReaction ctx e .ignoreOption
+
+/-- RFC 8684 §3 and RFC 9293 §3.1: `opts` are the TCP options to send `r`
+with. Each engine option is written by the codec for the segment's flags
+(`Encodes`), in order, as a kind-30 TCP option. TCP takes the `Segment`'s
+other fields as requests: it writes the header sequence and acknowledgment
+numbers, scales the window, adds its own options and admits the segment
+under congestion control. -/
+def SendWire (r : Segment) (opts : List TcpSpec.TcpOption) : Prop :=
+  ∃ wire : List Bytes, wire.length = r.options.length ∧
+    (∀ p ∈ (r.options.map toWire).zip wire, Encodes (flagsOf r) p.1 p.2) ∧
+    opts = wire.map tcpOptionOf
+
+/-- RFC 8684 §3, §3.3.4 and §3.3.5: the `tcpProgress` input after TCP
+processed an event on subflow `sub`, read from TCP's state `after`. It holds
+the acknowledged and next expected relative positions and the scaled send
+window. -/
+def progressOf (sub : Subflow) (after : TcpSpec.Tcb) : TcpProgress :=
+  { acknowledged := (after.sndUna - after.iss).toNat,
+    receiveNext := (after.rcvNext - sub.irs).toNat,
+    sendWindow := after.sndWindow }
+
+/-! ### Around: the host -/
+
+/-- The incarnations that hold a key: past `listen` and not closed. -/
+def keyed (conns : List State) : List State :=
+  conns.filter fun s => s.phase != .closed && s.phase != .listen
+
+/-- RFC 8684 §3.1: the keys a new incarnation must not reuse. -/
+def liveKeysOf (conns : List State) : List UInt64 := (keyed conns).map (·.localKey)
+
+/-- RFC 8684 §3.2: the keys a JOIN SYN is checked against. This host is B. -/
+def joinKeysOf (s : State) : JoinKeys := { keyA := s.peerKey, keyB := s.localKey }
+
+/-- RFC 8684 §3.2: the subflow's five-tuple. -/
+def subflowTupleOf (t : Tuple) : SubflowTuple :=
+  { localAddress := t.localEnd.address, remoteAddress := t.remoteEnd.address,
+    localPort := t.localEnd.port, remotePort := t.remoteEnd.port }
+
+/-- RFC 8684 §3.2: each subflow of a keyed incarnation that has not failed or
+closed, bound to the incarnation's local token. -/
+def bindingsOf (conns : List State) : List (SubflowTuple × UInt32) :=
+  (keyed conns).flatMap fun s =>
+    (s.paths.filter fun p => p.phase != .failed && p.phase != .closed).map
+      fun p => (subflowTupleOf p.tuple, token s.localKey)
+
+/-! ### The implementation -/
+
+/-- An implementation of one MPTCP endpoint. `σ` is one incarnation's state,
+and `view` reads it as the spec `State`. -/
+structure Impl (σ Seed : Type) where
+  /-- A new incarnation, from its configuration and the host's live keys. -/
+  start : Config → List UInt64 → σ
+  /-- One input at a millisecond time. -/
+  step : RandomSource → σ → Nat → Input → σ
+  view : σ → State
+  /-- The `packet` input for a segment TCP accepted, or `none` when the
+  segment is ignored. -/
+  receive : Subflow → TcpSpec.Segment → Option Segment
+  /-- The TCP options to send a `transmit` output with, or `none`. -/
+  send : Segment → Option (List TcpSpec.TcpOption)
+  /-- The `tcpProgress` input after TCP processed an event. -/
+  progress : Subflow → TcpSpec.Tcb → TcpProgress
+  /-- The incarnation a segment belongs to, as an index into the host's list. -/
+  route : List σ → Segment → Option Nat
+  /-- The keys a new incarnation must avoid. -/
+  liveKeys : List σ → List UInt64
+  /-- The entropy service: equally likely seeds, and the draws each gives. -/
+  seeds : List Seed
+  entropy : Seed → RandomSource
+
+/-- The states reached from `start c keys` by admitted inputs. -/
+inductive Impl.Reachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config)
+    (keys : List UInt64) (random : RandomSource) : σ → Prop where
+  | start : impl.Reachable c keys random (impl.start c keys)
+  | step {st : σ} {time : Nat} {input : Input} : impl.Reachable c keys random st →
+      (impl.view st).now ≤ time → (input ≠ .tick → time = (impl.view st).now) →
+      Allowed random (impl.view st) input →
+      impl.Reachable c keys random (impl.step random st time input)
+
+/-- The events of applying `(time, input)` pairs in turn from `st`. -/
+def Impl.events {σ Seed : Type} (impl : Impl σ Seed) (random : RandomSource) :
+    σ → List (Nat × Input) → List Event
+  | _, [] => []
+  | st, (time, input) :: rest =>
+    let next := impl.step random st time input
+    ⟨time, input, impl.view next⟩ :: impl.events random next rest
+
+/-- Each input is admitted where it is applied. -/
+def Impl.Admits {σ Seed : Type} (impl : Impl σ Seed) (random : RandomSource) :
+    σ → List (Nat × Input) → Prop
+  | _, [] => True
+  | st, (time, input) :: rest =>
+    ((impl.view st).now ≤ time ∧ (input ≠ .tick → time = (impl.view st).now) ∧
+      Allowed random (impl.view st) input) ∧
+    impl.Admits random (impl.step random st time input) rest
+
+/-- The adapter's receive with decoder `dec`: ignore the segment, or decode
+its options and project it. -/
+noncomputable def receiveWith (dec : Decoder) (sub : Subflow) (seg : TcpSpec.Segment) :
+    Option Segment :=
+  if ∃ b ∈ rawOptions seg, ∃ e, dec (tcpFlags seg) b = .error e ∧
+      ¬ CapableErrorReaction (tcpFlags seg) e .ignoreOption then
+    none
+  else
+    some (segmentOf sub seg ((rawOptions seg).filterMap fun b =>
+      match dec (tcpFlags seg) b with
+      | .ok w => ofWire w
+      | .error _ => none))
+
+/-- The adapter's send with encoder `enc`. -/
+def sendWith (enc : Encoder) (r : Segment) : Option (List TcpSpec.TcpOption) :=
+  (encodeAll enc (flagsOf r) (r.options.map toWire)).map (·.map tcpOptionOf)
+
+private theorem mem_zip_of_mem {α β : Type} :
+    ∀ {l : List α} {w : List β}, l.length = w.length → ∀ {m}, m ∈ l → ∃ b, (m, b) ∈ l.zip w
+  | [], _, _, _, hm => by simp at hm
+  | _ :: _, [], hl, _, _ => by simp at hl
+  | a :: l, b :: w, hl, m, hm => by
+    rcases List.mem_cons.mp hm with rfl | hm
+    · exact ⟨b, by simp⟩
+    · obtain ⟨c, hc⟩ := mem_zip_of_mem (by simpa using hl) hm
+      exact ⟨c, by simp [hc]⟩
+
+/-- A decoder that meets the codec obligations gives a receive that meets
+the receive obligations below. -/
+theorem receiveWith_obligations {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) :
+    (∀ sub seg r, receiveWith dec sub seg = some r →
+      r = segmentOf sub seg (optionsOf (tcpFlags seg) (rawOptions seg))) ∧
+    (∀ sub seg, SegmentIgnored (tcpFlags seg) (rawOptions seg) →
+      receiveWith dec sub seg = none) ∧
+    (∀ sub seg, ¬ SegmentIgnored (tcpFlags seg) (rawOptions seg) →
+      (receiveWith dec sub seg).isSome) := by
+  have hd : dec = decode := by funext ctx b; exact h.decoder ctx b
+  subst hd
+  refine ⟨fun sub seg r hr => ?_, fun sub seg hi => ?_, fun sub seg hi => ?_⟩
+  · unfold receiveWith at hr
+    split at hr
+    · cases hr
+    · cases hr; rfl
+  · unfold receiveWith
+    split
+    · rfl
+    · next hn => exact absurd hi hn
+  · unfold receiveWith
+    split
+    · next hy => exact absurd hy hi
+    · rfl
+
+/-- An encoder that meets the codec obligations gives a send that meets the
+send obligations below. -/
+theorem sendWith_obligations {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) :
+    (∀ r opts, sendWith enc r = some opts → SendWire r opts) ∧
+    (∀ r, (∃ opts, SendWire r opts) → (sendWith enc r).isSome) := by
+  refine ⟨fun r opts hs => ?_, fun r ⟨opts, wire, hl, hz, _⟩ => ?_⟩
+  · unfold sendWith at hs
+    obtain ⟨wire, he, rfl⟩ := Option.map_eq_some_iff.mp hs
+    obtain ⟨hl, hz⟩ := h.encodeAll_each he
+    exact ⟨wire, by simpa using hl.symm, hz, rfl⟩
+  · unfold sendWith
+    rw [Option.isSome_map]
+    apply h.encodeAll_complete
+    intro m hm
+    obtain ⟨b, hb⟩ := mem_zip_of_mem (by simpa using hl.symm) hm
+    exact ⟨b, hz _ hb⟩
+
+/-- What an implementation proves, for configuration `c` and runs of at most
+`draws` key draws.
+
+* `start`, `step`: the engine is the spec's transition system on every
+  reachable state.
+* `receiveSound`, `receiveIgnored`, `receiveComplete`: the binding gives the
+  engine exactly the projection of each segment TCP accepted, and ignores
+  exactly the segments §3.1 says to ignore.
+* `sendSound`, `sendComplete`: the options sent are the codec's writing of
+  the engine's options, and an output whose options can be written is sent.
+* `progress`: the binding reports TCP's actual state.
+* `routeJoin`, `routeEstablished`, `liveKeys`: the host routes JOIN SYNs by
+  token and other segments by tuple (a SYN without MP_JOIN opens a new
+  incarnation and is not routed), and gives each new incarnation the live
+  keys.
+* `entropy`: the keys are hard to guess. -/
+structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl σ Seed) :
+    Prop where
+  /-- RFC 8684 §3.1 and §3.3: a new incarnation is `Initial`. -/
+  start : ∀ keys, impl.view (impl.start c keys) = Initial c keys
+  /-- RFC 8684 §3 to §5: every admitted input has the spec's result. -/
+  step : ValidConfig c → ∀ keys random st time input, impl.Reachable c keys random st →
+    (impl.view st).now ≤ time → (input ≠ .tick → time = (impl.view st).now) →
+    Allowed random (impl.view st) input →
+    impl.view (impl.step random st time input) =
+      finish (act random { impl.view st with now := time } input)
+  /-- RFC 8684 §3 and §4: a delivered segment is the projection of the TCP
+  segment with its decoded options. -/
+  receiveSound : ∀ sub seg r, impl.receive sub seg = some r →
+    r = segmentOf sub seg (optionsOf (tcpFlags seg) (rawOptions seg))
+  /-- RFC 8684 §3.1 and RFC 6824 §3.1: a segment to ignore is not delivered. -/
+  receiveIgnored : ∀ sub seg, SegmentIgnored (tcpFlags seg) (rawOptions seg) →
+    impl.receive sub seg = none
+  /-- Every other segment TCP accepted is delivered. -/
+  receiveComplete : ∀ sub seg, ¬ SegmentIgnored (tcpFlags seg) (rawOptions seg) →
+    (impl.receive sub seg).isSome
+  /-- RFC 8684 §3: the options sent are the codec's writing, in order. -/
+  sendSound : ∀ r opts, impl.send r = some opts → SendWire r opts
+  /-- An output whose options can be written is sent. -/
+  sendComplete : ∀ r, (∃ opts, SendWire r opts) → (impl.send r).isSome
+  /-- RFC 8684 §3, §3.3.4 and §3.3.5: TCP's actual state after an event. -/
+  progress : ∀ sub after, impl.progress sub after = progressOf sub after
+  /-- RFC 8684 §3.2: a JOIN SYN goes to the incarnation whose token it names,
+  and to none when no keyed incarnation has that token. -/
+  routeJoin : ∀ conns r b id tok nonce, r.syn = true → r.ack = false →
+    joinOption? r = some (MptcpEngine.MptcpOption.joinSyn b id tok nonce) →
+    JoinDemultiplexed ((keyed (conns.map impl.view)).map joinKeysOf)
+      (MptcpSpec.MptcpOption.joinSyn b id tok nonce)
+      ((impl.route conns r).bind fun i => conns[i]?.map fun st => joinKeysOf (impl.view st))
+  /-- RFC 8684 §3.2: any segment but a SYN goes to the incarnation its tuple
+  is bound to, and to none when no binding has that tuple. -/
+  routeEstablished : ∀ conns r, (r.syn = true → r.ack = true) →
+    EstablishedDemultiplexed (bindingsOf (conns.map impl.view)) (subflowTupleOf r.tuple)
+      ((impl.route conns r).bind fun i => conns[i]?.map fun st => token (impl.view st).localKey)
+  /-- RFC 8684 §3.1: a new incarnation avoids the keys of the live ones. -/
+  liveKeys : ∀ conns, impl.liveKeys conns = liveKeysOf (conns.map impl.view)
+  /-- RFC 8684 §3.1: "The key MUST be hard to guess." -/
+  entropy : RandomSourceHardToGuess impl.seeds draws impl.entropy
+
+/-- An admitted input on a reachable state is a `Step`. -/
+theorem Obligations.step_Step {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
+    (h : Obligations c draws impl) (hc : ValidConfig c) {keys : List UInt64}
+    {random : RandomSource} {st : σ} {time : Nat} {input : Input}
+    (hr : impl.Reachable c keys random st) (hle : (impl.view st).now ≤ time)
+    (ht : input ≠ .tick → time = (impl.view st).now)
+    (ha : Allowed random (impl.view st) input) :
+    Step random (impl.view st) time input (impl.view (impl.step random st time input)) :=
+  ⟨hle, ht, ha, h.step hc keys random st time input hr hle ht ha⟩
+
+/-- The implementation's events are a spec `Run` from `Initial`. -/
+theorem Obligations.run {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
+    (h : Obligations c draws impl) (hc : ValidConfig c) (keys : List UInt64)
+    (random : RandomSource) (steps : List (Nat × Input))
+    (ha : impl.Admits random (impl.start c keys) steps) :
+    Run random (Initial c keys) (impl.events random (impl.start c keys) steps) := by
+  have go : ∀ (steps : List (Nat × Input)) (st : σ), impl.Reachable c keys random st →
+      impl.Admits random st steps → Run random (impl.view st) (impl.events random st steps) := by
+    intro steps
+    induction steps with
+    | nil => intro _ _ _; trivial
+    | cons x rest ih =>
+      obtain ⟨time, input⟩ := x
+      intro st hr ⟨⟨hle, ht, hal⟩, hrest⟩
+      exact ⟨h.step_Step hc hr hle ht hal, ih _ (.step hr hle ht hal) hrest⟩
+  have := go steps _ .start ha
+  rwa [h.start] at this
+
+/-- The spec's own transition system meets `start` and `step`. -/
+theorem start_step_of_spec {Seed : Type} (impl : Impl State Seed) (c : Config)
+    (hs : impl.start = Initial) (hv : impl.view = id)
+    (ht : impl.step = fun random s time input => finish (act random { s with now := time } input)) :
+    (∀ keys, impl.view (impl.start c keys) = Initial c keys) ∧
+    (∀ keys random st time input, impl.Reachable c keys random st →
+      (impl.view st).now ≤ time → (input ≠ .tick → time = (impl.view st).now) →
+      Allowed random (impl.view st) input →
+      impl.view (impl.step random st time input) =
+        finish (act random { impl.view st with now := time } input)) := by
+  refine ⟨fun keys => by simp [hs, hv], fun keys random st time input _ _ _ _ => by simp [hv, ht]⟩
+
+namespace Examples
+
+-- RFC 6824 §3.1: a v0 MP_CAPABLE has no engine value.
+example : ofWire (.capable (.synV0 ⟨false, 1⟩ 1)) = none := rfl
+
+-- RFC 8684 §3.1 Figure 4 through TCP: the v1 SYN arrives as TCP option kind
+-- 30 beside an MSS option, and is read back as the engine's SYN option.
+private def synSegment : TcpSpec.Segment :=
+  { header := { seq := 1000, flags := { syn := true } },
+    options := [.mss 1460, .unknown 30 [1, 1]] }
+
+example : rawOptions synSegment = [[30, 4, 1, 1]] := by decide
+example : optionsOf (tcpFlags synSegment) (rawOptions synSegment) =
+    [.capable (.synV1 1 ⟨false, false, 1⟩)] := by decide
+
+private def tuple : Tuple := ⟨⟨.v4 [192, 0, 2, 2], 443⟩, ⟨.v4 [192, 0, 2, 1], 1234⟩⟩
+
+-- The SYN is relative position 0 of the peer's direction.
+example : (segmentOf ⟨0, tuple, {}, 1000⟩ synSegment []).seq = 0 := by decide
+
+-- RFC 6824 §3.1: a v0 SYN with B = 1 is ignored as a whole.
+example : SegmentIgnored ⟨true, false, false⟩
+    [[30, 12, 0x00, 0x41, 0, 0, 0, 0, 0, 0, 0, 1]] :=
+  ⟨_, List.mem_singleton_self _, _, rfl, by simp [CapableErrorReaction]⟩
+
+-- RFC 8684 §3.1: a v1 SYN with B = 1 only loses its MP_CAPABLE, which makes
+-- the handshake a regular TCP one.
+example : ¬ SegmentIgnored ⟨true, false, false⟩ [[30, 4, 0x01, 0x41]] := by
+  rintro ⟨b, hb, e, he, hn⟩
+  simp only [List.mem_singleton] at hb
+  subst hb
+  have hdec : decode ⟨true, false, false⟩ [30, 4, 0x01, 0x41] =
+      .error (.capableExtensibility 1) := by rfl
+  rw [hdec] at he
+  cases he
+  exact hn (by simp [CapableErrorReaction])
+example : optionsOf ⟨true, false, false⟩ [[30, 4, 0x01, 0x41]] = [] := by decide
+
+end Examples
+
+end Interface
 end MptcpEngine
