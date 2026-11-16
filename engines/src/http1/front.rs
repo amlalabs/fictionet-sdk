@@ -97,10 +97,6 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
         if bytes.len() > HEAD {
             return Err(Error::HeadTooLong);
         }
-        let mut parser = match self.role {
-            Role::Server => Message::response(self.method),
-            Role::Client => Message::request(),
-        };
         let mut source = Piece::new(bytes.as_ref());
         let mut running = true;
         let mut found = false;
@@ -109,8 +105,8 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
         let mut close = false;
         let mut error = None;
         while running {
-            let progress = parser.step(now, &mut source).is_some();
-            match parser.next() {
+            let progress = self.writer.step(now, &mut source).is_some();
+            match self.writer.next() {
                 Some(Ok(Fed::More(event) | Fed::Last(event))) => match event {
                     Parsed::Request { method: span, .. } => match span.of(bytes.as_ref()) {
                         Some(bytes) => request_method = method(bytes),
@@ -150,15 +146,13 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
         }
         self.closing |= close;
         self.write_status = status;
-        self.writer = parser;
         self.write = transition(self.write, Signal::Head).ok_or(Error::Sequence)?;
         self.wire = Some(bytes);
-        self.drain_write(now)?;
+        self.drain_write()?;
         Ok(())
     }
 
-    pub(super) fn drain_write(&mut self, now: Time) -> Result<(), Error> {
-        self.writer.step(now, &mut Piece::new(&[][..]));
+    pub(super) fn drain_write(&mut self) -> Result<(), Error> {
         match self.writer.next() {
             Some(Ok(Fed::Last(Parsed::End))) => self.finish_write(),
             Some(Err(error)) => Err(Error::Protocol(error)),
@@ -288,7 +282,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Takes<Command<B>> for Http1<B, H
             Command::End if self.write == Phase::Body => {
                 self.closing = true;
                 match self.writer.end() {
-                    Ok(()) => self.drain_write(now),
+                    Ok(()) => self.drain_write(),
                     Err(error) => Err(Error::Protocol(error)),
                 }
             }
