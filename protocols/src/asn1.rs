@@ -176,7 +176,10 @@ impl Header {
                 u128::from(u32::MAX),
             )
             .map_err(|_| Error::Tag)?;
-            let (n, done) = number.emit(bytes.get_mut(used..).ok_or(Error::TooLong)?);
+            let Some(output) = bytes.get_mut(used..) else {
+                return Err(Error::TooLong);
+            };
+            let (n, done) = number.emit(output);
             if !done {
                 return Err(Error::Tag);
             }
@@ -214,7 +217,10 @@ impl Header {
     }
 }
 fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
-    *bytes.get_mut(*used).ok_or(Error::TooLong)? = byte;
+    let Some(slot) = bytes.get_mut(*used) else {
+        return Err(Error::TooLong);
+    };
+    *slot = byte;
     *used = used.checked_add(1).ok_or(Error::TooLong)?;
     Ok(())
 }
@@ -563,7 +569,9 @@ impl Check {
                     } else {
                         self.time_digits.saturating_sub(year_width) / 2 + 1
                     };
-                    let value = self.calendar.get_mut(slot).ok_or(Error::Time)?;
+                    let Some(value) = self.calendar.get_mut(slot) else {
+                        return Err(Error::Time);
+                    };
                     *value = value
                         .checked_mul(10)
                         .and_then(|n| n.checked_add(digit))
@@ -730,10 +738,10 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         }
     }
     pub fn order_set(&mut self) -> Result<(), Error> {
-        let frame = self
-            .open
-            .get_mut(self.depth.checked_sub(1).ok_or(Error::Unexpected)?)
-            .ok_or(Error::TooDeep)?;
+        let index = self.depth.checked_sub(1).ok_or(Error::Unexpected)?;
+        let Some(frame) = self.open.get_mut(index) else {
+            return Err(Error::TooDeep);
+        };
         if frame.tag != Tag::SET || frame.previous.is_some() || self.header.octets != 0 {
             return Err(Error::Unexpected);
         }
@@ -741,11 +749,17 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         Ok(())
     }
     fn bound(&self) -> usize {
-        self.open
-            .iter()
-            .take(self.depth)
-            .filter_map(|f| f.end)
-            .fold(MAX_INPUT, |bound, end| bound.min(end))
+        let mut bound = MAX_INPUT;
+        let mut index = 0;
+        while index < self.depth.min(self.open.len()) {
+            if let Some(frame) = self.open.get(index) {
+                if let Some(end) = frame.end {
+                    bound = bound.min(end);
+                }
+            }
+            index += 1;
+        }
+        bound
     }
     fn close(&mut self) -> Result<Fed<Event>, Error> {
         self.depth = self.depth.checked_sub(1).ok_or(Error::Eoc)?;
@@ -754,10 +768,14 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             frame.check.finish(self.rules)?;
         }
         if frame.tag == Tag::BIT_STRING {
-            for parent in self.open.iter_mut().take(self.depth) {
-                if parent.tag == Tag::BIT_STRING.as_constructed() {
-                    parent.unused = frame.check.first;
+            let mut index = 0;
+            while index < self.depth.min(self.open.len()) {
+                if let Some(parent) = self.open.get_mut(index) {
+                    if parent.tag == Tag::BIT_STRING.as_constructed() {
+                        parent.unused = frame.check.first;
+                    }
                 }
+                index += 1;
             }
         }
         let event = Event::End {
@@ -775,18 +793,28 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             Fed::More(event)
         })
     }
+    fn ends_here(&self) -> bool {
+        if self.header.octets != 0 {
+            return false;
+        }
+        let Some(index) = self.depth.checked_sub(1) else {
+            return false;
+        };
+        let Some(frame) = self.open.get(index) else {
+            return false;
+        };
+        frame.end == Some(self.position)
+    }
+
     pub(crate) fn pending(&mut self) -> Result<Option<Fed<Event>>, Error> {
         if self.given {
             return Ok(None);
         }
-        if self.header.octets == 0
-            && self
-                .depth
-                .checked_sub(1)
-                .and_then(|n| self.open.get(n))
-                .is_some_and(|f| f.end == Some(self.position))
-        {
-            return self.close().map(Some);
+        if self.ends_here() {
+            return match self.close() {
+                Ok(value) => Ok(Some(value)),
+                Err(error) => Err(error),
+            };
         }
         if self.position >= self.bound() {
             return Err(if self.position == MAX_INPUT {
@@ -807,34 +835,43 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         let start_byte = self.position;
         self.position = self.position.checked_add(1).ok_or(Error::TooLong)?;
         if let Some(top) = self.depth.checked_sub(1) {
-            let frame = self.open.get_mut(top).ok_or(Error::TooDeep)?;
-            if !frame.tag.constructed {
-                frame.check.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
-                );
-                frame.check.result?;
-                let mut at = 0usize;
-                let mut result = Ok(());
-                while at < top && result.is_ok() {
-                    if let Some(parent) = self.open.get_mut(at) {
-                        if parent.tag.string() && parent.tag.number != 3 {
-                            parent.check.step(
-                                Time(0),
-                                &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
-                            );
-                            result = parent.check.result;
-                        }
-                    }
-                    at = at.saturating_add(1);
-                }
-                result?;
+            if !self.open.get(top).ok_or(Error::TooDeep)?.tag.constructed {
+                self.contents_byte(byte, top)?;
                 return Ok(Some(Fed::More(Event::Contents(Span {
                     start: start_byte,
                     end: self.position,
                 }))));
             }
         }
+        self.header_byte(byte)
+    }
+    fn contents_byte(&mut self, byte: u8, top: usize) -> Result<(), Error> {
+        let Some(frame) = self.open.get_mut(top) else {
+            return Err(Error::TooDeep);
+        };
+        frame.check.step(
+            Time(0),
+            &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
+        );
+        frame.check.result?;
+        let mut at = 0usize;
+        let mut result = Ok(());
+        while at < top && result.is_ok() {
+            if let Some(parent) = self.open.get_mut(at) {
+                if parent.tag.string() && parent.tag.number != 3 {
+                    parent.check.step(
+                        Time(0),
+                        &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
+                    );
+                    result = parent.check.result;
+                }
+            }
+            at = at.saturating_add(1);
+        }
+        result?;
+        Ok(())
+    }
+    fn header_byte(&mut self, byte: u8) -> Result<Option<Fed<Event>>, Error> {
         self.header.byte(byte);
         let Some(header) = self.header.next().transpose()?.map(Fed::found) else {
             return Ok(None);
@@ -845,6 +882,14 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             .ok_or(Error::Truncated)?;
         let header_len = self.header.octets;
         self.header.reset();
+        self.start_header(header, start, header_len)
+    }
+    fn start_header(
+        &mut self,
+        header: Header,
+        start: usize,
+        header_len: usize,
+    ) -> Result<Option<Fed<Event>>, Error> {
         if header.tag.class == Class::Universal && header.tag.number == 0 {
             let frame = self
                 .open
@@ -857,7 +902,10 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             {
                 return Err(Error::Eoc);
             }
-            return self.close().map(Some);
+            return match self.close() {
+                Ok(value) => Ok(Some(value)),
+                Err(error) => Err(error),
+            };
         }
         header.tag.check(self.rules)?;
         if self.depth == 0
@@ -883,7 +931,9 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             return Err(Error::TooDeep);
         }
         if let Some(top) = self.depth.checked_sub(1) {
-            let parent = self.open.get_mut(top).ok_or(Error::TooDeep)?;
+            let Some(parent) = self.open.get_mut(top) else {
+                return Err(Error::TooDeep);
+            };
             if parent.tag.string() {
                 let expected = if parent.tag.number == 3 { 3 } else { 4 };
                 if header.tag.class != Class::Universal || header.tag.number != expected {
@@ -914,7 +964,10 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             previous: None,
             unused: 0,
         };
-        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = open;
+        let Some(slot) = self.open.get_mut(self.depth) else {
+            return Err(Error::TooDeep);
+        };
+        *slot = open;
         let event = Event::Header {
             header,
             span: Span {
@@ -977,15 +1030,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
 }
 impl<const U: u32, const O: bool> fictionet_codec::parse::Bytewise for Value<U, O> {
     fn full(&self) -> bool {
-        self.given
-            || self.out.is_some()
-            || (self.header.octets == 0
-                && self
-                    .depth
-                    .checked_sub(1)
-                    .and_then(|n| self.open.get(n))
-                    .is_some_and(|frame| frame.end == Some(self.position)))
-            || self.position >= self.bound()
+        self.given || self.out.is_some() || self.ends_here() || self.position >= self.bound()
     }
 
     fn byte(&mut self, byte: u8) {

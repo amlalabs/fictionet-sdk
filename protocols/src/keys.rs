@@ -178,38 +178,14 @@ macro_rules! message {
                 match event { Event::Close { kind: Kind::$name, fields, .. } => Some(Self { $($field: *fields.get($slot)?),+ }), _ => None }
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
-                let mut parts = [&[][..]; 10]; let mut count = 0usize;
+                let mut parts = [Span::EMPTY; 10];
+                let mut count = 0usize;
                 $(
-                    let $field = self.$field.of(source).ok_or(Error::Shape)?;
-                    let slot = match parts.get_mut(count) {
-                        Some(slot) => slot,
-                        None => return Err(Error::Length),
-                    };
-                    *slot = $field;
+                    let Some(part) = parts.get_mut(count) else { return Err(Error::Length); };
+                    *part = self.$field;
                     count = count.checked_add(1).ok_or(Error::Length)?;
                 )+
-                let mut length = 0usize;
-                $(
-                    length = length.checked_add($field.len()).ok_or(Error::Length)?;
-                )+
-                let header = Header { tag: $tag, length: Length::Definite(length) }
-                    .emitter(Rules::Der)?;
-                let mut encoded = [0; asn1::HEADER_ROOM];
-                let mut writing = header.clone();
-                let (used, done) = writing.emit(&mut encoded);
-                if !done {
-                    return Err(Error::Length);
-                }
-                let mut parser = Get::new(Kind::$name);
-                parser.validate(encoded.get(..used).ok_or(Error::Length)?)?;
-                $(
-                    parser.validate($field)?;
-                )+
-                parser.end()?;
-                if !parser.done {
-                    return Err(Error::Shape);
-                }
-                Ok(Put { header, parts, count, next: 0, offset: 0 })
+                Put::new(Kind::$name, $tag, source, parts, count)
             }
         }
     };
@@ -312,6 +288,26 @@ struct Frame {
     curve_len: usize,
 }
 impl Frame {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.length == 0 {
+            self.first = byte;
+        }
+        if self.length == 1 {
+            self.second = byte;
+        }
+        if self.kind == Kind::Integer {
+            self.nonzero |= byte != 0;
+        }
+        if self.kind == Kind::Oid {
+            self.oid = self
+                .oid
+                .and_then(|n| n.checked_mul(256))
+                .and_then(|n| n.checked_add(u128::from(byte)));
+        }
+        self.length = self.length.checked_add(1).ok_or(Error::Length)?;
+        Ok(())
+    }
+
     const fn new(kind: Kind, slot: usize) -> Self {
         Self {
             out: None,
@@ -416,13 +412,24 @@ impl Get {
         let mut frame = *self.frames.get(depth).ok_or(Error::Shape)?;
         frame.finish()?;
         if depth == 0 && frame.kind == Kind::Ed25519PrivateKey {
-            *frame.fields.first_mut().ok_or(Error::Shape)? = Span {
+            let value = Span {
                 start: span.end.checked_sub(frame.length).ok_or(Error::Length)?,
                 end: span.end,
             };
+            let Some(field) = frame.fields.first_mut() else {
+                return Err(Error::Shape);
+            };
+            *field = value;
         }
-        if let Some(parent) = depth.checked_sub(1).and_then(|n| self.frames.get_mut(n)) {
-            *parent.fields.get_mut(frame.slot).ok_or(Error::Shape)? = span;
+        let parent = match depth.checked_sub(1) {
+            Some(index) => self.frames.get_mut(index),
+            None => None,
+        };
+        if let Some(parent) = parent {
+            let Some(slot) = parent.fields.get_mut(frame.slot) else {
+                return Err(Error::Shape);
+            };
+            *slot = span;
             match frame.kind {
                 Kind::Version => {
                     parent.version = frame.first;
@@ -493,9 +500,10 @@ impl Get {
                 if depth != self.depth {
                     return Err(Error::Shape);
                 }
-                let (kind, slot) = if let Some(parent) =
-                    depth.checked_sub(1).and_then(|n| self.frames.get_mut(n))
-                {
+                let (kind, slot) = if let Some(index) = depth.checked_sub(1) {
+                    let Some(parent) = self.frames.get_mut(index) else {
+                        return Err(Error::Shape);
+                    };
                     parent.step(
                         Time(0),
                         &mut fictionet_core::FromIter(core::iter::once(header.tag)),
@@ -507,14 +515,18 @@ impl Get {
                     }
                     (self.root, 0)
                 };
-                *self.frames.get_mut(depth).ok_or(Error::Shape)? = Frame::new(kind, slot);
+                let frame = Frame::new(kind, slot);
+                let Some(output) = self.frames.get_mut(depth) else {
+                    return Err(Error::Shape);
+                };
+                *output = frame;
                 self.depth = self.depth.checked_add(1).ok_or(Error::Length)?;
             }
             asn1::Event::Contents(_) => {
-                let frame = self
-                    .frames
-                    .get_mut(self.depth.checked_sub(1).ok_or(Error::Shape)?)
-                    .ok_or(Error::Shape)?;
+                let index = self.depth.checked_sub(1).ok_or(Error::Shape)?;
+                let Some(frame) = self.frames.get_mut(index) else {
+                    return Err(Error::Shape);
+                };
                 frame.step(
                     Time(0),
                     &mut fictionet_core::Piece::new([byte.ok_or(Error::Shape)?]),
@@ -523,7 +535,10 @@ impl Get {
             }
             asn1::Event::End { span, depth, .. } => {
                 let frame = self.close(span, depth)?;
-                *self.frames.get_mut(depth).ok_or(Error::Shape)? = frame;
+                let Some(slot) = self.frames.get_mut(depth) else {
+                    return Err(Error::Shape);
+                };
+                *slot = frame;
             }
         }
         self.done = last;
@@ -549,7 +564,8 @@ impl Get {
         self.out.take()
     }
 
-    fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
+    fn validate(&mut self, source: &[u8], span: Span) -> Result<(), Error> {
+        let input = span.of(source).ok_or(Error::Shape)?;
         let mut piece = Piece::new(input);
         let mut stopped = false;
         let mut result = Ok(());
@@ -716,10 +732,92 @@ fn show_event<V: View>(event: Event, place: Place<'_>, view: &mut V) {
 #[derive(Clone)]
 pub struct Put<'a> {
     header: asn1::PutHeader,
-    parts: [&'a [u8]; 10],
+    source: &'a [u8],
+    parts: [Span; 10],
     count: usize,
     next: usize,
     offset: usize,
+}
+impl<'a> Put<'a> {
+    fn new(
+        kind: Kind,
+        tag: Tag,
+        source: &'a [u8],
+        parts: [Span; 10],
+        count: usize,
+    ) -> Result<Self, Error> {
+        if count > parts.len() {
+            return Err(Error::Length);
+        }
+        let mut index = 0;
+        let mut valid = true;
+        let source_len = source.len();
+        while index < count && valid {
+            valid = parts
+                .get(index)
+                .is_some_and(|span| span.start <= span.end && span.end <= source_len);
+            index += 1;
+        }
+        if !valid {
+            return Err(Error::Shape);
+        }
+        let mut length = Some(0usize);
+        let mut index = 0;
+        while index < count {
+            let part_length = parts.get(index).map(|span| span.len());
+            length = match (length, part_length) {
+                (Some(length), Some(part_length)) => length.checked_add(part_length),
+                _ => None,
+            };
+            index += 1;
+        }
+        let length = length.ok_or(Error::Length)?;
+        let header = Header {
+            tag,
+            length: Length::Definite(length),
+        }
+        .emitter(Rules::Der)?;
+        let mut encoded = [0; asn1::HEADER_ROOM];
+        let mut writing = header.clone();
+        let (used, done) = writing.emit(&mut encoded);
+        if !done {
+            return Err(Error::Length);
+        }
+        let mut parser = Get::new(kind);
+        parser.validate(
+            &encoded,
+            Span {
+                start: 0,
+                end: used,
+            },
+        )?;
+        let mut index = 0;
+        let mut result = Ok(());
+        while index < count && result.is_ok() {
+            let span = parts.get(index).map(|span| Span {
+                start: span.start,
+                end: span.end,
+            });
+            result = match span {
+                Some(span) => parser.validate(source, span),
+                None => Err(Error::Length),
+            };
+            index += 1;
+        }
+        result?;
+        parser.end()?;
+        if !parser.done {
+            return Err(Error::Shape);
+        }
+        Ok(Self {
+            header,
+            source,
+            parts,
+            count,
+            next: 0,
+            offset: 0,
+        })
+    }
 }
 impl fmt::Debug for Put<'_> {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -739,17 +837,20 @@ impl fmt::Debug for Put<'_> {
 
 #[inline]
 fn copy_part(
-    parts: [&[u8]; 10],
+    source: &[u8],
+    parts: [Span; 10],
     next: usize,
     offset: usize,
     out: &mut [u8],
 ) -> Option<(usize, bool)> {
-    let part = parts.get(next).copied()?;
+    let part = parts.get(next)?.of(source)?;
     let part = rest(part, offset);
     let count = part.len().min(out.len());
     let complete = count == part.len();
     let from = part.get(..count)?;
-    let to = out.get_mut(..count)?;
+    let Some(to) = out.get_mut(..count) else {
+        return None;
+    };
     to.copy_from_slice(from);
     Some((count, complete))
 }
@@ -763,7 +864,13 @@ impl Emit for Put<'_> {
         let mut stopped = false;
         let mut exhausted = false;
         while self.next < self.count && !stopped {
-            match copy_part(self.parts, self.next, self.offset, room(out, used)) {
+            match copy_part(
+                self.source,
+                self.parts,
+                self.next,
+                self.offset,
+                room(out, used),
+            ) {
                 Some((written, done)) => {
                     used = used.saturating_add(written);
                     self.offset = self.offset.saturating_add(written);
@@ -791,25 +898,7 @@ impl SM<u8> for Frame {
             let Some(byte) = inputs.next() else {
                 break;
             };
-            self.result = (|| {
-                if self.length == 0 {
-                    self.first = byte;
-                }
-                if self.length == 1 {
-                    self.second = byte;
-                }
-                if self.kind == Kind::Integer {
-                    self.nonzero |= byte != 0;
-                }
-                if self.kind == Kind::Oid {
-                    self.oid = self
-                        .oid
-                        .and_then(|n| n.checked_mul(256))
-                        .and_then(|n| n.checked_add(u128::from(byte)));
-                }
-                self.length = self.length.checked_add(1).ok_or(Error::Length)?;
-                Ok(())
-            })();
+            self.result = self.advance_byte(byte);
             did = true;
         }
         if did { Some(now) } else { None }

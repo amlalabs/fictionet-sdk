@@ -276,6 +276,8 @@ fn translate_crate(
             "-no-progress-bar",
             "-warnings-as-errors",
             "-abort-on-error",
+            "-max-recdepth",
+            "8192",
             "-dest",
         ])
         .arg(output)

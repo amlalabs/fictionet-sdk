@@ -195,7 +195,9 @@ mod varint {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {}
+            if self.full() {
+                return;
+            }
 
             match self.advance_byte(byte) {
                 Ok(None) => {}
@@ -330,6 +332,24 @@ mod varint {
             );
         }
     }
+    #[cfg(test)]
+    #[test]
+    fn integer_byte_parser_stays_stopped() {
+        for first in 0..64u8 {
+            for later in 0..=u8::MAX {
+                let mut parser = Integer::default();
+                parser.byte(first);
+                assert!(parser.full());
+                let finished = parser;
+                parser.byte(later);
+                assert_eq!(parser.value, finished.value);
+                assert_eq!(parser.have, finished.have);
+                assert_eq!(parser.width, finished.width);
+                assert_eq!(parser.given, finished.given);
+                assert_eq!(parser.out, finished.out);
+            }
+        }
+    }
 }
 
 /// A QUIC integer length followed by bytes. The length value is derived
@@ -411,7 +431,10 @@ impl Bytewise for ReadOctets {
             .len()
             .min(self.left)
             .min(usize::MAX.saturating_sub(self.used));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -507,10 +530,10 @@ impl Octets {
                 at.saturating_add(usize::from(value.width)),
                 value.data.len(),
             ),
-            value
-                .data
-                .of(bytes)
-                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+            match value.data.of(bytes) {
+                Some(bytes) => Value::Bytes(bytes),
+                None => Value::Missing,
+            },
         );
         view.close();
     }
@@ -1285,7 +1308,9 @@ impl ReadPacket {
                 }
             }
             PacketAt::Number => {
-                let parser = self.number_parser.as_mut().ok_or(Error::PacketNumber)?;
+                let Some(parser) = self.number_parser.as_mut() else {
+                    return Err(Error::PacketNumber);
+                };
                 if let Some(number) = {
                     let parser = parser;
                     parser.byte(byte);
@@ -1295,7 +1320,10 @@ impl ReadPacket {
                     self.body_start = self.used;
                     self.at = PacketAt::Body;
                     if self.bounded() && self.left == 0 {
-                        return self.finish().map(Some);
+                        return match self.finish() {
+                            Ok(value) => Ok(Some(value)),
+                            Err(error) => Err(error),
+                        };
                     }
                 }
             }
@@ -1303,7 +1331,10 @@ impl ReadPacket {
                 if self.bounded() {
                     self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
                     if self.left == 0 {
-                        return self.finish().map(Some);
+                        return match self.finish() {
+                            Ok(value) => Ok(Some(value)),
+                            Err(error) => Err(error),
+                        };
                     }
                 }
             }
@@ -1379,7 +1410,10 @@ impl Bytewise for ReadPacket {
             .len()
             .min(available)
             .min(MAX_DATAGRAM.saturating_sub(self.used));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -1424,8 +1458,10 @@ impl Parse for ReadPacket {
         self.out = None;
     }
     fn show<V: View>(&self, found: &Packet, place: Place<'_>, view: &mut V) {
-        let message = place.at.of(place.input).map_or(&[][..], |bytes| bytes);
-        found.show(message, place.at.start, view);
+        match place.at.of(place.input) {
+            Some(message) => found.show(message, place.at.start, view),
+            None => found.show(&[], place.at.start, view),
+        }
     }
 }
 type LongWrite<'a> = Seq<PutArray<1>, <LongFields as Layout<'a>>::Emitter>;
@@ -1662,14 +1698,18 @@ pub struct ReadPreferredAddress {
 impl ReadPreferredAddress {
     fn advance_byte(&mut self, byte: u8) -> Result<Option<PreferredAddress>, Error> {
         match self.have {
-            0..=3 => *self.value.ipv4.get_mut(self.have).ok_or(Flaw::Long)? = byte,
+            0..=3 => {
+                let Some(slot) = self.value.ipv4.get_mut(self.have) else {
+                    return Err(Flaw::Long.into());
+                };
+                *slot = byte;
+            }
             4..=5 => self.value.ipv4_port = (self.value.ipv4_port << 8) | u16::from(byte),
             6..=21 => {
-                *self
-                    .value
-                    .ipv6
-                    .get_mut(self.have.saturating_sub(6))
-                    .ok_or(Flaw::Long)? = byte
+                let Some(slot) = self.value.ipv6.get_mut(self.have.saturating_sub(6)) else {
+                    return Err(Flaw::Long.into());
+                };
+                *slot = byte;
             }
             22..=23 => self.value.ipv6_port = (self.value.ipv6_port << 8) | u16::from(byte),
             24 => {
@@ -1685,11 +1725,14 @@ impl ReadPreferredAddress {
             _ => {
                 let token = 25usize.checked_add(self.cid_len).ok_or(Flaw::Long)?;
                 if self.have >= token {
-                    *self
+                    let Some(slot) = self
                         .value
                         .reset_token
                         .get_mut(self.have.saturating_sub(token))
-                        .ok_or(Flaw::Long)? = byte;
+                    else {
+                        return Err(Flaw::Long.into());
+                    };
+                    *slot = byte;
                 }
             }
         }
@@ -1850,10 +1893,10 @@ impl PreferredAddress {
         view.field(
             Name::Is("connection id"),
             span_at(at.saturating_add(25), value.connection_id.len()),
-            value
-                .connection_id
-                .of(bytes)
-                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+            match value.connection_id.of(bytes) {
+                Some(bytes) => Value::Bytes(bytes),
+                None => Value::Missing,
+            },
         );
         view.field(
             Name::Is("reset token"),
@@ -1981,7 +2024,10 @@ impl ReadTransportParameter {
                 self.start = self.used;
                 self.length = Some(length);
                 if self.left == 0 {
-                    return self.finish().map(Some);
+                    return match self.finish() {
+                        Ok(value) => Ok(Some(value)),
+                        Err(error) => Err(error),
+                    };
                 }
             }
         } else {
@@ -2008,7 +2054,10 @@ impl ReadTransportParameter {
                 }
             }
             if self.left == 0 {
-                return self.finish().map(Some);
+                return match self.finish() {
+                    Ok(value) => Ok(Some(value)),
+                    Err(error) => Err(error),
+                };
             }
         }
         Ok(None)
@@ -2046,7 +2095,10 @@ impl Bytewise for ReadTransportParameter {
             .len()
             .min(self.left)
             .min(usize::MAX.saturating_sub(self.used));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -2178,16 +2230,18 @@ impl TransportParameter {
             Value::Number(value.value.size() as u128),
         );
         let at = at.saturating_add(usize::from(value.width));
-        match &value.value {
-            ParameterValue::Number(n) => VarInt::show(n, Name::Is("value"), at, bytes, view),
+        match value.value {
+            ParameterValue::Number(n) => VarInt::show(&n, Name::Is("value"), at, bytes, view),
             ParameterValue::Preferred(p) => {
-                PreferredAddress::show(p, Name::Is("preferred address"), at, bytes, view)
+                PreferredAddress::show(&p, Name::Is("preferred address"), at, bytes, view)
             }
             ParameterValue::Bytes(data) => view.field(
                 Name::Is("value"),
                 span_at(at, data.len()),
-                data.of(bytes)
-                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                match data.of(bytes) {
+                    Some(bytes) => Value::Bytes(bytes),
+                    None => Value::Missing,
+                },
             ),
         }
         view.close();
@@ -2197,7 +2251,7 @@ impl TransportParameter {
 impl Packet {
     pub fn show<V: View>(&self, bytes: &[u8], base: usize, view: &mut V) {
         view.open(Name::Is("packet"), span_at(base, self.size()));
-        let (first, header, number, body, token, length) = match self {
+        let (first, header, number, body, token, length) = match *self {
             Self::Initial {
                 header,
                 token,
@@ -2205,10 +2259,10 @@ impl Packet {
                 number,
                 payload,
             } => (
-                first_long(header, PacketKind::Initial, number.len.saturating_sub(1)),
+                first_long(&header, PacketKind::Initial, number.len.saturating_sub(1)),
                 Some(header),
                 Some(number),
-                *payload,
+                payload,
                 Some(token),
                 Some(length),
             ),
@@ -2218,10 +2272,10 @@ impl Packet {
                 number,
                 payload,
             } => (
-                first_long(header, PacketKind::ZeroRtt, number.len.saturating_sub(1)),
+                first_long(&header, PacketKind::ZeroRtt, number.len.saturating_sub(1)),
                 Some(header),
                 Some(number),
-                *payload,
+                payload,
                 None,
                 Some(length),
             ),
@@ -2231,10 +2285,10 @@ impl Packet {
                 number,
                 payload,
             } => (
-                first_long(header, PacketKind::Handshake, number.len.saturating_sub(1)),
+                first_long(&header, PacketKind::Handshake, number.len.saturating_sub(1)),
                 Some(header),
                 Some(number),
-                *payload,
+                payload,
                 None,
                 Some(length),
             ),
@@ -2246,12 +2300,12 @@ impl Packet {
                 payload,
             } => (
                 Ok(0x40
-                    | u8::from(*spin) << 5
-                    | u8::from(*key_phase) << 2
+                    | u8::from(spin) << 5
+                    | u8::from(key_phase) << 2
                     | number.len.saturating_sub(1)),
                 None,
                 Some(number),
-                *payload,
+                payload,
                 None,
                 None,
             ),
@@ -2268,7 +2322,7 @@ impl Packet {
                 None,
             ),
             Self::OtherVersion { bits, header, data } => {
-                (Ok(0x80 | bits), Some(header), None, *data, None, None)
+                (Ok(0x80 | bits), Some(header), None, data, None, None)
             }
             Self::Retry {
                 unused,
@@ -2276,7 +2330,7 @@ impl Packet {
                 token,
                 tag,
             } => (
-                first_long(header, PacketKind::Retry, *unused),
+                first_long(&header, PacketKind::Retry, unused),
                 Some(header),
                 None,
                 Span {
@@ -2287,31 +2341,36 @@ impl Packet {
                 None,
             ),
         };
-        view.field(
-            Name::Is("flags"),
-            span_at(base, 1),
-            first.map_or(Value::Missing, |n| Value::Number(u128::from(n))),
-        );
+        match first {
+            Ok(n) => view.field(
+                Name::Is("flags"),
+                span_at(base, 1),
+                Value::Number(u128::from(n)),
+            ),
+            Err(_) => view.field(Name::Is("flags"), span_at(base, 1), Value::Missing),
+        }
         let mut at = base.saturating_add(1);
         if let Some(header) = header {
-            LongFields::show(header, Name::Is("header"), at, bytes, view);
-            at = at.saturating_add(LongFields::size(header));
-        } else if let Self::Short { dcid, .. } = self {
+            LongFields::show(&header, Name::Is("header"), at, bytes, view);
+            at = at.saturating_add(LongFields::size(&header));
+        } else if let Self::Short { dcid, .. } = *self {
             view.field(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                dcid.of(bytes)
-                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                match dcid.of(bytes) {
+                    Some(bytes) => Value::Bytes(bytes),
+                    None => Value::Missing,
+                },
             );
             at = at.saturating_add(dcid.len());
         }
         if let Some(token) = token {
-            Octets::show(token, Name::Is("token"), at, bytes, view);
-            at = at.saturating_add(Octets::size(token));
+            Octets::show(&token, Name::Is("token"), at, bytes, view);
+            at = at.saturating_add(Octets::size(&token));
         }
         if let Some(length) = length {
-            VarInt::show(length, Name::Is("length"), at, bytes, view);
-            at = at.saturating_add(VarInt::size(length));
+            VarInt::show(&length, Name::Is("length"), at, bytes, view);
+            at = at.saturating_add(VarInt::size(&length));
         }
         if let Some(number) = number {
             view.field(
@@ -2321,30 +2380,35 @@ impl Packet {
             );
             at = at.saturating_add(usize::from(number.len));
         }
-        match self {
+        match *self {
             Self::VersionNegotiation { versions, .. } => {
-                ListOf::<Version>::show(versions, Name::Is("versions"), at, bytes, view)
+                ListOf::<Version>::show(&versions, Name::Is("versions"), at, bytes, view)
             }
             Self::Retry { token, tag, .. } => {
                 view.field(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    token
-                        .of(bytes)
-                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                    match token.of(bytes) {
+                        Some(bytes) => Value::Bytes(bytes),
+                        None => Value::Missing,
+                    },
                 );
                 view.field(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    tag.of(bytes)
-                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                    match tag.of(bytes) {
+                        Some(bytes) => Value::Bytes(bytes),
+                        None => Value::Missing,
+                    },
                 );
             }
             _ => view.field(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                body.of(bytes)
-                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                match body.of(bytes) {
+                    Some(bytes) => Value::Bytes(bytes),
+                    None => Value::Missing,
+                },
             ),
         }
         view.close();
