@@ -711,4 +711,42 @@ def addAddrHmac (senderKey receiverKey : UInt64) (addrId : UInt8) (addr : IpAddr
   let msg := [addrId] ++ addr.bytes ++ (match port with | some p => be16 p | none => [0, 0])
   u64 ((hmacSha256 (be64 senderKey ++ be64 receiverKey) msg).drop 24)
 
+/-! ## RFC examples and rejected inputs -/
+namespace Examples
+
+private def noChecksum : FlagsV1 := ⟨false, false, 1⟩
+
+-- RFC 8684 section 3.3.3: DSN 80, length 11 with DATA_FIN. Figure 9
+-- carries a full DSN and no checksum here. MptcpEngineSpec checks the
+-- resulting FIN and Data ACK numbers.
+private def finMapping : Mapping := ⟨.long 80, 1, 11, none⟩
+
+example : decode ⟨false, true, false⟩
+    [30, 18, 0x20, 0x1c, 0, 0, 0, 0, 0, 0, 0, 80, 0, 0, 0, 1, 0, 11] =
+    .ok (.dss ⟨none, some finMapping, true⟩) := by rfl
+
+-- RFC 6824 section 3.1 Figure 4: the SYN carries one key in v0;
+-- RFC 8684 section 3.1 Figure 4: the v1 SYN carries no key.
+example : decode ⟨true, false, false⟩
+    [30, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1] =
+    .ok (.capable (.synV0 ⟨false, 1⟩ 1)) := by rfl
+
+example : decode ⟨true, false, false⟩ [30, 4, 1, 1] =
+    .ok (.capable (.synV1 1 noChecksum)) := by rfl
+
+-- Rejected inputs: wrong kind, truncated option, no crypto proposal,
+-- unsupported extensibility, JOIN on the wrong handshake leg, and
+-- checksum corruption. These exercise the real decoder and checksum.
+example : decode ⟨true, false, false⟩ [29, 4, 1, 1] = .error .notMptcpKind := by rfl
+example : decode ⟨true, false, false⟩ [30, 5, 1, 1] = .error .lengthFieldMismatch := by rfl
+example : decode ⟨true, false, false⟩ [30, 4, 1, 0] = .error .capableNoCrypto := by rfl
+example : decode ⟨true, false, false⟩ [30, 4, 1, 0x41] =
+    .error (.capableExtensibility 1) := by rfl
+example : decode ⟨false, true, false⟩
+    [30, 12, 0x10, 0, 0, 0, 0, 2, 0, 0, 0, 3] = .error .joinBadLength := by rfl
+example : dssChecksumValid 0 1 1 [0x12] (dssChecksum 0 1 1 [0x12]) := by decide
+example : ¬ dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]) := by decide
+
+end Examples
+
 end MptcpSpec
