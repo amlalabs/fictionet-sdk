@@ -612,7 +612,7 @@ impl<B: Bytes> Http3<B> {
                         }
                         _ => {}
                     }
-                    self.process(i)?;
+                    self.process(now, i)?;
                 }
             }
         }
@@ -678,9 +678,7 @@ impl<B: Bytes> Http3<B> {
                         if !slot.body_allowed || written > maximum {
                             slot.reset(code::MESSAGE_ERROR);
                         } else {
-                            let mut wire = Vec::new();
-                            frame(0, bytes.as_ref(), &mut wire, self.settings.buffer)?;
-                            append(&mut slot.tx, &wire, self.settings.buffer)?;
+                            frame(0, bytes.as_ref(), &mut slot.tx, self.settings.buffer)?;
                             slot.credit = slot.credit.saturating_sub(bytes.len());
                             slot.written = written;
                         }
@@ -712,7 +710,20 @@ impl<B: Bytes> Http3<B> {
 
 impl<B: Bytes> Timed for Http3<B> {
     fn tick(&mut self, now: Time) -> bool {
-        let changed = self.expire(now);
+        let mut changed = self.expire(now);
+        let mut i = 0usize;
+        while i < self.slots.len() && self.error.is_none() {
+            if matches!(self.slots.get(i), Some(slot) if !slot.vacant) {
+                match self.process(now, i) {
+                    Ok(did) => changed |= did,
+                    Err(error) => {
+                        self.fail(error);
+                        changed = true;
+                    }
+                }
+            }
+            i = i.saturating_add(1);
+        }
         self.deadline = self.timers.next_deadline();
         changed
     }
@@ -852,17 +863,9 @@ impl<B: Bytes> Source<Event<B>> for Http3<B> {
         if self.error.is_some() {
             return None;
         }
-        let found = sweep(self, self.cursor);
-        let mut out = None;
-        if let Some((row, event)) = found {
-            self.cursor = row.saturating_add(1);
-            out = Some(event);
-        }
-        if out.is_none() && self.error_event {
-            self.error_event = false;
-            out = Some(Event::Error { error: self.error? });
-        }
-        out
+        let (row, event) = sweep(self, self.cursor)?;
+        self.cursor = row.saturating_add(1);
+        Some(event)
     }
 }
 impl<B: Bytes> Gives<Event<B>> for Http3<B> {
@@ -877,83 +880,78 @@ impl<B: Bytes> Gives<Event<B>> for Http3<B> {
             return None;
         }
         let mut out = None;
-        if let Err(error) = self.process(i) {
-            self.fail(error);
-        }
-        if self.error.is_none() {
-            if let Some(slot) = self.slots.get_mut(i) {
-                if slot.reset_event {
-                    slot.reset_event = false;
-                    out = Some(Event::Reset {
-                        stream: slot.id,
-                        error: slot.error,
-                    });
-                } else if slot.request {
-                    slot.request = false;
-                    out = Some(Event::Request {
-                        stream: slot.id,
-                        fields: core::mem::replace(&mut slot.fields, Vec::new()),
-                    });
-                } else if slot.trailers {
-                    slot.trailers = false;
-                    out = Some(Event::Trailers {
-                        stream: slot.id,
-                        fields: core::mem::replace(&mut slot.fields, Vec::new()),
-                    });
-                } else if slot.kind == Kind::Request
-                    && slot.frame
-                    && slot.frame_kind == 0
-                    && slot.read != 0
-                    && slot.held != 0
-                {
-                    if let Some(piece) = slot.rx.pop_front() {
-                        let amount = piece.len().min(slot.left).min(slot.read);
-                        let mut held = Some(piece);
-                        if let Some(bytes) = take(&mut held, amount) {
-                            if let Some(rest) = held {
-                                slot.rx.push_front(rest);
-                            }
-                            slot.held = slot.held.saturating_sub(amount);
-                            slot.read_more = slot.read_more.saturating_add(amount);
-                            slot.read = slot.read.saturating_sub(amount);
-                            slot.left = slot.left.saturating_sub(amount);
-                            slot.received = slot.received.saturating_add(amount as u64);
-                            out = Some(Event::Data {
-                                stream: slot.id,
-                                bytes,
-                            });
-                            if slot.left == 0 {
-                                slot.frame = false;
-                                slot.next_frame();
-                            }
+        if let Some(slot) = self.slots.get_mut(i) {
+            if slot.reset_event {
+                slot.reset_event = false;
+                out = Some(Event::Reset {
+                    stream: slot.id,
+                    error: slot.error,
+                });
+            } else if slot.request {
+                slot.request = false;
+                out = Some(Event::Request {
+                    stream: slot.id,
+                    fields: core::mem::replace(&mut slot.fields, Vec::new()),
+                });
+            } else if slot.trailers {
+                slot.trailers = false;
+                out = Some(Event::Trailers {
+                    stream: slot.id,
+                    fields: core::mem::replace(&mut slot.fields, Vec::new()),
+                });
+            } else if slot.kind == Kind::Request
+                && slot.frame
+                && slot.frame_kind == 0
+                && slot.read != 0
+                && slot.held != 0
+            {
+                if let Some(piece) = slot.rx.pop_front() {
+                    let amount = piece.len().min(slot.left).min(slot.read);
+                    let mut held = Some(piece);
+                    if let Some(bytes) = take(&mut held, amount) {
+                        if let Some(rest) = held {
+                            slot.rx.push_front(rest);
+                        }
+                        slot.held = slot.held.saturating_sub(amount);
+                        slot.read_more = slot.read_more.saturating_add(amount);
+                        slot.read = slot.read.saturating_sub(amount);
+                        slot.left = slot.left.saturating_sub(amount);
+                        slot.received = slot.received.saturating_add(amount as u64);
+                        out = Some(Event::Data {
+                            stream: slot.id,
+                            bytes,
+                        });
+                        if slot.left == 0 {
+                            slot.frame = false;
+                            slot.next_frame();
                         }
                     }
-                } else if slot.end {
-                    slot.end = false;
-                    out = Some(Event::End { stream: slot.id });
-                } else if slot.closed && slot.held == 0 && !slot.request && !slot.trailers {
-                    if slot.state != State::Resetting {
-                        out = Some(Event::Closed { stream: slot.id });
-                    }
-                    if let Some(place) = self.slots.get_mut(i) {
-                        place.vacant = true;
-                    }
-                } else if slot.answered
-                    && !slot.finish
-                    && slot.body_allowed
-                    && slot.state != State::Resetting
-                    && slot.tx.is_empty()
-                    && slot.credit == 0
-                {
-                    // Even one-byte writes fit: each body byte reserves two
-                    // framing bytes. Larger writes use less framing room.
-                    let more = self.settings.buffer / 3;
-                    slot.credit = more;
-                    out = Some(Event::Writable {
-                        stream: slot.id,
-                        more,
-                    });
                 }
+            } else if slot.end {
+                slot.end = false;
+                out = Some(Event::End { stream: slot.id });
+            } else if slot.closed && slot.held == 0 && !slot.request && !slot.trailers {
+                if slot.state != State::Resetting {
+                    out = Some(Event::Closed { stream: slot.id });
+                }
+                if let Some(place) = self.slots.get_mut(i) {
+                    place.vacant = true;
+                }
+            } else if slot.answered
+                && !slot.finish
+                && slot.body_allowed
+                && slot.state != State::Resetting
+                && slot.tx.is_empty()
+                && slot.credit == 0
+            {
+                // Even one-byte writes fit: each body byte reserves two
+                // framing bytes. Larger writes use less framing room.
+                let more = self.settings.buffer / 3;
+                slot.credit = more;
+                out = Some(Event::Writable {
+                    stream: slot.id,
+                    more,
+                });
             }
         }
         out
