@@ -29,12 +29,22 @@ pub fn room(out: &mut [u8], used: usize) -> &mut [u8] {
 
 /// A number written in `N` bytes, from 1 to 8, in byte order `E`: the low
 /// `N` bytes of the value.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct PutUint<const N: usize, E> {
     pub(crate) value: u64,
     pub(crate) at: u8,
     pub(crate) order: PhantomData<E>,
 }
+
+// Written out rather than derived: the translation has no definition of
+// `clone` for `PhantomData`.
+impl<const N: usize, E> Clone for PutUint<N, E> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<const N: usize, E> Copy for PutUint<N, E> {}
 
 impl<const N: usize, E> PutUint<N, E> {
     const WIDTH: () = assert!(N >= 1 && N <= 8, "a number has 1 to 8 bytes");
@@ -161,7 +171,7 @@ impl<const DELIM: u8> Emit for PutLine<'_, DELIM> {
         if !done || self.ended {
             return (written, self.ended);
         }
-        match room(out, written).first_mut() {
+        match room(out, written).get_mut(0) {
             Some(slot) => {
                 *slot = DELIM;
                 self.ended = true;
@@ -191,10 +201,27 @@ impl<A: Emit, B: Emit> Emit for Seq<A, B> {
 
 /// One emitter after another, taken from an iterator: the emitter for a
 /// list, which [`Repeat`](crate::parse::Repeat) reads back.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Each<I: Iterator> {
     pub(crate) rest: I,
     pub(crate) now: Option<I::Item>,
+}
+
+// Written out rather than derived: the translation has no definition of
+// `clone` for `Option`.
+impl<I: Iterator + Clone> Clone for Each<I>
+where
+    I::Item: Clone,
+{
+    fn clone(&self) -> Self {
+        Each {
+            rest: self.rest.clone(),
+            now: match &self.now {
+                Some(item) => Some(item.clone()),
+                None => None,
+            },
+        }
+    }
 }
 
 impl<I: Iterator> Each<I>

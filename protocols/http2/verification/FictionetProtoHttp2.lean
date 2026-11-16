@@ -36,41 +36,6 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
   ne := core.array.equality.PartialEqArray.ne cmpPartialEqInst
 }
 
-/-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
-axiom Shared0T.Insts.CoreConvertAsRef.as_ref
-  {T : Type _} {U : Type _} (AsRefInst : core.convert.AsRef T U) :
-  T → Result U
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
-def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
-  core.convert.AsRef T U) : core.convert.AsRef T U := {
-  as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
-}
-
-/-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
-axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
-  {T : Type _} : Slice T → Result (Slice T)
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
-def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
-  T) (Slice T) := {
-  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
-}
-
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
     Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
@@ -99,25 +64,6 @@ axiom Usize.Insts.CoreConvertTryFromU32TryFromIntError.try_from
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
-
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
     Source: '/rustc/library/core/src/option.rs'
@@ -279,48 +225,6 @@ def http2.ErrorCode.Insts.CoreMarkerCopy : core.marker.Copy http2.ErrorCode
   cloneInst := http2.ErrorCode.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::ErrorCode}::fmt]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.ErrorCode.Insts.CoreFmtDebug.fmt
-  (self : http2.ErrorCode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http2.ErrorCode.NoError => core.fmt.Formatter.write_str f (toStr "NoError")
-  | http2.ErrorCode.ProtocolError =>
-    core.fmt.Formatter.write_str f (toStr "ProtocolError")
-  | http2.ErrorCode.InternalError =>
-    core.fmt.Formatter.write_str f (toStr "InternalError")
-  | http2.ErrorCode.FlowControlError =>
-    core.fmt.Formatter.write_str f (toStr "FlowControlError")
-  | http2.ErrorCode.SettingsTimeout =>
-    core.fmt.Formatter.write_str f (toStr "SettingsTimeout")
-  | http2.ErrorCode.StreamClosed =>
-    core.fmt.Formatter.write_str f (toStr "StreamClosed")
-  | http2.ErrorCode.FrameSizeError =>
-    core.fmt.Formatter.write_str f (toStr "FrameSizeError")
-  | http2.ErrorCode.RefusedStream =>
-    core.fmt.Formatter.write_str f (toStr "RefusedStream")
-  | http2.ErrorCode.Cancel => core.fmt.Formatter.write_str f (toStr "Cancel")
-  | http2.ErrorCode.CompressionError =>
-    core.fmt.Formatter.write_str f (toStr "CompressionError")
-  | http2.ErrorCode.ConnectError =>
-    core.fmt.Formatter.write_str f (toStr "ConnectError")
-  | http2.ErrorCode.EnhanceYourCalm =>
-    core.fmt.Formatter.write_str f (toStr "EnhanceYourCalm")
-  | http2.ErrorCode.InadequateSecurity =>
-    core.fmt.Formatter.write_str f (toStr "InadequateSecurity")
-  | http2.ErrorCode.Http11Required =>
-    core.fmt.Formatter.write_str f (toStr "Http11Required")
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::ErrorCode}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.ErrorCode.Insts.CoreFmtDebug : core.fmt.Debug http2.ErrorCode := {
-  fmt := http2.ErrorCode.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::ErrorCode}]
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
@@ -479,39 +383,6 @@ def http2.Error.Insts.CoreMarkerCopy : core.marker.Copy http2.Error := {
   cloneInst := http2.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Error}::fmt]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Error.Insts.CoreFmtDebug.fmt
-  (self : http2.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http2.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | http2.Error.Preface => core.fmt.Formatter.write_str f (toStr "Preface")
-  | http2.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | http2.Error.Stream => core.fmt.Formatter.write_str f (toStr "Stream")
-  | http2.Error.Padding => core.fmt.Formatter.write_str f (toStr "Padding")
-  | http2.Error.PaddingOctets =>
-    core.fmt.Formatter.write_str f (toStr "PaddingOctets")
-  | http2.Error.Priority => core.fmt.Formatter.write_str f (toStr "Priority")
-  | http2.Error.Flags => core.fmt.Formatter.write_str f (toStr "Flags")
-  | http2.Error.Setting => core.fmt.Formatter.write_str f (toStr "Setting")
-  | http2.Error.Window => core.fmt.Formatter.write_str f (toStr "Window")
-  | http2.Error.Kind => core.fmt.Formatter.write_str f (toStr "Kind")
-  | http2.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Error.Insts.CoreFmtDebug : core.fmt.Debug http2.Error := {
-  fmt := http2.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Error}]
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
@@ -628,57 +499,6 @@ def http2.Error.Insts.CoreConvertFromCut : core.convert.From http2.Error
   «from» := http2.Error.Insts.CoreConvertFromCut.from
 }
 
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Display for fictionet_proto_http2::http2::Error}::fmt]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Error.Insts.CoreFmtDisplay.fmt
-  (self : http2.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http2.Error.Cut =>
-    core.fmt.Formatter.write_str f (toStr "incomplete HTTP/2 message")
-  | http2.Error.Preface =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP/2 preface")
-  | http2.Error.Length =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP/2 length")
-  | http2.Error.Stream =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP/2 stream identifier")
-  | http2.Error.Padding =>
-    core.fmt.Formatter.write_str f (toStr
-      "invalid HTTP/2 padding length or flag")
-  | http2.Error.PaddingOctets =>
-    core.fmt.Formatter.write_str f (toStr "nonzero HTTP/2 padding")
-  | http2.Error.Priority =>
-    core.fmt.Formatter.write_str f (toStr
-      "priority fields disagree with their flag")
-  | http2.Error.Flags =>
-    core.fmt.Formatter.write_str f (toStr "unused HTTP/2 flags")
-  | http2.Error.Setting =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP/2 setting")
-  | http2.Error.Window =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP/2 window increment")
-  | http2.Error.Kind =>
-    core.fmt.Formatter.write_str f (toStr
-      "known HTTP/2 type with unknown payload")
-  | http2.Error.Shape _ =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP/2 field shape")
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Display for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Error.Insts.CoreFmtDisplay : core.fmt.Display http2.Error := {
-  fmt := http2.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::error::Error for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Error.Insts.CoreErrorError : core.error.Error http2.Error := {
-  fmtDebugInst := http2.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := http2.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_http2::http2::Preface]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
@@ -723,26 +543,6 @@ def http2.Preface.Insts.CoreCloneClone : core.clone.Clone http2.Preface := {
 @[reducible]
 def http2.Preface.Insts.CoreMarkerCopy : core.marker.Copy http2.Preface := {
   cloneInst := http2.Preface.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Preface}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Preface.Insts.CoreFmtDebug.fmt
-  (self : http2.Preface) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 24#usize
-      core.fmt.DebugU8)) self.magic
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Preface") (toStr
-    "magic") dyn
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Preface.Insts.CoreFmtDebug : core.fmt.Debug http2.Preface := {
-  fmt := http2.Preface.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Preface}]
@@ -1226,26 +1026,6 @@ def http2.DependencyWord.Insts.CoreCloneClone : core.clone.Clone
 def http2.DependencyWord.Insts.CoreMarkerCopy : core.marker.Copy
   http2.DependencyWord := {
   cloneInst := http2.DependencyWord.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::DependencyWord}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.DependencyWord.Insts.CoreFmtDebug.fmt
-  (self : http2.DependencyWord) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.exclusive
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.stream
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "DependencyWord")
-    (toStr "exclusive") dyn (toStr "stream") dyn1
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.DependencyWord.Insts.CoreFmtDebug : core.fmt.Debug
-  http2.DependencyWord := {
-  fmt := http2.DependencyWord.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::DependencyWord}]
@@ -1763,25 +1543,6 @@ def http2.Dependency.Insts.CoreCloneClone : core.clone.Clone http2.Dependency
 def http2.Dependency.Insts.CoreMarkerCopy : core.marker.Copy http2.Dependency
   := {
   cloneInst := http2.Dependency.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Dependency}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Dependency.Insts.CoreFmtDebug.fmt
-  (self : http2.Dependency) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ http2.DependencyWord.Insts.CoreFmtDebug self.node
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.weight
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Dependency") (toStr
-    "node") dyn (toStr "weight") dyn1
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Dependency.Insts.CoreFmtDebug : core.fmt.Debug http2.Dependency := {
-  fmt := http2.Dependency.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Dependency}]
@@ -2380,25 +2141,6 @@ def http2.Setting.Insts.CoreMarkerCopy : core.marker.Copy http2.Setting := {
   cloneInst := http2.Setting.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Setting}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Setting.Insts.CoreFmtDebug.fmt
-  (self : http2.Setting) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.id
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Setting") (toStr
-    "id") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Setting.Insts.CoreFmtDebug : core.fmt.Debug http2.Setting := {
-  fmt := http2.Setting.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Setting}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
@@ -2980,29 +2722,6 @@ def http2.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http2.FrameHeader
   cloneInst := http2.FrameHeader.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::FrameHeader}::fmt]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.FrameHeader.Insts.CoreFmtDebug.fmt
-  (self : http2.FrameHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.length
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.kind
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.flags
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.stream
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "FrameHeader") (toStr
-    "length") dyn (toStr "kind") dyn1 (toStr "flags") dyn2 (toStr "stream")
-    dyn3
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.FrameHeader.Insts.CoreFmtDebug : core.fmt.Debug http2.FrameHeader
-  := {
-  fmt := http2.FrameHeader.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::FrameHeader}]
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
@@ -3571,97 +3290,6 @@ def http2.Payload.Insts.CoreMarkerCopy : core.marker.Copy http2.Payload := {
   cloneInst := http2.Payload.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Payload}::fmt]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Payload.Insts.CoreFmtDebug.fmt
-  (self : http2.Payload) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http2.Payload.Data __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug)) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Data") (toStr
-      "data") __self_01 (toStr "padding") __self_11
-  | http2.Payload.Headers __self_0 __self_1 __self_2 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-        http2.Dependency.Insts.CoreFmtDebug) __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug)) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "Headers") (toStr
-      "fragment") __self_01 (toStr "priority") __self_11 (toStr "padding")
-      __self_21
-  | http2.Payload.Priority __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared http2.Dependency.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Priority") __self_01
-  | http2.Payload.Reset __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Reset") __self_01
-  | http2.Payload.Settings __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        (fictionet_codec.layout.List.Insts.CoreFmtDebug http2.Setting))
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Settings") __self_01
-  | http2.Payload.PushPromise __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU32 __self_0
-    let __self_11 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug)) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "PushPromise")
-      (toStr "promised") __self_01 (toStr "fragment") __self_11 (toStr
-      "padding") __self_21
-  | http2.Payload.Ping __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 8#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Ping") __self_01
-  | http2.Payload.GoAway __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU32 __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU32 __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "GoAway") (toStr
-      "last_stream") __self_01 (toStr "code") __self_11 (toStr "debug")
-      __self_21
-  | http2.Payload.WindowUpdate __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "WindowUpdate")
-      __self_01
-  | http2.Payload.Continuation __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Continuation")
-      __self_01
-  | http2.Payload.Unknown __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Unknown") (toStr
-      "kind") __self_01 (toStr "bytes") __self_11
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Payload.Insts.CoreFmtDebug : core.fmt.Debug http2.Payload := {
-  fmt := http2.Payload.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Payload}]
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
@@ -3941,28 +3569,6 @@ def http2.Frame.Insts.CoreMarkerCopy : core.marker.Copy http2.Frame := {
   cloneInst := http2.Frame.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Frame}::fmt]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Frame.Insts.CoreFmtDebug.fmt
-  (self : http2.Frame) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.stream
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.flags
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared http2.Payload.Insts.CoreFmtDebug)
-      self.payload
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Frame") (toStr
-    "stream") dyn (toStr "flags") dyn1 (toStr "payload") dyn2
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Frame.Insts.CoreFmtDebug : core.fmt.Debug http2.Frame := {
-  fmt := http2.Frame.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Frame}]
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
@@ -4037,27 +3643,6 @@ def http2.State.Insts.CoreCloneClone : core.clone.Clone http2.State := {
 @[reducible]
 def http2.State.Insts.CoreMarkerCopy : core.marker.Copy http2.State := {
   cloneInst := http2.State.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::State}::fmt]:
-    Source: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.State.Insts.CoreFmtDebug.fmt
-  (self : http2.State) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http2.State.Header => core.fmt.Formatter.write_str f (toStr "Header")
-  | http2.State.Fields => core.fmt.Formatter.write_str f (toStr "Fields")
-  | http2.State.Body => core.fmt.Formatter.write_str f (toStr "Body")
-  | http2.State.Padding => core.fmt.Formatter.write_str f (toStr "Padding")
-  | http2.State.Given => core.fmt.Formatter.write_str f (toStr "Given")
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.State.Insts.CoreFmtDebug : core.fmt.Debug http2.State := {
-  fmt := http2.State.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::State}]

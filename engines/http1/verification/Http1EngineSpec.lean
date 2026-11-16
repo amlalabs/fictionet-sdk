@@ -1,4 +1,5 @@
 import Http1ProtoSpec
+import Http1EngineSpec.Connection
 
 /-!
 # HTTP/1 connection engine
@@ -39,8 +40,11 @@ remain with the owners specified below.
 | 9112 9.6 | A client receiving close ceases sending and closes after reading that response. | `receiveResponse`, `stopBody`, `finishReceive`, `close` |
 | 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, ordered TLS transport contract |
 | 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, ordered TLS transport contract |
+| 9110 2.4 | Interpret received elements, including extensions, by their defined semantics, unless experience or configuration establishes that the sender implements them incorrectly. | Codec contract: protocol `Http1Spec.Framing`, `Http1Spec.ReadBody`; connection control: `exchange`, `receiveRequest`, `receiveResponse`, `expects100`, `effectiveStatus`, `UpgradeReceived`, `Move`. GAP: arbitrary extension semantics and sender-specific workaround evidence are not modeled; the permitted exception does not exempt ordinary senders. |
+| 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | GAP: `Exchange` and `Move.serverHead` do not model user agent identity or evidence that a secured connection is specific to that agent. |
 | 9110 5.4 | Answer diagnosed oversized request fields with an appropriate 4xx. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
 | 9110 6.1 | Retain request knowledge while interpreting its response. | `Exchange`, `decoderMethod`, `Move.clientFinal` |
+| 9110 7.4 | Unless the connection is from a trusted gateway, reject requests failing the target URI's scheme requirements, including https requests without a connection secured by a certificate valid for that origin. | GAP: `Move.serverHead` and the codec contract do not require scheme-specific or origin certificate validation before accepting a request; protocol `Http1Spec.ReconstructedTarget` only reconstructs the URI. |
 | 9110 7.8 | Switch only to protocols offered by the client and honoring its request. | `UpgradeAllowed`, `UpgradeReceived`, `Move.serverUpgrade`, `Move.clientUpgrade` |
 | 9110 7.8 | List switched protocol layers in ascending order. | codec sender contract: `Http1Spec.ResponseSendOk` |
 | 9110 7.8 | Ignore Upgrade in HTTP/1.0; send 100 before 101 when Expect accompanies Upgrade. | `UpgradeAllowed`, `Move.serverInterim`, `Move.continueNow` |
@@ -87,10 +91,9 @@ application (RFC 9110 3.3, 7.3, 7.6, 9.3.6; RFC 9111).
   Actual resource execution uses process/processed; merely parsing or
   delivering a head is not processing. A final response ends that request's
   processing. This distinguishes safe parallel execution from pipelined I/O.
-* The Request, Response, Version, Target, Authority, AbsUri, Field, TransferCoding and BodyKind below have the names and shapes of the
-  corresponding Http1Spec types. Body input/output is a streaming projection
-  of Request.content/Response.content and their trailers. These temporary
-  declarations are to be replaced by imports, not by a second parser.
+* Request, Response, Version, Target, Authority, AbsUri, Field, TransferCoding
+  and BodyKind import the corresponding Http1Spec types. Body input/output is
+  a streaming projection of Request.content/Response.content and their trailers.
 * Codec contract: incoming heads and bodies satisfy RecvRequestHead, RecvResponse, Framing and ReadBody for their current context, or yield the
   applicable RequestError/FramingError instead. In particular the codec
   enforces Host, target forms, limits, exact numeral conversion, chunking, field syntax and all allowed repairs. Content is the actual ordered
@@ -151,96 +154,23 @@ set_option autoImplicit false
 
 /-! ## Protocol values, without wire grammar -/
 
-/-- Http1Spec.Bytes: RFC 9112 2.2, octets rather than Unicode characters. -/
-abbrev Bytes := List UInt8
+abbrev Bytes := Http1Spec.Bytes
+abbrev bytes := Http1Spec.str
 
-/-- ASCII constants for semantic comparisons only (RFC 9110 5.1). -/
-def bytes (s : String) : Bytes := s.toList.map (fun c => c.toNat.toUInt8)
-
-/-- Http1Spec.Version: RFC 9112 2.3. -/
-structure Version where
-  major : Nat
-  minor : Nat
-  deriving DecidableEq, Repr
-
-/-- RFC 9110 2.5, 6.2: higher minor versions retain compatible semantics. -/
-def Version.atLeast11 (v : Version) : Bool := v.major == 1 && 1 ≤ v.minor
-
-/-- Http1Spec.Authority: RFC 3986 3.2; validated by the protocol codec. -/
-structure Authority where
-  userinfo : Option Bytes
-  host : Bytes
-  port : Option Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.AbsUri: RFC 3986 4.3; validated by the protocol codec. -/
-structure AbsUri where
-  scheme : Bytes
-  authority : Option Authority
-  path : Bytes
-  query : Option Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Target: RFC 9112 3.2.1-3.2.4. -/
-inductive Target where
-  | origin (path : Bytes) (query : Option Bytes)
-  | absolute (uri : AbsUri)
-  | authority (host : Bytes) (port : Bytes)
-  | asterisk
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Field: RFC 9110 5, preserving order and original values. -/
-structure Field where
-  name : Bytes
-  value : Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.TransferCoding: RFC 9110 10.1.4, parameters already unquoted. -/
-structure TransferCoding where
-  name : Bytes
-  params : List (Bytes × Bytes)
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.BodyKind: RFC 9112 6.3; switched is RFC 9110 7.8. -/
-inductive BodyKind where
-  | none | tunnel | switched
-  | chunked (others : List TransferCoding)
-  | untilClose (codings : List TransferCoding)
-  | untilCloseOpaque
-  | length (n : Nat)
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Request: RFC 9112 3, 6, 7.1.2. For head events, content and
-trailers are empty. hostInfo is already selected per RFC 9112 3.2.2. -/
-structure Request where
-  method : Bytes
-  target : Target
-  version : Version
-  headers : List Field
-  content : Bytes
-  codings : List TransferCoding
-  trailers : List Field
-  hostInfo : Option Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Response: RFC 9112 4, 6, 7.1.2. An opaque Transfer-Encoding
-retains codings = none, rather than pretending no coding was present. -/
-structure Response where
-  version : Version
-  status : Nat
-  reason : Bytes
-  headers : List Field
-  content : Bytes
-  codings : Option (List TransferCoding)
-  trailers : List Field
-  deriving DecidableEq, Repr
+abbrev Version := Http1Spec.Version
+abbrev Authority := Http1Spec.Authority
+abbrev AbsUri := Http1Spec.AbsUri
+abbrev Target := Http1Spec.Target
+abbrev Field := Http1Spec.Field
+abbrev TransferCoding := Http1Spec.TransferCoding
+abbrev BodyKind := Http1Spec.BodyKind
+abbrev Request := Http1Spec.Request
+abbrev Response := Http1Spec.Response
 
 /-! ## Connection-relevant field semantics -/
 
-/-- RFC 9110 5.1, 7.6.1, 10.1.1: ASCII case-insensitive comparison. -/
-def lower (x : UInt8) : UInt8 := if 65 ≤ x && x ≤ 90 then x + 32 else x
-
-def ci (a b : Bytes) : Bool := a.map lower == b.map lower
+abbrev lower := Http1Spec.lowerByte
+abbrev ci := Http1Spec.ciEq
 
 /-- RFC 9110 5.2-5.3: all field lines, in order. -/
 def valuesOf (fs : List Field) (name : String) : List Bytes :=
@@ -1253,10 +1183,10 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.server = true → s.write = .ready → s.pending = e :: rest → e.error = some (reason, status) →
       Move cfg facts s .drive
         (let location := match reason with
-           | .redirect uri => [Field.mk (bytes "Location") uri]
+           | .redirect uri => [Http1Spec.Field.mk (bytes "Location") uri]
            | _ => []
          let date := match cfg.dateAt s.now with
-           | some utc => [Field.mk (bytes "Date") utc]
+           | some utc => [Http1Spec.Field.mk (bytes "Date") utc]
            | none => []
          let r : Response := {
            version := ⟨1, 1⟩, status, reason := []
