@@ -76,6 +76,7 @@ def u16Field (set : Seen → U16 → Seen) (rule : Seen → Option udp.Error)
   rule := rule
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := get
   put := put
 
@@ -133,6 +134,7 @@ theorem u16Field_laws (set : Seen → U16 → Seen) (rule : Seen → Option udp.
     cases e <;> simp [u16Field, intoError, core.convert.IntoFrom.into,
       error.Flaw.Insts.CoreConvertFromUintError.from, udp.Error.Insts.CoreConvertFromFlaw.from]
   cut := rfl
+  long := rfl
   short := fun h => by simp [u16Field, Role.covered] at h
   ends_full := fun h => by simp [u16Field, Role.covered] at h
   get_put := get_put
