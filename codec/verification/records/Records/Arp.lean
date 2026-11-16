@@ -93,39 +93,39 @@ def value (s : Seen) : arp.Packet :=
 /-! ## Each field's laws -/
 
 theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f) :
-    f.Laws error.Flaw.Cut := by
+    f.Laws Refusals.flaw := by
   have hl : ∀ {P : Type} (get : Parts → P) put, (∀ pt p, get (put pt p) = p) →
       (∀ pt, put pt (get pt) = pt) → (∀ pt p q, put (put pt p) q = put pt q) → Lens get put :=
     fun _ _ h1 h2 h3 => ⟨h1, h2, h3⟩
   rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
-  · exact u16_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact array_laws _ (by simp) _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact array_laws _ (by simp) _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact array_laws _ (by simp) _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact array_laws _ (by simp) _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact array_laws _ (by simp) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact array_laws _ (by simp) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact array_laws _ (by simp) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact array_laws _ (by simp) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
 
 /-! ## The code `layout!` wrote, place by place -/
 
 theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (R : layout.Record arp.Packet error.Flaw Seen Parts) (ending : Bool) (ha : R.at.val = i) :
-    (PacketFields).settle_field R ending = settleAt f R ending := by
+    (PacketFields).settle_field R ending = settleAt f Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, pt, o⟩ := R
   simp only at ha
   rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;>
     simp [arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
       hardware, protocol, hardwareLen, protocolLen, operation, senderMac, senderIp, targetMac,
-      targetIp, u16Field, u8Field, arrayField, lift, ha,
+      targetIp, u16Field, u8Field, arrayField, lift, ha, Role.boundary,
       at_place a 0#isize 0 (by simp) (by omega), at_place a 1#isize 1 (by simp) (by omega),
       at_place a 2#isize 2 (by simp) (by omega), at_place a 3#isize 3 (by simp) (by omega),
       at_place a 4#isize 4 (by simp) (by omega), at_place a 5#isize 5 (by simp) (by omega),
       at_place a 6#isize 6 (by simp) (by omega), at_place a 7#isize 7 (by simp) (by omega),
       at_place a 8#isize 8 (by simp) (by omega)] <;>
     apply congrArg (Std.bind _) <;> funext x <;> obtain ⟨r, p⟩ := x <;>
-    rcases r with (_ | v) | e <;> first | rfl | (simp; split <;> simp_all (config := {decide := true}) [UScalar.eq_equiv, uscalar_mk_val])
+    rcases r with (_ | v) | e <;> first | rfl | (simp; done) | (simp; split <;> simp_all (config := {decide := true}) [UScalar.eq_equiv, uscalar_mk_val])
 
 
 theorem full_at_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
@@ -206,12 +206,14 @@ theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some 
 
 /-- The packet's `Shape`: its field list and the code `layout!` wrote for it. -/
 theorem packet_shape :
-    Shape PacketWrites fields value error.Flaw.Cut error.Flaw.Long nothing where
+    Shape PacketWrites fields value Refusals.flaw nothing where
   fields := laws_eq
   nonempty := by simp [fields]
+  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl
   first_nothing := first_nothing
   done := ⟨9#usize, packet_done, rfl⟩
-  covered := packet_covered
+  covered := ⟨0#u64, packet_covered, covered_none (fun i f hf => by
+    rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl)⟩
   nothing := rfl
   parts := ⟨_, packet_parts, fun i f hf => by
     rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl⟩
@@ -272,7 +274,7 @@ set_option linter.unusedSimpArgs false in
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
 theorem reads_eq (l : Bytes) :
-    recordReads value error.Flaw.Cut error.Flaw.Long fields nothing l = packetReads l := by
+    recordReads value Refusals.flaw fields nothing l = packetReads l := by
   have hmax : 28 ≤ Usize.max := by scalar_tac
   have n0 := num_lt l 0 2
   have n2 := num_lt l 2 2
@@ -297,9 +299,9 @@ theorem reads_eq (l : Bytes) :
   simp only [recordReads, fields, packetReads, num]
   by_cases he : l = []
   · subst he
-    simp [readFields, hardware, u16Field, uintReads, capped, endWith]
+    simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, u16Field, uintReads, capped, endWith]
   by_cases h28 : 28 ≤ l.length
-  · simp [readFields, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
+  · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
       senderIp, targetMac, targetIp, u16Field, u8Field, arrayField, uintReads, arrayReads, after,
       capped, h28, show 2 ≤ l.length by omega, show 2 ≤ l.length - 2 by omega,
       show 1 ≤ l.length - 4 by omega, show 1 ≤ l.length - 5 by omega,
@@ -331,40 +333,40 @@ theorem reads_eq (l : Bytes) :
     have hn : ¬ 28 ≤ l.length := h28
     by_cases h2 : 2 ≤ l.length
     swap
-    · simp [readFields, hardware, u16Field, uintReads, capped, endWith, uintFlaw, he, hlen, h2]
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, u16Field, uintReads, capped, endWith, uintFlaw, he, hlen, h2]
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases r0 : beNat (l.take 2) = 1
     swap
-    · simp [readFields, hardware, u16Field, uintReads, capped, after, h2, hm, m0, r0,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, u16Field, uintReads, capped, after, h2, hm, m0, r0,
         e16 _ _ n0]
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases h4 : 4 ≤ l.length
     swap
-    · simp [readFields, hardware, protocol, u16Field, uintReads, capped, after, endWith, endRest,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, u16Field, uintReads, capped, after, endWith, endRest,
         uintFlaw, he, hlen, h2, h4, hm, m0, r0, e16 _ _ n0, show ¬ 2 ≤ l.length - 2 by omega,
         show ¬ l.length ≤ 2 → True from fun _ => trivial]
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases r1 : beNat ((l.drop 2).take 2) = 2048
     swap
-    · simp [readFields, hardware, protocol, u16Field, uintReads, capped, after, h2, h4, hm, m0,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, u16Field, uintReads, capped, after, h2, h4, hm, m0,
         m2, r0, r1, e16 _ _ n0, e16 _ _ n2, show 2 ≤ l.length - 2 by omega]
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases h5 : 5 ≤ l.length
     swap
-    · simp [readFields, hardware, protocol, hardwareLen, u16Field, u8Field, uintReads, capped,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, u16Field, u8Field, uintReads, capped,
         after, endWith, endRest, uintFlaw, he, hlen, h2, h4, h5, hm, m0, m2, r0, r1, e16 _ _ n0,
         e16 _ _ n2, show 2 ≤ l.length - 2 by omega, show ¬ 1 ≤ l.length - 4 by omega,
         show l.length ≤ 4 by omega]
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases r2 : beNat ((l.drop 4).take 1) = 6
     swap
-    · simp [readFields, hardware, protocol, hardwareLen, u16Field, u8Field, uintReads, capped,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, u16Field, u8Field, uintReads, capped,
         after, h2, h4, h5, hm, m0, m2, m4, r0, r1, r2, e16 _ _ n0, e16 _ _ n2, e8 _ _ n4,
         show 2 ≤ l.length - 2 by omega, show 1 ≤ l.length - 4 by omega]
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases h6 : 6 ≤ l.length
     swap
-    · simp [readFields, hardware, protocol, hardwareLen, protocolLen, u16Field, u8Field, uintReads,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, u16Field, u8Field, uintReads,
         capped, after, endWith, endRest, uintFlaw, he, hlen, h2, h4, h5, h6, hm, m0, m2, m4, r0,
         r1, r2, e16 _ _ n0, e16 _ _ n2, e8 _ _ n4, show 2 ≤ l.length - 2 by omega,
         show 1 ≤ l.length - 4 by omega, show ¬ 1 ≤ l.length - 5 by omega,
@@ -372,14 +374,14 @@ theorem reads_eq (l : Bytes) :
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases r3 : beNat ((l.drop 5).take 1) = 4
     swap
-    · simp [readFields, hardware, protocol, hardwareLen, protocolLen, u16Field, u8Field, uintReads,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, u16Field, u8Field, uintReads,
         capped, after, h2, h4, h5, h6, hm, m0, m2, m4, m5, r0, r1, r2, r3, e16 _ _ n0, e16 _ _ n2,
         e8 _ _ n4, e8 _ _ n5, show 2 ≤ l.length - 2 by omega, show 1 ≤ l.length - 4 by omega,
         show 1 ≤ l.length - 5 by omega]
       all_goals (try split_ifs) <;> first | rfl | omega | simp_all
     by_cases h8 : 8 ≤ l.length
     swap
-    · simp [readFields, hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field,
         uintReads, capped, after, endWith, endRest, uintFlaw, he, hlen, h2, h4, h5, h6, h8, hm, m0,
         m2, m4, m5, r0, r1, r2, r3, e16 _ _ n0, e16 _ _ n2, e8 _ _ n4, e8 _ _ n5,
         show 2 ≤ l.length - 2 by omega, show 1 ≤ l.length - 4 by omega,
@@ -387,7 +389,7 @@ theorem reads_eq (l : Bytes) :
       all_goals (by_cases h7 : l.length ≤ 6 <;> simp [h7, u1, u2048, u6, u4] <;> (try split_ifs) <;> first | rfl | omega)
     by_cases r4 : beNat ((l.drop 6).take 2) = 1 ∨ beNat ((l.drop 6).take 2) = 2
     swap
-    · simp [readFields, hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field,
         uintReads, capped, after, h2, h4, h5, h6, h8, hm, m0, m2, m4, m5, m6, r0, r1, r2, r3,
         e16 _ _ n0, e16 _ _ n2, e8 _ _ n4, e8 _ _ n5, e16 _ _ n6, show 2 ≤ l.length - 2 by omega,
         show 1 ≤ l.length - 4 by omega, show 1 ≤ l.length - 5 by omega,
@@ -397,7 +399,7 @@ theorem reads_eq (l : Bytes) :
     by_cases h14 : 14 ≤ l.length
     · by_cases h18 : 18 ≤ l.length
       · by_cases h24 : 24 ≤ l.length
-        · simp [readFields, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
+        · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
             senderIp, targetMac, targetIp, u16Field, u8Field, arrayField, uintReads, arrayReads,
             capped, after, endWith, endRest, he, hlen, h2, h4, h5, h6, h8, hn, m0, m2, m4, m5, m6,
             r0, r1, r2, r3, r4, hr4, e16 _ _ n0, e16 _ _ n2, e8 _ _ n4, e8 _ _ n5, e16 _ _ n6,
@@ -406,7 +408,7 @@ theorem reads_eq (l : Bytes) :
             show 6 ≤ l.length - 8 by omega, show 4 ≤ l.length - 14 by omega,
             show 6 ≤ l.length - 18 by omega, show ¬ 4 ≤ l.length - 24 by omega]
           all_goals (try split_ifs) <;> first | rfl | omega | simp_all
-        · simp [readFields, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
+        · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
             senderIp, targetMac, u16Field, u8Field, arrayField, uintReads, arrayReads,
             capped, after, endWith, endRest, he, hlen, h2, h4, h5, h6, h8, hn, m0, m2, m4, m5, m6,
             r0, r1, r2, r3, r4, hr4, e16 _ _ n0, e16 _ _ n2, e8 _ _ n4, e8 _ _ n5, e16 _ _ n6,
@@ -415,7 +417,7 @@ theorem reads_eq (l : Bytes) :
             show 6 ≤ l.length - 8 by omega, show 4 ≤ l.length - 14 by omega,
             show ¬ 6 ≤ l.length - 18 by omega]
           all_goals (try split_ifs) <;> first | rfl | omega | simp_all
-      · simp [readFields, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
+      · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
           senderIp, u16Field, u8Field, arrayField, uintReads, arrayReads,
           capped, after, endWith, endRest, he, hlen, h2, h4, h5, h6, h8, hn, m0, m2, m4, m5, m6,
           r0, r1, r2, r3, r4, hr4, e16 _ _ n0, e16 _ _ n2, e8 _ _ n4, e8 _ _ n5, e16 _ _ n6,
@@ -423,7 +425,7 @@ theorem reads_eq (l : Bytes) :
           show 1 ≤ l.length - 5 by omega, show 2 ≤ l.length - 6 by omega,
           show 6 ≤ l.length - 8 by omega, show ¬ 4 ≤ l.length - 14 by omega]
         all_goals (try split_ifs) <;> first | rfl | omega | simp_all
-    · simp [readFields, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
+    · simp [readFields_nil, readFields_plain, Field.settle_plain, Role.covered, hardware, protocol, hardwareLen, protocolLen, operation, senderMac,
         u16Field, u8Field, arrayField, uintReads, arrayReads,
         capped, after, endWith, endRest, he, hlen, h2, h4, h5, h6, h8, hn, m0, m2, m4, m5, m6,
         r0, r1, r2, r3, r4, hr4, e16 _ _ n0, e16 _ _ n2, e8 _ _ n4, e8 _ _ n5, e16 _ _ n6,
@@ -439,9 +441,9 @@ wanting more on shorter input. -/
 theorem packet_reads (s : layout.Record arp.Packet error.Flaw Seen Parts)
     (hs : (PacketLayout).parser = ok s) :
     (layoutParser PacketLayout).ReadsFrom s packetReads := by
-  have h := record_reads PacketWrites fields value error.Flaw.Cut error.Flaw.Long nothing
+  have h := record_reads PacketWrites fields value Refusals.flaw nothing
     packet_shape s hs
-  have he : recordReads value error.Flaw.Cut error.Flaw.Long fields nothing = packetReads :=
+  have he : recordReads value Refusals.flaw fields nothing = packetReads :=
     funext reads_eq
   rw [he] at h
   exact h

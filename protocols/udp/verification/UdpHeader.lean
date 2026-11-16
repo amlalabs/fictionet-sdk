@@ -52,6 +52,11 @@ abbrev Parts := udp.Header.CODEC.Parts
 def uintStart : parse.Uint parse.Be U16 2#usize :=
   { so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () }
 
+/-- The header's own refusals, each a `Flaw` in `Shape`. -/
+def refusals : Refusals udp.Error := ⟨.Shape .Cut, .Shape .Short, .Shape .Long, .Shape .Spare⟩
+
+@[simp] theorem refusals_cut : refusals.cut = .Shape .Cut := rfl
+
 /-- How a `u16 be` part's refusal becomes the header's: through `Flaw`. -/
 def intoError : parse.UintError → udp.Error
   | .Large => .Shape .Long
@@ -69,6 +74,8 @@ def u16Field (set : Seen → U16 → Seen) (rule : Seen → Option udp.Error)
   into := intoError
   set := set
   rule := rule
+  role := .plain
+  length := fun v => v.val
   get := get
   put := put
 
@@ -117,7 +124,7 @@ theorem u16Field_laws (set : Seen → U16 → Seen) (rule : Seen → Option udp.
     (put : Parts → parse.Uint parse.Be U16 2#usize → Parts)
     (get_put : ∀ pt p, get (put pt p) = p) (put_get : ∀ pt, put pt (get pt) = pt)
     (put_put : ∀ pt p q, put (put pt p) q = put pt q) :
-    (u16Field set rule get put).Laws (.Shape .Cut) where
+    (u16Field set rule get put).Laws refusals where
   reads := (u16_be_reads uintStart rfl).reads_from
   single := uint_single
   opens := ⟨.nothing, by simp [u16Field, uintReads]⟩
@@ -126,6 +133,8 @@ theorem u16Field_laws (set : Seen → U16 → Seen) (rule : Seen → Option udp.
     cases e <;> simp [u16Field, intoError, core.convert.IntoFrom.into,
       error.Flaw.Insts.CoreConvertFromUintError.from, udp.Error.Insts.CoreConvertFromFlaw.from]
   cut := rfl
+  short := fun h => by simp [u16Field, Role.covered] at h
+  ends_full := fun h => by simp [u16Field, Role.covered] at h
   get_put := get_put
   put_get := put_get
   put_put := put_put
@@ -157,7 +166,7 @@ theorem header_parts :
 
 theorem settle_source (R : layout.Record udp.Header udp.Error Seen Parts)
     (ending : Bool) (ha : R.at.val = 0) :
-    (HeaderFields).settle_field R ending = settleAt source R ending := by
+    (HeaderFields).settle_field R ending = settleAt source refusals R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1⟩, o⟩ := R
   simp only at ha
   simp [udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field, settleAt,
@@ -166,12 +175,12 @@ theorem settle_source (R : layout.Record udp.Header udp.Error Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved]
   | Err e => rfl
 
 theorem settle_destination (R : layout.Record udp.Header udp.Error Seen Parts)
     (ending : Bool) (ha : R.at.val = 1) :
-    (HeaderFields).settle_field R ending = settleAt destination R ending := by
+    (HeaderFields).settle_field R ending = settleAt destination refusals R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2⟩, o⟩ := R
   simp only at ha
   simp [udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field, settleAt,
@@ -180,12 +189,12 @@ theorem settle_destination (R : layout.Record udp.Header udp.Error Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved]
   | Err e => rfl
 
 theorem settle_length (R : layout.Record udp.Header udp.Error Seen Parts)
     (ending : Bool) (ha : R.at.val = 2) :
-    (HeaderFields).settle_field R ending = settleAt length R ending := by
+    (HeaderFields).settle_field R ending = settleAt length refusals R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2, p3⟩, o⟩ := R
   simp only at ha
   simp [udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field, settleAt,
@@ -197,12 +206,12 @@ theorem settle_length (R : layout.Record udp.Header udp.Error Seen Parts)
   | Ok o =>
     cases o with
     | none => rfl
-    | some v => by_cases h1 : 8 ≤ v.val <;> simp [h1]
+    | some v => by_cases h1 : 8 ≤ v.val <;> simp [h1, moved]
   | Err e => rfl
 
 theorem settle_checksum (R : layout.Record udp.Header udp.Error Seen Parts)
     (ending : Bool) (ha : R.at.val = 3) :
-    (HeaderFields).settle_field R ending = settleAt checksum R ending := by
+    (HeaderFields).settle_field R ending = settleAt checksum refusals R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2, p3, ⟨⟩⟩, o⟩ := R
   simp only at ha
   simp [udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field, settleAt,
@@ -211,7 +220,7 @@ theorem settle_checksum (R : layout.Record udp.Header udp.Error Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved]
   | Err e => rfl
 
 theorem full_at_eq (i : Nat) (f : Field udp.Error Seen Parts) (hf : fields[i]? = some f)
@@ -302,7 +311,7 @@ theorem later_eq (i : Nat) (f : Field udp.Error Seen Parts) (j : Nat)
 
 theorem settle_eq (i : Nat) (f : Field udp.Error Seen Parts) (hf : fields[i]? = some f)
     (R : layout.Record udp.Header udp.Error Seen Parts) (ending : Bool) (ha : R.at.val = i) :
-    (HeaderFields).settle_field R ending = settleAt f R ending := by
+    (HeaderFields).settle_field R ending = settleAt f refusals R ending := by
   rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
   · exact settle_source R ending ha
   · exact settle_destination R ending ha
@@ -310,7 +319,7 @@ theorem settle_eq (i : Nat) (f : Field udp.Error Seen Parts) (hf : fields[i]? = 
   · exact settle_checksum R ending ha
 
 theorem laws_eq (i : Nat) (f : Field udp.Error Seen Parts) (hf : fields[i]? = some f) :
-    f.Laws (.Shape .Cut) := by
+    f.Laws refusals := by
   rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
   all_goals exact u16Field_laws _ _ _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl)
 
@@ -332,12 +341,14 @@ theorem first_nothing (f : Field udp.Error Seen Parts) (hf : fields[0]? = some f
 
 /-- The header's `Shape`: its field list and the code `layout!` wrote for it. -/
 theorem header_shape :
-    Shape HeaderWrites fields value (.Shape .Cut) (.Shape .Long) nothing where
+    Shape HeaderWrites fields value refusals nothing where
   fields := laws_eq
   nonempty := by simp [fields]
+  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl
   first_nothing := first_nothing
   done := ⟨4#usize, header_done, rfl⟩
-  covered := header_covered
+  covered := ⟨0#u64, header_covered, covered_none (fun i f hf => by
+    rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl)⟩
   nothing := rfl
   parts := ⟨_, header_parts, fun i f hf => by
     rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl⟩
@@ -383,7 +394,7 @@ theorem field16_val (l : Bytes) (k : Nat) (h : k + 2 ≤ l.length) :
   rw [field16, uintOf_val]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
 
 theorem reads_eq (l : Bytes) :
-    recordReads value (.Shape .Cut) (.Shape .Long) fields nothing l = headerReads l := by
+    recordReads value refusals fields nothing l = headerReads l := by
   have hmax := max_ge
   by_cases h2 : 2 ≤ l.length
   · have b0 := beNat2 l 0 (by omega)
@@ -395,39 +406,39 @@ theorem reads_eq (l : Bytes) :
       · have b4 := beNat2 l 4 (by omega)
         have m4 : beNat ((l.drop 4).take 2) % 65536 = beNat ((l.drop 4).take 2) := by omega
         by_cases hr : beNat ((l.drop 4).take 2) < 8
-        · simp [recordReads, fields, readFields, source, destination, length, checksum, u16Field,
+        · simp [recordReads, fields, readFields_plain, source, destination, length, checksum, u16Field,
             uintReads, h2, show 2 ≤ l.length - 2 by omega, show 2 ≤ l.length - 4 by omega,
             headerReads, h6, hr, after, capped, b0, b2, b4, List.drop_drop, uintOf_val, m4,
             show ¬ 8 ≤ beNat ((l.drop 4).take 2) by omega, show 6 ≤ Usize.max by omega]
         · by_cases h8 : 8 ≤ l.length
           · have b6 := beNat2 l 6 (by omega)
             have m6 : beNat ((l.drop 6).take 2) % 65536 = beNat ((l.drop 6).take 2) := by omega
-            simp [recordReads, fields, readFields, source, destination, length, checksum,
+            simp [recordReads, fields, readFields_nil, readFields_plain, source, destination, length, checksum,
               u16Field, uintReads, h2, show 2 ≤ l.length - 2 by omega,
               show 2 ≤ l.length - 4 by omega, show 2 ≤ l.length - 6 by omega,
               headerReads, h6, hr, h8, after, capped, b0, b2, b4, b6, List.drop_drop, uintOf_val,
               m4, show 8 ≤ beNat ((l.drop 4).take 2) by omega,
               show 8 ≤ Usize.max by omega, headerValue, field16, value]
-          · simp [recordReads, fields, readFields, source, destination, length, checksum,
+          · simp [recordReads, fields, readFields_plain, source, destination, length, checksum,
               u16Field, uintReads, h2, show 2 ≤ l.length - 2 by omega,
               show 2 ≤ l.length - 4 by omega, show ¬ 2 ≤ l.length - 6 by omega,
               headerReads, h6, hr, h8, after, capped, b0, b2, b4, List.drop_drop, uintOf_val,
               m4, show 8 ≤ beNat ((l.drop 4).take 2) by omega, endWith, endRest, hne,
               show l.length ≤ Usize.max by omega]
             by_cases hk : l.length ≤ 6 <;> simp [hk, intoError]
-      · simp [recordReads, fields, readFields, source, destination, length, checksum,
+      · simp [recordReads, fields, readFields_plain, source, destination, length, checksum,
           u16Field, uintReads, h2, show 2 ≤ l.length - 2 by omega,
           show ¬ 2 ≤ l.length - 4 by omega, headerReads, h6, show ¬ 8 ≤ l.length by omega,
           after, capped, b0, b2, List.drop_drop, endWith, endRest, hne,
           show l.length ≤ Usize.max by omega]
         by_cases hk : l.length ≤ 4 <;> simp [hk, intoError]
-    · simp [recordReads, fields, readFields, source, destination, length, checksum,
+    · simp [recordReads, fields, readFields_plain, source, destination, length, checksum,
         u16Field, uintReads, h2, show ¬ 2 ≤ l.length - 2 by omega, headerReads,
         show ¬ 6 ≤ l.length by omega, show ¬ 8 ≤ l.length by omega,
         after, capped, b0, endWith, endRest, hne,
         show l.length ≤ Usize.max by omega]
       by_cases hk : l.length ≤ 2 <;> simp [hk, intoError]
-  · simp [recordReads, fields, readFields, source, u16Field, uintReads, h2, headerReads,
+  · simp [recordReads, fields, readFields_plain, source, u16Field, uintReads, h2, headerReads,
       show ¬ 6 ≤ l.length by omega, show ¬ 8 ≤ l.length by omega, capped, endWith, endRest,
       show l.length ≤ Usize.max by omega]
     by_cases hl : l = [] <;> simp [hl, intoError]
@@ -439,9 +450,9 @@ more on shorter input. -/
 theorem header_reads (s : layout.Record udp.Header udp.Error Seen Parts)
     (hs : (HeaderLayout).parser = ok s) :
     (layoutParser HeaderLayout).ReadsFrom s headerReads := by
-  have h := record_reads HeaderWrites fields value (.Shape .Cut) (.Shape .Long) nothing
+  have h := record_reads HeaderWrites fields value refusals nothing
     header_shape s hs
-  have he : recordReads value (.Shape .Cut) (.Shape .Long) fields nothing = headerReads :=
+  have he : recordReads value refusals fields nothing = headerReads :=
     funext reads_eq
   rw [he] at h
   exact h
