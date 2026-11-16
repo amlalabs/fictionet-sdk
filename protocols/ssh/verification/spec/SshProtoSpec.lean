@@ -1,3 +1,114 @@
+module
+@[expose] public section
+
+/-!
+## Mandatory requirements
+
+The table covers RFC 4251 sections 5-7 and the endpoint requirements of
+RFCs 4253, 4252 and 4254 in the scope below. Names are in namespace `Ssh`.
+Sender duties and receiver duties are distinct. State rules remain here
+until a separate move proves equivalence with the engine specification.
+Registration procedures and domain ownership are administrative duties, not
+endpoint predicates; the existing scope discussion below excludes them.
+
+| RFC section | Mandatory requirement | Existing definition |
+| --- | --- | --- |
+| 4251 5 | Interpret every nonzero boolean as true; emit only zero or one | `pBool`, `encBool` |
+| 4251 5 | Prefix a positive mpint with zero when its sign bit would be set | `mpintBytes`, `mpintMinimal`, `MpintRep` |
+| 4251 5 | Omit unnecessary leading zero and all-one bytes; represent zero with no data | `mpintMinimal`, `pMpint`, `encMpint` |
+| 4251 5 | Name-list elements are nonempty US-ASCII names without commas | `validListName`, `splitNameList`, `pNameList` |
+| 4251 5 | No terminating null in a list or its individual names | `validListName`, `splitNameList` |
+| 4251 6 | Support required algorithms, independently of connection policy | `CapabilitiesOk` |
+| 4251 6 | Algorithm and method names are nonempty printable US-ASCII, at most 64 bytes, case sensitive | `validAlgName`, `chooseFirst`, `chooseKex` |
+| 4251 6 | Registered names have no at-sign, comma, whitespace, control or DEL | `validAlgName` |
+| 4251 6 | Private names have exactly one at-sign, valid FQDN suffix, no comma, whitespace, control or DEL, at most 64 bytes | `validAlgName`, `validFqdn` |
+| 4253 4.2 | Both parties send the identification in the prescribed form | `GreetingSendValid`, `ConnOk` |
+| 4253 4.2 | Version is 2.0; separate optional comments with space; terminate with CR LF | `Ident.SendValid`, `identBody`, `identLine` |
+| 4253 4.2 | Do not send null; version and software are printable US-ASCII excluding whitespace and minus | `Ident.SendValid`, `versionChar` |
+| 4253 4.2 | Server preamble lines do not begin SSH-; clients can process them | `ServerGreetingSendValid`, `recvServerIdent`, `PeerIdentOk` |
+| 4253 5.1 | Clients recognize 1.99 as 2.0; compatibility servers send no preceding lines | `clientAccepts`, `ServerGreetingSendValid` |
+| 4253 6 | Initial compression and MAC are none | `EpochState.initial`, `epochAt` |
+| 4253 6 | Send at least four padding bytes | `SendPacket` |
+| 4253 6 | Enforce alignment to the larger of cipher block size and eight, including stream ciphers | `Framing.align`, `SendPacket`, `RecvPacketForm` |
+| 4253 6.1 | Process uncompressed payloads through 32768 bytes and total packets through 35000 bytes | `RecvLimits`, `RecvDirectionComplete`, `ConnOk` |
+| 4253 6.2 | Compression state and algorithm selection are independent in each direction | `negotiate`, `dirAlgNames`, `DirectionWire`, `CompressOk` |
+| 4253 6.2 | Support none compression | `CapabilitiesOk` |
+| 4253 6.3 | Encrypt packet length, padding length, payload and padding | `unencryptedPacket`, `DirectionWire`, `CipherAlg.cipher` |
+| 4253 6.3 | Cipher states and algorithm selection are independent in each direction | `negotiate`, `dirAlgNames`, `DirectionWire` |
+| 4253 6.3 | Support three-key 3des-cbc and use outer CBC chaining with one IV | `CapabilitiesOk`, `des3Enc`, `CipherAlg.cipher` |
+| 4253 6.4 | Initial MAC length is zero | `EpochState.initial`, `MacAlg.len` |
+| 4253 6.4 | MAC states and selection are independent in each direction | `negotiate`, `dirAlgNames`, `DirectionWire` |
+| 4253 6.4 | Send MAC unencrypted at packet end | `DirectionWire`, `wireOf` |
+| 4253 6.4 | Support hmac-sha1 | `CapabilitiesOk` |
+| 4253 6.5, 8.1, 8.2 | Support both group1-sha1 and group14-sha1 | `CapabilitiesOk` |
+| 4253 6.6 | Support ssh-dss; key type is explicitly known | `CapabilitiesOk`, `PublicKeyBlobOk`, `SignatureVerifies` |
+| 4253 6.6 | Default signature identifier is the public-key format identifier | `signatureFormatMatches`, `SignatureVerifies` |
+| 4253 7 | Process a correct optimistic guess as the first exchange packet | `PeerGuessOk`, `OwnGuessOk`, `HandlingOk` |
+| 4253 7 | Ignore a wrong optimistic packet and send the correct initial packet | `PeerGuessOk`, `OwnGuessOk`, `MustNotProcess`, `dhInitObligation`, `dhReplyObligation` |
+| 4253 7.1 | Algorithm lists contain at least one valid name, ordered from most to least preferred with the guess first | `KexInit.SendValid`, `chooseKex`, `chooseHostKey`, `chooseFirst`, `GuessPacketOk` |
+| 4253 7.1 | Sender generates a random cookie | `RandomnessOk` |
+| 4253 7.1 | Use the common preferred key exchange, otherwise the first client candidate meeting host-key constraints | `kexCandidate`, `chooseKex`, `negotiate` |
+| 4253 7.1 | Disconnect if no suitable key exchange or host key exists | `NegotiationFailOk`, `negotiationObligation` |
+| 4253 7.1 | Determine host-key capabilities from its algorithm name and select the first suitable client choice | `AlgCaps`, `chooseHostKey`, `negotiate` |
+| 4253 7.1 | For each direction choose first common client cipher, MAC and compression; disconnect if any absent | `chooseFirst`, `negotiate`, `NegotiationFailOk`, `negotiationObligation` |
+| 4253 7.1 | first_kex_packet_follows exactly indicates an optimistic packet | `OwnGuessOk`, `PeerGuessOk`, `guessedPacketObligation` |
+| 4253 7.1 | Silently discard the next packet on a wrong guess, otherwise continue with it | `wrongGuessAt`, `PeerGuessOk`, `HandlingOk` |
+| 4253 7.1 | Between own KEXINIT and NEWKEYS send only allowed transport, negotiation and method messages | `KexWindowOk` |
+| 4253 7.1 | No SERVICE_REQUEST, SERVICE_ACCEPT or additional KEXINIT inside that interval | `kexAllowed`, `kexWindowOk` |
+| 4253 7.1 | During rekey, process in-flight messages before peer KEXINIT | `peerInKexWindow`, `HandlingOk`, `RecvMatches` |
+| 4253 7.2 | Derive keys with the exchange hash algorithm and the prescribed K, H, letters and session identifier | `kexHashOf`, `deriveKey`, `dirLetters`, `epochFromKex` |
+| 4253 7.2 | Take key bytes from the start of hash output and extend when necessary | `deriveKey`, `extendKey` |
+| 4253 7.3 | After sending NEWKEYS use new send keys; after receiving it use new receive keys | `epochIdxExcept`, `epochAt`, `DirectionWire` |
+| 4253 8 | Neither send nor accept e or f outside 1 through p-1 | `dhValueOk`, `DhExchangeOk`, `DhValueBad`, `MustNotProcess` |
+| 4253 8 | Sign H rather than its unhashed input | `ServerKexdhReplyOk`, `ClientAcceptsReply`, `exchangeHash` |
+| 4253 9 | Respond to a new peer KEXINIT; do not change client/server roles | `KexOrderOk`, `kexinitObligation`, `Conn.side` |
+| 4253 10 | Disconnect on service rejection; accept a supported permitted service with SERVICE_ACCEPT | `ServiceTraceOk`, `serviceObligation` |
+| 4253 11.1 | Understand DISCONNECT, stop sending/receiving after sending it and accepting data after receiving it | `DisconnectRule`, `RecvStopped`, `HandlingOk` |
+| 4253 11.2 | Understand and ignore IGNORE after identification | `decodeMsg`, `Ignorable`, `MustNotProcess`, `HandlingOk` |
+| 4253 11.3 | Understand DEBUG | `decodeMsg`, `Ignorable`, `HandlingOk` |
+| 4253 11.4 | Reply to every unrecognized message with UNIMPLEMENTED in receipt order and otherwise ignore it | `UnimplementedTraceOk`, `unimplementedObligation`, `MustNotProcess` |
+| 4252 4, 5.2 | Do not list none as supported; accept it exactly when no authentication is needed, otherwise fail | `Msg.SendValid`, `MethodReplyAllowed`, `AuthStepsOk`, `authObligation` |
+| 4252 5 | All authentication requests use the defined format | `encodeMsg`, `decodeMsg` |
+| 4252 5 | Check user/service every request; flush prior authentication state on changes or disconnect | `ServerAuthStep`, `AuthStepsOk` |
+| 4252 5 | Never accept nonexistent services or users | `MethodReplyAllowed`, `ServerAuthStep` |
+| 4252 5 | A new authentication request abandons a previous continuing attempt | `ServerAuthStep`, `AuthStepsOk`, `ServerAuthTraceOk` |
+| 4252 5.1 | Rejected authentication returns FAILURE; acceptance returns SUCCESS | `MethodReplyAllowed`, `ServerAuthTraceOk`, `authObligation` |
+| 4252 5.1 | Partial success is true exactly when the attempted method succeeded | `MethodReplyAllowed`, `isFailure` |
+| 4252 5.1 | Fully process and acknowledge failed requests before processing the next | `ServerAuthTraceOk` |
+| 4252 5.1 | Client waits for an earlier reply before a subsequent request; no FAILURE for an aborted method | `ClientAuthTraceOk`, `ServerAuthTraceOk` |
+| 4252 5.1 | Send SUCCESS only once; pass subsequent service messages to the service | `AuthStepsOk`, `ServerAuthTraceOk`, `ServerAuthGateOk`, `HandlingOk` |
+| 4252 6 | Disconnect on messages numbered 80 or higher before authentication completes | `ServerAuthGateOk`, `authGateObligation` |
+| 4252 7 | Every implementation supports publickey | `CapabilitiesOk` |
+| 4252 7 | Check key authorization and signature; succeed exactly when both pass | `MethodReplyAllowed`, `AuthSigVerifies` |
+| 4252 7 | Reject unsupported public-key algorithms; answer probes with FAILURE or matching PK_OK | `MethodReplyAllowed` |
+| 4252 7 | Signed requests return SUCCESS if complete, otherwise FAILURE with the correct partial flag | `MethodReplyAllowed`, `ServerAuthTraceOk`, `authObligation` |
+| 4252 8 | Client converts passwords to UTF-8; server converts to local password encoding | `AuthMethod.SendValid`, `AuthPolicy.passwordCorrect` |
+| 4252 8 | Never authenticate using an expired password | `MethodReplyAllowed` |
+| 4252 9 | Verify host-key ownership, claimed user's login permission and the signature | `AuthPolicy.hostbasedAuthorized`, `MethodReplyAllowed`, `AuthSigVerifies` |
+| 4254 4 | Respond appropriately to global requests | `GlobalRepliesTraceOk`, `globalObligation` |
+| 4254 4 | Global replies follow request order; channel replies follow order within each channel | `GlobalRepliesTraceOk`, `ChanRepliesTraceOk`, `chanRequestObligation` |
+| 4254 5.1 | Reject an unknown channel type with reason three when sending a reason | `OpenReplyOk`, `OpenRepliesTraceOk` |
+| 4254 5.2 | Support windows through 2^32-1; never increase above it | `ChanSendOk` |
+| 4254 5.2 | Receive transport limit is at least 32768 payload bytes | `RecvLimits` |
+| 4254 5.2 | Advertised channel maximum fits the receive transport, and generated data fits the send transport | `MaxPacketAdvertOk`, `MaxPacketAdvertTraceOk`, `SendDirectionOk` |
+| 4254 5.3 | On CLOSE return CLOSE unless already sent | `ChanSendOk`, `closeObligation` |
+| 4254 6.2 | Ignore zero terminal dimensions | `terminalDimension`, `TerminalTraceOk` |
+| 4254 6.3.1 | X11 authentication cookie is hexadecimal | `ChanReq.SendValid` |
+| 4254 6.3.2 | Reject X11 opens unless forwarding was requested | `OpenReplyOk`, `OpenRepliesTraceOk` |
+| 4254 6.5 | Prevent unauthorized command execution | `ChannelOutcomesOk`, `ProgramOutcomesOk` |
+| 4254 7.2 | Reject forwarded-tcpip opens without a previous forwarding request for that port | `OpenReplyOk`, `OpenRepliesTraceOk` |
+
+The name-list order is the sender's declared preference; no external ranking
+is assumed. Both assigned DH methods use explicit server authentication;
+RFC 4253 sections 7 and 10's client wait after implicit authentication is a
+companion-method duty outside the defined wire epochs. `AuthPolicy.passwordCorrect`
+and `hostbasedAuthorized` are policy boundaries, not proofs about the external
+account store or its encoding conversion. RFC 4251 section 7
+contains allocation ranges but no additional endpoint MUST. RFC 4254 section 8
+contains terminal-mode format rules, checked by `decodeModes` and
+`ModesSendValid`, but no uppercase MUST or MUST NOT.
+-/
+
 /-
 # SSH protocol specification (RFC 4251 §5-7, RFC 4253, RFC 4252, RFC 4254)
 
@@ -4483,5 +4594,112 @@ def PartyLive (side : Side) (Pr : Prims) (A : AuthPolicy) (T : Party) : Prop :=
   Obliged T (serviceObligation side) ∧ Obliged T (authObligation side Pr A) ∧
   Obliged T globalObligation ∧ Obliged T openObligation ∧
   Obliged T chanRequestObligation ∧ Obliged T closeObligation ∧ Obliged T exitStatusObligation
+
+/-! ## RFC examples and rejection checks
+
+These checks use the literal complete encodings in RFC 4251 section 5,
+including each length prefix. The earlier checks also retain the RFC 4253
+section 4.2 identification and RFC 4251 section 6 naming examples.
+-/
+
+example : pU32 [0x29, 0xb7, 0xf4, 0xaa] = .ok (699921578, []) := by rfl
+example : encStr (nm "testing") = [0, 0, 0, 7, 116, 101, 115, 116, 105, 110, 103] ∧
+    pStr [0, 0, 0, 7, 116, 101, 115, 116, 105, 110, 103] = .ok (nm "testing", []) := ⟨by decide, rfl⟩
+example : encMpint 0 = [0, 0, 0, 0] ∧
+    pMpint [0, 0, 0, 0] = .ok (0, []) := ⟨by decide, rfl⟩
+example : encMpint 0x9a378f9b2e332a7 =
+      [0, 0, 0, 8, 0x09, 0xa3, 0x78, 0xf9, 0xb2, 0xe3, 0x32, 0xa7] ∧
+    pMpint [0, 0, 0, 8, 0x09, 0xa3, 0x78, 0xf9, 0xb2, 0xe3, 0x32, 0xa7] =
+      .ok (0x9a378f9b2e332a7, []) := ⟨by decide, rfl⟩
+example : encMpint 0x80 = [0, 0, 0, 2, 0, 0x80] ∧
+    pMpint [0, 0, 0, 2, 0, 0x80] = .ok (0x80, []) := ⟨by decide, rfl⟩
+example : encMpint (-0x1234) = [0, 0, 0, 2, 0xed, 0xcc] ∧
+    pMpint [0, 0, 0, 2, 0xed, 0xcc] = .ok (-0x1234, []) := ⟨by decide, rfl⟩
+example : encMpint (-0xdeadbeef) = [0, 0, 0, 5, 0xff, 0x21, 0x52, 0x41, 0x11] ∧
+    pMpint [0, 0, 0, 5, 0xff, 0x21, 0x52, 0x41, 0x11] = .ok (-0xdeadbeef, []) := ⟨by decide, rfl⟩
+example : encNameList [] = [0, 0, 0, 0] ∧
+    pNameList [0, 0, 0, 0] = .ok ([], []) := ⟨by decide, rfl⟩
+example : encNameList [nm "zlib"] = [0, 0, 0, 4, 0x7a, 0x6c, 0x69, 0x62] ∧
+    pNameList [0, 0, 0, 4, 0x7a, 0x6c, 0x69, 0x62] = .ok ([nm "zlib"], []) := ⟨by decide, rfl⟩
+example : encNameList [nm "zlib", nm "none"] =
+      [0, 0, 0, 9, 0x7a, 0x6c, 0x69, 0x62, 0x2c, 0x6e, 0x6f, 0x6e, 0x65] ∧
+    pNameList [0, 0, 0, 9, 0x7a, 0x6c, 0x69, 0x62, 0x2c, 0x6e, 0x6f, 0x6e, 0x65] =
+      .ok ([nm "zlib", nm "none"], []) := ⟨by decide, rfl⟩
+
+/-- RFCs 4252, 4253 and 4254 section 3 use foo and bar as channel-data examples.
+The recipient value here is a fixture; the RFC supplies no channel number. -/
+example : encodeMsg (.channelData 7 (nm "foo")) =
+      [94, 0, 0, 0, 7, 0, 0, 0, 3, 102, 111, 111] ∧
+    decodeMsg { kex := none, auth := .other } [94, 0, 0, 0, 7, 0, 0, 0, 3, 102, 111, 111] =
+      .ok (.channelData 7 (nm "foo")) ∧
+    encodeMsg (.channelData 7 (nm "bar")) =
+      [94, 0, 0, 0, 7, 0, 0, 0, 3, 98, 97, 114] ∧
+    decodeMsg { kex := none, auth := .other } [94, 0, 0, 0, 7, 0, 0, 0, 3, 98, 97, 114] =
+      .ok (.channelData 7 (nm "bar")) := ⟨by decide, rfl, by decide, rfl⟩
+
+/-- Truncated fields, redundant mpint signs, empty/non-ASCII/null-terminated
+list names, trailing fixed-message bytes and empty payloads are rejected. -/
+example : pStr [0, 0, 0, 2, 65] = .error .truncated ∧
+    pMpint [0, 0, 0, 1, 0] = .error .mpintNotMinimal ∧
+    pMpint [0, 0, 0, 2, 0, 0x7f] = .error .mpintNotMinimal ∧
+    pMpint [0, 0, 0, 2, 0xff, 0x80] = .error .mpintNotMinimal ∧
+    pNameList [0, 0, 0, 2, 97, 44] = .error .badNameList ∧
+    pNameList [0, 0, 0, 1, 128] = .error .badNameList ∧
+    pNameList [0, 0, 0, 2, 97, 0] = .error .badNameList ∧
+    decodeMsg { kex := none, auth := .other } [21, 0] = .error .trailing ∧
+    decodeMsg { kex := none, auth := .other } [] = .error .emptyPayload :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example : pBool [0] = .ok (false, []) ∧ pBool [255] = .ok (true, []) := ⟨rfl, rfl⟩
+
+/-- RFC 4251 section 6 also illustrates these registered spellings; this
+checks their syntax, not the administrative fact of registration. -/
+example : validAlgName (nm "sha-1") = true ∧ validAlgName (nm "hmac-sha1") = true ∧
+    validAlgName (nm "zlib") = true := by decide
+
+/-- RFC 4254 section 5.1's private channel example permits a private failure
+code, while an unknown type still requires the unknown-channel reason. -/
+example : OpenReplyOk (fun _ => true) ⟨false, []⟩ 7
+      (.other (nm "example_session@example.com") [])
+      (.channelOpenFailure 7 0xFE000001 [] []) := by unfold OpenReplyOk; decide
+example : ¬ OpenReplyOk (fun _ => false) ⟨false, []⟩ 7
+      (.other (nm "example_session@example.com") [])
+      (.channelOpenFailure 7 0xFE000001 [] []) := by unfold OpenReplyOk; decide
+
+namespace RfcExamples
+
+/-- RFC 4254 section 4: a forwarding refusal follows its request. -/
+private def forwardingRun : Trace :=
+  [.recv 0 (.globalRequest true (.tcpipForward (nm "localhost") 8080)) .processed,
+   .send .requestFailure]
+
+/-- Reversing the same events sends an unsolicited reply. -/
+private def prematureReplyRun : Trace := forwardingRun.reverse
+
+example : GlobalRepliesTraceOk (fun _ => false) forwardingRun := by
+  intro n hn
+  rcases n with _ | n
+  · simp [GlobalRepliesOk, processedMsgs, sentMsgs, wantReplyGlobals, globalReplies]
+  rcases n with _ | n
+  · simp [forwardingRun, GlobalRepliesOk, processedMsgs, sentMsgs, wantReplyGlobals, globalReplies]
+  rcases n with _ | n
+  · simp [forwardingRun, GlobalRepliesOk, processedMsgs, sentMsgs, wantReplyGlobals, globalReplies]
+    intro i r m hr hm
+    cases i with
+    | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hr hm
+        subst r
+        subst m
+        trivial
+    | succ i => simp at hr
+  · simp [forwardingRun] at hn
+
+example : ¬ GlobalRepliesTraceOk (fun _ => false) prematureReplyRun := by
+  intro h
+  have first := h 1 (by decide)
+  simp [prematureReplyRun, forwardingRun, GlobalRepliesOk, processedMsgs,
+    sentMsgs, wantReplyGlobals, globalReplies] at first
+
+end RfcExamples
 
 end Ssh
