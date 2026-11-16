@@ -312,7 +312,10 @@ enum Block {
         end_stream: bool,
         priority: Option<Priority>,
     },
-    Promise { stream: u32, promised: u32 },
+    Promise {
+        stream: u32,
+        promised: u32,
+    },
 }
 
 impl Block {
