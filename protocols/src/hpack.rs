@@ -5,10 +5,11 @@
 use crate::prefix_int::{Integer, PutInteger};
 use crate::{huffman, prefix_int};
 use fictionet_codec::emit::PutBytes;
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name as FieldName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 pub const ENTRY_OVERHEAD: usize = 32;
 pub const STATIC_TABLE: [(&str, &str); 61] = [
@@ -163,7 +164,7 @@ impl LiteralParser {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.position = match self.position.checked_add(1) {
             Some(position) => position,
             None => return Err(Error::TooLong),
@@ -174,8 +175,7 @@ impl LiteralParser {
         }
         match self.state {
             TextState::Length => {
-                self.length
-                    .step(Time(0), &mut FromIter(Some(byte).into_iter()));
+                self.length.byte(byte);
                 if let Some(length) = self.length.next() {
                     self.left = length?.found();
                     self.start = self.position;
@@ -188,17 +188,10 @@ impl LiteralParser {
             }
             TextState::Body => {
                 if self.coded {
-                    let mut source = FromIter(Some(byte).into_iter());
-                    let mut draining = true;
-                    let mut result = Ok(());
-                    while draining {
-                        draining = self.decode.step(Time(0), &mut source).is_some();
-                        if draining && matches!(self.decode.next(), Some(Err(_))) {
-                            result = Err(Error::Huffman);
-                            draining = false;
-                        }
+                    self.decode.byte(byte);
+                    while let Some(found) = self.decode.next() {
+                        found.map_err(|_| Error::Huffman)?;
                     }
-                    result?;
                 }
                 self.left = match self.left.checked_sub(1) {
                     Some(left) => left,
@@ -228,23 +221,49 @@ impl Default for LiteralParser {
         Self::new()
     }
 }
+impl Bytewise for LiteralParser {
+    fn full(&self) -> bool {
+        self.state == TextState::Given || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        if let Err(error) = self.advance_byte(byte) {
+            self.state = TextState::Given;
+            self.out = Some(Err(error));
+        }
+        if self.out.is_some() {
+            return;
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.state != TextState::Body || self.coded {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.left) else {
+            return 0;
+        };
+        let count = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.position));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.position = self.position.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped as u64);
+        self.byte(*last);
+        count
+    }
+}
 impl SM<u8> for LiteralParser {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.state == TextState::Given {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.state = TextState::Given;
-                self.out = Some(Err(error));
-            }
-            if self.out.is_some() {
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Literal>, Error>> for LiteralParser {
@@ -407,7 +426,7 @@ impl Representations {
         self.state = State::Start;
         self.out = Some(Ok(Fed::More(value)));
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.position = match self.position.checked_add(1) {
             Some(position) => position,
             None => return Err(Error::TooLong),
@@ -438,8 +457,7 @@ impl Representations {
             self.state = State::Index;
         }
         if self.state == State::Index {
-            self.number
-                .step(Time(0), &mut FromIter(Some(byte).into_iter()));
+            self.number.byte(byte);
             if let Some(number) = self.number.next() {
                 let number = number?.found();
                 match self.kind {
@@ -459,8 +477,7 @@ impl Representations {
                 }
             }
         } else if matches!(self.state, State::Name | State::Value) {
-            self.strings
-                .step(Time(0), &mut FromIter(Some(byte).into_iter()));
+            self.strings.byte(byte);
             if let Some(literal) = self.strings.next() {
                 let mut literal = literal?.found();
                 literal.value = match literal.value.shifted(self.string_start) {
@@ -491,23 +508,44 @@ impl Default for Representations {
         Self::new()
     }
 }
+impl Bytewise for Representations {
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || !matches!(self.state, State::Name | State::Value) || self.strings.coded {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.strings.left.saturating_sub(1)) else {
+            return 0;
+        };
+        let available = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.position));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.strings.run(bytes);
+        self.position = self.position.saturating_add(count);
+        count
+    }
+
+    fn full(&self) -> bool {
+        (self.state == State::Given || self.out.is_some()) || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        if let Err(error) = self.advance_byte(byte) {
+            self.state = State::Given;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for Representations {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.state == State::Given || self.out.is_some() {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.state = State::Given;
-                self.out = Some(Err(error));
-            }
-            if self.out.is_some() {
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Representation>, Error>> for Representations {

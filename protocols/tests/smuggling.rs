@@ -10,14 +10,20 @@ fn ends(bytes: &[u8], cut: usize) -> Result<Vec<usize>, Error> {
     let (before, after) = bytes.split_at(cut);
     for bytes in [before, after] {
         let mut source = Piece::new(bytes);
-        while reader.step(Time(0), &mut source).is_some() {
-            if let Some(event) = reader.next() {
+        loop {
+            let progress = reader.step(Time(0), &mut source).is_some();
+            let mut emitted = false;
+            while let Some(event) = reader.next() {
+                emitted = true;
                 if matches!(event?, Fed::Last(Event::End)) {
                     ends.push(
                         offset.saturating_add(bytes.len().saturating_sub(source.as_ref().len())),
                     );
                     reader.reset();
                 }
+            }
+            if !progress && !emitted {
+                break;
             }
         }
         offset = offset.saturating_add(bytes.len());

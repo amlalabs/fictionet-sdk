@@ -14,3 +14,5 @@ lean_lib FictionetProtocols where
 @[default_target] lean_lib Proofs
 
 @[default_target] lean_lib LayoutProofs
+
+@[default_target] lean_lib Driver
