@@ -10,7 +10,7 @@ hold, for the types whose repertoire is a table of X.680 itself or ISO/IEC
 for the ISO/IEC 10646 types its code position.
 
 Clause numbers are those of X.680 (02/2021), which refers to ISO/IEC
-10646:2003 (its clause 2.2, and the NOTE of clause 1: the Recommendation
+10646:2003 (its clause 2.2, and the NOTE of clause 2: the Recommendation
 "is based on ISO/IEC 10646:2003" and "cannot be applied using later versions").
 
 ## Allocated positions
@@ -86,8 +86,9 @@ positions D800 to DFFF (ISO/IEC 10646:2003 clause 9.1 and Annex C: the
 positions UTF-16 can reach; RFC 3629 3). -/
 def IsScalar (c : Nat) : Prop := c ≤ 0x10FFFF ∧ ¬ (0xD800 ≤ c ∧ c ≤ 0xDFFF)
 
-/-- The positions ISO/IEC 10646:2003 clause 8 reserves for good: FFFE and
-FFFF of every plane, and FDD0 to FDEF. They are never characters. -/
+/-- The positions that are never characters: FFFE and FFFF of every plane
+("permanently reserved", ISO/IEC 10646:2003 clause 7 a)) and FDD0 to FDEF
+(clause 8, NOTE 3: "guaranteed not to be coded characters"). -/
 def IsNoncharacter (c : Nat) : Prop :=
   c % 0x10000 = 0xFFFE ∨ c % 0x10000 = 0xFFFF ∨ (0xFDD0 ≤ c ∧ c ≤ 0xFDEF)
 
@@ -111,7 +112,7 @@ instance (c : Nat) : Decidable (IsBmp c) := by unfold IsBmp; infer_instance
 theorem isUcs_iff (c : Nat) : isUcs c = true ↔ IsUcs c :=
   Ranges.contains_iff _ _
 
-/-- The surrogate positions and the reserved positions of clause 8, as
+/-- The surrogate positions and the positions that are never characters, as
 ranges: what `IsScalar` and `IsNoncharacter` exclude. -/
 def notCharacters : Ranges :=
   (0xD800, 0xDFFF) :: (0xFDD0, 0xFDEF) ::
