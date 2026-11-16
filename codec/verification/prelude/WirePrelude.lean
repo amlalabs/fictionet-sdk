@@ -188,6 +188,34 @@ theorem leBytes_leNat (l : Bytes) : leBytes l.length (leNat l) = l := by
     rw [byte_val]
     omega
 
+/-! ## One byte of a number -/
+
+/-- Byte `i` of a number written big-endian in `w` bytes holds the digit of
+`256 ^ (w - 1 - i)`. -/
+theorem beBytes_getElem? (w n i : Nat) (h : i < w) :
+    (beBytes w n)[i]? = some (byte (n / 256 ^ (w - 1 - i))) := by
+  induction w generalizing i with
+  | zero => omega
+  | succ w ih =>
+    cases i with
+    | zero => simp [beBytes]
+    | succ j =>
+      rw [beBytes, List.getElem?_cons_succ, ih j (by omega),
+        show w + 1 - 1 - (j + 1) = w - 1 - j by omega]
+
+/-- Byte `i` of a number written little-endian holds the digit of
+`256 ^ i`. -/
+theorem leBytes_getElem? (w n i : Nat) (h : i < w) :
+    (leBytes w n)[i]? = some (byte (n / 256 ^ i)) := by
+  induction w generalizing n i with
+  | zero => omega
+  | succ w ih =>
+    cases i with
+    | zero => simp [leBytes]
+    | succ j =>
+      rw [leBytes, List.getElem?_cons_succ, ih (n / 256) j (by omega), Nat.div_div_eq_div_mul,
+        pow_succ', Nat.mul_comm]
+
 /-! ## Spans -/
 
 /-- The bytes from position `start` up to, not including, position `stop`. -/
@@ -218,5 +246,108 @@ theorem Span.length_of (s : Span) (l : Bytes) (h : s.stop ≤ l.length) :
     (s.of l).length = s.len := by
   simp only [Span.of, Span.len, List.length_take, List.length_drop]
   omega
+
+/-! ## The Internet checksum (RFC 1071) -/
+
+/-- The 16-bit words of a byte string, each pair of bytes one word with the
+first byte high. A final odd byte is the high byte of a last word whose low
+byte is zero (RFC 1071 section 1). -/
+def words16 : Bytes → List Nat
+  | [] => []
+  | [a] => [a.val * 256]
+  | a :: b :: l => (a.val * 256 + b.val) :: words16 l
+
+/-- Adds the carries above the low 16 bits back into them until none are
+left (RFC 1071 section 4.1: `while (sum>>16) sum = (sum & 0xffff) + (sum >> 16)`). -/
+def foldCarries (n : Nat) : Nat :=
+  if h : n < 65536 then n else foldCarries (n % 65536 + n / 65536)
+termination_by n
+decreasing_by omega
+
+/-- The 16-bit one's-complement sum of the words of `l`: the words added,
+then the carries folded back in (RFC 1071 sections 1 and 4.1). -/
+def onesSum (l : Bytes) : Nat := foldCarries (words16 l).sum
+
+/-- The Internet checksum of `l`: the 16-bit one's complement of its
+one's-complement sum (RFC 1071 section 1). -/
+def internetChecksum (l : Bytes) : Nat := 65535 - onesSum l
+
+/-- Folding the carries leaves zero for zero, and otherwise the number in
+1 through 65535 that is equal to `n` modulo 65535. -/
+theorem foldCarries_eq (n : Nat) :
+    foldCarries n = if n = 0 then 0 else (n - 1) % 65535 + 1 := by
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    rw [foldCarries]
+    by_cases h : n < 65536
+    · simp only [h, ↓reduceDIte]
+      split <;> omega
+    · simp only [h, ↓reduceDIte]
+      rw [ih _ (by omega)]
+      split <;> split <;> omega
+
+theorem foldCarries_lt (n : Nat) : foldCarries n < 65536 := by
+  rw [foldCarries_eq]
+  split <;> omega
+
+theorem foldCarries_of_lt {n : Nat} (h : n < 65536) : foldCarries n = n := by
+  rw [foldCarries]
+  simp [h]
+
+/-- Carries folded early or late give the same sum. -/
+theorem foldCarries_add_left (a b : Nat) :
+    foldCarries (foldCarries a + b) = foldCarries (a + b) := by
+  rw [foldCarries_eq a]
+  rw [foldCarries_eq, foldCarries_eq (a + b)]
+  split <;> split <;> split <;> omega
+
+/-- A carry out of the low 16 bits weighs one. -/
+theorem foldCarries_carry (a x : Nat) :
+    foldCarries (a + x * 65536) = foldCarries (a + x) := by
+  rw [foldCarries_eq, foldCarries_eq]
+  split <;> split <;> omega
+
+/-- A carry out of the low 32 bits weighs one too. -/
+theorem foldCarries_carry32 (a x : Nat) :
+    foldCarries (a + x * 4294967296) = foldCarries (a + x) := by
+  rw [show x * 4294967296 = (x * 65536) * 65536 by ring, foldCarries_carry, foldCarries_carry]
+
+/-- Adding the bits above the low 32 back into them leaves the folded sum
+as it was. -/
+theorem foldCarries_fold32 (x y : Nat) :
+    foldCarries (x % 4294967296 + x / 4294967296 + y) = foldCarries (x + y) := by
+  have h := foldCarries_carry32 (x % 4294967296 + y) (x / 4294967296)
+  rw [show x % 4294967296 + x / 4294967296 + y = x % 4294967296 + y + x / 4294967296 by omega,
+    ← h]
+  congr 1
+  omega
+
+/-- Four bytes read as one big-endian 32-bit number add to a sum as their
+two 16-bit words do. -/
+theorem foldCarries_beNat_four (a : Nat) (l : Bytes) (h : l.length = 4) :
+    foldCarries (a + beNat l) = foldCarries (a + (words16 l).sum) := by
+  match l, h with
+  | [b0, b1, b2, b3], _ =>
+    simp only [beNat, List.foldl_cons, List.foldl_nil, words16, List.sum_cons, List.sum_nil]
+    rw [show 0 * 256 + b0.val = b0.val by omega,
+      show a + (((b0.val * 256 + b1.val) * 256 + b2.val) * 256 + b3.val) =
+        (a + (b2.val * 256 + b3.val)) + (b0.val * 256 + b1.val) * 65536 by ring,
+      foldCarries_carry]
+    congr 1
+    ring
+
+/-- The words of an even number of bytes followed by more bytes. -/
+theorem words16_append : ∀ (a b : Bytes), a.length % 2 = 0 →
+    words16 (a ++ b) = words16 a ++ words16 b
+  | [], _, _ => rfl
+  | [_], _, h => by simp at h
+  | x :: y :: l, b, h => by
+    simp only [List.cons_append, words16, List.cons.injEq, true_and]
+    exact words16_append l b (by simp only [List.length_cons] at h; omega)
+
+/-- The sum of the words of an even number of bytes followed by more. -/
+theorem words16_sum_append (a b : Bytes) (h : a.length % 2 = 0) :
+    (words16 (a ++ b)).sum = (words16 a).sum + (words16 b).sum := by
+  rw [words16_append a b h, List.sum_append]
 
 end Wire
