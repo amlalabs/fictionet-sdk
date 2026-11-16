@@ -93,4 +93,15 @@ structure Reads (s : P) (D : Bytes → Verdict α ε) : Prop where
 
 end Parser
 
+/-- Setting a place to `some b` sets it to `b`. (In this file rather than
+`Library`, whose module form cannot unfold `List.set_opt`.) -/
+theorem set_opt_some {α : Type} (l : List α) (i : Nat) (b : α) :
+    l.set_opt i (some b) = l.set i b := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons x l ih =>
+    cases i with
+    | zero => simp [List.set_opt]
+    | succ i => simp [List.set_opt, ih]
+
 end CodecMeaning
