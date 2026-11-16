@@ -3423,6 +3423,12 @@ example (a : IpsecSa) (payload : List UInt8) :
     IpsecOpenResult { a with protocol := 50 } 59 payload = .discard := by
   simp [IpsecOpenResult]
 
+/-- RFC 6633 sections 3 and 8: a received IPv4 Source Quench is never valid
+ICMP here, so `Dispatch4.icmpBad` discards it at the IP layer. -/
+example (c : Control) (v4 : c.ipv6 = false) (quench : octet c.bytes 0 = 4) :
+    ¬ ValidIcmp c := by
+  simp [ValidIcmp, v4, quench, icmpError4]
+
 /-- RFC 4303 section 3.4.3: replay without integrity is an invalid SA
 configuration even before a packet can update its window. -/
 example (a : IpsecSa) :

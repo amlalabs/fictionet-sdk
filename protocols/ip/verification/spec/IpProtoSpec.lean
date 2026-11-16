@@ -57,7 +57,7 @@ not a claim that an implementation has proved it.
 | 1191 4 | DF/oversize errors include next-hop MTU and zero high unused half | `Ipv4DfDiscardReport`, `Icmp4ErrorFor`, `Icmp4Encodes` |
 | 1812 5.2.2, 5.2.7.1 | Only permitted header-length errors may generate reports; use defined unreachable codes | `V4BadIhlReportable`, `Ipv4Error.AllowedReport`, `Icmp4Cause.unreachableCode` |
 | 6633 3 | Never originate Source Quench | `Icmp4Encodes` |
-| 6633 8 | Hosts silently discard received Source Quench | `IpSpec.ValidIcmp`; `Icmp4AllowedAction` still permits transport handoff, a pre-existing gap |
+| 6633 3, 8 | Hosts silently discard received Source Quench; the IP layer may do so itself | `IpSpec.ValidIcmp`, `IpSpec.Dispatch4.icmpBad` (the engine discards it at the IP layer); `Icmp4AllowedAction` also admits transport handoff, which section 3 permits because transports must then discard it (sections 3, 5 and 6) |
 | 6864 4, 4.1 | Use ID only for fragmentation; atomic datagrams ignore ID and do not disturb reassembly | `Ipv4Atomic`, `Ipv4WholeProcessing` |
 | 6864 4.3 | Never clear DF in transit or fragment DF packets; constrain non-atomic output by ID lifetime | `Ipv4Fragmentation`, `Ipv4MustNotFragment`, `Ipv4IdentificationUnique` |
 | 3168 5.3 | Preserve CE on reassembly; discard CE mixed with Not-ECT | `EcnReassembly`, `Ipv4Reassembly`, `Ipv6Reassembly` |
