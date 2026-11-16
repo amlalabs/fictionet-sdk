@@ -1,7 +1,99 @@
 import Std
+import IpProtoSpec
 
 /-!
 # Host IP, ICMP and path MTU discovery
+
+## MUST and MUST NOT index
+
+This table covers the endpoint behavior and security service below, including
+mandatory lowercase language in older RFCs. Names are in `IpSpec`. Wire
+requirements are indexed in `IpProtoSpec`; existing local wire projections are
+named here without replacing them. Router-only duties and the separate ARP,
+address-configuration and Neighbor Discovery services retain the boundaries
+described below. A contract names what must be proved, not a completed proof.
+
+| RFC section | Mandatory requirement | Definition stating it |
+| --- | --- | --- |
+| 791 3.1, 3.2; 1122 3.2.1.1, 3.2.1.2 | Validate IPv4 version, header lengths and checksum; silently discard failures | `WellFormed4`, `Receive4.malformed` |
+| 791 3.1; 1122 3.2.1.8 | Interpret option lengths and pointers; pass options to transports or ICMP | `optionFault`, `Clean4`, `Delivery.header`, `Control.header` |
+| 791 3.1, 3.2 | IPv4 sends have the requested header, total length, payload and checksum | `Sendable4`, `Emits4` |
+| 791 3.2; 1122 3.2.1.4, 3.3.2 | Implement reassembly; key by addresses/protocol/ID, cover every byte and free completed resources | `Key.v4`, `Complete`, `Reassembles`, `Receive4.finish`, `Config.Valid.slots` |
+| 791 3.2; 1122 3.3.2 | Support MTU 68 and reassembly 576 or the link MTU if larger | `Config.Valid.mtu4`, `Config.Valid.emtu4`, `limit4` |
+| 791 3.2; 1122 3.3.3; 6864 4.3 | Never fragment DF packets or clear DF; use aligned offsets, MF and copied options on fragmentation | `Fragments4`, `Transition.sendFragments4`, `Sendable4`, `Emits4` |
+| 1122 3.2.1.3 | Support subnet masks; zero-network sources only for initialization, assigned ordinary sources, no broadcast/multicast sources or external loopback | `Config.mask4`, `sameNet4`, `validSource4`, `Sendable4`, `Config.Valid.local4` |
+| 1122 3.2.1.3 | Silently discard invalid sources and packets not destined for own addresses, valid broadcast or joined multicast | `Addressed4`, `Receive4.misaddressed` |
+| 1122 3.2.1.3, 3.4 | Supply the specific-destination address and original options with deliveries | `SpecDest`, `Dispatch4`, `delivery4`, `control4` |
+| 1122 3.2.1.5; 6864 4, 4.1-4.3 | ID is only reassembly identity; ignore atomic ID; never reuse non-atomic ID during lifetime, even for repeated data | `FreshId`, `remember`, `Receive4.whole`, `Config.Valid.mdl` |
+| 1122 3.2.1.6 | Let the transport select TOS | `Send.tos`, `Emits4`, `Fragments4` |
+| 1122 3.2.1.7 | No originated TTL zero; transport selects TTL and default is configurable | `Config.Valid.ttl`, `Send.hopLimit`, `Sendable4`, `Transition.setTtl`, `Transition.setTtlRefused` |
+| 1122 3.2.1.7 | Never discard a locally destined packet solely for TTL below two | `WellFormed4`, `Addressed4`, `Receive4` (TTL is not a receive premise) |
+| 1122 3.2.1.8 | Transport can specify options and receives all substantive options | `Send.options`, `Delivery.header`, `Control.header`, `options4` |
+| 1122 3.2.1.8(b) | Silently ignore Stream Identifier | `Clean4`, `Dispatch4` (no state change based on Stream Identifier) |
+| 1122 3.2.1.8(c) | Originate source routes, accept completed routes, reverse recorded routes correctly even with an initial source entry; never send multiple source routes | `Send.options`, `Sendable4`, `Clean4`, `returnRoute4`, `echoOptions4` |
+| 1122 3.2.1.8(e) | When Timestamp options are processed, record the destination timestamp where possible using permitted encoding | `reflectOption4`, `echoOptions4` (nonstandard clock with high bit set) |
+| 1122 3.2.2 | Silently discard unknown ICMP types; preserve quotes unchanged and use their protocol for transport delivery | `ValidIcmp`, `Dispatch4.icmpBad`, `quotedProtocol4`, `reportReceived`, `TransportError` |
+| 1122 3.2.2 | No ICMP error about an error, broadcast/multicast, link broadcast, noninitial fragment or nonspecific source | `mayReport4`, `Machine.report`, `ErrorAction` |
+| 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Pass received Destination Unreachable, Time Exceeded and Parameter Problem to transport; accept Port Unreachable for an IP Echo | `IcmpAction`, `reportReceived`, `TransportError`; interpretation of transient errors belongs to transport |
+| 1122 3.2.2.2 | Accept host/network Redirects and update route cache after validation | `IcmpAction`, `RedirectValid`, `Machine.redirect`, `Transition.redirectBad` |
+| 1122 3.2.2.6 | Implement Echo responder; select specific destination source, preserve ID, sequence and data, or truncate when IPv4 fragmentation is unavailable | `IcmpAction`, `echoReply4`, `SpecDest` |
+| 1122 3.2.2.6 | Reverse source route in Echo Reply; pass Echo Reply to ICMP user | `returnRoute4`, `echoOptions4`, `IcmpAction` |
+| 1122 3.2.2.8 | If Timestamp service is enabled, obey Timestamp reply duties | `IcmpAction` fixes this optional service off; the wire-side conditional duties are `FictionetSpec.Ip.TimestampReplyFor` |
+| 1122 3.2.2.9 | Support configurable address-mask acquisition; only configured mask agents reply | `Config.mask4`, `IcmpAction` uses configured masks and sends no Address Mask Reply |
+| 1122 3.3.1.1 | Use configured subnet masks and work with no gateway | `sameNet4`, `connected4`, `NextHop`, `Config.gateways4` |
+| 1122 3.3.1.2, 3.3.1.3 | Cache destination next hops, support multiple defaults, choose a default for off-link destinations | `Route`, `Machine.route`, `NextHop` |
+| 1122 3.3.1.4 | Detect next-hop failure using delivery advice; do not continuously probe gateways or use unsolicited pings | `Transition.adviseNegative`, `Machine.markFailed`, `Transition.advisePositive` (no automatic probing) |
+| 1122 3.3.1.5 | Select a different default after failure when one is usable | `Usable`, `Rerouted`, `NextHop` |
+| 1122 3.3.1.6 | Configure masks and preferred default gateways, with manual configuration possible | `Config.mask4`, `Config.gateways4` (configuration supplied by the owner) |
+| 1122 3.3.2 | Have a reassembly timeout; discard partial data on expiry and send Time Exceeded if zero arrived and errors are permitted | `Config.Valid.timeout4`, `due`, `expiryReport`, `Machine.tick`, `IcmpDrain` |
+| 1122 3.3.2, 3.3.3, 3.4 | Expose maximum receive/send sizes per source/destination/TOS; do not exceed send limit without fragmentation | `maxSizes`, `Transition.maxSizes`, `emtuS4`, `Sendable4`, `Transition.sendFragments4` |
+| 1122 3.3.3 | Link MTU is configurable | `Config.mtu4`, `Config.Valid.mtu4` |
+| 1122 3.3.4.2 | Application can name source; otherwise select a local source | `Send.source`, `SourceChoice`, `Transition.sourceFor` |
+| 1122 3.3.6 | Accept legal broadcasts and send broadcast frames only for IP broadcast/multicast | `broadcastTo4`, `Addressed4`, `NextHop` (link addressing is the lower-layer contract) |
+| 1122 3.4 | Expose all SEND/RECV parameters and ICMP transport notifications | `Send`, `Delivery`, `Control`, `TransportError`, `Message`, `Transition` |
+| 6633 3, 8 | Never originate Source Quench; silently discard received Source Quench | `ValidIcmp`, `Dispatch4.icmpBad`, `errorMessage`, `ErrorAction` |
+| 1191 3 | Lower PMTU on valid Too Big, support zero-MTU old routers, converge without ongoing oversize output | `receivedPmtu`, `legacyMtu`, `Config.Valid.oldMtu`, `emtuS4`, `Sendable4` |
+| 1191 3 | PMTU never below 68 and never raised by a Too Big error | `PathMtuValid`, `receivedPmtu` |
+| 1191 3 | Probe infrequently: at least five minutes after Too Big and one minute after an increase | `Config.Valid.probeInterval`, `ProbeAllowed`, `ProbeSucceeded` |
+| 1191 3.1 | Do not exceed the receiver's reassembly capacity while discovering PMTU | `Send.receiverLimit`, `Sendable4`, `Transition.sendFragments4` |
+| 1191 6.2 | Track paths by source/destination/TOS and notify every active packetization user when PMTU decreases | `PathMtu.on`, `receivedPmtu`, `Output.pathMtuChanged` |
+| 1191 6.3 | Reconsider cached path properties after a route change | `pathsAfterRoutes`, `Machine.redirect`, `Output.routeChanged` |
+| 1191 6.4 | Do not retransmit old datagrams merely because a Too Big arrived | `reportReceived`, `Output.pathMtuChanged` (size advice only) |
+| 8200 3, 4 | Validate base lengths/version, process the header chain in order and keep local zero Hop Limit deliverable | `WellFormed6`, `walk`, `Receive6`, `Transition.malformed6` |
+| 8200 4.1-4.4 | Hop-by-Hop is first; process options in order, recognize padding, follow unknown-option action bits; unknown routing types obey Segments Left | `walk`, `options`, `Receive6`, `problem6` |
+| 8200 4.5 | Whole upper header is in fragment zero; fragments align and fit, matching identity and coverage govern reassembly | `firstHeaderEnd`, `headersIncluded`, `Aligned`, `Fits6`, `Key.v6`, `Finished`, `Receive6`, `Fragments6` |
+| 8200 4.5 | Never create overlapping fragments; abandon a received overlap except optionally dropped exact duplicates | `Fragments6`, `Overlap`, `abandon`, `Receive6` |
+| 8200 4.5 | Abandon after sixty seconds from the first-arriving fragment; receipt of later fragments never restarts timer | `timeout`, `accumulate`, `due`, `Machine.tick` |
+| 8200 4.5; 6946 3 | Process atomic fragments in isolation from other fragments | `Receive6` atomic branch, `walk` |
+| 8200 4.7 | Stop at No Next Header and ignore trailing bytes | `walk`, `Receive6` |
+| 8200 5 | Link MTU at least 1280; accept link-sized packets and reassemble at least 1500 | `Config.Valid.mtu6`, `Config.Valid.emtu6`, `Fits6` |
+| 8200 5 | Without discovery, keep sends at minimum MTU; only sources fragment and receiver limits still apply | `emtuS6`, `Sendable6`, `Transition.sendFragments6`, `Fragments6` |
+| 8200 8.1; 4443 2.3 | Verify ICMPv6 checksum with the IPv6 pseudo-header | `Control.checksumBytes`, `ValidChecksum`, `ValidIcmp` |
+| 8200 8.4 | Replies do not copy received IPv6 Routing headers automatically | `echoReply6`, `IcmpOutgoing.request`, `Emits6` |
+| 4291 2.5.2, 2.5.3, 2.7 | Unspecified and loopback stay within their defined uses; no multicast source or scope-zero destination | `Config.Valid.own6`, `Addressed6`, `Assignable`, `Sendable6` |
+| 4291 2.7.1, 2.8 | Recognize local unicast/anycast, all-nodes and solicited-node groups | `Config.Valid.allNodes6`, `Config.Valid.solicitedNodes6`, `Addressed6` |
+| 4443 2, 2.2 | Implement ICMPv6 and select an owned unicast reply source, preserving a unicast invoking destination | `Dispatch6`, `IcmpAction`, `EchoSource6`, `ErrorSource` |
+| 4443 2.4(a), 2.4(b) | Deliver unknown ICMPv6 errors upward; discard unknown informational messages | `ValidIcmp`, `IcmpAction`, `quotedProtocol6`, `TransportError` |
+| 4443 2.4(c), 2.4(d) | Quote as much as fits 1280 and deliver the whole quote unchanged, using only available upper-layer information | `ErrorAction`, `errorMessage`, `reportReceived`, `quotedUpper`, `TransportError` |
+| 4443 2.4(e) | Never error about errors/Redirects or nonspecific sources; suppress group traffic except the specified option exception | `mayReport6`, `icmpErrorPacket`, `ErrorAction` |
+| 4443 2.4(f) | Rate-limit errors, with configurable rate/burst and replenishment over time | `Config.errorRate`, `Config.errorBurst`, `Machine.tick`, `ErrorAction`, `Transition` encoder branches |
+| 4443 3.1-3.4 | Notify upper layers of received errors; report absent ports and header problems with correct type/code/pointer; never generate congestion errors | `reportReceived`, `Transition.portUnreachable6`, `problem6`, `ErrorAction` (no congestion trigger) |
+| 4443 4.1, 4.2 | Respond to unicast Echo, choose allowed source and preserve all data/ID/sequence; pass replies upward | `IcmpAction`, `echoReply6`, `EchoSource6`, `IcmpEncoded`, `Fragments6` |
+| 8201 3, 4 | Discover even for apparent on-link neighbors; lower validated PMTU, discard sub-1280 reports, do not raise it on errors | `emtuS6`, `receivedPmtu`, `quoteMatches`, `PathMtuValid` |
+| 8201 4 | Avoid ongoing oversize packets; upward probes are infrequent, with the five-minute/one-minute floors | `Sendable6`, `ProbeAllowed`, `ProbeSucceeded`, `pmtuAgeDue` |
+| 8201 5.2 | Associate PMTU with paths and notify all their packetization users on decrease | `PathMtu.on`, `receivedPmtu`, `Output.pathMtuChanged` |
+| 8201 5.4 | Probe packets are not fragmented to the current PMTU | `ProbeSendable`, `Transition` probe branches |
+| 4861 4.6 | Discard ND packets with zero-length options and do not process truncated options | `ndOptions`, `ValidNeighbor` |
+| 4861 6.1.1 | Hosts discard Router Solicitations | `ValidNeighbor`, `Dispatch6` |
+| 4861 6.1.2, 7.1.1, 7.1.2, 8.1 | Validate ND checksum, Hop Limit 255, code zero, lengths, source/target/destination and options | `ValidNeighbor`, `ndOptions`, `linkLocal` |
+| 4861 8.1 | Validate Redirect sender against current first hop; discard invalid Redirects | `RedirectValid`, `Transition.redirectBad` |
+| 4861 8.3 | Hosts never originate Redirects | `ErrorAction`, `errorMessage` (no Redirect originator) |
+| 6980 5 | Never fragment originated ND; discard received ND carrying any Fragment header, including atomic | `Transition.sendFragments6`, `ValidNeighbor` |
+| 4302 2.4; 4303 2.1 | Select an SA using SPI/protocol/destination, optionally source; discard missing SA | `IpsecSa.matches`, `IpsecSelect`, `IpsecReceive` |
+| 4302 3.3.2; 4303 3.3.3 | Sequence starts at one; no wrap with replay enabled; replace SA before exhaustion; authenticate before fragmentation | `IpsecSa.Initial`, `IpsecSend`, `IpsecServiceContract` |
+| 4302 3.4.1; 4303 3.4.1 | Reassemble before security; verify before releasing clear contents | `Dispatch4`, `Dispatch6`, `IpsecReceive`, `IpsecCleartext` |
+| 4302 3.4.3; 4303 3.4.3 | Replay window starts empty, supports at least 32 entries, defaults to 64; check sequence before acceptance and change window only on successful integrity | `IpsecSa.Valid`, `IpsecSa.Initial`, `IpsecSequenceFits`, `IpsecSa.record`, `IpsecReceive` |
+| 4302 3.4.4; 4303 3.4 | Reject failed authentication and resume ordinary IP/transport checks on accepted tunnel/transport contents | `IpsecReceive`, `IpsecOpenResult`, `IpsecServiceContract` |
 
 This relation specifies an IPv4 and IPv6 endpoint: RFC 791 sections 3.1-3.2,
 RFC 1122 sections 3.2.1-3.2.2, 3.3.1-3.3.4 and 3.4, RFC 815 reassembly,
@@ -22,7 +114,7 @@ broadcast, since RFC 4443 section 2.4(e.4-e.5) treats both identically.
 
 `Icmp4Message` and `Icmp6Message` match the constructors and field types of
 `FictionetSpec.Ip.Icmp4Message` and `FictionetSpec.Ip.Icmp6Message` in
-`protocols/ip/verification/spec/Spec.lean`. `IcmpOutgoing` supplies these
+`protocols/ip/verification/spec/IpProtoSpec.lean`. `IcmpOutgoing` supplies these
 messages and their IP metadata to those protocol encoders. `header4`,
 `payload4`, `control4` and `delivery4` project the protocol's `Ipv4Header` and
 `Ipv4Datagram`; `control6`, `delivery6` and the header-chain walk project its
@@ -119,7 +211,7 @@ def lengthOctets (n : Nat) : List UInt8 :=
 
 These constructors and their field types correspond exactly to
 `FictionetSpec.Ip.Icmp4Message` and `FictionetSpec.Ip.Icmp6Message` in
-`protocols/ip/verification/spec/Spec.lean`. The protocol codec owns checksum
+`protocols/ip/verification/spec/IpProtoSpec.lean`. The protocol codec owns checksum
 generation and encoding; an outgoing message below is a semantic value, not
 another implementation of that codec. Received error quotations remain octets
 because every quoted octet must reach the originating transport.
@@ -3309,5 +3401,185 @@ theorem reassembly_ends (cfg : Config) (valid : cfg.Valid) (σ : Nat → Machine
   refine ⟨max i i0, Nat.le_max_left _ _, fun k hk => ?_⟩
   apply expired_absent (fresh k) e
   exact Nat.le_trans hi0 (mono i0 k (Nat.le_trans (Nat.le_max_right _ _) hk))
+
+/-! ## RFC scenarios and rejection checks
+
+These are checks of the existing endpoint relation. The wire examples are
+imported from the protocol spec rather than copied into this package.
+-/
+
+namespace RfcExamples
+
+open FictionetSpec.Ip.RfcExamples
+
+set_option maxRecDepth 4096
+
+def local6 : List UInt8 := [32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+
+def config : Config :=
+  { local4 := fun a => a == [198, 51, 100, 2]
+    broadcast4 := fun _ => false
+    groups4 := fun _ => false
+    own6 := fun a => a == local6
+    anycast6 := fun _ => false
+    groups6 := fun _ => true
+    upper4 := fun n => n == 6
+    upper6 := fun n => n == 6
+    upperHeader := fun n => if n = 6 then 20 else 8
+    knownOption6 := fun _ => false
+    mask4 := fun _ => 0xffffff00
+    onLink6 := fun _ => false
+    gateways4 := [[198, 51, 100, 254]]
+    gateways6 := []
+    mtu4 := 1500, mtu6 := 1500, emtu4 := 1500, emtu6 := 1500
+    timeout4 := 60000, slots := 4, mdl := 120000
+    defaultTtl := 64, defaultHopLimit := 64
+    errorRate := 10, errorBurst := 10, probeInterval := 60000
+    unreachable6 := true, discover4 := true, discover6 := true
+    oldMtu := fun current _ _ => if 68 < current then 68 else current }
+
+theorem config_valid : config.Valid := by
+  refine
+    { mtu4 := by decide, mtu6 := by decide
+      emtu4 := by decide, emtu6 := by decide
+      timeout4 := by decide, slots := by decide, mdl := by decide
+      ttl := by decide, hopLimit := by decide
+      errorRate := by decide, errorBurst := by decide
+      probeInterval := by decide, pmtuAge := ?_
+      icmpHeader := by decide, udpHeader := by decide, tcpHeader := by decide
+      local4 := ?_, own6 := ?_, source6 := ?_, oldMtu := ?_
+      allNodes6 := by decide, solicitedNodes6 := ?_ }
+  · intro interval h
+    have eq : interval = 600000 := by simpa [config] using h.symm
+    omega
+  · intro a h
+    have eq : a = [198, 51, 100, 2] := by simpa [config] using h
+    subst a
+    decide
+  · intro a h
+    have eq : a = local6 := by simpa [config] using h
+    subst a
+    decide
+  · exact ⟨local6, by decide⟩
+  · intro current total headerOctets h
+    dsimp [config]
+    split <;> omega
+  · intro a _ _
+    rfl
+
+def start : Machine :=
+  { now := 0, slots := [], received := [], delivered := [], transmitted := []
+    controls := [], errors := [], icmpTransmitted := [], sent := []
+    errorCredit := 10000, errorSendCredit := 10000, discards := []
+    ttl := 64, hopLimit := 64, recent := [], pathMtu := [], routes := [], failed := [] }
+
+example : Initial config start := by
+  exact ⟨config_valid, by decide⟩
+
+def receivedOriginal : Machine :=
+  start.deliver (delivery4 (header4 original) (payload4 original) (datagram4 original)
+    (mayReport4 config (datagram4 original) false) (some [198, 51, 100, 2]))
+
+/-- RFC 791 Appendix A, example two: the whole original is locally delivered
+to TCP. This is a complete named transition from a valid initial machine. -/
+theorem original_received : Transition config start (.packet4 original false) receivedOriginal := by
+  apply Transition.packet4 start receivedOriginal receivedOriginal original false
+  · apply Receive4.whole start start receivedOriginal original false
+    · unfold WellFormed4 Sums
+      decide +kernel
+    · unfold Addressed4
+      decide +kernel
+    · unfold Clean4
+      decide +kernel
+    · decide +kernel
+    · exact Or.inl rfl
+    · apply Dispatch4.upper start (some [198, 51, 100, 2])
+      · decide +kernel
+      · decide +kernel
+      · unfold SpecDest
+        change some [198, 51, 100, 2] = some (destination4 (header4 original))
+        decide +kernel
+  · apply IcmpDrain.done <;> rfl
+
+example : receivedOriginal.received = [.deliver
+    ⟨false, [192, 0, 2, 1], [198, 51, 100, 2], 6, header4 original,
+      some [198, 51, 100, 2], List.replicate 452 42, datagram4 original, true⟩] := by
+  change [Output.deliver (delivery4 (header4 original) (payload4 original) (datagram4 original)
+    (mayReport4 config (datagram4 original) false) (some [198, 51, 100, 2]))] = _
+  congr 2 <;> decide +kernel
+
+/-- A named bad run: setting TTL zero cannot succeed silently
+(RFC 1122 section 3.2.1.7). The legal refusal is also witnessed. -/
+def zeroTtlRun : Machine := { start with ttl := 0 }
+
+example : ¬ Transition config start (.setTtl 0) zeroTtlRun := by
+  intro h
+  cases h <;> simp_all
+
+example : Transition config start (.setTtl 0) (start.emit (.refusedSetting 0)) := by
+  exact Transition.setTtlRefused start 0 (by decide)
+
+/-- RFC 1191 section 5, the recommended plateau search, including old
+routers that quote a total length with an extra header included. -/
+example : legacyMtu 2002 1500 20 = 1492 ∧ legacyMtu 1500 1500 20 = 1006 ∧
+    legacyMtu 1492 1500 20 = 1006 ∧
+    legacyMtu 1006 1006 20 = 508 ∧ legacyMtu 296 296 20 = 68 := by decide
+
+/-- RFC 1191 section 3 and RFC 8201 section 4: minima and probe floors. -/
+example : PathMtuValid config false 68 ∧ ¬ PathMtuValid config false 67 ∧
+    PathMtuValid config true 1280 ∧ ¬ PathMtuValid config true 1279 := by
+  unfold PathMtuValid
+  decide
+
+def smallPath : PathMtu :=
+  { ipv6 := false, source := [198, 51, 100, 2], destination := [192, 0, 2, 1],
+    tos := 0, mtu := 1400, lastError := some 0, lastIncrease := some 0 }
+
+example : ¬ ProbeAllowed config { start with now := 299999, pathMtu := [smallPath] }
+    false [198, 51, 100, 2] [192, 0, 2, 1] 0 ∧
+    ProbeAllowed config { start with now := 300000, pathMtu := [smallPath] }
+      false [198, 51, 100, 2] [192, 0, 2, 1] 0 := by
+  simp [ProbeAllowed, config, smallPath]
+
+/-- RFC 8200 section 4.5: a later fragment keeps the first-arrival time,
+and the sixty-second deadline is exact. -/
+def pending : Reassembly := ⟨0, [⟨0, [1, 2, 3, 4, 5, 6, 7, 8], true⟩], none, none, false⟩
+def fragmentKey : Key := .v6 local6 local6 111
+def holding : Machine := { start with slots := [(fragmentKey, pending)] }
+
+example : (accumulate 59000 (some pending) ⟨8, [9], false⟩ none).first = 0 ∧
+    due config 59999 (fragmentKey, pending) = false ∧
+    due config 60000 (fragmentKey, pending) = true := by decide
+
+example : (holding.tick config 59999).slots = [(fragmentKey, pending)] ∧
+    (holding.tick config 60000).slots = [] := by
+  have before : due config 59999 (fragmentKey, pending) = false := by decide
+  have after : due config 60000 (fragmentKey, pending) = true := by decide
+  constructor
+  · simp [Machine.tick, holding, before]
+  · simp [Machine.tick, holding, after]
+
+example : Transition config holding (.tick 60000) (holding.tick config 60000) := by
+  apply Transition.tick holding (holding.tick config 60000) 60000 (by decide)
+  apply IcmpDrain.done
+  · rfl
+  · simp [Machine.tick, holding, start, expiryReport, pending]
+
+/-- Rejection list: bad IPv4 version/checksum, loopback and multicast
+sources, malformed ND options and fragmented Neighbor Discovery. -/
+example : ¬ WellFormed4 (FictionetSpec.Ip.overwrite minimal 0 [0x65]) ∧
+    ¬ WellFormed4 (FictionetSpec.Ip.overwrite minimal 10 [0, 0]) := by
+  unfold WellFormed4 Sums
+  decide +kernel
+
+example : validSource4 config [127, 0, 0, 1] = false ∧
+    validSource4 config [224, 0, 0, 1] = false ∧
+    ¬ ndOptions 8 [1, 0, 0, 0, 0, 0, 0, 0] true := by
+  simp [validSource4, loopback4, multicast4, limited4, classE4, octet, config, ndOptions]
+
+example (c : Control) : ¬ ValidNeighbor { c with fragmentHeader := true } := by
+  simp [ValidNeighbor]
+
+end RfcExamples
 
 end IpSpec
