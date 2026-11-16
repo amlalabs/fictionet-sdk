@@ -31,7 +31,8 @@ Written from the RFC text alone, independent of any implementation:
   buffer, the subflow list): DSN promotion (§3.3.1), mapping immutability
   (§3.3.1), the meaning of the Data ACK (§3.3.2), the connection-level window
   and send-buffer rules (§3.3.2, §3.3.4 to §3.3.6), the Urgent Pointer rule
-  (§3.3.1), closing (§3.3.3), the TCP validity checks and duplicate-ACK rule
+  (§3.3.1), the DSS checksum check and what a failure obliges (§3.3.1,
+  §3.7), closing (§3.3, §3.3.3, §3.5), the TCP validity checks and duplicate-ACK rule
   (§3, §3.4.1, §3.4.2), PRE_ESTABLISHED (§3.2), Address IDs (§3.2, §3.4),
   MP_FASTCLOSE exchanges (§3.5), and the fallback rules (§3.1, §3.7).
 
@@ -59,8 +60,8 @@ Written from the RFC text alone, independent of any implementation:
   experiments and defines no layout; `decode` returns the raw payload.
 * Congestion control (§3.3.7): the section has no requirement keyword; it
   names RFC 6356 as "One algorithm" and leaves the choice open. The one
-  congestion MUST of the RFC (duplicate ACKs with MPTCP options, §3 and
-  §3.4.1) is stated.
+  congestion MUST of the RFC (duplicate ACKs with MPTCP options other than
+  DSS, §3 and §3.4.1) is stated.
 * Subflow scheduling (§3.3.8): "a host may use any local policy it wishes";
   the only rules are SHOULDs (honour B = 1). The B flag and MP_PRIO are stated.
 * The connection state machine of Appendix D: it is outside the scope this
@@ -847,7 +848,10 @@ The handshake also has to be consistent, or the negotiation is compromised and
 * the ACK's A bit is the checksum decision: "This decision is confirmed by the
   setting of the 'A' bit in the third packet (the ACK) of the handshake ...
   the initiator will set A=1 in the ACK". An A bit that does not confirm it
-  is a corrupted option. -/
+  is a corrupted option.
+
+What a host sends once the outcome is regular TCP is
+`NoMptcpAfterRegularHandshake`. -/
 def handshakeOutcome (syn synAck ack : Option Capable) : HandshakeOutcome :=
   match syn, synAck, ack with
   | some s, some sa, some a =>
@@ -1130,7 +1134,8 @@ def dssChecksum (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) (data : Bytes) : 
   UInt16.ofNat (65535 - onesSum (pseudoHeader dsn64 ssn dll ++ data))
 
 /-- A receiver's checksum test: the ones'-complement sum over pseudo-header,
-data and checksum is all ones. (This accepts both ones'-complement zeros.) -/
+data and checksum is all ones. (This accepts both ones'-complement zeros.)
+What a receiver must do when it fails is `ChecksumFailureHandled`. -/
 def dssChecksumValid (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) (data : Bytes)
     (cs : UInt16) : Prop :=
   onesSum (pseudoHeader dsn64 ssn dll ++ data ++ be16 cs) = 65535
@@ -1152,9 +1157,12 @@ mapping's full 64-bit data sequence number and `coveredData` the subflow data
 the mapping covers (`subflowLength` octets, possibly spread over several
 segments).
 
-* The mapping MUST apply to some or all of the subflow sequence space in the
-  segment that carries it (when the segment carries data and the mapping is
-  not infinite).
+* "The mapping provided by a Data Sequence Mapping MUST apply to some or all
+  of the subflow sequence space in the TCP segment that carries the option."
+  Every finite mapping on a segment with payload covers at least one of its
+  octets. The RFC's only exception is a DATA_FIN not attached to data, so a
+  finite mapping on a segment without payload is that DATA_FIN mapping and
+  nothing else (no finite mapping rides on a pure ACK).
 * An infinite mapping has Data-Level Length 0 and checksum 0.
 * A DATA_FIN not attached to data has SSN 0 and Data-Level Length 1, and its
   checksum covers only the pseudo-header (§3.3.3).
@@ -1170,7 +1178,7 @@ def MappingSenderOk (negotiated : Bool) (seg : SegmentView) (dataFin : Bool) (m 
      m.checksum = none ∨ m.checksum = some 0
    else
      coveredData.length = subflowLength m dataFin ∧
-     (dataFin = true ∧ seg.payload = [] → m.ssn = 0 ∧ m.dataLevelLength = 1) ∧
+     (seg.payload = [] → dataFin = true ∧ m.ssn = 0 ∧ m.dataLevelLength = 1) ∧
      (seg.payload ≠ [] →
        ∃ i, i < seg.payload.length ∧
          (seg.relSeq + i + 2 ^ 32 - m.ssn.toNat) % 2 ^ 32 < subflowLength m dataFin) ∧
@@ -1264,21 +1272,34 @@ number each time the lower 32 bits wrap. A sanity check MUST be implemented to
 ensure that a wrap occurs at an expected time ... and is not triggered by
 out-of-order packets."
 
-`ref` is the receiver's Data ACK (the next DSN it expects) and `rwnd` its
-connection-level receive window (§3.3.4). A sender only sends new data below
-the right edge `ref + rwnd` (§3.3.5), and 32 bits tell apart exactly 2^32
-consecutive values. So the promoted value `v` is the one with the received low
-32 bits among the 2^32 values that end just below the right edge:
-`ref + rwnd − 2^32 ≤ v < ref + rwnd` (modulo 2^64).
+The RFC fixes what the check must achieve and leaves the method open, so this
+is a relation over the full DSN `d` the sender put in its mapping (the
+receiver sees only its low 32 bits) and the value `v` the receiver promotes it
+to. `ref` is the receiver's Data ACK (the next DSN it expects) and `rwnd` its
+connection-level receive window (§3.3.4); `edge = ref + rwnd` (modulo 2^64) is
+the right edge, which never shrinks (§3.3.4), and a sender only sends data
+below a right edge it has received (§3.3.5).
 
-* A wrap is promoted: when `ref`'s low half is near 2^32 and the received low
-  half is small and in the window, `v` has upper half + 1.
-* Reordering is not: a low half just below `ref`'s gives `v` just below `ref`,
-  with the same upper half. -/
-def PromoteDsn (ref : UInt64) (rwnd : Nat) (low : UInt32) (v : UInt64) : Prop :=
+* `v` has the received low 32 bits ("implicitly promote it").
+* Data in the window is promoted to its true DSN: "a wrap occurs at an
+  expected time" (a low half that wrapped past 2^32 inside the window gets
+  upper half + 1), and in-window segments that arrive out of order still get
+  their own DSN ("not triggered by out-of-order packets").
+* Old data, below `ref` but within the last 2^32 values before the right edge
+  (a reordered or retransmitted segment the receiver already has), is never
+  promoted into the window, so it is never taken for new data. Which value
+  outside the window it gets is the implementation's choice: such data is out
+  of window and dropped either way (§3.8).
+* Data more than 2^32 below the right edge is not distinguishable by 32 bits,
+  and the RFC requires the full 64-bit DSN wherever the 32-bit value could wrap
+  within the MSL (`WideWhenWrapRisk`), so no requirement is stated for it. -/
+def PromoteDsn (ref : UInt64) (rwnd : Nat) (d v : UInt64) : Prop :=
   let edge := (ref.toNat + rwnd) % 2 ^ 64
-  let back := (edge + 2 ^ 64 - v.toNat) % 2 ^ 64
-  v.toNat % 2 ^ 32 = low.toNat ∧ 1 ≤ back ∧ back ≤ 2 ^ 32
+  let back := (edge + 2 ^ 64 - d.toNat) % 2 ^ 64
+  v.toNat % 2 ^ 32 = d.toNat % 2 ^ 32 ∧
+  ((d.toNat + 2 ^ 64 - ref.toNat) % 2 ^ 64 < rwnd → v = d) ∧
+  (rwnd < back → back ≤ 2 ^ 32 →
+    ¬ ((v.toNat + 2 ^ 64 - ref.toNat) % 2 ^ 64 < rwnd))
 
 /-- §3.3.2: a 32-bit Data ACK MUST be accepted (§3.3.2: "an implementation
 MUST accept either"), promoted as a DSN is (§3.3.1). A Data ACK can only
@@ -1288,10 +1309,21 @@ of the sender's next new octet). -/
 def PromoteDataAck (sndNxt : UInt64) (low : UInt32) (v : UInt64) : Prop :=
   v.toNat % 2 ^ 32 = low.toNat ∧ (sndNxt.toNat + 2 ^ 64 - v.toNat) % 2 ^ 64 < 2 ^ 32
 
-/-- §3.3.2: data received with a 64-bit DSN MUST be acknowledged with a
-64-bit Data ACK; after a 32-bit DSN either width is allowed. -/
-def DataAckWidthOk (lastReceivedDsnWide : Bool) (dataAck : SeqField) : Prop :=
-  lastReceivedDsnWide = true → dataAck.wide = true
+/-- §3.3.2: "If data is received with a 64-bit DSN, it MUST be acknowledged
+with a 64-bit Data ACK. If the DSN received is 32 bits, an implementation can
+choose whether to send a 32-bit or 64-bit Data ACK".
+
+Offsets are in the peer's data sequence space. `receivedWide k` holds when a
+copy of the octet at offset `k` was received under a mapping with a 64-bit DSN
+(DSS with "m" set; the MP_CAPABLE data parameters carry no DSN field and are
+not 64-bit). `prevAckOff` is the offset of the highest Data ACK this host sent
+before, `ackOff` the offset of the one it sends now. The Data ACK acknowledges
+every octet from `prevAckOff` up to `ackOff`; if any one of them was received
+with a 64-bit DSN, the Data ACK is 64 bits. When every newly acknowledged octet
+came with a 32-bit DSN, either width is allowed. -/
+def DataAckWidthOk (receivedWide : Nat → Bool) (prevAckOff ackOff : Nat) (dataAck : SeqField) :
+    Prop :=
+  (∃ k, prevAckOff ≤ k ∧ k < ackOff ∧ receivedWide k = true) → dataAck.wide = true
 
 /-- §3.3.1: an implementation MUST send the full 64-bit DSN if it transmits at
 a rate where the 32-bit value could wrap within the MSL (applies to the
@@ -1445,6 +1477,19 @@ segment with the DATA_FIN flag set is the only outstanding segment." -/
 def MayCloseAllSubflows (outstanding : List Outstanding) (closesAll : Bool) : Prop :=
   closesAll = true → outstanding = [] ∨ ∃ o, outstanding = [o] ∧ o.carriesDataFin = true
 
+/-- §3.3.3: "a DATA_FIN is decoupled from a subflow FIN. It is only
+permissible to combine these signals on one subflow if there is no data
+outstanding on other subflows. Otherwise, it may be necessary to retransmit
+data on different subflows."
+
+A segment the host sends on subflow `on` that carries both a DSS with F = 1
+(`dataFin`) and the TCP FIN flag (`subflowFin`) is allowed only if no other
+subflow of the connection has data outstanding. `outstandingOn s` holds when
+data the host sent on subflow `s` has not yet been DATA_ACKed. -/
+def CombineFinOk (subflows : List Nat) (on : Nat) (outstandingOn : Nat → Bool)
+    (dataFin subflowFin : Bool) : Prop :=
+  dataFin = true → subflowFin = true → ∀ s ∈ subflows, s ≠ on → outstandingOn s = false
+
 /-- How a host closes a subflow. -/
 inductive SubflowClose where
   | fin
@@ -1471,13 +1516,45 @@ def ClosesAllAfterDataFinAck (remaining : List Nat) (queued : Nat → Bool)
     (plan : Nat → Option SubflowClose) : Prop :=
   ∀ s ∈ remaining, ∃ c, plan s = some c ∧ CloseAfterDataFinOk (queued s) c
 
-/-- §3.3.3: "A connection is considered closed once both hosts' DATA_FINs have
-been acknowledged by DATA_ACKs." If every subflow has been closed with a FIN
-exchange and no DATA_FIN was received and acknowledged, "the MPTCP connection
-is treated as closed only after a timeout". -/
-def connectionClosed (ownDataFinAcked peerDataFinAcked allSubflowsFinClosed
-    timeoutExpired : Bool) : Bool :=
-  (ownDataFinAcked && peerDataFinAcked) || (allSubflowsFinClosed && timeoutExpired)
+/-- What has happened on a connection that bears on whether it is closed. -/
+structure CloseView where
+  /-- This host's DATA_FIN has been acknowledged by a DATA_ACK. -/
+  ownDataFinAcked : Bool
+  /-- The peer's DATA_FIN has been acknowledged by this host's DATA_ACK. -/
+  peerDataFinAcked : Bool
+  /-- This host sent an MP_FASTCLOSE (§3.5). -/
+  fastCloseSent : Bool
+  /-- This host received an MP_FASTCLOSE carrying its own key (§3.5,
+  `fastCloseValid`). -/
+  fastCloseReceived : Bool
+  /-- An implementation-specific connection-level send timeout expired (§3.3);
+  this includes the timeout after which a connection whose subflows have all
+  been closed with FIN exchanges, with no DATA_FIN received and acknowledged,
+  "is treated as closed" (§3.3.3). -/
+  sendTimeoutExpired : Bool
+
+/-- §3.3, §3.3.3, §3.5: when a connection is closed. `closed` is whether the
+host treats the connection as closed.
+
+* §3.3.3: "A connection is considered closed once both hosts' DATA_FINs have
+  been acknowledged by DATA_ACKs": that makes it closed.
+* §3.3: "A connection is not closed unless there has been a Data FIN exchange,
+  an MP_FASTCLOSE (Section 3.5) message, or an implementation-specific
+  connection-level send timeout." These are the only ways it becomes closed.
+  §3.3.3 adds that with all subflows FIN-closed and no DATA_FIN received and
+  acknowledged, it "is treated as closed only after a timeout".
+* §3.5: an MP_FASTCLOSE closes it. Host B, on a valid MP_FASTCLOSE,
+  "transitions directly to CLOSED state" (`FastCloseReceiveOk` requires it);
+  Host A closes after Option R "immediately", or after Option A once the RST
+  arrives or it gives up retransmitting. When Host A closes after Option A is
+  its choice within these cases, so a sent MP_FASTCLOSE allows closing and does
+  not force it. -/
+def ConnectionClosedOk (v : CloseView) (closed : Bool) : Prop :=
+  (v.ownDataFinAcked = true ∧ v.peerDataFinAcked = true → closed = true) ∧
+  (v.fastCloseReceived = true → closed = true) ∧
+  (closed = true →
+    (v.ownDataFinAcked = true ∧ v.peerDataFinAcked = true) ∨
+    v.fastCloseSent = true ∨ v.fastCloseReceived = true ∨ v.sendTimeoutExpired = true)
 
 /-- The cases in which the RFC lets a host reset a subflow that is still
 functioning. -/
@@ -1621,12 +1698,22 @@ def ProcessSignalsOk (v : TcpView) (s : TcpSegment) (processed : Bool) : Prop :=
 MPTCP option MUST NOT treat it as a signal of congestion". §3.4.1: "an MPTCP
 implementation MUST NOT treat duplicate ACKs with any MPTCP option, with the
 exception of the DSS option, as indications of congestion". `isDupAck` is
-RFC 5681 §2's duplicate ACK. §3.4.1's exception narrows only its own sentence;
-the §3 sentence covers every MPTCP option, DSS included, so with both a
-duplicate ACK counts toward congestion only if it carries no MPTCP option. -/
+RFC 5681 §2's duplicate ACK.
+
+The §3.4.1 sentence opens with "As discussed earlier", so it restates the §3
+rule and its DSS exception says what that rule means. The §3 rule exists
+because "an implementation may choose to send duplicate ACKs containing the
+additional signaling information" (Appendix A: "this is the reason for
+mandating that duplicate ACKs with MPTCP options not be taken as a signal of
+congestion"); the DSS, with its Data ACK, is on nearly every segment of an
+MPTCP subflow, including the duplicate ACKs a receiver sends for a lost
+segment. So a duplicate ACK whose only MPTCP options are DSS may count toward
+congestion (RFC 5681 fast retransmit); one carrying any other MPTCP option MUST
+NOT. Not counting is always allowed. -/
 def DupAckCongestionOk (isDupAck : Bool) (opts : List MptcpOption)
     (countedAsCongestion : Bool) : Prop :=
-  countedAsCongestion = true → isDupAck = true → opts = []
+  countedAsCongestion = true → isDupAck = true →
+    ∀ o ∈ opts, ∃ d, o = MptcpOption.dss d
 
 /-! ## ADD_ADDR, REMOVE_ADDR and Address IDs (§3.2, §3.4) -/
 
@@ -1731,11 +1818,36 @@ def peerAddrTable (firstSubflowPeerAddr : IpAddr) (received : List (IpAddr × Bo
     AddrTable :=
   received.foldl (fun t r => t.afterReceived r.1 r.2.1 r.2.2) (initialAddrTable firstSubflowPeerAddr)
 
-/-- §3.2: the host's stored table of the remote host's Address IDs is the one
-those options define. -/
+/-- The part of the remote host's table that comes from MP_JOIN packets and the
+implicit ID 0: `peerAddrTable` with every ADD_ADDR left out. -/
+def peerJoinTable (firstSubflowPeerAddr : IpAddr) (received : List (IpAddr × Bool × MptcpOption)) :
+    AddrTable :=
+  peerAddrTable firstSubflowPeerAddr
+    (received.filter fun r => match r.2.2 with | .addAddr _ => false | _ => true)
+
+/-- §3.2, §3.4.1: the host's stored table of the remote host's Address IDs.
+
+* §3.2: "A host MUST store the mappings between Address IDs and addresses both
+  for itself and the remote host." The bindings from MP_JOIN packets and the
+  implicit ID 0 are stored (`peerJoinTable`), until a REMOVE_ADDR removes them.
+* §3.4.1: "a host MUST treat address advertisements as soft state". An
+  advertised binding is never a commitment: the receiver "MAY discard incoming
+  address advertisements at will" on arrival (`accepted` false in
+  `AddrTable.afterReceived`), and as soft state it may also drop one it stored
+  at any later time, without telling the advertiser (the echo with E = 1
+  confirms receipt, not retention). So the stored table holds every MP_JOIN
+  binding, and each advertised binding in it is optional.
+* Nothing else is stored: every entry is one the received options define.
+
+The advertiser's side of soft state follows: since the peer's table need not
+hold any advertised address, an advertiser cannot take an ADD_ADDR as known to
+the peer, and it "MAY choose to refresh advertisements periodically" by
+sending the same Address ID with the same address again, which `addAddrIdOk`
+allows and which the receiver handles as any fresh ADD_ADDR. -/
 def PeerAddrTableStored (firstSubflowPeerAddr : IpAddr)
     (received : List (IpAddr × Bool × MptcpOption)) (stored : AddrTable) : Prop :=
-  stored = peerAddrTable firstSubflowPeerAddr received
+  (∀ e ∈ peerJoinTable firstSubflowPeerAddr received, e ∈ stored) ∧
+  (∀ e ∈ stored, e ∈ peerAddrTable firstSubflowPeerAddr received)
 
 /-- §3.4.2, §3.8: a REMOVE_ADDR for an unknown Address ID is silently ignored.
 "Known" is the stored table of the remote host's Address IDs
@@ -1836,6 +1948,24 @@ revert to MPTCP later in the connection." -/
 def NoOptionsAfterFallback (after : List (List MptcpOption)) : Prop :=
   ∀ opts ∈ after, opts = []
 
+/-- §3.1, §3.7: a handshake whose outcome is regular TCP leaves the connection
+regular TCP for good. §3.1: when the SYN/ACK has no MP_CAPABLE "the MPTCP
+session MUST operate as a regular, single-path TCP session"; when the third
+packet has none "the session MUST fall back to operating as a regular,
+single-path TCP session"; a compromised negotiation means "no longer include
+MPTCP options in future TCP packets". §3.7: "Once MPTCP falls back to regular
+TCP, it MUST NOT revert to MPTCP later in the connection."
+
+`outcome` is `handshakeOutcome` of the first subflow as this host saw it (the
+initiator once it has the SYN/ACK, its own ACK being `InitiatorAck`'s; the
+responder once it has the third packet). `later` is every segment the host
+sends on the connection after that: none carries an MPTCP option (no DSS,
+ADD_ADDR, MP_JOIN, MP_PRIO, MP_FASTCLOSE, MP_TCPRST, MP_FAIL or MP_CAPABLE),
+and in particular no MP_JOIN subflow is opened. -/
+def NoMptcpAfterRegularHandshake (outcome : HandshakeOutcome) (later : List (List MptcpOption)) :
+    Prop :=
+  outcome = .regularTcp → NoOptionsAfterFallback later
+
 /-- §3.1: "If at any point in the handshake either party thinks the MPTCP
 negotiation is compromised -- for example, by a middlebox corrupting the TCP
 options or by unexpected ACK numbers being present -- the host MUST stop using
@@ -1909,6 +2039,42 @@ def AcceptedFromKept (receptions : List Reception) (kept : Reception → Bool)
     (accepted : Nat → Prop) : Prop :=
   ∀ k, 1 ≤ k → accepted k → ∃ r ∈ receptions, r.offset = k ∧ kept r = true
 
+/-- §3.3.1, §3.7: a finite mapping whose checksum does not verify. `received`
+is the subflow data the receiver got in the subflow sequence space the mapping
+covers (`subflowLength` octets; none for a DATA_FIN not attached to data, whose
+checksum covers only the pseudo-header, §3.3.3), and `dsn64` the mapping's full
+DSN. "A checksum will fail if the data has been changed in any way." -/
+def ChecksumFails (dsn64 : UInt64) (m : Mapping) (received : Bytes) : Prop :=
+  m.dataLevelLength ≠ 0 ∧
+    ∃ cs, m.checksum = some cs ∧ ¬ dssChecksumValid dsn64 m.ssn m.dataLevelLength received cs
+
+/-- §3.3.1, §3.7: what a receiver must do when a mapping's checksum fails.
+"If this checksum fails, it will trigger a failure of the subflow, or a
+fallback to regular TCP, as documented in Section 3.7."
+
+* The data is not trusted: "all data from the start of the segment that failed
+  the checksum onward is not trustworthy", and "Failed data MUST NOT be
+  DATA_ACKed". Every copy that arrived on this subflow through its finite
+  mappings at or after the mapping's DSN is discarded (`FailedDataDiscarded`
+  with the mapping's DSN; with `AcceptedFromKept` and `DataAckValue` it is
+  never accepted or DATA_ACKed). A receiver therefore cannot accept or
+  DATA_ACK a mapping's data before its checksum has verified.
+* A reply is sent: with several subflows "the affected subflow must be
+  immediately closed with a RST that includes an MP_FAIL option", and with
+  non-contiguous data "the receiver MUST close the subflow with a RST with
+  MP_FAIL"; with a single subflow and contiguous data "it will send back an
+  MP_FAIL option on the subflow-level ACK" (or closes with the RST). The
+  MP_FAIL carries the DSN at the start of the mapping (`ChecksumFailureReply`).
+
+`receptions` and `kept` are as in `FailedDataDiscarded`; `reply` is what the
+receiver sends on the subflow in response. -/
+def ChecksumFailureHandled (peerIdsn dsn64 : UInt64) (m : Mapping) (received : Bytes)
+    (subflow : Nat) (receptions : List Reception) (kept : Reception → Bool)
+    (singleSubflowContiguous : Bool) (reply : Option Reply) : Prop :=
+  ChecksumFails dsn64 m received →
+    FailedDataDiscarded peerIdsn dsn64 subflow receptions kept ∧
+    ∃ r, reply = some r ∧ ChecksumFailureReply singleSubflowContiguous dsn64 r
+
 /-- §3.7: falling back on the first subflow, the sender sends one final DSS
 mapping with Data-Level Length 0 (infinite mapping) and then no MPTCP
 options. -/
@@ -1980,7 +2146,19 @@ def MustAnswerFail (received : Reply) (contiguous : Bool) (after : List (List Mp
   | .rst _ => True
 
 /-- §3.7: an ACK for data (not just the SYN) arriving without a DSS Data ACK
-means the path is not MPTCP capable.
+means the path is not MPTCP capable, in the corner case §3.7 sets up: the
+sender includes a mapping in every segment "until one of the sent segments has
+been acknowledged with a DSS option containing a Data ACK. Upon reception of
+the acknowledgment, the sender has the confirmation that the DSS option passes
+in both directions". `dataAckSeen` is whether such an acknowledgment has
+arrived on the subflow.
+
+* Once it has, §3.3.2 governs: the Data ACK may be "present in segments only
+  when the Data ACK value advances, and this behavior MUST be treated as
+  valid". An ACK without a Data ACK then triggers no reaction (`r = none`):
+  no RST and no fallback for that reason.
+
+Before it has:
 
 * On an MP_JOIN subflow: "the host MUST close the subflow with a RST" (an
   MP_TCPRST "Middlebox interference" is a SHOULD).
@@ -1995,16 +2173,17 @@ inductive NoDataAckReaction where
   | fallBack (finalDss : MptcpOption)
   deriving Repr
 
-def ReactToAckWithoutDataAck (isJoinSubflow otherSubflows : Bool) (r : NoDataAckReaction)
-    (after : List (List MptcpOption)) : Prop :=
-  if isJoinSubflow = true then
+def ReactToAckWithoutDataAck (dataAckSeen isJoinSubflow otherSubflows : Bool)
+    (r : Option NoDataAckReaction) (after : List (List MptcpOption)) : Prop :=
+  if dataAckSeen = true then r = none
+  else if isJoinSubflow = true then
     match r with
-    | .resetSubflow _ => True
-    | .fallBack _ => False
+    | some (.resetSubflow _) => True
+    | _ => False
   else if otherSubflows = false then
     match r with
-    | .resetSubflow _ => False
-    | .fallBack d => isInfiniteMapping d ∧ NoOptionsAfterFallback after
+    | some (.fallBack d) => isInfiniteMapping d ∧ NoOptionsAfterFallback after
+    | _ => False
   else True
 
 /-! ## Error table (§3.8) -/
