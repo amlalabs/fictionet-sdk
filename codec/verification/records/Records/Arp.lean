@@ -125,7 +125,7 @@ theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? =
       at_place a 6#isize 6 (by simp) (by omega), at_place a 7#isize 7 (by simp) (by omega),
       at_place a 8#isize 8 (by simp) (by omega)] <;>
     apply congrArg (Std.bind _) <;> funext x <;> obtain ⟨r, p⟩ := x <;>
-    rcases r with (_ | v) | e <;> first | rfl | (simp; done) | (simp; split <;> simp_all (config := {decide := true}) [UScalar.eq_equiv, uscalar_mk_val])
+    rcases r with (_ | v) | e <;> first | rfl | (simp [uintOf_self]; done) | (simp; split <;> simp_all (config := {decide := true}) [UScalar.eq_equiv, uscalar_mk_val, uintOf_self])
 
 
 theorem full_at_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
