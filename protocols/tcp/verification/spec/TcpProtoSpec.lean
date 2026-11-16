@@ -22,7 +22,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
 | 9293 §3.4 | Process RST and URG even with an empty receive window | `InWindowOk`, `SyncedActionOk` |
 | 9293 §3.4.1 | Select ISNs using a clock | `IsnClockOk`, `SendOk` |
-| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk` over `LocalConfig.isnKeyed`, required by `ValidTrace`: F() at a connection is never fixed by F() at any finite set of other connections |
+| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk` over `LocalConfig.isnKeyed`, required by `ValidTrace`: F() modulo 2^32 (what reaches the ISN) at a connection is never fixed by F() modulo 2^32 at any finite set of other connections |
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime | `CloseOk`, `timeWait`, `twAnchor` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
@@ -188,9 +188,10 @@ listening socket without opening one, are judged by `ClosedOk` and
   arrival and constrained by the RTTM rule (`RttmOk`), independently of RTO.
   An <RST> cannot update TS.Recent or provide an RTT sample (§5.2).
 * MUST-9 (F() of the ISN "MUST NOT be computable from the outside"):
-  `IsnKeyedOk` requires that F() at a connection is never fixed by F() at
-  any finite set of other connections: some two keys agree on all of those
-  and differ at this one.
+  `IsnKeyedOk` requires that F() modulo 2^32 at a connection is never fixed
+  by F() modulo 2^32 at any finite set of other connections: some two keys
+  agree on all of those and differ at this one. Only F() modulo 2^32 reaches
+  the 32-bit ISN.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
   endpoint has no security compartments; the engine's IP interface states
@@ -1554,15 +1555,17 @@ def IsnClockOk (clk : Nat → Nat) : Prop := ∀ t₁ t₂, t₁ < t₂ → clk 
 /-- MUST-9: "F() MUST NOT be computable from the outside". An outside
 observer knows the addresses and ports but not the secret key, and may learn
 F() at any finite set of other connections (from their ISNs, since M is a
-public clock). For every connection and every such set, two keys agree on
-F() at all the other connections but differ at this one, so what the
-observer learned never fixes F() here. -/
+public clock). The ISN is a 32-bit number, so only F() modulo 2^32 reaches
+the wire (`SendOk` takes `UInt32.ofNat` of clock plus offset). For every
+connection and every such set, two keys agree on F() modulo 2^32 at all the
+other connections but differ modulo 2^32 at this one, so what the observer
+learned never fixes the ISN here. -/
 def IsnKeyedOk (f : Nat → Network → UInt16 → UInt16 → Nat) : Prop :=
   ∀ net srcPort dstPort (seen : List (Network × UInt16 × UInt16)),
     ∃ key₁ key₂,
       (∀ c ∈ seen, c ≠ (net, srcPort, dstPort) →
-        f key₁ c.1 c.2.1 c.2.2 = f key₂ c.1 c.2.1 c.2.2) ∧
-      f key₁ net srcPort dstPort ≠ f key₂ net srcPort dstPort
+        f key₁ c.1 c.2.1 c.2.2 % 2 ^ 32 = f key₂ c.1 c.2.1 c.2.2 % 2 ^ 32) ∧
+      f key₁ net srcPort dstPort % 2 ^ 32 ≠ f key₂ net srcPort dstPort % 2 ^ 32
 
 /-! ## Values computed from the log -/
 
@@ -2908,6 +2911,13 @@ example : ¬IsnKeyedOk (fun key _ _ _ => key) := by
   intro h
   obtain ⟨k₁, k₂, hseen, hne⟩ := h exNet 12345 80 [(exNet, 12345, 81)]
   exact hne (hseen _ (List.mem_singleton_self _) (by decide))
+
+/-- F() that differs between keys only by multiples of 2^32 fails MUST-9:
+the ISN is then the public clock on every connection. -/
+example : ¬IsnKeyedOk (fun key net sp dp => 2 ^ 32 * exIsnTable key net sp dp) := by
+  intro h
+  obtain ⟨k₁, k₂, -, hne⟩ := h exNet 12345 80 []
+  exact hne (by simp only [Nat.mul_mod_right])
 
 -- A concrete wire SYN satisfies the complete trace contract.
 private def exWireConfig : LocalConfig :=
