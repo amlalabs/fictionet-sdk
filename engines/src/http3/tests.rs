@@ -89,8 +89,12 @@ fn zero_capacity_rejects_every_encoder_instruction_at_every_split() -> Result<()
             let (first, second) = instruction.split_at(cut);
             data(&mut h, 2, first.to_vec());
             data(&mut h, 2, second.to_vec());
-            assert!(matches!(Source::<Event<Vec<u8>>>::next(&mut h),
-                Some(Event::Error { error: code::QPACK_ENCODER_STREAM_ERROR })));
+            assert!(matches!(
+                Source::<Event<Vec<u8>>>::next(&mut h),
+                Some(Event::Error {
+                    error: code::QPACK_ENCODER_STREAM_ERROR
+                })
+            ));
         }
     }
     Ok(())

@@ -71,15 +71,13 @@ pub enum IpOutput<B> {
     PortUnreachable(Datagram<B>),
 }
 
-enum Pending<B> {
-    Send {
-        source: Address,
-        destination: Address,
-        source_port: u16,
-        destination_port: u16,
-        payload: Piece<B>,
-        length: u16,
-    },
+struct Pending<B> {
+    source: Address,
+    destination: Address,
+    source_port: u16,
+    destination_port: u16,
+    payload: Piece<B>,
+    length: u16,
 }
 
 /// The first and last ports of the ephemeral range (RFC 6335 section 6).
@@ -91,6 +89,20 @@ struct Port<B> {
     received: VecDeque<(Header, Datagram<B>)>,
     used: usize,
     dropped: u64,
+}
+
+impl<B> Port<B> {
+    fn receive(&mut self, capacity: usize, header: Header, datagram: Datagram<B>) -> bool {
+        let size = usize::from(header.payload_length).saturating_add(HEADER_LEN);
+        if size <= capacity.saturating_sub(self.used) {
+            self.used = self.used.saturating_add(size);
+            self.received.push_back((header, datagram));
+            false
+        } else {
+            self.dropped = self.dropped.saturating_add(1);
+            true
+        }
+    }
 }
 
 pub struct Udp<B> {
@@ -149,10 +161,10 @@ impl<B> Udp<B> {
         let mut i = 0usize;
         let mut found = None;
         while i < self.bound.len() && found.is_none() {
-            if let Some(row) = self.bound.get(i) {
-                if row.number == port {
-                    found = Some(i);
-                }
+            if let Some(row) = self.bound.get(i)
+                && row.number == port
+            {
+                found = Some(i);
             }
             i = i.saturating_add(1);
         }
@@ -204,11 +216,11 @@ impl<B> Udp<B> {
     }
 
     fn unbind(&mut self, port: u16) {
-        if let Some(i) = self.position(port) {
-            if i < self.bound.len() {
-                self.bound.swap_remove(i);
-                self.cursor = 0;
-            }
+        if let Some(i) = self.position(port)
+            && i < self.bound.len()
+        {
+            self.bound.swap_remove(i);
+            self.cursor = 0;
         }
     }
 }
@@ -221,16 +233,11 @@ impl<B: AsRef<[u8]>> Udp<B> {
             return;
         };
         if let Some(i) = self.position(header.destination) {
-            let size = usize::from(header.payload_length).saturating_add(HEADER_LEN);
-            let Some(row) = self.bound.get_mut(i) else {
-                self.discard();
-                return;
+            let dropped = match self.bound.get_mut(i) {
+                Some(row) => row.receive(self.receive_buffer, header, datagram),
+                None => true,
             };
-            if size <= self.receive_buffer.saturating_sub(row.used) {
-                row.used = row.used.saturating_add(size);
-                row.received.push_back((header, datagram));
-            } else {
-                row.dropped = row.dropped.saturating_add(1);
+            if dropped {
                 self.discard();
             }
         } else if self.report_unreachable && datagram.reply_allowed && self.report.is_none() {
@@ -258,7 +265,7 @@ impl<B: AsRef<[u8]>> Udp<B> {
                 };
                 match length {
                     Some(length) if length <= usize::from(u16::MAX) => {
-                        self.pending = Some(Pending::Send {
+                        self.pending = Some(Pending {
                             source,
                             destination,
                             source_port,
@@ -284,12 +291,12 @@ impl<B> Udp<B> {
             }
             let i = self.cursor;
             self.cursor = self.cursor.saturating_add(1);
-            if let Some(row) = self.bound.get_mut(i) {
-                if let Some((header, packet)) = row.received.pop_front() {
-                    let size = usize::from(header.payload_length).saturating_add(HEADER_LEN);
-                    row.used = row.used.saturating_sub(size);
-                    return Some((header, packet));
-                }
+            if let Some(row) = self.bound.get_mut(i)
+                && let Some((header, packet)) = row.received.pop_front()
+            {
+                let size = usize::from(header.payload_length).saturating_add(HEADER_LEN);
+                row.used = row.used.saturating_sub(size);
+                return Some((header, packet));
             }
             left = left.saturating_sub(1);
         }

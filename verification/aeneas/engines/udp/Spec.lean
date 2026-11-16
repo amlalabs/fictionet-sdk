@@ -241,6 +241,34 @@ theorem unbound_unreachable (s : State) (p : Datagram) (h : Header)
 theorem invalid_discard (s : State) (p : Datagram) (invalid : decode p = none) :
     receive s p = discard s := by simp [receive, invalid]
 
+theorem silent_control (s : State) (p : Datagram) (h : Header)
+    (valid : decode p = some h) (unbound : port s h.destination = none)
+    (silent : s.reportUnreachable = false) : receive s p = discard s := by
+  simp [receive, valid, deliver, unbound, silent]
+
+theorem prohibited_reply (s : State) (p : Datagram) (h : Header)
+    (valid : decode p = some h) (unbound : port s h.destination = none)
+    (prohibited : p.replyAllowed = false) : receive s p = discard s := by
+  simp [receive, valid, deliver, unbound, prohibited]
+
+theorem bound_delivery (s : State) (p : Datagram) (h : Header) (row : Port)
+    (valid : decode p = some h) (bound : port s h.destination = some row)
+    (room : ¬full s row h) :
+    receive s p = put s { row with received := row.received ++ [(h, p)] } := by
+  simp [receive, valid, deliver, bound, room]
+
+theorem held_send_waits (s : State) (c : Command) (s' : State) (o : Observation)
+    (full : s.pending.isSome = true) (t : Transition s (.userStep (some c)) o s') :
+    s' = s := by
+  cases t <;> first
+    | rfl
+    | (cases h : s.pending <;> simp_all [userRoom])
+
+theorem bound_port_refused (s : State) (asked : Nat) (answer : Option Nat)
+    (named : asked ≠ 0) (taken : (port s asked).isSome = true)
+    (chosen : BindAnswer s asked answer) : answer = none := by
+  simp_all [BindAnswer]
+
 theorem oversize_send (s : State) (c : Send) (large : c.payload.length + 8 > 65535) :
     send s c = discard s := by simp [send, large]
 

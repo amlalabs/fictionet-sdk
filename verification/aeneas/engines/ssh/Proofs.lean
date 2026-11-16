@@ -231,7 +231,7 @@ theorem a_decision_has_only_one_answer (before middle after : SshSpec.State)
     have bad := stale q hq rfl
     rcases bad with bad | bad | bad | bad
     · exact (bad ho).elim
-    · exact (bad hr).elim
+    · simp_all
     · exact (bad ha).elim
     · omega
 
