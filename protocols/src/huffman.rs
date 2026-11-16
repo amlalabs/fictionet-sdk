@@ -1,5 +1,7 @@
 //! The canonical Huffman code of RFC 7541 Appendix B.
 
+use core::fmt;
+
 use fictionet_codec::Emit;
 use fictionet_codec::emit::PutBytes;
 use fictionet_core::{SM, Source, Time};
@@ -78,14 +80,15 @@ fn symbol(code: u32, len: u8) -> Option<u16> {
 }
 
 pub fn encoded_len(plain: &[u8]) -> usize {
-    plain
-        .iter()
-        .fold(0usize, |bits, byte| {
-            bits.saturating_add(usize::from(
-                LENGTHS.get(usize::from(*byte)).copied().unwrap_or(0),
-            ))
-        })
-        .div_ceil(8)
+    let mut bits = 0usize;
+    for &byte in plain {
+        let length = match LENGTHS.get(usize::from(byte)).copied() {
+            Some(length) => usize::from(length),
+            None => 0,
+        };
+        bits = bits.saturating_add(length);
+    }
+    bits.div_ceil(8)
 }
 
 /// Transforms coded octets into symbols, stopping until its output is taken.
@@ -220,49 +223,80 @@ impl<'a> Encode<'a> {
     }
 }
 
+impl Encode<'_> {
+    fn fill(&mut self) {
+        let mut exhausted = false;
+        while self.bits < 8 && !exhausted {
+            match self.rest.split_first() {
+                Some((&byte, rest)) => {
+                    let index = usize::from(byte);
+                    match (
+                        HUFFMAN.codes.get(index).copied(),
+                        LENGTHS.get(index).copied(),
+                    ) {
+                        (Some(code), Some(length)) => {
+                            self.pending = self.pending << length | u64::from(code);
+                            self.bits = self.bits.saturating_add(u32::from(length));
+                            self.rest = rest;
+                        }
+                        _ => exhausted = true,
+                    }
+                }
+                None => exhausted = true,
+            }
+        }
+    }
+}
 impl Emit for Encode<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        while written < out.len() {
-            let Some(slot) = out.get_mut(written) else {
-                break;
-            };
-            while self.bits < 8 {
-                if self.rest.is_empty() {
-                    break;
+        let mut exhausted = false;
+        while written < out.len() && !exhausted {
+            self.fill();
+            if self.bits == 0 {
+                exhausted = true;
+            } else if let Some(slot) = out.get_mut(written) {
+                if self.bits >= 8 {
+                    self.bits = self.bits.saturating_sub(8);
+                    *slot = (self.pending >> self.bits) as u8;
+                } else {
+                    *slot = (self.pending << 8u32.saturating_sub(self.bits)) as u8
+                        | (255u8 >> self.bits);
+                    self.bits = 0;
                 }
-                let byte = self.rest[0];
-                let rest = &self.rest[1..];
-                let index = usize::from(byte);
-                let (Some(&code), Some(&length)) = (HUFFMAN.codes.get(index), LENGTHS.get(index))
-                else {
-                    break;
-                };
-                self.pending = self.pending << length | u64::from(code);
-                self.bits = self.bits.saturating_add(u32::from(length));
-                self.rest = rest;
+                self.pending &= (1u64 << self.bits).wrapping_sub(1);
+                written = written.saturating_add(1);
             }
-            if self.bits >= 8 {
-                self.bits = self.bits.saturating_sub(8);
-                *slot = (self.pending >> self.bits) as u8;
-            } else if self.bits > 0 {
-                *slot =
-                    (self.pending << 8u32.saturating_sub(self.bits)) as u8 | (255u8 >> self.bits);
-                self.bits = 0;
-            } else {
-                break;
-            }
-            self.pending &= (1u64 << self.bits).wrapping_sub(1);
-            written = written.saturating_add(1);
         }
         (written, self.rest.is_empty() && self.bits == 0)
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub enum Body<'a> {
     Plain(PutBytes<'a>),
     Huffman(Encode<'a>),
+}
+
+impl fmt::Debug for Body<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        debug_body(*self, f)
+    }
+}
+
+fn debug_body(body: Body<'_>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match body {
+        Body::Plain(part) => {
+            f.write_str("Plain(")?;
+            fmt::Debug::fmt(&part, f)?;
+            f.write_str(")")
+        }
+        Body::Huffman(part) => {
+            f.write_str("Huffman(")?;
+            fmt::Debug::fmt(&part, f)?;
+            f.write_str(")")
+        }
+    }
 }
 
 impl Emit for Body<'_> {

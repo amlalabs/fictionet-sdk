@@ -1,13 +1,15 @@
-import Tls
+import FictionetProtocols
 
 open Aeneas Aeneas.Std Result
-open TlsGenerated
+open fictionet_protocols
 
 namespace TlsProofs
 
 abbrev Output (V : Type) := core.result.Result (fictionet_codec.parse.Fed V) tls.Error
 
 private def bytesSource : fictionet_core.Source (List U8) U8 where
+  ready := fictionet_core.Source.ready.default U8
+  skip := fictionet_core.Source.skip.default U8
   next
     | [] => ok (none, [])
     | b :: rest => ok (some b, rest)

@@ -191,13 +191,10 @@ impl PutInteger {
     fn write(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
         while written < out.len() {
-            let Some(slot) = out.get_mut(written) else {
-                break;
-            };
             let Some(byte) = self.next() else {
                 break;
             };
-            *slot = byte;
+            out[written] = byte;
             written = written.saturating_add(1);
         }
         (written, self.first.is_none() && self.rest.is_none())

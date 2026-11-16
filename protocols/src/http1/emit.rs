@@ -1,14 +1,12 @@
 //! The encoders of HTTP/1: each writes one line or one chunk, and refuses
 //! in `new` what the parser would refuse to read back.
 
-use core::array;
-
 use fictionet_codec::Emit;
 use fictionet_codec::ascii::hex_upper;
-use fictionet_codec::emit::{Each, PutArray, PutBytes, room};
+use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::parse::Seq;
 
-use super::syntax::{field_byte, token, valid_target};
+use super::syntax::{field_bytes, token, valid_target};
 use super::{Error, Version};
 
 /// The empty line that ends a head, and a trailer section.
@@ -18,13 +16,10 @@ pub const HEAD_END: &[u8] = b"\r\n";
 /// any, and then [`HEAD_END`] follow it.
 pub const LAST_CHUNK: &[u8] = b"0\r\n";
 
-/// `N` runs of borrowed bytes, written one after another.
-type Runs<'a, const N: usize> = Each<array::IntoIter<PutBytes<'a>, N>>;
-
 /// Writes a request line: the method, the target and the version, then
 /// CRLF.
 #[derive(Clone, Debug)]
-pub struct PutRequestLine<'a>(Runs<'a, 6>);
+pub struct PutRequestLine<'a>(Seq<Seq<PutBytes<'a>, Seq<PutArray<1>, PutBytes<'a>>>, PutArray<11>>);
 
 impl<'a> PutRequestLine<'a> {
     /// An emitter with all of the line left to write. The method must be a
@@ -33,17 +28,15 @@ impl<'a> PutRequestLine<'a> {
         if !token(method) || !valid_target(method, target) {
             return Err(Error::StartLine);
         }
-        Ok(PutRequestLine(Each::new(
-            [
-                PutBytes::new(method),
-                PutBytes::new(b" "),
-                PutBytes::new(target),
-                PutBytes::new(b" "),
-                PutBytes::new(version.as_bytes()),
-                PutBytes::new(b"\r\n"),
-            ]
-            .into_iter(),
-        )))
+        let [a, b, c, d, e, f, g, h] = version.as_bytes();
+        let method = PutBytes::new(method);
+        let target = PutBytes::new(target);
+        let space = PutArray::new(*b" ");
+        let tail = Seq::new(space, target);
+        let body = Seq::new(method, tail);
+        let ending = PutArray::new([b' ', a, b, c, d, e, f, g, h, b'\r', b'\n']);
+        let line = Seq::new(body, ending);
+        Ok(PutRequestLine(line))
     }
 }
 
@@ -57,30 +50,23 @@ impl Emit for PutRequestLine<'_> {
 /// Writes a status line: the version, the status code and the reason
 /// phrase, then CRLF.
 #[derive(Clone, Debug)]
-pub struct PutStatusLine<'a>(Seq<Runs<'a, 2>, Seq<PutArray<3>, Runs<'a, 3>>>);
+pub struct PutStatusLine<'a>(Seq<PutArray<13>, Seq<PutBytes<'a>, PutArray<2>>>);
 
 impl<'a> PutStatusLine<'a> {
     /// An emitter with all of the line left to write. The status must be
     /// 100 to 599. The reason phrase may be empty, and may hold tabs,
     /// spaces, visible characters and bytes above ASCII.
     pub fn new(version: Version, status: u16, reason: &'a [u8]) -> Result<Self, Error> {
-        if !(100..=599).contains(&status) || !reason.iter().all(|&byte| field_byte(byte)) {
+        if !(100..=599).contains(&status) || field_bytes(reason) != reason.len() {
             return Err(Error::StartLine);
         }
-        let digit = |place: u16| b'0'.saturating_add((status / place % 10) as u8);
+        let [a, b, c, d, e, f, g, h] = version.as_bytes();
+        let hundreds = b'0'.saturating_add((status / 100) as u8);
+        let tens = b'0'.saturating_add((status / 10 % 10) as u8);
+        let ones = b'0'.saturating_add((status % 10) as u8);
         Ok(PutStatusLine(Seq::new(
-            Each::new([PutBytes::new(version.as_bytes()), PutBytes::new(b" ")].into_iter()),
-            Seq::new(
-                PutArray::new([digit(100), digit(10), digit(1)]),
-                Each::new(
-                    [
-                        PutBytes::new(b" "),
-                        PutBytes::new(reason),
-                        PutBytes::new(b"\r\n"),
-                    ]
-                    .into_iter(),
-                ),
-            ),
+            PutArray::new([a, b, c, d, e, f, g, h, b' ', hundreds, tens, ones, b' ']),
+            Seq::new(PutBytes::new(reason), PutArray::new(*b"\r\n")),
         )))
     }
 }
@@ -95,7 +81,7 @@ impl Emit for PutStatusLine<'_> {
 /// Writes a field line, of a head or of a trailer section: the name, a
 /// colon and a space, the value, then CRLF.
 #[derive(Clone, Debug)]
-pub struct PutField<'a>(Runs<'a, 4>);
+pub struct PutField<'a>(Seq<PutBytes<'a>, Seq<PutArray<2>, Seq<PutBytes<'a>, PutArray<2>>>>);
 
 impl<'a> PutField<'a> {
     /// An emitter with all of the line left to write. The name must be a
@@ -105,20 +91,18 @@ impl<'a> PutField<'a> {
     pub fn new(name: &'a [u8], value: &'a [u8]) -> Result<Self, Error> {
         let outer = |byte: Option<&u8>| matches!(byte, Some(b' ' | b'\t'));
         if !token(name)
-            || !value.iter().all(|&byte| field_byte(byte))
+            || field_bytes(value) != value.len()
             || outer(value.first())
             || outer(value.last())
         {
             return Err(Error::Field);
         }
-        Ok(PutField(Each::new(
-            [
-                PutBytes::new(name),
-                PutBytes::new(b": "),
-                PutBytes::new(value),
-                PutBytes::new(b"\r\n"),
-            ]
-            .into_iter(),
+        Ok(PutField(Seq::new(
+            PutBytes::new(name),
+            Seq::new(
+                PutArray::new(*b": "),
+                Seq::new(PutBytes::new(value), PutArray::new(*b"\r\n")),
+            ),
         )))
     }
 }
@@ -141,13 +125,14 @@ impl Size {
     fn new(mut size: u64) -> Self {
         let mut digits = [b'0'; 16];
         let mut at = digits.len();
-        for digit in digits.iter_mut().rev() {
-            *digit = hex_upper((size & 15) as u8);
+        let mut more = true;
+        while at != 0 && more {
             at = at.saturating_sub(1);
-            size >>= 4;
-            if size == 0 {
-                break;
+            if let Some(digit) = digits.get_mut(at) {
+                *digit = hex_upper((size & 15) as u8);
             }
+            size >>= 4;
+            more = size != 0;
         }
         Size { digits, at }
     }
@@ -157,13 +142,14 @@ impl Emit for Size {
     #[inline]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            let Some(&digit) = self.digits.get(self.at) else {
-                break;
-            };
-            *slot = digit;
-            self.at = self.at.saturating_add(1);
-            written = written.saturating_add(1);
+        while written < out.len() && self.at < self.digits.len() {
+            if let Some(digit) = self.digits.get(self.at).copied() {
+                if let Some(slot) = out.get_mut(written) {
+                    *slot = digit;
+                    self.at = self.at.saturating_add(1);
+                    written = written.saturating_add(1);
+                }
+            }
         }
         (written, self.at >= self.digits.len())
     }
@@ -175,7 +161,7 @@ impl Emit for Size {
 pub struct PutChunk<'a> {
     size: Size,
     sized: bool,
-    rest: Runs<'a, 3>,
+    rest: Seq<PutArray<2>, Seq<PutBytes<'a>, PutArray<2>>>,
 }
 
 impl<'a> PutChunk<'a> {
@@ -187,13 +173,9 @@ impl<'a> PutChunk<'a> {
             Ok(size) if size != 0 => Ok(PutChunk {
                 size: Size::new(size),
                 sized: false,
-                rest: Each::new(
-                    [
-                        PutBytes::new(b"\r\n"),
-                        PutBytes::new(data),
-                        PutBytes::new(b"\r\n"),
-                    ]
-                    .into_iter(),
+                rest: Seq::new(
+                    PutArray::new(*b"\r\n"),
+                    Seq::new(PutBytes::new(data), PutArray::new(*b"\r\n")),
                 ),
             }),
             _ => Err(Error::ChunkSize),

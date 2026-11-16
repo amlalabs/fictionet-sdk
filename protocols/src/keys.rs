@@ -1,9 +1,11 @@
 //! DER private keys following RFC 5208, RFC 5958, RFC 5915, RFC 8017
 //! and RFC 8410. Messages retain spans, including each field's DER header.
 
+use core::fmt;
+
 use crate::asn1::{self, Header, Length, Rules, Tag};
 use crate::x509::oid;
-use fictionet_codec::emit::{PutBytes, room};
+use fictionet_codec::emit::room;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Parse};
@@ -56,7 +58,7 @@ pub enum Kind {
     ImplicitBits,
     Raw,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Eq)]
 pub enum Event {
     Open {
         kind: Kind,
@@ -74,6 +76,98 @@ pub enum Event {
         fields: [Span; 10],
     },
 }
+impl PartialEq for Event {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (
+                Self::Open {
+                    kind: a_kind,
+                    name: a_name,
+                    header: a_header,
+                    span: a_span,
+                },
+                Self::Open {
+                    kind: b_kind,
+                    name: b_name,
+                    header: b_header,
+                    span: b_span,
+                },
+            ) => {
+                a_kind == b_kind
+                    && <str as PartialEq>::eq(a_name, b_name)
+                    && a_header == b_header
+                    && a_span == b_span
+            }
+            (
+                Self::Contents {
+                    kind: a_kind,
+                    span: a_span,
+                },
+                Self::Contents {
+                    kind: b_kind,
+                    span: b_span,
+                },
+            ) => a_kind == b_kind && a_span == b_span,
+            (
+                Self::Close {
+                    kind: a_kind,
+                    span: a_span,
+                    fields: a_fields,
+                },
+                Self::Close {
+                    kind: b_kind,
+                    span: b_span,
+                    fields: b_fields,
+                },
+            ) => a_kind == b_kind && a_span == b_span && a_fields == b_fields,
+            _ => false,
+        }
+    }
+}
+
+impl fmt::Debug for Event {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        debug_event(*self, out)
+    }
+}
+
+fn debug_event(event: Event, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match event {
+        Event::Open {
+            kind,
+            name,
+            header,
+            span,
+        } => {
+            out.write_str("Open { kind: ")?;
+            fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", name: ")?;
+            fmt::Debug::fmt(&name, out)?;
+            out.write_str(", header: ")?;
+            fmt::Debug::fmt(&header, out)?;
+            out.write_str(", span: ")?;
+            fmt::Debug::fmt(&span, out)?;
+            out.write_str(" }")
+        }
+        Event::Contents { kind, span } => {
+            out.write_str("Contents { kind: ")?;
+            fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", span: ")?;
+            fmt::Debug::fmt(&span, out)?;
+            out.write_str(" }")
+        }
+        Event::Close { kind, span, fields } => {
+            out.write_str("Close { kind: ")?;
+            fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", span: ")?;
+            fmt::Debug::fmt(&span, out)?;
+            out.write_str(", fields: ")?;
+            fmt::Debug::fmt(&fields, out)?;
+            out.write_str(" }")
+        }
+    }
+}
+
 macro_rules! message {
     ($name:ident, $tag:expr, $($field:ident : $slot:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,9 +179,37 @@ macro_rules! message {
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
                 let mut parts = [&[][..]; 10]; let mut count = 0usize;
-                $( *parts.get_mut(count).ok_or(Error::Length)? = self.$field.of(source).ok_or(Error::Shape)?;
-                   count = count.checked_add(1).ok_or(Error::Length)?; )+
-                Put::new(Kind::$name, $tag, parts, count)
+                $(
+                    let $field = self.$field.of(source).ok_or(Error::Shape)?;
+                    let slot = match parts.get_mut(count) {
+                        Some(slot) => slot,
+                        None => return Err(Error::Length),
+                    };
+                    *slot = $field;
+                    count = count.checked_add(1).ok_or(Error::Length)?;
+                )+
+                let mut length = 0usize;
+                $(
+                    length = length.checked_add($field.len()).ok_or(Error::Length)?;
+                )+
+                let header = Header { tag: $tag, length: Length::Definite(length) }
+                    .emitter(Rules::Der)?;
+                let mut encoded = [0; asn1::HEADER_ROOM];
+                let mut writing = header.clone();
+                let (used, done) = writing.emit(&mut encoded);
+                if !done {
+                    return Err(Error::Length);
+                }
+                let mut parser = Get::new(Kind::$name);
+                parser.validate(encoded.get(..used).ok_or(Error::Length)?)?;
+                $(
+                    parser.validate($field)?;
+                )+
+                parser.end()?;
+                if !parser.done {
+                    return Err(Error::Shape);
+                }
+                Ok(Put { header, parts, count, next: 0, offset: 0 })
             }
         }
     };
@@ -210,11 +332,13 @@ impl Frame {
     }
 
     fn is_oid(&self, expected: &[u8]) -> bool {
-        self.length == expected.len()
-            && self.oid
-                == expected.iter().try_fold(0u128, |n, b| {
-                    n.checked_mul(256)?.checked_add(u128::from(*b))
-                })
+        let mut oid = Some(0u128);
+        for &byte in expected {
+            oid = oid
+                .and_then(|n| n.checked_mul(256))
+                .and_then(|n| n.checked_add(u128::from(byte)));
+        }
+        self.length == expected.len() && self.oid == oid
     }
     fn finish(&self) -> Result<(), Error> {
         use Kind::*;
@@ -230,9 +354,10 @@ impl Frame {
             }
             EcPrivateKey => {
                 let size = self.fields.get(1).ok_or(Error::Shape)?.len();
-                if !matches!(size, 34 | 50)
-                    || self.curve_len != 0 && size != self.curve_len.saturating_add(2)
-                {
+                let allowed = (size == 34) | (size == 50);
+                let constrained = self.curve_len != 0;
+                let matching = size == self.curve_len.saturating_add(2);
+                if !allowed | (constrained & !matching) {
                     return Err(Error::Length);
                 }
             }
@@ -270,7 +395,7 @@ pub struct Get {
     frames: [Frame; asn1::MAX_DEPTH + 1],
     depth: usize,
     done: bool,
-    out: Option<Result<Fed<Event>, Error>>,
+    out: Option<Result<Fed<asn1::Event>, Error>>,
 }
 impl Get {
     fn new(root: Kind) -> Self {
@@ -356,50 +481,36 @@ impl Get {
         }
         Ok(frame)
     }
-    fn event(&mut self, event: Fed<asn1::Event>, byte: Option<u8>) -> Result<Fed<Event>, Error> {
+    fn event(
+        &mut self,
+        event: Fed<asn1::Event>,
+        byte: Option<u8>,
+    ) -> Result<Fed<asn1::Event>, Error> {
         let last = event.is_last();
-        let event = match event.found() {
-            asn1::Event::Header {
-                header,
-                span,
-                depth,
-            } => {
+        let event = event.found();
+        match event {
+            asn1::Event::Header { header, depth, .. } => {
                 if depth != self.depth {
                     return Err(Error::Shape);
                 }
-                let (kind, slot, name) = if let Some(parent) =
+                let (kind, slot) = if let Some(parent) =
                     depth.checked_sub(1).and_then(|n| self.frames.get_mut(n))
                 {
                     parent.step(
                         Time(0),
                         &mut fictionet_core::FromIter(core::iter::once(header.tag)),
                     );
-                    let (kind, slot) = parent.next().ok_or(Error::Shape)??;
-                    (
-                        kind,
-                        slot,
-                        if matches!(parent.kind, Kind::Attributes | Kind::OtherPrimeInfos) {
-                            kind.name()
-                        } else {
-                            parent.kind.field(slot)
-                        },
-                    )
+                    parent.next().ok_or(Error::Shape)??
                 } else {
                     if self.root.tag().is_some_and(|t| t != header.tag) {
                         return Err(Error::Shape);
                     }
-                    (self.root, 0, self.root.name())
+                    (self.root, 0)
                 };
                 *self.frames.get_mut(depth).ok_or(Error::Shape)? = Frame::new(kind, slot);
                 self.depth = self.depth.checked_add(1).ok_or(Error::Length)?;
-                Event::Open {
-                    kind,
-                    name,
-                    header,
-                    span,
-                }
             }
-            asn1::Event::Contents(span) => {
+            asn1::Event::Contents(_) => {
                 let frame = self
                     .frames
                     .get_mut(self.depth.checked_sub(1).ok_or(Error::Shape)?)
@@ -409,20 +520,12 @@ impl Get {
                     &mut fictionet_core::Piece::new([byte.ok_or(Error::Shape)?]),
                 );
                 frame.result?;
-                Event::Contents {
-                    kind: frame.kind,
-                    span,
-                }
             }
             asn1::Event::End { span, depth, .. } => {
                 let frame = self.close(span, depth)?;
-                Event::Close {
-                    kind: frame.kind,
-                    span,
-                    fields: frame.fields,
-                }
+                *self.frames.get_mut(depth).ok_or(Error::Shape)? = frame;
             }
-        };
+        }
         self.done = last;
         Ok(if last {
             Fed::Last(event)
@@ -430,27 +533,41 @@ impl Get {
             Fed::More(event)
         })
     }
-    fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
-        let mut piece = Piece::new(input);
-        loop {
-            if self.done {
-                return if piece.is_empty() {
-                    Ok(())
-                } else {
-                    Err(Error::Shape)
+    fn take_event(&mut self) -> Option<Result<Fed<asn1::Event>, Error>> {
+        if self.out.is_none() && !self.done {
+            if let Some(event) = self.der.next() {
+                let out = match event {
+                    Ok(event) => self.event(event, None),
+                    Err(error) => Err(error.into()),
                 };
-            }
-            let progress = self.step(Time(0), &mut piece).is_some();
-            let mut output = false;
-            while let Some(out) = self.next() {
-                output = true;
-
-                out?;
-            }
-            if !progress && !output {
-                return Ok(());
+                if out.is_err() {
+                    self.done = true;
+                }
+                self.out = Some(out);
             }
         }
+        self.out.take()
+    }
+
+    fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
+        let mut piece = Piece::new(input);
+        let mut stopped = false;
+        let mut result = Ok(());
+        while !stopped && result.is_ok() {
+            if self.done {
+                if !piece.is_empty() {
+                    result = Err(Error::Shape);
+                }
+                stopped = true;
+            } else {
+                let progress = self.step(Time(0), &mut piece).is_some();
+                match self.take_event() {
+                    Some(out) => result = out.map(|_| ()),
+                    None => stopped = !progress,
+                }
+            }
+        }
+        result
     }
 }
 impl fictionet_codec::parse::Bytewise for Get {
@@ -483,21 +600,72 @@ impl SM<u8> for Get {
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        if self.out.is_none() && !self.done {
-            if let Some(event) = self.der.next() {
-                let out = match event {
-                    Ok(event) => self.event(event, None),
-                    Err(error) => Err(error.into()),
+        let out = match self.take_event()? {
+            Ok(out) => out,
+            Err(error) => return Some(Err(error)),
+        };
+        let last = out.is_last();
+        let event = match out.found() {
+            asn1::Event::Header {
+                header,
+                span,
+                depth,
+            } => {
+                let Some(frame) = self.frames.get(depth) else {
+                    return Some(Err(Error::Shape));
                 };
-                if out.is_err() {
-                    self.done = true;
+                let kind = frame.kind;
+                let slot = frame.slot;
+                let name = if let Some(top) = depth.checked_sub(1) {
+                    let Some(parent) = self.frames.get(top) else {
+                        return Some(Err(Error::Shape));
+                    };
+                    if matches!(parent.kind, Kind::Attributes | Kind::OtherPrimeInfos) {
+                        kind.name()
+                    } else {
+                        parent.kind.field(slot)
+                    }
+                } else {
+                    self.root.name()
+                };
+                Event::Open {
+                    kind,
+                    name,
+                    header,
+                    span,
                 }
-                self.out = Some(out);
             }
-        }
-        self.out.take()
+            asn1::Event::Contents(span) => {
+                let Some(top) = self.depth.checked_sub(1) else {
+                    return Some(Err(Error::Shape));
+                };
+                let Some(frame) = self.frames.get(top) else {
+                    return Some(Err(Error::Shape));
+                };
+                Event::Contents {
+                    kind: frame.kind,
+                    span,
+                }
+            }
+            asn1::Event::End { span, depth, .. } => {
+                let Some(frame) = self.frames.get(depth) else {
+                    return Some(Err(Error::Shape));
+                };
+                Event::Close {
+                    kind: frame.kind,
+                    span,
+                    fields: frame.fields,
+                }
+            }
+        };
+        Some(Ok(if last {
+            Fed::Last(event)
+        } else {
+            Fed::More(event)
+        }))
     }
 }
+
 impl Parse for Get {
     type Out = Event;
     type Error = Error;
@@ -508,35 +676,44 @@ impl Parse for Get {
         *self = Self::new(self.root);
     }
     fn show<V: View>(&self, event: &Event, place: Place<'_>, view: &mut V) {
-        match *event {
-            Event::Open {
-                name, header, span, ..
-            } => {
-                let at = place.span(span);
-                let end = if let Length::Definite(n) = header.length {
-                    at.end.saturating_add(n)
-                } else {
-                    place.at.end
-                };
-                view.open(
-                    Name::Is(name),
-                    Span {
-                        start: at.start,
-                        end,
-                    },
-                );
-                view.field(Name::Is("header"), at, place.bytes(at));
-            }
-            Event::Contents { span, .. } => {
-                let at = place.span(span);
-                view.field(Name::Is("contents"), at, place.bytes(at));
-            }
-            Event::Close { .. } => view.close(),
+        show_event(*event, place, view);
+    }
+}
+
+fn show_event<V: View>(event: Event, place: Place<'_>, view: &mut V) {
+    match event {
+        Event::Open {
+            name, header, span, ..
+        } => {
+            let at = place.span(span);
+            let end = if let Length::Definite(n) = header.length {
+                at.end.saturating_add(n)
+            } else {
+                place.at.end
+            };
+            let whole = Span {
+                start: at.start,
+                end,
+            };
+            let bytes = place.bytes(at);
+            view.open(Name::Is(name), whole);
+            view.field(Name::Is("header"), at, bytes);
+            return;
+        }
+        Event::Contents { span, .. } => {
+            let at = place.span(span);
+            let bytes = place.bytes(at);
+            view.field(Name::Is("contents"), at, bytes);
+            return;
+        }
+        Event::Close { .. } => {
+            view.close();
+            return;
         }
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Put<'a> {
     header: asn1::PutHeader,
     parts: [&'a [u8]; 10],
@@ -544,62 +721,66 @@ pub struct Put<'a> {
     next: usize,
     offset: usize,
 }
-impl<'a> Put<'a> {
-    fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
-        let length = parts
-            .get(..count)
-            .ok_or(Error::Length)?
-            .iter()
-            .try_fold(0usize, |n, p| n.checked_add(p.len()).ok_or(Error::Length))?;
-        let header = Header {
-            tag,
-            length: Length::Definite(length),
-        }
-        .emitter(Rules::Der)?;
-        let mut encoded = [0; asn1::HEADER_ROOM];
-        let mut h = header.clone();
-        let (used, done) = h.emit(&mut encoded);
-        if !done {
-            return Err(Error::Length);
-        }
-        let mut parser = Get::new(kind);
-        parser.validate(encoded.get(..used).ok_or(Error::Length)?)?;
-        for part in parts.get(..count).ok_or(Error::Length)? {
-            parser.validate(part)?;
-        }
-        parser.end()?;
-        if !parser.done {
-            return Err(Error::Shape);
-        }
-        Ok(Self {
-            header,
-            parts,
-            count,
-            next: 0,
-            offset: 0,
-        })
+impl fmt::Debug for Put<'_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str("Put { header: ")?;
+        fmt::Debug::fmt(&self.header, out)?;
+        out.write_str(", parts: ")?;
+        fmt::Debug::fmt(&self.parts, out)?;
+        out.write_str(", count: ")?;
+        fmt::Debug::fmt(&self.count, out)?;
+        out.write_str(", next: ")?;
+        fmt::Debug::fmt(&self.next, out)?;
+        out.write_str(", offset: ")?;
+        fmt::Debug::fmt(&self.offset, out)?;
+        out.write_str(" }")
     }
 }
+
+#[inline]
+fn copy_part(
+    parts: [&[u8]; 10],
+    next: usize,
+    offset: usize,
+    out: &mut [u8],
+) -> Option<(usize, bool)> {
+    let part = parts.get(next).copied()?;
+    let part = rest(part, offset);
+    let count = part.len().min(out.len());
+    let complete = count == part.len();
+    let from = part.get(..count)?;
+    let to = out.get_mut(..count)?;
+    to.copy_from_slice(from);
+    Some((count, complete))
+}
+
 impl Emit for Put<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let (mut used, done) = self.header.emit(out);
         if !done {
             return (used, false);
         }
-        while self.next < self.count {
-            let Some(part) = self.parts.get(self.next) else {
-                return (used, true);
-            };
-            let (written, done) = PutBytes::new(rest(part, self.offset)).emit(room(out, used));
-            used = used.saturating_add(written);
-            self.offset = self.offset.saturating_add(written);
-            if !done {
-                return (used, false);
+        let mut stopped = false;
+        let mut exhausted = false;
+        while self.next < self.count && !stopped {
+            match copy_part(self.parts, self.next, self.offset, room(out, used)) {
+                Some((written, done)) => {
+                    used = used.saturating_add(written);
+                    self.offset = self.offset.saturating_add(written);
+                    if done {
+                        self.next = self.next.saturating_add(1);
+                        self.offset = 0;
+                    } else {
+                        stopped = true;
+                    }
+                }
+                None => {
+                    stopped = true;
+                    exhausted = true;
+                }
             }
-            self.next = self.next.saturating_add(1);
-            self.offset = 0;
         }
-        (used, true)
+        (used, exhausted || self.next >= self.count)
     }
 }
 

@@ -20,7 +20,12 @@ theorem leb128_stops_when_given {I : Type}
     (input : I) (given : s.given = true) :
     fictionet_codec.leb128.Leb128.Insts.Fictionet_coreSMU8.step source s now input =
       Std.Result.ok (none, s, input) := by
-  simp [fictionet_codec.leb128.Leb128.Insts.Fictionet_coreSMU8.step, given]
+  simp [fictionet_codec.leb128.Leb128.Insts.Fictionet_coreSMU8.step,
+    fictionet_codec.parse.pull,
+    fictionet_codec.leb128.Leb128.Insts.Fictionet_codecParseBytewise,
+    fictionet_codec.leb128.Leb128.Insts.Fictionet_codecParseBytewise.full, given]
+  rw [fictionet_codec.parse.pull_loop]
+  simp
 
 #print axioms leb128_reset_preserves_limits
 #print axioms leb128_output_is_taken_once
@@ -28,3 +33,5 @@ theorem leb128_stops_when_given {I : Type}
 #print axioms fictionet_codec.leb128.Leb128.Insts.Fictionet_coreSMU8.step
 
 end CodecProofs
+
+

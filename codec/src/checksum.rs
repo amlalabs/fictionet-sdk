@@ -24,10 +24,10 @@ impl Internet {
     pub fn value(&self) -> u16 {
         let mut sum = fold_to_33(self.sum);
         if let Some(high) = self.odd {
-            sum += u64::from(high) << 8;
+            sum = sum.saturating_add(u64::from(high) << 8);
         }
         while sum >> 16 != 0 {
-            sum = (sum & 0xffff) + (sum >> 16);
+            sum = (sum & 0xffff).saturating_add(sum >> 16);
         }
         !(sum as u16)
     }
@@ -55,26 +55,31 @@ impl Bytewise for Internet {
     }
 
     #[inline]
-    fn run(&mut self, mut bytes: &[u8]) -> usize {
+    fn run(&mut self, bytes: &[u8]) -> usize {
         let count = bytes.len();
+        let mut at = 0usize;
         if self.odd.is_some() {
-            let Some((&byte, rest)) = bytes.split_first() else {
+            let Some(&byte) = bytes.first() else {
                 return count;
             };
             self.byte(byte);
-            bytes = rest;
+            at = 1;
         }
-        for block in bytes.chunks(BLOCK) {
-            // A word has the same sum as its halves modulo the word modulus.
-            let mut sum = fold_to_33(self.sum);
-            let (words, tail) = block.as_chunks::<4>();
-            for word in words {
-                sum += u64::from(u32::from_be_bytes(*word));
+        let mut block = 0usize;
+        let mut sum = fold_to_33(self.sum);
+        while let Some(word) = word_at(bytes, at) {
+            sum = sum.saturating_add(u64::from(u32::from_be_bytes(word)));
+            at = at.saturating_add(4);
+            block = block.saturating_add(4);
+            if block >= BLOCK {
+                sum = fold_to_33(sum);
+                block = 0;
             }
-            self.sum = sum;
-            for &byte in tail {
-                self.byte(byte);
-            }
+        }
+        self.sum = sum;
+        while let Some(&byte) = bytes.get(at) {
+            self.byte(byte);
+            at = at.saturating_add(1);
         }
         count
     }
@@ -97,7 +102,7 @@ pub fn internet(bytes: &[u8]) -> u16 {
 
 #[inline]
 fn fold_to_33(sum: u64) -> u64 {
-    (sum & 0xffff_ffff) + (sum >> 32)
+    (sum & 0xffff_ffff).saturating_add(sum >> 32)
 }
 
 /// A reflected CRC, initialized with all ones and complemented on reading.
@@ -222,4 +227,8 @@ pub fn crc32c(bytes: &[u8]) -> u32 {
     let mut state = Crc32c::new();
     state.step(Time(0), &mut Piece::new(bytes));
     state.value()
+}
+
+fn word_at(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
+    bytes.get(at..)?.first_chunk::<4>().copied()
 }

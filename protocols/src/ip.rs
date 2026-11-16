@@ -236,52 +236,69 @@ impl Parse for ReadIpv4 {
         *self = Self::new();
     }
     fn show<V: View>(&self, found: &Ipv4, place: Place<'_>, view: &mut V) {
+        let traffic_class = u128::from(found.traffic_class);
+        let payload_length = u128::from(found.payload_length);
+        let identification = u128::from(found.identification);
+        let fragment_offset = u128::from(found.fragment_offset);
+        let dont_fragment = found.dont_fragment;
+        let more_fragments = found.more_fragments;
+        let ttl = u128::from(found.ttl);
+        let protocol = u128::from(found.protocol);
+        let source = &found.source;
+        let destination = &found.destination;
+        let options = found.options;
         view.open(Name::Is("ipv4"), place.at);
-        for (name, start, end, value) in [
-            (
-                "traffic_class",
-                1,
-                2,
-                ViewValue::Number(u128::from(found.traffic_class)),
-            ),
-            (
-                "payload_length",
-                2,
-                4,
-                ViewValue::Number(u128::from(found.payload_length)),
-            ),
-            (
-                "identification",
-                4,
-                6,
-                ViewValue::Number(u128::from(found.identification)),
-            ),
-            (
-                "fragment_offset",
-                6,
-                8,
-                ViewValue::Number(u128::from(found.fragment_offset)),
-            ),
-            ("dont_fragment", 6, 8, ViewValue::Flag(found.dont_fragment)),
-            (
-                "more_fragments",
-                6,
-                8,
-                ViewValue::Flag(found.more_fragments),
-            ),
-            ("ttl", 8, 9, ViewValue::Number(u128::from(found.ttl))),
-            (
-                "protocol",
-                9,
-                10,
-                ViewValue::Number(u128::from(found.protocol)),
-            ),
-            ("source", 12, 16, ViewValue::Bytes(&found.source)),
-            ("destination", 16, 20, ViewValue::Bytes(&found.destination)),
-        ] {
-            view.field(Name::Is(name), place.span(Span { start, end }), value);
-        }
-        let span = place.span(found.options);
+        view.field(
+            Name::Is("traffic_class"),
+            place.span(Span { start: 1, end: 2 }),
+            ViewValue::Number(traffic_class),
+        );
+        view.field(
+            Name::Is("payload_length"),
+            place.span(Span { start: 2, end: 4 }),
+            ViewValue::Number(payload_length),
+        );
+        view.field(
+            Name::Is("identification"),
+            place.span(Span { start: 4, end: 6 }),
+            ViewValue::Number(identification),
+        );
+        view.field(
+            Name::Is("fragment_offset"),
+            place.span(Span { start: 6, end: 8 }),
+            ViewValue::Number(fragment_offset),
+        );
+        view.field(
+            Name::Is("dont_fragment"),
+            place.span(Span { start: 6, end: 8 }),
+            ViewValue::Flag(dont_fragment),
+        );
+        view.field(
+            Name::Is("more_fragments"),
+            place.span(Span { start: 6, end: 8 }),
+            ViewValue::Flag(more_fragments),
+        );
+        view.field(
+            Name::Is("ttl"),
+            place.span(Span { start: 8, end: 9 }),
+            ViewValue::Number(ttl),
+        );
+        view.field(
+            Name::Is("protocol"),
+            place.span(Span { start: 9, end: 10 }),
+            ViewValue::Number(protocol),
+        );
+        view.field(
+            Name::Is("source"),
+            place.span(Span { start: 12, end: 16 }),
+            ViewValue::Bytes(source),
+        );
+        view.field(
+            Name::Is("destination"),
+            place.span(Span { start: 16, end: 20 }),
+            ViewValue::Bytes(destination),
+        );
+        let span = place.span(options);
         view.field(Name::Is("options"), span, place.bytes(span));
         view.close();
     }
@@ -684,7 +701,7 @@ impl Parse for ReadExtension {
         *self = Self::new(self.kind, self.family);
     }
     fn show<V: View>(&self, found: &Extension, place: Place<'_>, view: &mut V) {
-        let span = |start, end| place.span(Span { start, end });
+        let found = *found;
         let (name, next_header) = match found {
             Extension::HopByHop { next_header, .. }
             | Extension::DestinationOptions { next_header, .. } => ("options", next_header),
@@ -695,13 +712,15 @@ impl Parse for ReadExtension {
         view.open(Name::Is(name), place.at);
         view.field(
             Name::Is("next_header"),
-            span(0, 1),
-            ViewValue::Number(u128::from(*next_header)),
+            place.span(Span { start: 0, end: 1 }),
+            ViewValue::Number(u128::from(next_header)),
         );
         match found {
             Extension::HopByHop { options, .. } | Extension::DestinationOptions { options, .. } => {
-                let span = place.span(*options);
+                let span = place.span(options);
                 view.field(Name::Is("options"), span, place.bytes(span));
+                view.close();
+                return;
             }
             Extension::Routing {
                 routing_type,
@@ -711,16 +730,18 @@ impl Parse for ReadExtension {
             } => {
                 view.field(
                     Name::Is("routing_type"),
-                    span(2, 3),
-                    ViewValue::Number(u128::from(*routing_type)),
+                    place.span(Span { start: 2, end: 3 }),
+                    ViewValue::Number(u128::from(routing_type)),
                 );
                 view.field(
                     Name::Is("segments_left"),
-                    span(3, 4),
-                    ViewValue::Number(u128::from(*segments_left)),
+                    place.span(Span { start: 3, end: 4 }),
+                    ViewValue::Number(u128::from(segments_left)),
                 );
-                let span = place.span(*data);
+                let span = place.span(data);
                 view.field(Name::Is("data"), span, place.bytes(span));
+                view.close();
+                return;
             }
             Extension::Fragment {
                 offset,
@@ -730,34 +751,41 @@ impl Parse for ReadExtension {
             } => {
                 view.field(
                     Name::Is("offset"),
-                    span(2, 4),
-                    ViewValue::Number(u128::from(*offset)),
+                    place.span(Span { start: 2, end: 4 }),
+                    ViewValue::Number(u128::from(offset)),
                 );
-                view.field(Name::Is("more"), span(2, 4), ViewValue::Flag(*more));
+                view.field(
+                    Name::Is("more"),
+                    place.span(Span { start: 2, end: 4 }),
+                    ViewValue::Flag(more),
+                );
                 view.field(
                     Name::Is("identification"),
-                    span(4, 8),
-                    ViewValue::Number(u128::from(*identification)),
+                    place.span(Span { start: 4, end: 8 }),
+                    ViewValue::Number(u128::from(identification)),
                 );
+                view.close();
+                return;
             }
             Extension::Authentication {
                 spi, sequence, icv, ..
             } => {
                 view.field(
                     Name::Is("spi"),
-                    span(4, 8),
-                    ViewValue::Number(u128::from(*spi)),
+                    place.span(Span { start: 4, end: 8 }),
+                    ViewValue::Number(u128::from(spi)),
                 );
                 view.field(
                     Name::Is("sequence"),
-                    span(8, 12),
-                    ViewValue::Number(u128::from(*sequence)),
+                    place.span(Span { start: 8, end: 12 }),
+                    ViewValue::Number(u128::from(sequence)),
                 );
-                let span = place.span(*icv);
+                let span = place.span(icv);
                 view.field(Name::Is("icv"), span, place.bytes(span));
+                view.close();
+                return;
             }
         }
-        view.close();
     }
 }
 pub struct PutExtension<'a> {

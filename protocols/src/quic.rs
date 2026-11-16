@@ -707,9 +707,16 @@ impl<'a> Layout<'a> for Ack {
             .value
             .checked_sub(value.head.first_range.value)
             .ok_or(Error::Range)?;
+        let mut result = Ok(());
         for range in value.ranges.items(bytes) {
-            low = range_low(low, range)?;
+            if result.is_ok() {
+                match range_low(low, range) {
+                    Ok(next) => low = next,
+                    Err(error) => result = Err(error),
+                }
+            }
         }
+        result?;
         Ok(Seq::new(header, ranges))
     }
     fn size(value: &Self) -> usize {
@@ -849,7 +856,9 @@ pub struct PacketNumber {
 
 impl PacketNumber {
     fn valid(self) -> bool {
-        (1..=4).contains(&self.len) && u64::from(self.value) < (1u64 << (u32::from(self.len) * 8))
+        self.len >= 1
+            && self.len <= 4
+            && u64::from(self.value) < (1u64 << u32::from(self.len).saturating_mul(8))
     }
     pub fn parser(len: u8) -> Result<ReadPacketNumber, Error> {
         if len == 0 || len > 4 {
@@ -954,12 +963,12 @@ pub struct PutPacketNumber {
 impl Emit for PutPacketNumber {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut used = 0usize;
-        for slot in out {
+        while used < out.len() {
             if self.at >= self.value.len {
                 break;
             }
             let shift = u32::from(self.value.len.saturating_sub(self.at).saturating_sub(1)) * 8;
-            *slot = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
+            out[used] = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
             self.at = self.at.saturating_add(1);
             used = used.saturating_add(1);
         }
@@ -1415,8 +1424,7 @@ impl Parse for ReadPacket {
     }
     fn show<V: View>(&self, found: &Packet, place: Place<'_>, view: &mut V) {
         let message = place.at.of(place.input).map_or(&[][..], |bytes| bytes);
-        let mut moved = fictionet_codec::view::Moved::new(view, place.at.start);
-        found.show(message, &mut moved);
+        found.show(message, place.at.start, view);
     }
 }
 type LongWrite<'a> = Seq<PutArray<1>, <LongFields as Layout<'a>>::Emitter>;
@@ -2186,8 +2194,8 @@ impl TransportParameter {
 }
 
 impl Packet {
-    pub fn show<V: View>(&self, bytes: &[u8], view: &mut V) {
-        view.open(Name::Is("packet"), span_at(0, self.size()));
+    pub fn show<V: View>(&self, bytes: &[u8], base: usize, view: &mut V) {
+        view.open(Name::Is("packet"), span_at(base, self.size()));
         let (first, header, number, body, token, length) = match self {
             Self::Initial {
                 header,
@@ -2280,10 +2288,10 @@ impl Packet {
         };
         view.field(
             Name::Is("flags"),
-            span_at(0, 1),
+            span_at(base, 1),
             first.map_or(Value::Missing, |n| Value::Number(u128::from(n))),
         );
-        let mut at = 1usize;
+        let mut at = base.saturating_add(1);
         if let Some(header) = header {
             LongFields::show(header, Name::Is("header"), at, bytes, view);
             at = at.saturating_add(LongFields::size(header));
@@ -2291,7 +2299,8 @@ impl Packet {
             view.field(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                dcid.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                dcid.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             );
             at = at.saturating_add(dcid.len());
         }
@@ -2319,18 +2328,22 @@ impl Packet {
                 view.field(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    token.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                    token
+                        .of(bytes)
+                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
                 view.field(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    tag.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                    tag.of(bytes)
+                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
             }
             _ => view.field(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                body.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                body.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             ),
         }
         view.close();
@@ -2373,7 +2386,10 @@ mod tests {
         }
         Ok(found)
     }
-    fn check<L: Layout<'static>>(value: L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error>
+    fn check<'wire, L: Layout<'wire>>(
+        value: L::Value,
+        bytes: &'wire [u8],
+    ) -> Result<Vec<u8>, L::Error>
     where
         L::Value: PartialEq + core::fmt::Debug,
         L::Error: From<Flaw>,
@@ -2384,7 +2400,7 @@ mod tests {
         let mut first = None;
         for cut in 0..=wire.len() {
             let found = read(L::parser(), &wire, cut)
-                .map_err(Into::into)?
+                .map_err(|error| Into::into(error))?
                 .ok_or(Flaw::Short)?;
             if let Some(expected) = &first {
                 assert!(&found == expected);
@@ -2802,7 +2818,7 @@ mod tests {
             let found = read(ReadPacket::new(short_len)?, &wire, cut)?.ok_or(Flaw::Short)?;
             assert!(packet_at_zero(found) == packet_at_zero(packet));
             let mut tree = Tree::default();
-            found.show(&wire, &mut tree);
+            found.show(&wire, 0, &mut tree);
             tree.closed();
         }
         Ok(wire)

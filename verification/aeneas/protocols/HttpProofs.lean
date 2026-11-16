@@ -1,8 +1,8 @@
-import HttpProtocols
+import FictionetProtocols
 import Mathlib.Tactic.IntervalCases
 
 open Aeneas Aeneas.Std Result
-open http_protocols
+open fictionet_protocols
 
 namespace HttpProofs
 
@@ -336,6 +336,8 @@ private theorem emitter_bytes (h : http2.FrameHeader)
           scalar_tac
 
 private def bytes : fictionet_core.Source (List U8) U8 := {
+  ready := fictionet_core.Source.ready.default U8
+  skip := fictionet_core.Source.skip.default U8
   next := fun l => match l with
     | [] => ok (none, [])
     | b :: rest => ok (some b, rest)
