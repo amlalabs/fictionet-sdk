@@ -50,7 +50,8 @@ an interface contract is not a proof about an implementation.
 | 3597 3, 4 | Preserve opaque RDATA and use decompressed relocatable known RDATA | `RData.unknown`, `RData.fields`; codec boundary `Dns.ReceiverDecodes`, `Dns.RDataTransparent` |
 | 2874 3.1.1 | Loaded A6 partial-octet padding is zero | `A6PadsOnLoad`, `Zone.Valid` |
 | 5452 9.1 | Match addresses, ports, transaction ID and complete question; reject mismatches | `Matches`, `ReplyMatches`, `Receive.unrelated` |
-| 5452 9.2, 10 | Unpredictable full-range independent IDs and source ports | `QueryEntropyAssumption` (ideal entropy-source boundary); `FreshAttempt` separately checks collisions |
+| 5452 9.2, 10 | Unpredictable IDs over 0-65535 and unpredictable source ports from the largest practicable range of 53 and 1024 and above | `SendAllowed` requires `Drawn`: each sent ID and UDP source port is the next `Input.entropy` draw, held in `State.draws` and used up by `sentState`; colliding draws are dropped by `ServiceOne.discardDraw`. `IdealEntropy` and `EntropyFrom` make the draws uniform over every ID and every `UsablePort` (53 and 1024-65535 minus `Config.excludedPorts`), independent of all earlier inputs |
+| 5452 9.2 | Outstanding UDP queries of different lookups use different source ports at once | `FreshAttempt` (second clause), required by `SendAllowed` |
 | 6891 6.1.1 | Every request OPT gets response OPT; OPT is transaction control, never zone data | `responseOpt`, `queryOpt`, `Zone.Valid`, `Pending` |
 | 6891 6.1.1, 7 | Duplicate/malformed OPT produces FORMERR and preserves OPT evidence | Codec boundary `Dns.MustReplyFormErr`; `DecodeFailure`, `failureMessage`, `Transition.malformed` |
 | 6891 6.1.2, 6.1.4 | Ignore unknown options/flags; send reserved bits zero | `queryOpt`, `responseOpt`, `immediateError` |
@@ -63,8 +64,8 @@ an interface contract is not a proof about an implementation.
 | 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput` |
 | 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
 | 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll` |
-| 7766 6.2.2 | Minimize concurrent connections to one server | `Dns.ConcurrentConnectionsMinimized` (operational objective); `hasConnection`, `hasOpening`, `ServiceOne`, `Establishment` |
-| 7766 6.2.3 | Minimize idle sessions; complete messages alone reset idle activity | `Dns.ClientIdleTimeMinimized` (operational objective); `outstanding`, `idleDue`, `closeIdle`, `touch`, `Transition.partialRead` |
+| 7766 6.2.2 | Clients minimize concurrent connections to one server | `ServiceOne.open` opens only when `hasConnection` and `hasOpening` are false; `ServiceOne.waitingOpen` shares a pending open; `Establishment` needs a pending open |
+| 7766 6.2.3 | Clients minimize the idle time of established sessions | `Transition.tick` ends in `closeIdle`, which closes sessions where `idleDue` holds (no `outstanding` work, idle timeout elapsed); a client timeout is zero unless negotiated, and `Establishment` admits none negotiated |
 | 7766 6.2.4 | Never send pending replies after connection loss | `loseConnection`, `Output.uses`, `connected`, `Transition.closed` |
 | 7766 7 | Accept out-of-order replies; match TCP connection/ID and present question fields | `Matches`, `sameQuestion`, `ReplyMatches`, `Receive`, `finish` |
 | 7766 8 | Never close merely because a read is incomplete | `Transition.partialRead` |
@@ -80,8 +81,8 @@ their implementation obligations are not discharged by these examples.
 Inputs are general lookup requests, decoded DNS messages with their exact octet
 count and UDP endpoint
 pair or TCP connection, codec failures with the recovered header, connection
-open/close notifications, incomplete TCP reads, primary-zone replacements, and
-tick inputs advancing a millisecond clock. Outputs are queues of lookup results,
+open/close notifications, incomplete TCP reads, primary-zone replacements,
+entropy draws, and tick inputs advancing a millisecond clock. Outputs are queues of lookup results,
 TCP connect/close requests, queries, and complete response plans.
 
 The message types below correspond field for field to Dns.Name, Dns.Header,
@@ -120,11 +121,11 @@ An unrepresentable complete TCP response must yield a truncated response within
 that framing limit, never silently disappear.
 
 The driver also supplies local bind addresses, legal reply source selection for
-group destinations, entropy and available source ports. Fresh transaction IDs
-and UDP source ports must be unpredictable, chosen independently of incoming
-traffic from the full available ranges (RFC 5452 sections 9.2 and 10); the
-engine checks collisions. This entropy contract is a property of the source,
-not a Boolean attached to an incoming packet. Zone provisioning supplies the
+group destinations, entropy draws and the ports it cannot use. Each sent
+transaction ID and UDP source port is the next draw, so it is unpredictable,
+independent of incoming traffic and taken from the full available ranges
+when the source meets `IdealEntropy` (RFC 5452 sections 9.2 and 10); the
+engine drops draws that collide. Zone provisioning supplies the
 primary server's name and canonical PTR/NS/MX targets; those are facts about
 administration and external DNS data, not guesses made from a packet.
 
@@ -707,52 +708,6 @@ structure Attempt where
   sent : Nat
   deriving DecidableEq, Repr
 
-/-- RFC 5452 sections 9.2 and 10: an ideal entropy-source assumption for
-the driver. `practicable` describes all ports the platform can actually use,
-including administrative exclusions. `available` must contain exactly those
-legal practicable ports, not a hand-picked smaller range.
-
-`weight view id port` counts equally likely secret outcomes producing the next
-ID/port pair, conditioned on the attacker's observable history, including
-previous draws and incoming traffic. Equal positive conditional weights over
-all IDs and available ports give full-range, independent choices with no
-prediction advantage over guessing. Conditioning prevents a predictable
-counter with a random initial value from satisfying this contract. This is
-an ideal sufficient realization of the RFC's unpredictability requirement,
-not an assertion that FreshAttempt proves entropy or that the RFC requires
-a particular random generator. A real entropy adapter must justify its
-security model separately; the engine's transitions are unchanged. -/
-def QueryEntropyAssumption {Observation : Type}
-    (practicable available : Fin (2^16) → Prop)
-    (weight : Observation → Fin (2^16) → Fin (2^16) → Nat) : Prop :=
-  Nonempty Observation ∧ (∃ port, available port) ∧
-  (∀ port, available port ↔ practicable port ∧ (port.val = 53 ∨ 1024 ≤ port.val)) ∧
-  ∀ view, ∃ count, 0 < count ∧
-    ∀ id port, (available port → weight view id port = count) ∧
-      (¬ available port → weight view id port = 0)
-
-example : QueryEntropyAssumption (fun _ => True)
-    (fun port => port.val = 53 ∨ 1024 ≤ port.val)
-    (fun (_ : Unit) _ port => if port.val = 53 ∨ 1024 ≤ port.val then 1 else 0) := by
-  refine ⟨⟨()⟩, ⟨53, by decide⟩, ?_, ?_⟩
-  · intro port
-    simp
-  · intro view
-    refine ⟨1, by decide, ?_⟩
-    intro id port
-    constructor <;> intro h <;> simp [h]
-
-/-- A fixed ID cannot meet the source assumption even with collision-free
-bookkeeping and every legal port marked available. -/
-example : ¬ QueryEntropyAssumption (fun _ => True)
-    (fun port => port.val = 53 ∨ 1024 ≤ port.val)
-    (fun (_ : Unit) id port => if id = 0 ∧ port = 53 then 1 else 0) := by
-  intro h
-  obtain ⟨count, positive, equal⟩ := h.2.2.2 ()
-  have zero := (equal 1 53).1 (by decide)
-  simp only [show (1 : Fin (2^16)) ≠ 0 by decide, false_and, ↓reduceIte] at zero
-  exact (Nat.ne_of_gt positive) zero.symm
-
 /-- RFC 1035 section 7.1: all memory for one outstanding caller request. -/
 structure Pending where
   request : Lookup
@@ -815,16 +770,33 @@ structure Config where
   noHistory : Nat := 5000
   noHistoryRange : 5000 ≤ noHistory ∧ noHistory ≤ 10000 := by decide
   listeners : List Endpoint
+  /-- Bound local endpoints. TCP opens use them as they are; a UDP query
+  uses one of their addresses with a drawn source port (RFC 5452 9.2). -/
   sources : List Endpoint
   /-- IP's legal local unicast source addresses (RFC 2181 section 4.1). -/
   unicastAddresses : List Bytes
+  /-- RFC 5452 section 9.2: ports the platform cannot use for queries
+  (bound by other services or reserved by the administrator). The query
+  port range is every port of 53 and 1024-65535 not listed here, so it is
+  as large as the platform makes practicable. Empty by default. -/
+  excludedPorts : List (Fin (2^16)) := []
+
+/-- RFC 5452 section 9.2: query source ports come "from the range of
+available ports (53, or 1024 and above) that is as large as possible and
+practicable": every legal port the platform has not excluded. -/
+def UsablePort (cfg : Config) (port : Fin (2^16)) : Prop :=
+  (port.val = 53 ∨ 1024 ≤ port.val) ∧ port ∉ cfg.excludedPorts
+
+instance (cfg : Config) (port : Fin (2^16)) : Decidable (UsablePort cfg port) := by
+  unfold UsablePort
+  infer_instance
 
 /-- RFC 1035 section 7.2: timeout 50-100% above predicted RTT, no less than
 the recommended minimum. Integer milliseconds round the lower bound up. -/
 def RetryDelay (cfg : Config) (history : List (Endpoint × Endpoint × Nat))
     (localEndpoint remote : Endpoint) (delay : Nat) : Prop :=
   let prediction := (history.findSome? fun (l, r, value) =>
-    if l = localEndpoint ∧ r = remote then some value else none).getD cfg.noHistory
+    if l.addr = localEndpoint.addr ∧ r = remote then some value else none).getD cfg.noHistory
   max cfg.udpMinimum ((3 * prediction + 1) / 2) ≤ delay ∧
     delay ≤ max cfg.udpMinimum (2 * prediction)
 
@@ -852,9 +824,13 @@ structure State where
   lookups : List Pending := []
   asked : List Asked := []
   connections : List Connection := []
-  /-- Smoothed per endpoint-pair UDP RTT, measured only from unambiguous
-  initial transmissions (RFC 1035 sections 7.2 and 7.3). -/
+  /-- Smoothed UDP RTT per local address and server endpoint, measured only
+  from unambiguous initial transmissions (RFC 1035 sections 7.2 and 7.3).
+  The local port is ignored: each query draws a fresh one (RFC 5452 9.2). -/
   rtts : List (Endpoint × Endpoint × Nat) := []
+  /-- RFC 5452 section 9.2: entropy draws (ID, source port) the driver has
+  supplied and no send has used yet, oldest first. -/
+  draws : List (Fin (2^16) × Fin (2^16)) := []
   /-- Pending opens are shared across lookups to avoid connection storms. -/
   opening : List (Endpoint × Endpoint × Nat) := []
   output : List Output := []
@@ -945,23 +921,44 @@ def FreshAttempt (s : State) (p : Pending) (a : Attempt) : Prop :=
       a.route = .udp l r → old.route = .udp l' r' → l.port ≠ l'.port)
 
 /-- Every send is determined by an actual pending request, a live server and
-an existing connection/bound source. Entropy chooses the ID and source from
-the driver's available set; it cannot choose the answer or skip matching. -/
-def SendAllowed (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
+an existing connection or bound source address. A UDP source port is a
+usable port (RFC 5452 section 9.2). This is the shape of a send before
+entropy picks its ID and port. -/
+def SendShape (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
     (a : Attempt) (delay : Nat) : Prop :=
   p ∈ s.lookups ∧ s.now < p.request.deadline ∧ p.next ≤ s.now ∧
   0 < p.remaining ∧ NextServer cfg p e ∧ a.sent = s.now ∧
   a.question = p.current ∧ a.opt = queryOpt p.udpSize p.edns ∧ FreshAttempt s p a ∧
   match a.route with
-  | .udp l r => p.tcp = false ∧ r = e ∧ l ∈ cfg.sources ∧
-      (l.port.val = 53 ∨ 1024 ≤ l.port.val) ∧ RetryDelay cfg s.rtts l r delay
+  | .udp l r => p.tcp = false ∧ r = e ∧ (∃ src ∈ cfg.sources, src.addr = l.addr) ∧
+      UsablePort cfg l.port ∧ RetryDelay cfg s.rtts l r delay
   | .tcp key => p.tcp = true ∧ delay = cfg.tcpWait ∧
       ∃ c ∈ s.connections, c.key = key ∧ c.client = true ∧ c.remote = e
 
+/-- RFC 5452 section 9.2: resolver implementations "MUST use an
+unpredictable source port for outgoing queries from the range of available
+ports (53, or 1024 and above) that is as large as possible and practicable",
+and "MUST use an unpredictable query ID for outgoing queries, utilizing the
+full range available (0-65535)". The attempt's ID, and for UDP its source
+port, are exactly the oldest unused entropy draw: never a function of state
+or incoming traffic. `IdealEntropy` states what the draws must be. -/
+def Drawn (s : State) (a : Attempt) : Prop :=
+  ∃ port rest, s.draws = (a.id, port) :: rest ∧
+    match a.route with
+    | .udp l _ => l.port = port
+    | .tcp _ => True
+
+/-- A send has a valid shape and takes its ID and UDP port from the next
+draw. Entropy cannot choose the answer or skip matching. -/
+def SendAllowed (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
+    (a : Attempt) (delay : Nat) : Prop :=
+  SendShape cfg s p e a delay ∧ Drawn s a
+
 /-- RFC 1035 sections 7.1-7.3: save the transaction before queuing it,
-charge work, rotate the server round and arm its finite timeout. -/
+charge work, rotate the server round and arm its finite timeout. The draw
+is used up (RFC 5452 section 9.2). -/
 def sentState (cfg : Config) (s : State) (p : Pending) (a : Attempt) (e : Endpoint) (delay : Nat) : State :=
-  enqueue (touch { s with lookups := s.lookups.map fun x =>
+  enqueue (touch { s with draws := s.draws.tail, lookups := s.lookups.map fun x =>
     if x.request.handle = p.request.handle then
       { p with
         attempts := p.attempts ++ [a]
@@ -1013,9 +1010,11 @@ def recordRtt (s : State) (p : Pending) (route : Route) : State :=
     match p.attempts.filter (fun a => a.route == route) with
     | [a] =>
       let sample := s.now - a.sent
-      let old := s.rtts.findSome? fun (a, b, v) => if a = l ∧ b = r then some v else none
+      let old := s.rtts.findSome? fun (a, b, v) =>
+        if a.addr = l.addr ∧ b = r then some v else none
       let mean := match old with | none => sample | some value => (value + sample) / 2
-      { s with rtts := (l, r, mean) :: s.rtts.filter (fun (a, b, _) => a != l || b != r) }
+      { s with rtts := (l, r, mean) ::
+          s.rtts.filter (fun (a, b, _) => a.addr != l.addr || b != r) }
     | _ => s
 
 /-- RFC 1034 section 3.6.2: complete data, a continuation, loop or work limit. -/
@@ -1407,6 +1406,17 @@ inductive ServiceOne (cfg : Config) (p : Pending) : State → State → Prop
   | send (s : State) (e : Endpoint) (a : Attempt) (delay : Nat) :
       SendAllowed cfg s p e a delay →
       ServiceOne cfg p s (sentState cfg s p a e delay)
+  /-- A send is possible but no draw is left: wait for `Input.entropy`. -/
+  | awaitEntropy (s : State) :
+      s.draws = [] → (∃ e a d, SendShape cfg s p e a d) → ServiceOne cfg p s s
+  /-- The next draw collides with an in-flight ID or port (or names an
+  unusable port) for every possible send: use it up unsent, so the next
+  send takes the following draw (RFC 5452 section 9.2, FreshAttempt). -/
+  | discardDraw (s : State) (d : Fin (2^16) × Fin (2^16))
+      (rest : List (Fin (2^16) × Fin (2^16))) :
+      s.draws = d :: rest → (∃ e a d', SendShape cfg s p e a d') →
+      (¬ ∃ e a d', SendAllowed cfg s p e a d') →
+      ServiceOne cfg p s { s with draws := rest }
   | open (s : State) (l e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
       l ∈ cfg.sources → hasConnection s e = false → hasOpening s e = false →
@@ -1418,13 +1428,13 @@ inductive ServiceOne (cfg : Config) (p : Pending) : State → State → Prop
       (¬ ∃ e, NextServer cfg p e) →
       ServiceOne cfg p s (finish s p (.failed .noServers))
   | resourceFailure (s : State) : p ∈ s.lookups → p.next ≤ s.now →
-      (¬ ∃ e a d, SendAllowed cfg s p e a d) →
+      (¬ ∃ e a d, SendShape cfg s p e a d) →
       (p.tcp = false ∨ cfg.sources = []) →
       ServiceOne cfg p s (finish s p (.failed .exhausted))
   | busyConnection (s : State) (e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
       hasConnection s e = true →
-      (¬ ∃ a d, SendAllowed cfg s p e a d) →
+      (¬ ∃ a d, SendShape cfg s p e a d) →
       ServiceOne cfg p s (finish s p (.failed .exhausted))
 
 /-- RFC 1035 section 7.1 and RFC 7766 section 6.2.1.1: independently service
@@ -1498,9 +1508,33 @@ inductive Input where
   | answer (handle : Nat)
   | replaceZones (zones : List Zone)
   | reduceUdp (handle : Nat) (size : Fin (2^16))
+  /-- RFC 5452 section 9.2: one draw from the driver's entropy source, a
+  query ID and a UDP source port (`IdealEntropy`). -/
+  | entropy (id port : Fin (2^16))
   | tick (elapsed : Nat)
   | drain
   deriving DecidableEq, Repr
+
+/-- RFC 5452 section 9.2: the driver's entropy source is ideal. `weight
+history id port` is the source's relative chance that its next draw is
+`(id, port)`, given every earlier input: lookups, messages, ticks and all
+earlier draws. For every history the chance is the same positive count for
+every ID in 0-65535 and every usable port, and zero for any other port. So
+each draw covers the full ID range and the whole practicable port range
+(`UsablePort`), independent of incoming traffic and of earlier draws: no
+observer predicts it better than a uniform guess. Conditioning on earlier
+draws rules out a counter with a random start. `Drawn` makes every sent ID
+and UDP port such a draw. -/
+def IdealEntropy (cfg : Config) (weight : List Input → Fin (2^16) → Fin (2^16) → Nat) :
+    Prop :=
+  ∀ history, ∃ count, 0 < count ∧ ∀ id port,
+    weight history id port = if UsablePort cfg port then count else 0
+
+/-- RFC 5452 section 9.2: every entropy input of the run `inputs` is a draw
+the source `weight` can produce after the inputs before it. -/
+def EntropyFrom (weight : List Input → Fin (2^16) → Fin (2^16) → Nat)
+    (inputs : List Input) : Prop :=
+  ∀ i id port, inputs[i]? = some (.entropy id port) → 0 < weight (inputs.take i) id port
 
 /-- RFC 7766 section 6: establishment is confirmed by TCP, never fabricated
 by a DNS message. An accepted server connection is independent of all others.
@@ -1581,6 +1615,8 @@ inductive Transition (cfg : Config) : State → Input → Option Output → Stat
           if x.request.handle = p.request.handle then
             { p with udpSize := size, remaining := p.remaining - 1 }
           else x }
+  | entropy (s : State) (id port : Fin (2^16)) :
+      Transition cfg s (.entropy id port) none { s with draws := s.draws ++ [(id, port)] }
   | tick (s mid final : State) (elapsed : Nat) :
       Service cfg (advance cfg s elapsed).lookups (advance cfg s elapsed) mid →
       AnswerAll cfg mid final →
@@ -1756,6 +1792,68 @@ example : let earlier := { pending with
 example : ¬ FreshAttempt { lookups := [pending] } pending attempt := by
   intro h
   exact h.1 pending (by simp) attempt (by simp [pending]) rfl rfl
+
+/-- RFC 5452 section 9.2: usable query ports are 53 and 1024-65535, less
+the ports the platform excludes. -/
+example : UsablePort exampleConfig 53 ∧ UsablePort exampleConfig 65535 ∧
+    ¬ UsablePort exampleConfig 1023 ∧ ¬ UsablePort exampleConfig 0 ∧
+    ¬ UsablePort { exampleConfig with excludedPorts := [5353] } 5353 := by decide
+
+/-- A uniform source over every ID and usable port is ideal. -/
+example : IdealEntropy exampleConfig
+    (fun _ _ port => if UsablePort exampleConfig port then 1 else 0) :=
+  fun _ => ⟨1, by decide, fun _ _ => rfl⟩
+
+/-- A source that always draws ID 0 and port 53 is not ideal. -/
+example : ¬ IdealEntropy exampleConfig
+    (fun _ id port => if id = 0 ∧ port = 53 then 1 else 0) := by
+  intro h
+  obtain ⟨count, positive, equal⟩ := h []
+  have other := equal 1 53
+  simp only [show ¬ (1 : Fin (2^16)) = 0 by decide, false_and,
+    show UsablePort exampleConfig 53 by decide, ↓reduceIte] at other
+  omega
+
+/-- A counter with a random start is not ideal: given the earlier draw
+`(7, 1024)`, it puts all its weight on ID 8. -/
+example : ¬ IdealEntropy exampleConfig
+    (fun history id port =>
+      if history = [.entropy 7 1024] then (if id = 8 ∧ port = 1024 then 1 else 0) else 1) := by
+  intro h
+  obtain ⟨count, positive, equal⟩ := h [.entropy 7 1024]
+  have other := equal 9 1024
+  simp only [↓reduceIte,
+    show ¬ (9 : Fin (2^16)) = 8 by decide, false_and,
+    show UsablePort exampleConfig 1024 by decide] at other
+  omega
+
+/-- With no draw left, nothing may be sent. -/
+example (e : Endpoint) (a : Attempt) (d : Nat) :
+    ¬ SendAllowed exampleConfig { lookups := [pending] } pending e a d := by
+  rintro ⟨_, port, rest, h, _⟩
+  simp at h
+
+/-- The sent ID is the draw's ID; a UDP source port is the draw's port. -/
+example : Drawn { draws := [(42, 9)] } attempt ∧
+    Drawn { draws := [(42, 40000)] }
+      { attempt with route := .udp ⟨client.addr, 40000⟩ server } :=
+  ⟨⟨9, [], rfl, trivial⟩, ⟨40000, [], rfl, rfl⟩⟩
+
+/-- An ID other than the draw's cannot be sent, nor a UDP port other than
+the draw's. -/
+example : ¬ Drawn { draws := [(7, 9)] } attempt ∧
+    ¬ Drawn { draws := [(42, 40000)] }
+      { attempt with route := .udp ⟨client.addr, 40001⟩ server } := by
+  constructor
+  · rintro ⟨port, rest, h, _⟩
+    simp only [List.cons.injEq, Prod.mk.injEq] at h
+    exact absurd h.1.1 (by decide)
+  · rintro ⟨port, rest, h, same⟩
+    simp only [List.cons.injEq, Prod.mk.injEq] at h
+    obtain ⟨⟨_, drawn⟩, _⟩ := h
+    subst drawn
+    change (40001 : Fin (2^16)) = 40000 at same
+    exact absurd same (by decide)
 
 /-- Exhausting UDP's allowance leaves the independent TCP fallback allowance. -/
 example : let used := List.replicate exampleConfig.retryLimit (server, false)
