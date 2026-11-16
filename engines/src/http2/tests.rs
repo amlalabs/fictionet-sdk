@@ -712,3 +712,128 @@ fn no_error_reset_after_a_complete_response_keeps_the_response() {
     }
     assert!(received == body && ended && closed);
 }
+
+fn goaway(last_stream: u32) -> Input {
+    Input::Frame {
+        stream: 0,
+        message: Message::Goaway {
+            last_stream,
+            error: ErrorCode::NoError,
+        },
+    }
+}
+
+#[test]
+fn error_goaway_names_the_last_peer_stream_and_then_closes() {
+    let mut m = Http2::<4>::new(Role::Server, 3, 10);
+    peer(&mut m, headers(1, false));
+    peer(&mut m, headers(3, false));
+    let high = m.remote_high;
+    peer(&mut m, reset(7));
+    let mut goaways = 0;
+    let mut close_after_goaway = false;
+    while let Some(w) = wire(&mut m) {
+        match w {
+            Wire::Frame {
+                stream: 0,
+                message: Message::Goaway { last_stream, error },
+            } => {
+                assert!(last_stream == high && error == ErrorCode::ProtocolError);
+                goaways += 1;
+            }
+            Wire::Close => close_after_goaway = goaways == 1,
+            _ => {}
+        }
+    }
+    assert!(goaways == 1 && close_after_goaway);
+}
+
+#[test]
+fn graceful_shutdown_ignores_later_peer_streams_and_finishes_earlier_ones() {
+    let mut m = Http2::<4>::new(Role::Server, 3, 10);
+    peer(&mut m, headers(1, true));
+    command(&mut m, Command::Shutdown);
+    let Some(Wire::Frame {
+        stream: 0,
+        message: Message::Goaway { last_stream, error },
+    }) = wire(&mut m)
+    else {
+        panic!("shutdown sends GOAWAY first");
+    };
+    assert!(last_stream == 1 && error == ErrorCode::NoError);
+    peer(&mut m, headers(3, false));
+    assert!(matches!(m.state(3), Ok(State::Idle)));
+    let window = m.recv_window;
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 3,
+            message: Message::Data {
+                bytes: alloc::vec![1; 10],
+                padding: 0,
+                end_stream: false,
+            },
+        },
+    );
+    assert!(m.error.is_none() && m.recv_window < window);
+    command(&mut m, Command::Open { end_stream: false });
+    while let Some(e) = event(&mut m) {
+        assert!(!matches!(
+            e,
+            Event::Request { stream: 3 } | Event::Opened { .. }
+        ));
+    }
+    command(
+        &mut m,
+        Command::Answer {
+            stream: 1,
+            end_stream: true,
+        },
+    );
+    let mut closed = false;
+    loop {
+        let w = wire(&mut m);
+        while event(&mut m).is_some() {}
+        match w {
+            Some(Wire::Close) => closed = true,
+            Some(_) => {}
+            None => break,
+        }
+    }
+    assert!(closed && matches!(m.state(1), Ok(State::Closed)));
+}
+
+#[test]
+fn received_goaway_refuses_streams_above_the_last_and_stops_new_ones() {
+    let mut m = Http2::<4>::new(Role::Client, 3, 10);
+    let a = client(&mut m);
+    let b = client(&mut m);
+    peer(&mut m, goaway(a));
+    let mut told = false;
+    let mut refused = false;
+    while let Some(e) = event(&mut m) {
+        match e {
+            Event::Goaway { last_stream, .. } => told = last_stream == a,
+            Event::Reset { stream, error } => {
+                refused = stream == b && error == ErrorCode::RefusedStream
+            }
+            _ => {}
+        }
+    }
+    assert!(told && refused);
+    assert!(matches!(m.state(a), Ok(State::Open)));
+    while let Some(w) = wire(&mut m) {
+        assert!(!matches!(
+            w,
+            Wire::Frame {
+                message: Message::Reset { .. },
+                ..
+            }
+        ));
+    }
+    let high = m.local_high;
+    command(&mut m, Command::Open { end_stream: false });
+    assert!(m.local_high == high);
+    peer(&mut m, goaway(b));
+    assert!(m.received_goaway == Some(a));
+}
