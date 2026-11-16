@@ -65,6 +65,9 @@ not a claim that an implementation has proved it.
 | 4302 2.1-2.6 | AH length, next header, SPI and sequence are correctly encoded; sender reserved bits zero, received bits retained; IPv6 alignment is eight octets | `ahMeaning`, `AhEncodes`, `IpsecHeaderContract` |
 | 4302 2.4; 4303 2.1 | Never transmit reserved SPIs; SPI zero is invalid on receipt | `ahMeaning`, `AhEncodes`, `espMeaning`, `EspEncodes` |
 | 4303 2.2-2.6 | ESP carries sequence, protected contents and trailer; default padding is incremental; honor block and ICV alignment | `EspEncodes`, `espPlaintextMeaning`, `EspPlaintextEncodes` |
+| 4303 2.6 | Use Next Header 59 for dummy packets; transmitters must support generating them | `EspPlaintext.nextHeader`, `EspPlaintextEncodes`, `IpsecHeaderContract.esp_complete`, `IpSpec.IpsecServiceContract.sends_when_possible`; availability of dummy sealing is a premise of `IpSpec.IpsecTransforms.sealPacket` |
+| 4303 2.6 | Dummy packets retain SPI, Sequence Number, Padding, Pad Length, Next Header and ICV; other plaintext payload need not be well formed | `EspEncodes`, `EspPlaintextEncodes`; SA-dependent ICV is supplied by `IpSpec.IpsecTransforms` |
+| 4303 2.6 | Discard received dummy packets without indicating an error | `IpSpec.IpsecOpenResult`, `IpSpec.IpsecReceive`, `IpSpec.IpsecCleartext.discard` |
 | 4302 3.4.1; 4303 3.4.1 | Reassemble before security processing; never deliver protected contents without security acceptance | `Ipv6Tail.ipsec`, `IpSpec.Dispatch4`, `IpSpec.Dispatch6`, `IpSpec.IpsecServiceContract` |
 | 8200 3 | Version six, fixed header fields and payload length have their specified meaning; a local Hop Limit of zero is not a discard reason | `Ipv6HasError`, `ipv6Meaning`, `Ipv6Encodes`, `Ipv6HostDelivery` |
 | 8200 4, 4.1 | Process extension headers strictly in order; accept arbitrary order/repetition except Hop-by-Hop immediately after the base header | `walkChain`, `Ipv6ReceiverContract`; `Ipv6RecommendedOrder` is advisory |
@@ -4115,6 +4118,20 @@ example : extSize 0 1 = 16 ∧ extSize 60 3 = 32 ∧
     optionsXY.length + 2 = 32 ∧ optionsYX.length + 2 = 32 ∧
     (2 + 2 + 4) % 8 = 0 ∧ (3 + 2 + 1) % 2 = 0 ∧ (3 + 2 + 1 + 2) % 4 = 0 ∧
     (19 + 2 + 1 + 2) % 4 = 0 ∧ (18 + 2 + 4) % 8 = 0 := by decide +kernel
+
+/-- RFC 4303 section 2.6: a dummy can carry opaque payload bytes while
+retaining the ESP fixed header and plaintext trailer. The tag bytes here are
+opaque; cryptographic validity belongs to the SA provider. -/
+example :
+    EspPlaintextEncodes false 0 4 true ⟨[42, 43], [], 59⟩ [42, 43, 0, 59] ∧
+    EspEncodes ⟨256, 1, [42, 43, 0, 59, 0, 0, 0, 0]⟩
+      [0, 0, 1, 0, 0, 0, 0, 1, 42, 43, 0, 59, 0, 0, 0, 0] := by
+  unfold EspPlaintextEncodes EspEncodes
+  decide +kernel
+
+/-- A dummy still needs Pad Length and Next Header. -/
+example : espPlaintextMeaning [] = none ∧ espPlaintextMeaning [59] = none := by
+  decide +kernel
 
 /-- Rejection list: short headers, wrong version, checksum corruption,
 IHL below five, and an option overrun (RFC 791 and RFC 1122). -/

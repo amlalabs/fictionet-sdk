@@ -90,9 +90,12 @@ described below. A contract names what must be proved, not a completed proof.
 | 4861 8.3 | Hosts never originate Redirects | `ErrorAction`, `errorMessage` (no Redirect originator) |
 | 6980 5 | Never fragment originated ND; discard received ND carrying any Fragment header, including atomic | `Transition.sendFragments6`, `ValidNeighbor` |
 | 4302 2.4; 4303 2.1 | Select an SA using SPI/protocol/destination, optionally source; discard missing SA | `IpsecSa.matches`, `IpsecSelect`, `IpsecReceive` |
+| 4303 2.6 | Generate dummy packets with Next Header 59 and all mandatory ESP fields | `FictionetSpec.Ip.EspEncodes`, `FictionetSpec.Ip.EspPlaintextEncodes`, `IpsecServiceContract.sends_when_possible`; dummy sealing capability and SA-dependent ICV are premises of `IpsecTransforms.sealPacket` |
+| 4303 2.6 | Discard received ESP dummy packets without indicating an error, including tunnel SAs | `IpsecOpenResult`, `IpsecReceive`, `IpsecCleartext.discard` |
 | 4302 3.3.2; 4303 3.3.3 | Sequence starts at one; no wrap with replay enabled; replace SA before exhaustion; authenticate before fragmentation | `IpsecSa.Initial`, `IpsecSend`, `IpsecServiceContract` |
 | 4302 3.4.1; 4303 3.4.1 | Reassemble before security; verify before releasing clear contents | `Dispatch4`, `Dispatch6`, `IpsecReceive`, `IpsecCleartext` |
 | 4302 3.4.3; 4303 3.4.3 | Replay window starts empty, supports at least 32 entries, defaults to 64; check sequence before acceptance and change window only on successful integrity | `IpsecSa.Valid`, `IpsecSa.Initial`, `IpsecSequenceFits`, `IpsecSa.record`, `IpsecReceive` |
+| 4303 3.4.3 | Never enable ESP anti-replay unless integrity protection is enabled for the same SA | `IpsecSa.Valid` |
 | 4302 3.4.4; 4303 3.4 | Reject failed authentication and resume ordinary IP/transport checks on accepted tunnel/transport contents | `IpsecReceive`, `IpsecOpenResult`, `IpsecServiceContract` |
 
 This relation specifies an IPv4 and IPv6 endpoint: RFC 791 sections 3.1-3.2,
@@ -3413,6 +3416,18 @@ namespace RfcExamples
 open FictionetSpec.Ip.RfcExamples
 
 set_option maxRecDepth 4096
+
+/-- RFC 4303 section 2.6: dummy discard precedes both transport and
+tunnel interpretation, with no error result. -/
+example (a : IpsecSa) (payload : List UInt8) :
+    IpsecOpenResult { a with protocol := 50 } 59 payload = .discard := by
+  simp [IpsecOpenResult]
+
+/-- RFC 4303 section 3.4.3: replay without integrity is an invalid SA
+configuration even before a packet can update its window. -/
+example (a : IpsecSa) :
+    ¬ IpsecSa.Valid { a with protocol := 50, replay := true, integrity := false } := by
+  simp [IpsecSa.Valid]
 
 def local6 : List UInt8 := [32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
 
