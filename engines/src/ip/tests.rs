@@ -162,8 +162,8 @@ fn accepting_an_overlapping_fragment_breaks_the_reassembly_property() -> Result<
     let mut accepted = [0; 24];
     for ((bytes, length), offset) in [(&first, 0usize), (&overlap, 8)] {
         let mut piece = Piece::new(bytes.get(..*length).ok_or(Error::Length)?);
-        read(ethernet::Header::parser(), &mut piece)?;
-        read(wire::ReadIpv4::new(), &mut piece)?;
+        read(Time(0), ethernet::Header::parser(), &mut piece)?;
+        read(Time(0), wire::ReadIpv4::new(), &mut piece)?;
         let payload = piece.as_ref();
         let end = offset.checked_add(payload.len()).ok_or(Error::Length)?;
         accepted

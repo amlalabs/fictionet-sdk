@@ -80,11 +80,7 @@ impl<B: AsRef<[u8]>> Source<Event<B>> for Udp<B> {
             return Some(Event::Bound { asked, port });
         }
         let (_, (header, mut datagram)) = sweep(self, self.cursor)?;
-        let mut consumed = 0usize;
-        while consumed < HEADER_LEN {
-            datagram.bytes.next();
-            consumed = consumed.saturating_add(1);
-        }
+        datagram.bytes.skip(HEADER_LEN);
         datagram.bytes.truncate(usize::from(header.payload_length));
         Some(Event::Received {
             source: datagram.source,

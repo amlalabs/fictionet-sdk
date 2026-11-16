@@ -96,7 +96,7 @@ fn every_key_component_is_required_even_when_the_id_only_control_accepts() -> Re
         submit(&mut resolver, query);
         let _ = outgoing(&mut resolver)?;
         let packet = response(altered, address)?;
-        let id_only_accepts = parse(Piece::new(payload(&packet).as_ref()))?.id == query.id;
+        let id_only_accepts = parse(Time(0), Piece::new(payload(&packet).as_ref()))?.id == query.id;
         assert!(id_only_accepts == (change != 0));
         resolver.step(Time(2), &mut FromIter(core::iter::once(packet)));
         assert!(result(&mut resolver).is_none());
