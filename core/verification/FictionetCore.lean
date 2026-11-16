@@ -24,7 +24,7 @@ noncomputable section
 namespace fictionet_core
 
 /-- Trait declaration: [core::alloc::AllocatorClone]
-    Source: '/rustc/library/core/src/alloc/mod.rs', lines 541:0-541:50
+    Source: '/rustc/library/core/src/alloc/mod.rs'
     Name pattern: [core::alloc::AllocatorClone]
     Visibility: public -/
 @[rust_trait "core::alloc::AllocatorClone"
@@ -33,7 +33,7 @@ structure core.alloc.AllocatorClone (Self : Type _) where
   cloneCloneInst : core.clone.Clone Self
 
 /-- [core::array::{impl core::hash::Hash for [T; N]}::hash]:
-    Source: '/rustc/library/core/src/array/mod.rs', lines 348:4-348:50
+    Source: '/rustc/library/core/src/array/mod.rs'
     Name pattern: [core::array::{core::hash::Hash<[@T; @N]>}::hash]
     Visibility: public -/
 @[rust_fun "core::array::{core::hash::Hash<[@T; @N]>}::hash"]
@@ -43,14 +43,14 @@ axiom Array.Insts.CoreHashHash.hash
   Array T N → H → Result H
 
 /-- [core::cmp::Reverse]
-    Source: '/rustc/library/core/src/cmp.rs', lines 699:0-699:21
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::Reverse]
     Visibility: public -/
 @[reducible, rust_type "core::cmp::Reverse"]
 def core.cmp.Reverse (T : Type _) := T
 
 /-- [core::cmp::{impl core::cmp::PartialEq<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::eq]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 696:15-696:24
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::{core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -60,7 +60,7 @@ axiom core.cmp.Reverse.Insts.CoreCmpPartialEqReverse.eq
   core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
 
 /-- Trait implementation: [core::cmp::{impl core::cmp::PartialEq<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs', lines 696:15-696:24
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>"]
@@ -71,7 +71,7 @@ def core.cmp.Reverse.Insts.CoreCmpPartialEqReverse {T : Type _} (PartialEqInst
 }
 
 /-- [core::cmp::{impl core::cmp::Eq for core::cmp::Reverse<T>}::assert_fields_are_eq]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 696:26-696:28
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::{core::cmp::Eq<core::cmp::Reverse<@T>>}::assert_fields_are_eq]
     Visibility: public -/
 @[rust_fun
@@ -80,7 +80,7 @@ axiom core.cmp.Reverse.Insts.CoreCmpEq.assert_fields_are_eq
   {T : Type _} (EqInst : core.cmp.Eq T) : core.cmp.Reverse T → Result Unit
 
 /-- Trait implementation: [core::cmp::{impl core::cmp::Eq for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs', lines 696:26-696:28
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::Eq<core::cmp::Reverse<@T>>] -/
 @[reducible, rust_trait_impl "core::cmp::Eq<core::cmp::Reverse<@T>>"]
 def core.cmp.Reverse.Insts.CoreCmpEq {T : Type _} (EqInst : core.cmp.Eq T) :
@@ -92,7 +92,7 @@ def core.cmp.Reverse.Insts.CoreCmpEq {T : Type _} (EqInst : core.cmp.Eq T) :
 }
 
 /-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::gt]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 718:4-718:38
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::gt]
     Visibility: public -/
 @[rust_fun
@@ -102,7 +102,7 @@ axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.gt
   core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
 
 /-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::lt]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 710:4-710:38
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::lt]
     Visibility: public -/
 @[rust_fun
@@ -112,7 +112,7 @@ axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.lt
   core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
 
 /-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::partial_cmp]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 705:4-705:65
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::partial_cmp]
     Visibility: public -/
 @[rust_fun
@@ -122,7 +122,7 @@ axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.partial_cmp
   core.cmp.Reverse T → core.cmp.Reverse T → Result (Option Ordering)
 
 /-- Trait implementation: [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs', lines 703:0-703:59
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>"]
@@ -138,7 +138,7 @@ def core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse {T : Type _}
 }
 
 /-- [core::cmp::{impl core::cmp::Ord for core::cmp::Reverse<T>}::cmp]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 731:4-731:49
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::{core::cmp::Ord<core::cmp::Reverse<@T>>}::cmp]
     Visibility: public -/
 @[rust_fun "core::cmp::{core::cmp::Ord<core::cmp::Reverse<@T>>}::cmp"]
@@ -147,7 +147,7 @@ axiom core.cmp.Reverse.Insts.CoreCmpOrd.cmp
   core.cmp.Reverse T → core.cmp.Reverse T → Result Ordering
 
 /-- Trait implementation: [core::cmp::{impl core::cmp::Ord for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs', lines 729:0-729:45
+    Source: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::Ord<core::cmp::Reverse<@T>>] -/
 @[reducible, rust_trait_impl "core::cmp::Ord<core::cmp::Reverse<@T>>"]
 impl_def core.cmp.Reverse.Insts.CoreCmpOrd {T : Type _} (OrdInst : core.cmp.Ord
@@ -161,7 +161,7 @@ impl_def core.cmp.Reverse.Insts.CoreCmpOrd {T : Type _} (OrdInst : core.cmp.Ord
 }
 
 /-- [core::fmt::{impl core::fmt::Display for !}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2895:4-2895:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Display<!>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Display<!>}::fmt"]
@@ -171,7 +171,7 @@ axiom Never.Insts.CoreFmtDisplay.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Display for !}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2893:0-2893:18
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Display<!>] -/
 @[reducible, rust_trait_impl "core::fmt::Display<!>"]
 def Never.Insts.CoreFmtDisplay : core.fmt.Display Never := {
@@ -179,7 +179,7 @@ def Never.Insts.CoreFmtDisplay : core.fmt.Display Never := {
 }
 
 /-- [core::fmt::{impl core::fmt::Debug for !}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2887:4-2887:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<!>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<!>}::fmt"]
@@ -189,7 +189,7 @@ axiom Never.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for !}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2885:0-2885:16
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<!>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<!>"]
 def Never.Insts.CoreFmtDebug : core.fmt.Debug Never := {
@@ -197,7 +197,7 @@ def Never.Insts.CoreFmtDebug : core.fmt.Debug Never := {
 }
 
 /-- Trait implementation: [core::error::{impl core::error::Error for !}]
-    Source: '/rustc/library/core/src/error.rs', lines 272:0-272:16
+    Source: '/rustc/library/core/src/error.rs'
     Name pattern: [core::error::Error<!>] -/
 @[reducible, rust_trait_impl "core::error::Error<!>"]
 def Never.Insts.CoreErrorError : core.error.Error Never := {
@@ -206,14 +206,14 @@ def Never.Insts.CoreErrorError : core.error.Error Never := {
 }
 
 /-- [core::fmt::builders::DebugStruct]
-    Source: '/rustc/library/core/src/fmt/builders.rs', lines 112:0-112:34
+    Source: '/rustc/library/core/src/fmt/builders.rs'
     Name pattern: [core::fmt::builders::DebugStruct]
     Visibility: public -/
 @[rust_type "core::fmt::builders::DebugStruct" (mutRegions := #[0])]
 axiom core.fmt.builders.DebugStruct : Type
 
 /-- [core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive]:
-    Source: '/rustc/library/core/src/fmt/builders.rs', lines 221:4-221:58
+    Source: '/rustc/library/core/src/fmt/builders.rs'
     Name pattern: [core::fmt::builders::{core::fmt::builders::DebugStruct<'a, 'b>}::finish_non_exhaustive]
     Visibility: public -/
 @[rust_fun
@@ -225,7 +225,7 @@ axiom core.fmt.builders.DebugStruct.finish_non_exhaustive
     (core.fmt.builders.DebugStruct → core.fmt.builders.DebugStruct))
 
 /-- [core::fmt::{core::fmt::Formatter<'a>}::debug_struct]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2448:4-2448:76
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_struct]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_struct"]
@@ -235,7 +235,7 @@ axiom core.fmt.Formatter.debug_struct
     (core.fmt.builders.DebugStruct → core.fmt.Formatter))
 
 /-- [core::hash::impls::{impl core::hash::Hash for u8}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs', lines 813:16-813:56; this code is generated from a macro invocation at: '/rustc/library/core/src/hash/mod.rs', lines 831:4-844:5
+    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u8>}::hash]
     Visibility: public -/
 @[rust_fun "core::hash::impls::{core::hash::Hash<u8>}::hash"]
@@ -243,7 +243,7 @@ axiom U8.Insts.CoreHashHash.hash
   {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U8 → H → Result H
 
 /-- Trait implementation: [core::hash::impls::{impl core::hash::Hash for u8}]
-    Source: '/rustc/library/core/src/hash/mod.rs', lines 811:12-811:29; this code is generated from a macro invocation at: '/rustc/library/core/src/hash/mod.rs', lines 831:4-844:5
+    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::Hash<u8>] -/
 @[reducible, rust_trait_impl "core::hash::Hash<u8>"]
 def U8.Insts.CoreHashHash : core.hash.Hash Std.U8 := {
@@ -252,7 +252,7 @@ def U8.Insts.CoreHashHash : core.hash.Hash Std.U8 := {
 }
 
 /-- [core::hash::impls::{impl core::hash::Hash for u64}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs', lines 813:16-813:56; this code is generated from a macro invocation at: '/rustc/library/core/src/hash/mod.rs', lines 831:4-844:5
+    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u64>}::hash]
     Visibility: public -/
 @[rust_fun "core::hash::impls::{core::hash::Hash<u64>}::hash"]
@@ -260,7 +260,7 @@ axiom U64.Insts.CoreHashHash.hash
   {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U64 → H → Result H
 
 /-- [core::hash::impls::{impl core::hash::Hash for u128}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs', lines 813:16-813:56; this code is generated from a macro invocation at: '/rustc/library/core/src/hash/mod.rs', lines 831:4-844:5
+    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u128>}::hash]
     Visibility: public -/
 @[rust_fun "core::hash::impls::{core::hash::Hash<u128>}::hash"]
@@ -268,7 +268,7 @@ axiom U128.Insts.CoreHashHash.hash
   {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U128 → H → Result H
 
 /-- [core::hash::impls::{impl core::hash::Hash for [T]}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs', lines 934:8-934:48
+    Source: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<[@T]>}::hash]
     Visibility: public -/
 @[rust_fun "core::hash::impls::{core::hash::Hash<[@T]>}::hash"]
@@ -278,14 +278,14 @@ axiom Slice.Insts.CoreHashHash.hash
   Slice T → H → Result H
 
 /-- [core::f64::{f64}::from_bits]:
-    Source: '/rustc/library/core/src/num/f64.rs', lines 1365:4-1365:42
+    Source: '/rustc/library/core/src/num/f64.rs'
     Name pattern: [core::f64::{f64}::from_bits]
     Visibility: public -/
 @[rust_fun "core::f64::{f64}::from_bits"]
 axiom core.f64.F64.from_bits : Std.U64 → Result F64
 
 /-- [core::num::{u64}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shl"]
@@ -293,7 +293,7 @@ axiom core.num.U64.checked_shl
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::num::{u64}::wrapping_neg]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2890:8-2890:47; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::wrapping_neg]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::wrapping_neg"]
@@ -301,7 +301,7 @@ def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
   ok (core.num.U64.wrapping_sub 0#u64 self)
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -311,7 +311,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -321,7 +321,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -331,7 +331,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::tuple::{impl core::cmp::Ord for (U, T)}::cmp]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 114:16-114:60; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::Ord<(@U, @T)>}::cmp]
     Visibility: public -/
 @[rust_fun "core::tuple::{core::cmp::Ord<(@U, @T)>}::cmp"]
@@ -341,7 +341,7 @@ axiom Pair.Insts.CoreCmpOrd.cmp
   (U × T) → (U × T) → Result Ordering
 
 /-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::gt]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 85:16-85:55; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::gt]
     Visibility: public -/
 @[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::gt"]
@@ -351,7 +351,7 @@ axiom Pair.Insts.CoreCmpPartialOrdPair.gt
   (U × T) → (U × T) → Result Bool
 
 /-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::lt]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 73:16-73:55; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::lt]
     Visibility: public -/
 @[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::lt"]
@@ -361,7 +361,7 @@ axiom Pair.Insts.CoreCmpPartialOrdPair.lt
   (U × T) → (U × T) → Result Bool
 
 /-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::partial_cmp]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 69:16-69:76; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::partial_cmp]
     Visibility: public -/
 @[rust_fun
@@ -372,7 +372,7 @@ axiom Pair.Insts.CoreCmpPartialOrdPair.partial_cmp
   (U × T) → (U × T) → Result (Option Ordering)
 
 /-- [core::tuple::{impl core::cmp::PartialEq<(U, T)> for (U, T)}::eq]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 30:16-30:55; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialEq<(@U, @T), (@U, @T)>}::eq]
     Visibility: public -/
 @[rust_fun "core::tuple::{core::cmp::PartialEq<(@U, @T), (@U, @T)>}::eq"]
@@ -382,7 +382,7 @@ axiom Pair.Insts.CoreCmpPartialEqPair.eq
   (U × T) → (U × T) → Result Bool
 
 /-- Trait implementation: [core::tuple::{impl core::cmp::PartialEq<(U, T)> for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs', lines 28:12-28:74; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::cmp::PartialEq<(@U, @T), (@U, @T)>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<(@U, @T), (@U, @T)>"]
 def Pair.Insts.CoreCmpPartialEqPair {U : Type _} {T : Type _} (cmpPartialEqInst
@@ -392,7 +392,7 @@ def Pair.Insts.CoreCmpPartialEqPair {U : Type _} {T : Type _} (cmpPartialEqInst
 }
 
 /-- Trait implementation: [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs', lines 66:12-66:76; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::cmp::PartialOrd<(@U, @T), (@U, @T)>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialOrd<(@U, @T), (@U, @T)>"]
 def Pair.Insts.CoreCmpPartialOrdPair {U : Type _} {T : Type _}
@@ -409,7 +409,7 @@ def Pair.Insts.CoreCmpPartialOrdPair {U : Type _} {T : Type _}
 }
 
 /-- Trait implementation: [core::tuple::{impl core::cmp::Eq for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs', lines 44:12-44:60; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::cmp::Eq<(@U, @T)>] -/
 @[reducible, rust_trait_impl "core::cmp::Eq<(@U, @T)>"]
 impl_def Pair.Insts.CoreCmpEq {U : Type _} {T : Type _} (cmpEqInst :
@@ -421,7 +421,7 @@ impl_def Pair.Insts.CoreCmpEq {U : Type _} {T : Type _} (cmpEqInst :
 }
 
 /-- Trait implementation: [core::tuple::{impl core::cmp::Ord for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs', lines 111:12-111:62; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::cmp::Ord<(@U, @T)>] -/
 @[reducible, rust_trait_impl "core::cmp::Ord<(@U, @T)>"]
 impl_def Pair.Insts.CoreCmpOrd {U : Type _} {T : Type _} (cmpOrdInst :
@@ -435,7 +435,7 @@ impl_def Pair.Insts.CoreCmpOrd {U : Type _} {T : Type _} (cmpOrdInst :
 }
 
 /-- Trait implementation: [alloc::alloc::{impl core::alloc::AllocatorClone for alloc::alloc::Global}]
-    Source: '/rustc/library/alloc/src/alloc.rs', lines 62:0-62:50
+    Source: '/rustc/library/alloc/src/alloc.rs'
     Name pattern: [core::alloc::AllocatorClone<alloc::alloc::Global>] -/
 @[reducible, rust_trait_impl
   "core::alloc::AllocatorClone<alloc::alloc::Global>"]
@@ -445,14 +445,14 @@ def alloc.alloc.Global.Insts.CoreAllocAllocatorClone :
 }
 
 /-- [alloc::collections::binary_heap::BinaryHeap]
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs', lines 274:0-277:1
+    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
     Name pattern: [alloc::collections::binary_heap::BinaryHeap]
     Visibility: public -/
 @[rust_type "alloc::collections::binary_heap::BinaryHeap"]
 axiom alloc.collections.binary_heap.BinaryHeap (T : Type _) (A : Type _) : Type
 
 /-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, alloc::alloc::Global>}::new]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs', lines 512:4-512:39
+    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
     Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, alloc::alloc::Global>}::new]
     Visibility: public -/
 @[rust_fun
@@ -462,7 +462,7 @@ axiom alloc.collections.binary_heap.BinaryHeapTGlobal.new
   Result (alloc.collections.binary_heap.BinaryHeap T alloc.alloc.Global)
 
 /-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::pop]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs', lines 673:4-673:38
+    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
     Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::pop]
     Visibility: public -/
 @[rust_fun
@@ -473,7 +473,7 @@ axiom alloc.collections.binary_heap.BinaryHeap.pop
     (alloc.collections.binary_heap.BinaryHeap T A))
 
 /-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::push]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs', lines 745:4-745:35
+    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
     Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::push]
     Visibility: public -/
 @[rust_fun
@@ -484,7 +484,7 @@ axiom alloc.collections.binary_heap.BinaryHeap.push
     (alloc.collections.binary_heap.BinaryHeap T A)
 
 /-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::peek]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs', lines 1145:4-1145:36
+    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
     Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::peek]
     Visibility: public -/
 @[rust_fun
@@ -494,7 +494,7 @@ axiom alloc.collections.binary_heap.BinaryHeap.peek
   alloc.collections.binary_heap.BinaryHeap T A → Result (Option T)
 
 /-- [alloc::collections::btree::map::BTreeMap]
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs', lines 189:0-193:1
+    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
     Name pattern: [alloc::collections::btree::map::BTreeMap]
     Visibility: public -/
 @[rust_type "alloc::collections::btree::map::BTreeMap"]
@@ -502,7 +502,7 @@ axiom alloc.collections.btree.map.BTreeMap (K : Type _) (V : Type _) (A :
   Type _) : Type
 
 /-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, alloc::alloc::Global>}::new]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs', lines 653:4-653:40
+    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
     Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, alloc::alloc::Global>}::new]
     Visibility: public -/
 @[rust_fun
@@ -512,7 +512,7 @@ axiom alloc.collections.btree.map.BTreeMapKVGlobal.new
   Result (alloc.collections.btree.map.BTreeMap K V alloc.alloc.Global)
 
 /-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::get]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs', lines 719:4-722:15
+    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
     Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::get]
     Visibility: public -/
 @[rust_fun
@@ -525,7 +525,7 @@ axiom alloc.collections.btree.map.BTreeMap.get
   alloc.collections.btree.map.BTreeMap K V A → Q → Result (Option V)
 
 /-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::insert]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs', lines 1047:4-1049:15
+    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
     Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::insert]
     Visibility: public -/
 @[rust_fun
@@ -537,7 +537,7 @@ axiom alloc.collections.btree.map.BTreeMap.insert
     × (alloc.collections.btree.map.BTreeMap K V A))
 
 /-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::remove]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs', lines 1131:4-1134:15
+    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
     Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::remove]
     Visibility: public -/
 @[rust_fun
@@ -551,14 +551,14 @@ axiom alloc.collections.btree.map.BTreeMap.remove
     (alloc.collections.btree.map.BTreeMap K V A))
 
 /-- [rand_chacha::chacha::ChaCha20Rng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 99:8-101:9; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 279:0-285:1
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
     Name pattern: [rand_chacha::chacha::ChaCha20Rng]
     Visibility: public -/
 @[rust_type "rand_chacha::chacha::ChaCha20Rng"]
 axiom rand_chacha.chacha.ChaCha20Rng : Type
 
 /-- Trait declaration: [rand_core::seedable_rng::SeedableRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/seedable_rng.rs', lines 14:0-14:28
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/seedable_rng.rs'
     Name pattern: [rand_core::seedable_rng::SeedableRng]
     Visibility: public -/
 @[rust_trait "rand_core::seedable_rng::SeedableRng"
@@ -574,7 +574,7 @@ structure rand_core.seedable_rng.SeedableRng (Self : Type _) (Self_Seed :
   from_seed : Self_Seed → Result Self
 
 /-- [rand_chacha::chacha::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for rand_chacha::chacha::ChaCha20Rng}::from_seed]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 107:12-107:50; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 279:0-285:1
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
     Name pattern: [rand_chacha::chacha::{rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>}::from_seed]
     Visibility: public -/
 @[rust_fun
@@ -584,7 +584,7 @@ axiom
   : Array Std.U8 32#usize → Result rand_chacha.chacha.ChaCha20Rng
 
 /-- Trait implementation: [rand_chacha::chacha::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for rand_chacha::chacha::ChaCha20Rng}]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 103:8-103:40; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 279:0-285:1
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
     Name pattern: [rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>] -/
 @[reducible, rust_trait_impl
   "rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>"]
@@ -604,7 +604,7 @@ def
 }
 
 /-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 195:12-195:46; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 279:0-285:1
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
     Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed]
     Visibility: public -/
 @[rust_fun "rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed"]
@@ -612,7 +612,7 @@ axiom rand_chacha.chacha.ChaCha20Rng.get_seed
   : rand_chacha.chacha.ChaCha20Rng → Result (Array Std.U8 32#usize)
 
 /-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 189:12-189:43; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 279:0-285:1
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
     Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream]
     Visibility: public -/
 @[rust_fun
@@ -621,7 +621,7 @@ axiom rand_chacha.chacha.ChaCha20Rng.get_stream
   : rand_chacha.chacha.ChaCha20Rng → Result Std.U64
 
 /-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 145:12-145:46; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs', lines 279:0-285:1
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
     Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos]
     Visibility: public -/
 @[rust_fun
@@ -630,7 +630,7 @@ axiom rand_chacha.chacha.ChaCha20Rng.get_word_pos
   : rand_chacha.chacha.ChaCha20Rng → Result Std.U128
 
 /-- Trait declaration: [rand_core::TryRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 189:0-189:16
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
     Name pattern: [rand_core::TryRng]
     Visibility: public -/
 @[rust_trait "rand_core::TryRng" (parentClauses := ["coreerrorErrorInst"])]
@@ -644,7 +644,7 @@ structure rand_core.TryRng (Self : Type _) (Self_Error : Type _) where
     Self_Error) × Self × (Slice Std.U8))
 
 /-- Trait declaration: [rand_core::Rng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 49:0-49:41
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
     Name pattern: [rand_core::Rng]
     Visibility: public -/
 @[rust_trait "rand_core::Rng" (parentClauses := ["TryRngSelfNeverInst"])]
@@ -655,7 +655,7 @@ structure rand_core.Rng (Self : Type _) where
   fill_bytes : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
 
 /-- Trait declaration: [rand_core::TryCryptoRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 249:0-249:30
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
     Name pattern: [rand_core::TryCryptoRng]
     Visibility: public -/
 @[rust_trait "rand_core::TryCryptoRng" (parentClauses := ["TryRngInst"])]
@@ -664,7 +664,7 @@ structure rand_core.TryCryptoRng (Self : Type _) (Self_Clause0_Error : Type _)
   TryRngInst : rand_core.TryRng Self Self_Clause0_Error
 
 /-- Trait declaration: [rand_core::CryptoRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 95:0-95:59
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
     Name pattern: [rand_core::CryptoRng]
     Visibility: public -/
 @[rust_trait "rand_core::CryptoRng"
@@ -675,7 +675,7 @@ structure rand_core.CryptoRng (Self : Type _) (Self_Clause1_Clause0_Error :
   TryCryptoRngInst : rand_core.TryCryptoRng Self Self_Clause1_Clause0_Error
 
 /-- [fictionet_core::entropy::Stream]
-    Source: 'core/src/entropy.rs', lines 6:0-10:1
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 structure entropy.Stream (R : Type _) where
   rng : R
@@ -683,7 +683,7 @@ structure entropy.Stream (R : Type _) where
   «at» : Std.Usize
 
 /-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}::clone]:
-    Source: 'core/src/entropy.rs', lines 5:9-5:14
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.CoreCloneClone.clone
   {R : Type _} (corecloneCloneInst : core.clone.Clone R)
@@ -696,7 +696,7 @@ def entropy.Stream.Insts.CoreCloneClone.clone
   ok { rng := t, bytes := a, «at» := i }
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 5:9-5:14 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 def entropy.Stream.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
   core.clone.Clone R) : core.clone.Clone (entropy.Stream R) := {
@@ -704,7 +704,7 @@ def entropy.Stream.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
 }
 
 /-- [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}::from_seed]:
-    Source: 'core/src/entropy.rs', lines 110:4-116:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
   {R : Type _} (rand_coreseedable_rngSeedableRngRArrayU832Inst :
@@ -717,7 +717,7 @@ def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
   ok { rng := t, bytes := a, «at» := 64#usize }
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::new]:
-    Source: 'core/src/entropy.rs', lines 14:4-16:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.StreamChaCha20Rng.new
   {T0 : Type _} (coreconvertIntoT0ArrayU832Inst : core.convert.Into T0 (Array
@@ -730,7 +730,7 @@ def entropy.StreamChaCha20Rng.new
     a
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop body 0:
-    Source: 'core/src/entropy.rs', lines 23:8-33:9
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
@@ -775,7 +775,7 @@ def entropy.Stream.fill_loop.body
   else ok (done (self, out))
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop 0:
-    Source: 'core/src/entropy.rs', lines 23:8-33:9
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.fill_loop
@@ -789,7 +789,7 @@ def entropy.Stream.fill_loop
     (self, out, written)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]:
-    Source: 'core/src/entropy.rs', lines 21:4-34:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[reducible]
 def entropy.Stream.fill
@@ -800,7 +800,7 @@ def entropy.Stream.fill
   entropy.Stream.fill_loop rand_coreRngInst self out 0#usize
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_u64]:
-    Source: 'core/src/entropy.rs', lines 37:4-41:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_u64
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -814,7 +814,7 @@ def entropy.Stream.random_u64
   ok (i, self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_f64]:
-    Source: 'core/src/entropy.rs', lines 44:4-54:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_f64
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -847,7 +847,7 @@ def entropy.Stream.random_f64
   ok (fl, self2)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop body 0:
-    Source: 'core/src/entropy.rs', lines 63:8-68:9
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.random_below_loop.body
@@ -861,7 +861,7 @@ def entropy.Stream.random_below_loop.body
   else ok (cont self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop 0:
-    Source: 'core/src/entropy.rs', lines 63:8-68:9
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.random_below_loop
@@ -875,7 +875,7 @@ def entropy.Stream.random_below_loop
     self
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]:
-    Source: 'core/src/entropy.rs', lines 58:4-69:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_below
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
@@ -893,7 +893,7 @@ def entropy.Stream.random_below
     ok (i1, self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fork]:
-    Source: 'core/src/entropy.rs', lines 76:4-80:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.fork
   {R : Type _} (rand_coreRngInst : rand_core.Rng R)
@@ -912,7 +912,7 @@ def entropy.Stream.fork
   ok (s2, self1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_fill_bytes]:
-    Source: 'core/src/entropy.rs', lines 96:4-99:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
@@ -924,7 +924,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
   ok (core.result.Result.Ok (), self1, bytes1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u64]:
-    Source: 'core/src/entropy.rs', lines 92:4-94:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -934,7 +934,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
   ok (core.result.Result.Ok i, self1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u32]:
-    Source: 'core/src/entropy.rs', lines 86:4-90:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -948,7 +948,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
   ok (core.result.Result.Ok i, self1)
 
 /-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 83:0-100:1 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
   rand_core.Rng R) : rand_core.TryRng (entropy.Stream R) Never := {
@@ -962,7 +962,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
 }
 
 /-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryCryptoRng<!> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 102:0-105:1 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 def entropy.Stream.Insts.Rand_coreTryCryptoRngNever {R : Type _}
   {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngInst : rand_core.Rng R)
@@ -973,7 +973,7 @@ def entropy.Stream.Insts.Rand_coreTryCryptoRngNever {R : Type _}
 }
 
 /-- Trait implementation: [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 107:0-117:1 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
   (rand_coreseedable_rngSeedableRngRArrayU832Inst :
@@ -993,7 +993,7 @@ def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
 }
 
 /-- [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}::fmt]:
-    Source: 'core/src/entropy.rs', lines 120:4-122:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.CoreFmtDebug.fmt
   {R : Type _} (self : entropy.Stream R) (f : core.fmt.Formatter) :
@@ -1008,7 +1008,7 @@ def entropy.Stream.Insts.CoreFmtDebug.fmt
   ok (r, f1)
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 119:0-123:1 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
   (entropy.Stream R) := {
@@ -1016,7 +1016,7 @@ def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
 }
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}::eq]:
-    Source: 'core/src/entropy.rs', lines 127:4-129:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
@@ -1038,7 +1038,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 126:0-130:1 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) : core.cmp.PartialEq
@@ -1047,7 +1047,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
 }
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 132:0-132:31 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 impl_def entropy.Stream.Insts.CoreCmpEq {R : Type _} (corecmpEqInst :
   core.cmp.Eq R) : core.cmp.Eq (entropy.Stream R) := {
@@ -1058,7 +1058,7 @@ impl_def entropy.Stream.Insts.CoreCmpEq {R : Type _} (corecmpEqInst :
 }
 
 /-- [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::hash]:
-    Source: 'core/src/entropy.rs', lines 135:4-140:5
+    Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
   {H : Type _} (corehashHasherInst : core.hash.Hasher H)
@@ -1081,7 +1081,7 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
     state3
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}]
-    Source: 'core/src/entropy.rs', lines 134:0-141:1 -/
+    Source: 'core/src/entropy.rs' -/
 @[reducible]
 def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
   (entropy.Stream rand_chacha.chacha.ChaCha20Rng) := {
@@ -1090,33 +1090,33 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
 }
 
 /-- [fictionet_core::Time]
-    Source: 'core/src/lib.rs', lines 16:0-16:25
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 @[reducible]
 def Time := Std.U64
 
 /-- [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}::clone]:
-    Source: 'core/src/lib.rs', lines 15:9-15:14
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCloneClone.clone (self : Time) : Result Time := do
   ok self
 
 /-- Trait implementation: [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:9-15:14 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def Time.Insts.CoreCloneClone : core.clone.Clone Time := {
   clone := Time.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::Copy for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:16-15:20 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def Time.Insts.CoreMarkerCopy : core.marker.Copy Time := {
   cloneInst := Time.Insts.CoreCloneClone
 }
 
 /-- [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}::fmt]:
-    Source: 'core/src/lib.rs', lines 15:22-15:27
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreFmtDebug.fmt
   (self : Time) (f : core.fmt.Formatter) :
@@ -1126,41 +1126,41 @@ def Time.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
 
 /-- Trait implementation: [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:22-15:27 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def Time.Insts.CoreFmtDebug : core.fmt.Debug Time := {
   fmt := Time.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::StructuralPartialEq for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def Time.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Time := {
 }
 
 /-- [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}::eq]:
-    Source: 'core/src/lib.rs', lines 15:29-15:38
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCmpPartialEqTime.eq
   (self : Time) (other : Time) : Result Bool := do
   ok (self = other)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq Time Time := {
   eq := Time.Insts.CoreCmpPartialEqTime.eq
 }
 
 /-- [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}::assert_fields_are_eq]:
-    Source: 'core/src/lib.rs', lines 15:40-15:42
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCmpEq.assert_fields_are_eq (self : Time) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:40-15:42 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1168,14 +1168,14 @@ def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
 }
 
 /-- [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}::cmp]:
-    Source: 'core/src/lib.rs', lines 15:56-15:59
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCmpOrd.cmp
   (self : Time) (other : Time) : Result Ordering := do
   ok (core.cmp.impls.OrdU64.cmp self other)
 
 /-- [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}::partial_cmp]:
-    Source: 'core/src/lib.rs', lines 15:44-15:54
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   (self : Time) (other : Time) : Result (Option Ordering) := do
@@ -1183,7 +1183,7 @@ def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:44-15:54 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1193,7 +1193,7 @@ impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:56-15:59 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
   eqInst := Time.Insts.CoreCmpEq
@@ -1203,7 +1203,7 @@ impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
 }
 
 /-- [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}::hash]:
-    Source: 'core/src/lib.rs', lines 15:61-15:65
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreHashHash.hash
   {__H : Type _} (corehashHasherInst : core.hash.Hasher __H) (self : Time)
@@ -1213,7 +1213,7 @@ def Time.Insts.CoreHashHash.hash
   U64.Insts.CoreHashHash.hash corehashHasherInst self state
 
 /-- Trait implementation: [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:61-15:65 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def Time.Insts.CoreHashHash : core.hash.Hash Time := {
   hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
@@ -1221,7 +1221,7 @@ def Time.Insts.CoreHashHash : core.hash.Hash Time := {
 }
 
 /-- Trait declaration: [fictionet_core::Source]
-    Source: 'core/src/lib.rs', lines 19:0-31:1
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 structure Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
@@ -1229,7 +1229,7 @@ structure Source (Self : Type _) (T : Type _) where
   skip : Self → Std.Usize → Result Self
 
 /-- [fictionet_core::Source::ready]:
-    Source: 'core/src/lib.rs', lines 23:4-25:5
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 @[trait_default]
 def Source.ready.default
@@ -1237,7 +1237,7 @@ def Source.ready.default
   ok (Array.to_slice (Std.Array.empty T))
 
 /-- [fictionet_core::Source::skip]:
-    Source: 'core/src/lib.rs', lines 28:4-30:5
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 @[trait_default]
 def Source.skip.default
@@ -1247,20 +1247,20 @@ def Source.skip.default
   ok self
 
 /-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 34:0-39:1
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 structure SM (Self : Type _) (T : Type _) where
   step : forall {I : Type} (SourceInst : Source I T), Self → Time → I →
     Result ((Option Time) × Self × I)
 
 /-- [fictionet_core::FromIter]
-    Source: 'core/src/lib.rs', lines 42:0-42:30
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 @[reducible]
 def FromIter (I : Type _) := I
 
 /-- [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}::next]:
-    Source: 'core/src/lib.rs', lines 45:4-47:5
+    Source: 'core/src/lib.rs'
     Visibility: public -/
 def FromIter.Insts.Fictionet_coreSource.next
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
@@ -1271,7 +1271,7 @@ def FromIter.Insts.Fictionet_coreSource.next
   ok (o, t)
 
 /-- Trait implementation: [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}]
-    Source: 'core/src/lib.rs', lines 44:0-48:1 -/
+    Source: 'core/src/lib.rs' -/
 @[reducible]
 def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
   (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
@@ -1283,7 +1283,7 @@ def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
 }
 
 /-- [fictionet_core::piece::Piece]
-    Source: 'core/src/piece.rs', lines 7:0-11:1
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 structure piece.Piece (B : Type _) where
   bytes : B
@@ -1291,7 +1291,7 @@ structure piece.Piece (B : Type _) where
   «end» : Std.Usize
 
 /-- [fictionet_core::piece::{impl core::clone::Clone for fictionet_core::piece::Piece<B>}::clone]:
-    Source: 'core/src/piece.rs', lines 6:9-6:14
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.CoreCloneClone.clone
   {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : piece.Piece B)
@@ -1304,7 +1304,7 @@ def piece.Piece.Insts.CoreCloneClone.clone
   ok { bytes := t, start := i, «end» := i1 }
 
 /-- Trait implementation: [fictionet_core::piece::{impl core::clone::Clone for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 6:9-6:14 -/
+    Source: 'core/src/piece.rs' -/
 @[reducible]
 def piece.Piece.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (piece.Piece B) := {
@@ -1312,7 +1312,7 @@ def piece.Piece.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
 }
 
 /-- [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}::fmt]:
-    Source: 'core/src/piece.rs', lines 6:16-6:21
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.CoreFmtDebug.fmt
   {B : Type _} (corefmtDebugInst : core.fmt.Debug B) (self : piece.Piece B)
@@ -1326,7 +1326,7 @@ def piece.Piece.Insts.CoreFmtDebug.fmt
     "bytes") dyn (toStr "start") dyn1 (toStr "end") dyn2
 
 /-- Trait implementation: [fictionet_core::piece::{impl core::fmt::Debug for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 6:16-6:21 -/
+    Source: 'core/src/piece.rs' -/
 @[reducible]
 def piece.Piece.Insts.CoreFmtDebug {B : Type _} (corefmtDebugInst :
   core.fmt.Debug B) : core.fmt.Debug (piece.Piece B) := {
@@ -1334,7 +1334,7 @@ def piece.Piece.Insts.CoreFmtDebug {B : Type _} (corefmtDebugInst :
 }
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::new]:
-    Source: 'core/src/piece.rs', lines 15:4-22:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.new
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1346,7 +1346,7 @@ def piece.Piece.new
   ok { bytes, start := 0#usize, «end» }
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::len]:
-    Source: 'core/src/piece.rs', lines 25:4-27:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.len
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1356,7 +1356,7 @@ def piece.Piece.len
   ok (core.num.Usize.saturating_sub self.end self.start)
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::is_empty]:
-    Source: 'core/src/piece.rs', lines 30:4-32:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.is_empty
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1366,7 +1366,7 @@ def piece.Piece.is_empty
   ok (self.start >= self.end)
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::start]:
-    Source: 'core/src/piece.rs', lines 35:4-37:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.impl.start
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1376,7 +1376,7 @@ def piece.Piece.impl.start
   ok self.start
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::buffer]:
-    Source: 'core/src/piece.rs', lines 40:4-42:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.buffer
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1386,7 +1386,7 @@ def piece.Piece.buffer
   ok self.bytes
 
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::truncate]:
-    Source: 'core/src/piece.rs', lines 45:4-49:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.truncate
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1401,7 +1401,7 @@ def piece.Piece.truncate
   else ok self
 
 /-- [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}::as_ref]:
-    Source: 'core/src/piece.rs', lines 53:4-58:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1417,7 +1417,7 @@ def piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
   | some bytes => ok bytes
 
 /-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 52:0-59:1 -/
+    Source: 'core/src/piece.rs' -/
 @[reducible]
 def piece.Piece.Insts.CoreConvertAsRefSliceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
@@ -1427,7 +1427,7 @@ def piece.Piece.Insts.CoreConvertAsRefSliceU8 {B : Type _}
 }
 
 /-- [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}::as_mut]:
-    Source: 'core/src/piece.rs', lines 62:4-70:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1456,7 +1456,7 @@ def piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
   ok (s, back)
 
 /-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 61:0-71:1 -/
+    Source: 'core/src/piece.rs' -/
 @[reducible]
 def piece.Piece.Insts.CoreConvertAsMutSliceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -1467,7 +1467,7 @@ def piece.Piece.Insts.CoreConvertAsMutSliceU8 {B : Type _}
 }
 
 /-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::skip]:
-    Source: 'core/src/piece.rs', lines 87:4-89:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.Fictionet_coreSourceU8.skip
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1480,7 +1480,7 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.skip
   ok { self with start := i2 }
 
 /-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::ready]:
-    Source: 'core/src/piece.rs', lines 83:4-85:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.Fictionet_coreSourceU8.ready
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1491,7 +1491,7 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.ready
     self
 
 /-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
-    Source: 'core/src/piece.rs', lines 74:4-81:5
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.Fictionet_coreSourceU8.next
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1526,7 +1526,7 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.next
       ok (o1, self)
 
 /-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 73:0-90:1 -/
+    Source: 'core/src/piece.rs' -/
 @[reducible]
 def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) : Source
@@ -1540,7 +1540,7 @@ def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
 }
 
 /-- [fictionet_core::piece::take]:
-    Source: 'core/src/piece.rs', lines 94:0-108:1
+    Source: 'core/src/piece.rs'
     Visibility: public -/
 def piece.take
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1566,8 +1566,204 @@ def piece.take
         (piece.Piece B) residual
     ok (o1, held1)
 
+/-- [fictionet_core::settle::example::Evens]
+    Source: 'core/src/settle/example.rs' -/
+structure settle.example.Evens where
+  held : Option Std.U8
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}::step]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Evens.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Evens)
+  (now : Time) (inputs : I) :
+  Result ((Option Time) × settle.example.Evens × I)
+  := do
+  let b := core.option.Option.is_some self.held
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some byte =>
+      let i ← lift (byte &&& 1#u8)
+      if i = 0#u8
+      then ok (some now, { held := o }, inputs1)
+      else ok (some now, self, inputs1)
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Evens.Insts.Fictionet_coreSMU8 : SM settle.example.Evens
+  Std.U8 := {
+  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
+    settle.example.Evens.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+}
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}::next]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Evens.Insts.Fictionet_coreSourceU8.next
+  (self : settle.example.Evens) :
+  Result ((Option Std.U8) × settle.example.Evens)
+  := do
+  ok (self.held, { held := none })
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Evens.Insts.Fictionet_coreSourceU8 : Source
+  settle.example.Evens Std.U8 := {
+  next := settle.example.Evens.Insts.Fictionet_coreSourceU8.next
+  ready := Source.ready.default Std.U8
+  skip := Source.skip.default Std.U8
+}
+
+/-- [fictionet_core::settle::example::Slot]
+    Source: 'core/src/settle/example.rs' -/
+structure settle.example.Slot where
+  held : Option Std.U8
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}::step]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Slot.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Slot)
+  (now : Time) (inputs : I) :
+  Result ((Option Time) × settle.example.Slot × I)
+  := do
+  let b := core.option.Option.is_some self.held
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some _ => ok (some now, { held := o }, inputs1)
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Slot.Insts.Fictionet_coreSMU8 : SM settle.example.Slot
+  Std.U8 := {
+  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
+    settle.example.Slot.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+}
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}::next]:
+    Source: 'core/src/settle/example.rs'
+    Visibility: public -/
+def settle.example.Slot.Insts.Fictionet_coreSourceU8.next
+  (self : settle.example.Slot) :
+  Result ((Option Std.U8) × settle.example.Slot)
+  := do
+  ok (self.held, { held := none })
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}]
+    Source: 'core/src/settle/example.rs' -/
+@[reducible]
+def settle.example.Slot.Insts.Fictionet_coreSourceU8 : Source
+  settle.example.Slot Std.U8 := {
+  next := settle.example.Slot.Insts.Fictionet_coreSourceU8.next
+  ready := Source.ready.default Std.U8
+  skip := Source.skip.default Std.U8
+}
+
+/-- [fictionet_core::settle::busy]:
+    Source: 'core/src/settle.rs' -/
+def settle.busy (answer : Option Time) (now : Time) : Result Bool := do
+  match answer with
+  | none => ok false
+  | some «at» => ok («at» = now)
+
+/-- [fictionet_core::settle::earliest]:
+    Source: 'core/src/settle.rs' -/
+def settle.earliest
+  (a : Option Time) (b : Option Time) : Result (Option Time) := do
+  match a with
+  | none => ok b
+  | some x =>
+    match b with
+    | none => ok a
+    | some y => if x <= y
+                then ok a
+                else ok b
+
+/-- [fictionet_core::settle::round]:
+    Source: 'core/src/settle.rs' -/
+def settle.round
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result ((Option Time) × S × L × U)
+  := do
+  let (below, lower1, inputs1) ← SMInst.step SourceInst lower now inputs
+  let (above, upper1, lower2) ← SMInst1.step SourceInst1 upper now lower1
+  let b ← settle.busy below now
+  if b
+  then ok (some now, inputs1, lower2, upper1)
+  else
+    let b1 ← settle.busy above now
+    if b1
+    then ok (some now, inputs1, lower2, upper1)
+    else let o ← settle.earliest below above
+         ok (o, inputs1, lower2, upper1)
+
+/-- [fictionet_core::settle::settle]: loop body 0:
+    Source: 'core/src/settle.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def settle.settle_loop.body
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result (ControlFlow (S × L × U) (S × L × U))
+  := do
+  let (o, inputs1, lower1, upper1) ←
+    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
+  let b ← settle.busy o now
+  if b
+  then ok (cont (inputs1, lower1, upper1))
+  else ok (done (inputs1, lower1, upper1))
+
+/-- [fictionet_core::settle::settle]: loop 0:
+    Source: 'core/src/settle.rs'
+    Visibility: public -/
+@[rust_loop]
+def settle.settle_loop
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result (S × L × U)
+  := do
+  loop
+    (fun (inputs1, lower1, upper1) => settle.settle_loop.body SourceInst SMInst
+      SourceInst1 SMInst1 now inputs1 lower1 upper1)
+    (inputs, lower, upper)
+
+/-- [fictionet_core::settle::settle]:
+    Source: 'core/src/settle.rs'
+    Visibility: public -/
+def settle.settle
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result ((Option Time) × S × L × U)
+  := do
+  let (first, inputs1, lower1, upper1) ←
+    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
+  let b ← settle.busy first now
+  if b
+  then
+    let (inputs2, lower2, upper2) ←
+      settle.settle_loop SourceInst SMInst SourceInst1 SMInst1 now inputs1
+        lower1 upper1
+    ok (some now, inputs2, lower2, upper2)
+  else ok (first, inputs1, lower1, upper1)
+
 /-- Trait declaration: [fictionet_core::timers::Timers]
-    Source: 'core/src/timers.rs', lines 15:0-28:1
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 structure timers.Timers (Self : Type _) (K : Type _) where
   set : Self → K → Time → Result Self
@@ -1576,7 +1772,7 @@ structure timers.Timers (Self : Type _) (K : Type _) where
   next_deadline : Self → Result ((Option Time) × Self)
 
 /-- [fictionet_core::timers::TimerHeap]
-    Source: 'core/src/timers.rs', lines 36:0-39:1
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 structure timers.TimerHeap (K : Type _) where
   pending : alloc.collections.btree.map.BTreeMap K Time alloc.alloc.Global
@@ -1584,7 +1780,7 @@ structure timers.TimerHeap (K : Type _) where
     K)) alloc.alloc.Global
 
 /-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerHeap<K>}::default]:
-    Source: 'core/src/timers.rs', lines 42:4-47:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerHeap.Insts.CoreDefaultDefault.default
   (K : Type _) : Result (timers.TimerHeap K) := do
@@ -1595,7 +1791,7 @@ def timers.TimerHeap.Insts.CoreDefaultDefault.default
   ok { pending := bm, heap := bh }
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerHeap<K>}]
-    Source: 'core/src/timers.rs', lines 41:0-48:1 -/
+    Source: 'core/src/timers.rs' -/
 @[reducible]
 def timers.TimerHeap.Insts.CoreDefaultDefault (K : Type _) :
   core.default.Default (timers.TimerHeap K) := {
@@ -1603,7 +1799,7 @@ def timers.TimerHeap.Insts.CoreDefaultDefault (K : Type _) :
 }
 
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]: loop body 0:
-    Source: 'core/src/timers.rs', lines 52:8-58:5 -/
+    Source: 'core/src/timers.rs' -/
 @[rust_loop_body]
 def timers.TimerHeap.discard_stale_loop.body
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerHeap K) :
@@ -1636,7 +1832,7 @@ def timers.TimerHeap.discard_stale_loop.body
       ok (cont { self with heap := bh })
 
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]: loop 0:
-    Source: 'core/src/timers.rs', lines 52:8-58:5 -/
+    Source: 'core/src/timers.rs' -/
 @[rust_loop]
 def timers.TimerHeap.discard_stale_loop
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerHeap K) :
@@ -1650,7 +1846,7 @@ def timers.TimerHeap.discard_stale_loop
     self
 
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]:
-    Source: 'core/src/timers.rs', lines 51:4-58:5 -/
+    Source: 'core/src/timers.rs' -/
 def timers.TimerHeap.discard_stale
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
   core.clone.Clone K) (self : timers.TimerHeap K) :
@@ -1660,12 +1856,12 @@ def timers.TimerHeap.discard_stale
   ok { pending := bm, heap := bh }
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}]
-    Source: 'core/src/timers.rs', lines 84:29-84:63 -/
+    Source: 'core/src/timers.rs' -/
 @[reducible]
 def timers.TimersTimerHeapK.next_deadline.closure (K : Type _) := Unit
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{impl core::ops::function::FnOnce<(&'_0 core::cmp::Reverse<(fictionet_core::Time, K)>,), fictionet_core::Time> for fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}<'_0, K>}::call_once]:
-    Source: 'core/src/timers.rs', lines 84:29-84:63 -/
+    Source: 'core/src/timers.rs' -/
 def
   timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime.call_once
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
@@ -1677,7 +1873,7 @@ def
   ok deadline
 
 /-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{impl core::ops::function::FnOnce<(&'_0 core::cmp::Reverse<(fictionet_core::Time, K)>,), fictionet_core::Time> for fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}<'_0, K>}]
-    Source: 'core/src/timers.rs', lines 84:29-84:63 -/
+    Source: 'core/src/timers.rs' -/
 @[reducible]
 def
   timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime
@@ -1691,7 +1887,7 @@ def
 }
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline]:
-    Source: 'core/src/timers.rs', lines 82:4-85:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.next_deadline
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
@@ -1708,7 +1904,7 @@ def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.next_deadline
   ok (o1, self1)
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::pop_due]:
-    Source: 'core/src/timers.rs', lines 71:4-80:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.pop_due
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
@@ -1754,7 +1950,7 @@ def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.pop_due
     ok (o1, self1)
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::cancel]:
-    Source: 'core/src/timers.rs', lines 67:4-69:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.cancel
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
@@ -1769,7 +1965,7 @@ def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.cancel
   ok { self with pending := bm }
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::set]:
-    Source: 'core/src/timers.rs', lines 62:4-65:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.set
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
@@ -1788,7 +1984,7 @@ def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.set
   ok { pending := bm, heap := bh }
 
 /-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}]
-    Source: 'core/src/timers.rs', lines 61:0-86:1 -/
+    Source: 'core/src/timers.rs' -/
 @[reducible]
 def timers.TimerHeap.Insts.Fictionet_coreTimersTimers {K : Type _}
   (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst : core.clone.Clone K) :
@@ -1805,21 +2001,21 @@ def timers.TimerHeap.Insts.Fictionet_coreTimersTimers {K : Type _}
 }
 
 /-- [fictionet_core::timers::TimerList]
-    Source: 'core/src/timers.rs', lines 91:0-94:1
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 structure timers.TimerList (K : Type _) where
   entries : alloc.vec.Vec (Option (Time × K))
   len : Std.Usize
 
 /-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerList<K>}::default]:
-    Source: 'core/src/timers.rs', lines 97:4-102:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerList.Insts.CoreDefaultDefault.default
   (K : Type _) : Result (timers.TimerList K) := do
   ok { entries := (alloc.vec.Vec.new (Option (Time × K))), len := 0#usize }
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerList<K>}]
-    Source: 'core/src/timers.rs', lines 96:0-103:1 -/
+    Source: 'core/src/timers.rs' -/
 @[reducible]
 def timers.TimerList.Insts.CoreDefaultDefault (K : Type _) :
   core.default.Default (timers.TimerList K) := {
@@ -1827,7 +2023,7 @@ def timers.TimerList.Insts.CoreDefaultDefault (K : Type _) :
 }
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::next_deadline]:
-    Source: 'core/src/timers.rs', lines 168:4-176:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.next_deadline
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K) :
@@ -1846,7 +2042,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.next_deadline
                 ok (some deadline, self)
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::pop_due]:
-    Source: 'core/src/timers.rs', lines 151:4-166:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.pop_due
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
@@ -1896,7 +2092,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.pop_due
           ok (some key, { entries := v, len := position })
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop body 1:
-    Source: 'core/src/timers.rs', lines 139:16-144:17
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop_body]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0.body
@@ -1921,7 +2117,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0.body
   else ok (done v)
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop 1:
-    Source: 'core/src/timers.rs', lines 139:16-144:17
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0
@@ -1936,7 +2132,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0
     (v, position)
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop body 0:
-    Source: 'core/src/timers.rs', lines 133:8-149:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop_body]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0.body
@@ -1974,7 +2170,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0.body
   else ok (done (self.entries, self.len))
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop 0:
-    Source: 'core/src/timers.rs', lines 133:8-149:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0
@@ -1989,7 +2185,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0
     position
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]:
-    Source: 'core/src/timers.rs', lines 131:4-149:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
@@ -2002,7 +2198,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel
   ok { entries := v, len := i }
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop body 0:
-    Source: 'core/src/timers.rs', lines 109:8-116:9
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop_body]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0.body
@@ -2040,7 +2236,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0.body
   else ok (done (self.entries, self.len, position))
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop 0:
-    Source: 'core/src/timers.rs', lines 109:8-116:9
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0
@@ -2055,7 +2251,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0
     position
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop body 1:
-    Source: 'core/src/timers.rs', lines 121:8-126:9
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop_body]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1.body
@@ -2080,7 +2276,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1.body
   else ok (done v)
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop 1:
-    Source: 'core/src/timers.rs', lines 121:8-126:9
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 @[rust_loop]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1
@@ -2095,7 +2291,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1
     (v, «end»)
 
 /-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]:
-    Source: 'core/src/timers.rs', lines 106:4-129:5
+    Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerList.Insts.Fictionet_coreTimersTimers.set
   {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
@@ -2123,7 +2319,7 @@ def timers.TimerList.Insts.Fictionet_coreTimersTimers.set
   ok { entries := v3, len := i1 }
 
 /-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}]
-    Source: 'core/src/timers.rs', lines 105:0-177:1 -/
+    Source: 'core/src/timers.rs' -/
 @[reducible]
 def timers.TimerList.Insts.Fictionet_coreTimersTimers {K : Type _}
   (corecmpOrdInst : core.cmp.Ord K) : timers.Timers (timers.TimerList K) K := {
