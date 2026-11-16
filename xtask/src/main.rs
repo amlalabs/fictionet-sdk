@@ -676,6 +676,30 @@ fn deliver(
     }
 }
 
+/// The items of a crate that no translation includes. They only format or
+/// compare text: Aeneas's library models no `str` or `fmt` operation, so each
+/// would translate to axioms that the crate's proofs cannot reason about.
+/// No parse or emit path uses them. Every `Debug` and `Display` impl of the
+/// crate's types is left out (a `Display` impl may write with `{:?}`), with
+/// the `core::error::Error` impls that require both, and in
+/// codec the `view::text` module (name and value equality, the text
+/// printer) and `ascii::trim_ows_str` (the `str` twin of `trim_ows`). A
+/// caller of a left-out item must be left out too: Aeneas stops on a call to
+/// an item it does not have.
+fn left_out(name: &str) -> Vec<String> {
+    let krate = identifier(name);
+    let mut items = vec![
+        format!("{{impl core::fmt::Debug for {krate}}}"),
+        format!("{{impl core::fmt::Display for {krate}}}"),
+        format!("{{impl core::error::Error for {krate}}}"),
+    ];
+    if name == "codec" {
+        items.push(format!("{krate}::view::text"));
+        items.push(format!("{krate}::ascii::trim_ows_str"));
+    }
+    items
+}
+
 /// The crate's Lean module, and the steps reused to get it.
 fn translate_crate(
     run: &Run,
@@ -706,11 +730,17 @@ fn translate_crate(
     if name != "core" {
         extract.args(["--opaque", "core::cmp"]);
     }
+    for item in left_out(name) {
+        extract.args(["--exclude", &item]);
+    }
     // Charon shapes each signature from its body (it drops trait clauses the
     // body never uses), so it reads the bodies of the crates this one uses.
     // Aeneas then keeps only their signatures: `-external-crate` below.
     for used in uses {
         extract.args(["--include", &identifier(used)]);
+        for item in left_out(used) {
+            extract.args(["--exclude", &item]);
+        }
     }
     extract.args(["--", "--lib"]);
     let (extracted, charon_skipped) = extract_llbc(run, translation, &mut extract, &llbc)?;

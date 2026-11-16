@@ -30,8 +30,10 @@ definition names its source.
 * `Encodes` states the sender's strict DER obligation. It closes opaque
   extension tails recursively, so the sender must list every component it
   emits and resolve every open field's assigned type. DER allows no
-  alternative encodings of a value (X.690 7.4). An absent DEFAULT component
-  decodes to its default value, and a default value is left out of encoding.
+  alternative encodings of a value (X.690 7.4); the one place where the
+  standards leave two is the parameter string of a control function in a
+  TeletexString, stated below. An absent DEFAULT component decodes to its
+  default value, and a default value is left out of encoding.
 * `Fails` states which errors a decoder may report for an input that is not a
   valid encoding. Where several rules are broken at once, each of the matching
   errors is allowed; X.690 defines no error codes and fixes no checking order.
@@ -59,10 +61,55 @@ application protocols to specify the manner of any permitted use.
 The external identifier collections referenced by some ISO/IEC 6429 control
 parameters are not checked by `Charsets.Iso2022.csiParameters`. Its decimal separator form
 does not specify other application-defined separator conventions (5.4.2 b)).
-The abstract identity and SIZE of Teletex control sequences across their
-permitted spellings still require reconciliation with X.680 3.8.2, 39 and
-51.5.4. These are unresolved precision requirements, not scope exclusions;
+These are unresolved precision requirements, not scope exclusions;
 the current character clauses must not be treated as a complete DER oracle.
+
+## Control functions with parameters in a TeletexString
+
+Registration 107 has CONTROL SEQUENCE INTRODUCER, so a TeletexString can
+hold a control function with parameters, coded as a control sequence
+(T.61 4.2.3.1 c), ISO/IEC 6429 5.4).
+
+* The character. X.680 41: a value is a sequence of "characters from some
+  specified collection of characters". X.680 3.8.1: an abstract character
+  is "An abstract value which is used for the organization, control or
+  representation of textual data." ISO/IEC 6429 4.2.24 makes a control
+  function "An element of a character set", and 4.2.25 a control sequence
+  its "coded representation". So the character is the control function with
+  its parameter values, not the bytes of the sequence. X.680 3.8.2: an
+  abstract value is defined "independently of how it is represented in any
+  encoding".
+* Its identity. ISO/IEC 6429 5.4.2 lets one function with the same
+  parameter values be written in several ways: a parameter that takes its
+  default (8.3) written out or left empty (5.4.2 e)), with or without
+  leading zeros (f)), and with or without the trailing separators and
+  defaults (h)). T.61 3.3.3.4 names the pair for SHS: `9B 20 4B` and
+  `9B 30 20 4B`. `Charsets.Iso2022.csiMeaning` gives the parameter values of
+  a spelling, `Charsets.Iso2022.Elem.Same` says two spellings are the same
+  character, and `SameValue.teletex` makes them the same ASN.1 value.
+* SIZE. X.680 51.5.4 counts characters, "interpreted according to the
+  definition of the collection of characters used in the type, in
+  particular, in relation to references to the standards, tables or
+  registration numbers in a register". A control function with its
+  parameters is one character of that collection, so it counts as one in
+  every spelling (`Schema.SizeOk`, `Charsets.Iso2022.SameString.length_eq`).
+* DER. No clause fixes one spelling. X.690 7.4 allows no alternative
+  encodings, but clause 11 restricts only designation and invocation
+  (11.4). T.61 4.2.3.1 c) forbids leading zeros and nothing more: 3.3.3.4
+  has SHS both with its parameter and without, and 4.2.4.2 gives its coding
+  as "CSI P1 . . . Pn 2/0 4/11". ISO/IEC 6429 5.4.2 says only what "may be
+  omitted", and 2.3.3 has receivers take a default "both in explicit and in
+  implicit representations". So this spec does not choose one, and a
+  decoder accepts each spelling the type allows as the value with that
+  spelling. What holds: a `Value` has at most one encoding; a TeletexString
+  without control sequences has one encoding as an abstract value
+  (`Charsets.Iso2022.Der.unique_of_plain`); two encodings of the same
+  abstract TeletexString differ only in the parameter bytes of its control
+  sequences (`Charsets.Iso2022.Der.coding_eq_iff`,
+  `Charsets.Iso2022.derStep_same`). What does not hold: an abstract value
+  with a control function that has two spellings has two encodings
+  (`teletex_spellings_encode`), so an encoder is unique only once the
+  spelling is given, as it is in a `Value`.
 
 ## Left out, with reasons
 
@@ -1019,7 +1066,10 @@ def PrimError : PrimKind → Bytes → Error → Prop
 /-- The SIZE constraint of a schema holds for a value (X.680 51.5.4: bits,
 octets, characters). For a BIT STRING with named bits the constraint is
 checked on the value the decoder delivers, not on the transmitted bits; see
-`Enc.namedBits`. -/
+`Enc.namedBits`. A control function with parameters in a TeletexString is
+one character, whatever its parameter string (51.5.4 NOTE; ISO/IEC 6429
+4.2.24), so values that are the same (`SameValue.teletex`) have the same
+size. -/
 def Schema.SizeOk : Schema → Value → Prop
   | .bitString _ sz, .bitString bits => sz.Contains bits.length
   | .octetString sz, .octetString o => sz.Contains o.length
@@ -1113,8 +1163,11 @@ The sender's `Encodes` relation closes those opaque tails recursively.
 For fully assigned values DER permits no alternative encoding (X.690 7.4).
 Several `Value` terms can denote one abstract value
 (`SameValue`): SET OF items in any order (X.690 8.12.3), a named-bit BIT
-STRING with any number of trailing 0 bits (X.680 22.7), and a DEFAULT
-component given as any of its default's terms. -/
+STRING with any number of trailing 0 bits (X.680 22.7), a DEFAULT
+component given as any of its default's terms, and a TeletexString whose
+control functions are spelled in different ways (ISO/IEC 6429 5.4.2). For
+the last, each term has its own encoding; see "Control functions with
+parameters in a TeletexString" at the top of this file. -/
 
 mutual
 
@@ -1126,6 +1179,10 @@ abstract value when:
   trailing 0 bits (X.680 22.7);
 * they are SET OF values whose items match in some order (X.690 8.12.3: the
   order of SET OF items carries no meaning);
+* they are TeletexString values with the same characters in the same order,
+  where control sequences that represent one control function with the
+  same parameter values are the same character (X.680 3.8.2; ISO/IEC 6429
+  4.2.24, 5.4.2; `Charsets.Iso2022.SameString`);
 * their parts are the same, component by component (including a DEFAULT
   component, which always has a value). -/
 inductive SameValue : Schema → Value → Value → Prop where
@@ -1133,6 +1190,9 @@ inductive SameValue : Schema → Value → Value → Prop where
   | namedBits {sz : SizeRange} {b : List Bool} {i j : Nat} :
       SameValue (.bitString true sz) (.bitString (b ++ List.replicate i false))
         (.bitString (b ++ List.replicate j false))
+  | teletex {sz : SizeRange} {a b : List Charsets.Iso2022.Elem} :
+      Charsets.Iso2022.SameString a b →
+      SameValue (.string .teletex sz) (.teletex a) (.teletex b)
   | sequence {fs : List (Schema × Presence)} {ext : Bool} {vs ws : List (Option Value)}
       {xs : List Node} :
       SameFields fs vs ws → SameValue (.sequence fs ext) (.sequence vs xs) (.sequence ws xs)
@@ -1699,6 +1759,30 @@ example : ¬ WellFormed (.tagged (Tag.univ 0) .implicit .integer) := by
   cases h with
   | prim hk _ => simp [Schema.primKind] at hk
   | tagged _ ht _ => exact ht rfl
+
+/-- T.61 3.3.3.4: SHS without a parameter value (`9B 20 4B`) and with
+parameter value 0 (`9B 30 20 4B`) are the same TeletexString value, of SIZE
+1, and each is a DER encoding. No clause of X.690, X.680, ISO/IEC 6429 or
+T.61 leaves only one of them. -/
+theorem teletex_spellings_encode :
+    let s := Schema.string .teletex ⟨1, some 1⟩
+    let omitted := Value.teletex [.controlSequence 107 [] [0x20] 0x4B]
+    let written := Value.teletex [.controlSequence 107 [0x30] [0x20] 0x4B]
+    SameValue s omitted written ∧
+      Encodes s omitted [0x14, 3, 0x9B, 0x20, 0x4B] ∧
+      Encodes s written [0x14, 4, 0x9B, 0x30, 0x20, 0x4B] := by
+  have h := Charsets.Iso2022.teletex_shs_spellings
+  refine ⟨SameValue.teletex h.2.2.1, ?_, ?_⟩
+  · refine ⟨.prim (Tag.univ 20) [0x9B, 0x20, 0x4B], ?_, ?_, rfl⟩
+    · simp only [Schema.closed]
+      exact Enc.prim (k := .string .teletex) rfl (by simp [Schema.IsNamedBits])
+        ⟨_, h.1, rfl⟩ (by simp [Schema.SizeOk, SizeRange.Contains]) (by simp [Schema.ValueOk])
+    · exact LengthsOk.prim (by simp [LengthEncodable, base256])
+  · refine ⟨.prim (Tag.univ 20) [0x9B, 0x30, 0x20, 0x4B], ?_, ?_, rfl⟩
+    · simp only [Schema.closed]
+      exact Enc.prim (k := .string .teletex) rfl (by simp [Schema.IsNamedBits])
+        ⟨_, h.2.1, rfl⟩ (by simp [Schema.SizeOk, SizeRange.Contains]) (by simp [Schema.ValueOk])
+    · exact LengthsOk.prim (by simp [LengthEncodable, base256])
 
 /-- A reversed SIZE range has no legal subtype declaration. -/
 example : ¬ SizeRange.Nonempty ⟨2, some 1⟩ := by

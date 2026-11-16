@@ -33,25 +33,6 @@ namespace fictionet_engine_udp
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
@@ -92,28 +73,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [core::result::{impl core::cmp::PartialEq<core::result::Result<T, E>> for core::result::Result<T, E>}::eq]:
     Source: '/rustc/library/core/src/result.rs'
@@ -165,29 +124,6 @@ def Address.Insts.CoreCloneClone : core.clone.Clone Address := {
 @[reducible]
 def Address.Insts.CoreMarkerCopy : core.marker.Copy Address := {
   cloneInst := Address.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Address}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Address.Insts.CoreFmtDebug.fmt
-  (self : Address) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | Address.V4 __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4") __self_01
-  | Address.V6 __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU128) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V6") __self_01
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Address}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Address.Insts.CoreFmtDebug : core.fmt.Debug Address := {
-  fmt := Address.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Address}]
@@ -309,27 +245,6 @@ def Binding.Insts.CoreCloneClone : core.clone.Clone Binding := {
 @[reducible]
 def Binding.Insts.CoreMarkerCopy : core.marker.Copy Binding := {
   cloneInst := Binding.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Binding}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Binding.Insts.CoreFmtDebug.fmt
-  (self : Binding) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug Address.Insts.CoreFmtDebug)
-      self.address
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.port
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Binding") (toStr
-    "address") dyn (toStr "port") dyn1
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Binding}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Binding.Insts.CoreFmtDebug : core.fmt.Debug Binding := {
-  fmt := Binding.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Binding}]
@@ -484,28 +399,6 @@ def Advice.Insts.CoreMarkerCopy : core.marker.Copy Advice := {
   cloneInst := Advice.Insts.CoreCloneClone
 }
 
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Advice}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Advice.Insts.CoreFmtDebug.fmt
-  (self : Advice) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugBool self.positive
-  let dyn1 := Dyn.mk _ Address.Insts.CoreFmtDebug self.local_address
-  let dyn2 := Dyn.mk _ Address.Insts.CoreFmtDebug self.remote
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.tos
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Advice") (toStr
-    "positive") dyn (toStr "local_address") dyn1 (toStr "remote") dyn2 (toStr
-    "tos") dyn3
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Advice}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Advice.Insts.CoreFmtDebug : core.fmt.Debug Advice := {
-  fmt := Advice.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Advice}]
     Source: 'engines/udp/src/lib.rs' -/
 @[reducible]
@@ -596,28 +489,6 @@ def BindError.Insts.CoreMarkerCopy : core.marker.Copy BindError := {
   cloneInst := BindError.Insts.CoreCloneClone
 }
 
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::BindError}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def BindError.Insts.CoreFmtDebug.fmt
-  (self : BindError) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | BindError.AddressNotLocal =>
-    core.fmt.Formatter.write_str f (toStr "AddressNotLocal")
-  | BindError.InUse => core.fmt.Formatter.write_str f (toStr "InUse")
-  | BindError.NoEphemeral =>
-    core.fmt.Formatter.write_str f (toStr "NoEphemeral")
-  | BindError.NoRoom => core.fmt.Formatter.write_str f (toStr "NoRoom")
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::BindError}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def BindError.Insts.CoreFmtDebug : core.fmt.Debug BindError := {
-  fmt := BindError.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::BindError}]
     Source: 'engines/udp/src/lib.rs' -/
 @[reducible]
@@ -683,34 +554,6 @@ def SendError.Insts.CoreCloneClone : core.clone.Clone SendError := {
 @[reducible]
 def SendError.Insts.CoreMarkerCopy : core.marker.Copy SendError := {
   cloneInst := SendError.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::SendError}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def SendError.Insts.CoreFmtDebug.fmt
-  (self : SendError) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | SendError.NotBound => core.fmt.Formatter.write_str f (toStr "NotBound")
-  | SendError.SourceMismatch =>
-    core.fmt.Formatter.write_str f (toStr "SourceMismatch")
-  | SendError.TooLong => core.fmt.Formatter.write_str f (toStr "TooLong")
-  | SendError.ChecksumRequired =>
-    core.fmt.Formatter.write_str f (toStr "ChecksumRequired")
-  | SendError.FamilyMismatch =>
-    core.fmt.Formatter.write_str f (toStr "FamilyMismatch")
-  | SendError.SourceNotLocal =>
-    core.fmt.Formatter.write_str f (toStr "SourceNotLocal")
-  | SendError.NoSourceAddress =>
-    core.fmt.Formatter.write_str f (toStr "NoSourceAddress")
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::SendError}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def SendError.Insts.CoreFmtDebug : core.fmt.Debug SendError := {
-  fmt := SendError.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::SendError}]
@@ -785,59 +628,6 @@ def Answer.Insts.CoreCloneClone : core.clone.Clone Answer := {
 @[reducible]
 def Answer.Insts.CoreMarkerCopy : core.marker.Copy Answer := {
   cloneInst := Answer.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Answer}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Answer.Insts.CoreFmtDebug.fmt
-  (self : Answer) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | Answer.Bound __self_0 __self_1 __self_2 =>
-    let __self_01 :=
-      Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-        Address.Insts.CoreFmtDebug) __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU16 __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared (core.result.Result.Insts.CoreFmtDebug
-        Binding.Insts.CoreFmtDebug BindError.Insts.CoreFmtDebug)) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "Bound") (toStr
-      "address") __self_01 (toStr "port") __self_11 (toStr "result") __self_21
-  | Answer.Sent __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (core.result.Result.Insts.CoreFmtDebug
-        Address.Insts.CoreFmtDebug SendError.Insts.CoreFmtDebug)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Sent") __self_01
-  | Answer.Source __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ Address.Insts.CoreFmtDebug __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU8 __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-        Address.Insts.CoreFmtDebug)) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "Source") (toStr
-      "remote") __self_01 (toStr "tos") __self_11 (toStr "result") __self_21
-  | Answer.MaxSizes __self_0 __self_1 __self_2 __self_3 __self_4 =>
-    let __self_01 := Dyn.mk _ Address.Insts.CoreFmtDebug __self_0
-    let __self_11 := Dyn.mk _ Address.Insts.CoreFmtDebug __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugU8 __self_2
-    let __self_31 := Dyn.mk _ core.fmt.DebugUsize __self_3
-    let __self_41 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_4
-    core.fmt.Formatter.debug_struct_field5_finish f (toStr "MaxSizes") (toStr
-      "local_address") __self_01 (toStr "remote") __self_11 (toStr "tos")
-      __self_21 (toStr "receive") __self_31 (toStr "send") __self_41
-  | Answer.Advised __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared Advice.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Advised") __self_01
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Answer}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Answer.Insts.CoreFmtDebug : core.fmt.Debug Answer := {
-  fmt := Answer.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Answer}]
@@ -1061,41 +851,6 @@ def DropReason.Insts.CoreMarkerCopy : core.marker.Copy DropReason := {
   cloneInst := DropReason.Insts.CoreCloneClone
 }
 
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::DropReason}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def DropReason.Insts.CoreFmtDebug.fmt
-  (self : DropReason) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | DropReason.FamilyMismatch =>
-    core.fmt.Formatter.write_str f (toStr "FamilyMismatch")
-  | DropReason.InvalidSource =>
-    core.fmt.Formatter.write_str f (toStr "InvalidSource")
-  | DropReason.Short => core.fmt.Formatter.write_str f (toStr "Short")
-  | DropReason.BadLength => core.fmt.Formatter.write_str f (toStr "BadLength")
-  | DropReason.Ipv6ZeroChecksum =>
-    core.fmt.Formatter.write_str f (toStr "Ipv6ZeroChecksum")
-  | DropReason.NoChecksum =>
-    core.fmt.Formatter.write_str f (toStr "NoChecksum")
-  | DropReason.BadChecksum =>
-    core.fmt.Formatter.write_str f (toStr "BadChecksum")
-  | DropReason.Full => core.fmt.Formatter.write_str f (toStr "Full")
-  | DropReason.NoPort => core.fmt.Formatter.write_str f (toStr "NoPort")
-  | DropReason.ReportWaiting =>
-    core.fmt.Formatter.write_str f (toStr "ReportWaiting")
-  | DropReason.IcmpShort => core.fmt.Formatter.write_str f (toStr "IcmpShort")
-  | DropReason.IcmpNoPort =>
-    core.fmt.Formatter.write_str f (toStr "IcmpNoPort")
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::DropReason}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def DropReason.Insts.CoreFmtDebug : core.fmt.Debug DropReason := {
-  fmt := DropReason.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::DropReason}]
     Source: 'engines/udp/src/lib.rs' -/
 @[reducible]
@@ -1183,30 +938,6 @@ def Config.Insts.CoreCloneClone : core.clone.Clone Config := {
 @[reducible]
 def Config.Insts.CoreMarkerCopy : core.marker.Copy Config := {
   cloneInst := Config.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Config}::fmt]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Config.Insts.CoreFmtDebug.fmt
-  (self : Config) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugUsize self.receive_buffer
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.ephemeral_low
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.ephemeral_high
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.report_unreachable
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.require_checksum
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Config") (toStr
-    "receive_buffer") dyn (toStr "ephemeral_low") dyn1 (toStr "ephemeral_high")
-    dyn2 (toStr "report_unreachable") dyn3 (toStr "require_checksum") dyn4
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::fmt::Debug for fictionet_engine_udp::Config}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Config.Insts.CoreFmtDebug : core.fmt.Debug Config := {
-  fmt := Config.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Config}]
@@ -1319,10 +1050,10 @@ structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
 /-- [fictionet_engine_udp::add_word]:
     Source: 'engines/udp/src/lib.rs' -/
 def add_word
-  (sum : fictionet_codec.checksum.Internet) (word : Std.U16) :
+  (sum : fictionet_codec.checksum.Internet) (word1 : Std.U16) :
   Result fictionet_codec.checksum.Internet
   := do
-  let a ← lift (core.num.U16.to_be_bytes word)
+  let a ← lift (core.num.U16.to_be_bytes word1)
   let high ← Array.index_usize a 0#usize
   let low ← Array.index_usize a 1#usize
   let sum1 ←
@@ -1368,6 +1099,14 @@ def add_address
     let sum7 ← add_word sum6 i13
     let i14 ← lift (UScalar.cast .U16 a)
     add_word sum7 i14
+
+/-- [fictionet_engine_udp::word]:
+    Source: 'engines/udp/src/lib.rs' -/
+def word (high : Std.U8) (low : Std.U8) : Result Std.U16 := do
+  let i ← lift (core.convert.num.FromU16U8.from high)
+  let i1 ← i * 256#u16
+  let i2 ← lift (core.convert.num.FromU16U8.from low)
+  i1 + i2
 
 /-- [fictionet_engine_udp::checksum]:
     Source: 'engines/udp/src/lib.rs' -/
@@ -1686,12 +1425,10 @@ def Udp.receive_icmp
   else
     let i1 ← Slice.index_usize quoted 0#usize
     let i2 ← Slice.index_usize quoted 1#usize
-    let local_port ←
-      lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i1, i2 ]))
+    let local_port ← word i1 i2
     let i3 ← Slice.index_usize quoted 2#usize
     let i4 ← Slice.index_usize quoted 3#usize
-    let remote_port ←
-      lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i3, i4 ]))
+    let remote_port ← word i3 i4
     let o ←
       Udp.lookup IpInst coreconvertAsRefBSliceU8Inst self e.local_address
         local_port
@@ -1810,6 +1547,19 @@ def Udp.ephemeral
     self.config.require_checksum self.bindings self.answer self.pending
     self.report self.report_turn self.drops address self.config.ephemeral_low
 
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::foreign]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.foreign
+  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (self : Udp P B N M) (address : Option Address) :
+  Result Bool
+  := do
+  match address with
+  | none => ok false
+  | some a => let b ← IpInst.is_local self.ip a
+              ok (¬ b)
+
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::bind_result]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.bind_result
@@ -1818,25 +1568,20 @@ def Udp.bind_result
   (self : Udp P B N M) (address : Option Address) (port : Std.U16) :
   Result (core.result.Result Binding BindError)
   := do
-  let (self1, foreign) ←
-    match address with
-    | none => ok (self, false)
-    | some a => do
-                let b ← IpInst.is_local self.ip a
-                ok (self, ¬ b)
-  if foreign
+  let b ← Udp.foreign IpInst coreconvertAsRefBSliceU8Inst self address
+  if b
   then ok (core.result.Result.Err BindError.AddressNotLocal)
   else
     if port != 0#u16
     then
-      let b ←
-        Udp.conflicts IpInst coreconvertAsRefBSliceU8Inst self1
+      let b1 ←
+        Udp.conflicts IpInst coreconvertAsRefBSliceU8Inst self
           { address, port }
-      if b
+      if b1
       then ok (core.result.Result.Err BindError.InUse)
       else ok (core.result.Result.Ok { address, port })
     else
-      let o ← Udp.ephemeral IpInst coreconvertAsRefBSliceU8Inst self1 address
+      let o ← Udp.ephemeral IpInst coreconvertAsRefBSliceU8Inst self address
       match o with
       | none => ok (core.result.Result.Err BindError.NoEphemeral)
       | some port1 => ok (core.result.Result.Ok { address, port := port1 })

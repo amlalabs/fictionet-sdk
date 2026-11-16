@@ -430,13 +430,19 @@ def tokenByte (b : U8) : Bool :=
     b ∈ ([33#u8, 35#u8, 36#u8, 37#u8, 38#u8, 39#u8, 42#u8, 43#u8,
       45#u8, 46#u8, 94#u8, 95#u8, 96#u8, 124#u8, 126#u8] : List U8))
 
-theorem token_has_spec
-    (ascii_alphanumeric : ∀ b : U8, core.num.U8.is_ascii_alphanumeric b =
+/-- `is_alphanumeric` holds for the ASCII digits and letters. -/
+theorem is_alphanumeric_spec (b : U8) :
+    ascii.is_alphanumeric b =
       ok (decide ((48 ≤ b.val ∧ b.val ≤ 57) ∨ (65 ≤ b.val ∧ b.val ≤ 90) ∨
-        (97 ≤ b.val ∧ b.val ≤ 122)))) (b : U8) :
+        (97 ≤ b.val ∧ b.val ≤ 122))) := by
+  unfold ascii.is_alphanumeric
+  repeat' split
+  all_goals simp_all [UScalar.le_equiv]
+
+theorem token_has_spec (b : U8) :
     ascii.Token.Insts.Fictionet_codecAsciiClass.has b = ok (tokenByte b) := by
   simp only [ascii.Token.Insts.Fictionet_codecAsciiClass.has, ascii.is_tchar,
-    ascii_alphanumeric, bind_ok]
+    is_alphanumeric_spec, bind_ok]
   split
   · simp_all [tokenByte]
     omega
@@ -444,14 +450,11 @@ theorem token_has_spec
       simp_all only [UScalar.val, UScalar.ofNatCore,
         BitVec.toNat_ofNat, UScalarTy.numBits] <;> norm_num at *
 
-theorem token_scan_spec
-    (ascii_alphanumeric : ∀ b : U8, core.num.U8.is_ascii_alphanumeric b =
-      ok (decide ((48 ≤ b.val ∧ b.val ≤ 57) ∨ (65 ≤ b.val ∧ b.val ≤ 90) ∨
-        (97 ≤ b.val ∧ b.val ≤ 122)))) (bytes : Slice U8) :
+theorem token_scan_spec (bytes : Slice U8) :
     ∃ n, ascii.leading ascii.Token.Insts.Fictionet_codecAsciiClass bytes = ok n ∧
       ascii.leading_short ascii.Token.Insts.Fictionet_codecAsciiClass bytes = ok n ∧
       n.val = cnt tokenByte bytes.val := by
-  have hc := token_has_spec ascii_alphanumeric
+  have hc := token_has_spec
   obtain ⟨n, hn, hv⟩ := leading_spec ascii.Token.Insts.Fictionet_codecAsciiClass tokenByte hc bytes
   obtain ⟨m, hm, hmv⟩ := leading_short_spec ascii.Token.Insts.Fictionet_codecAsciiClass tokenByte hc bytes
   have : m = n := by scalar_tac
@@ -710,21 +713,12 @@ theorem array_lawful (N : Usize) :
 
 section BerLength
 
-variable (and_then_total : ∀ (o : Option Usize) (b : U8), ∃ v,
-  core.option.Option.and_then
-    ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize o b = ok v)
-
-include and_then_total
-
 theorem ber_length_advance_total (s : ber.Length) (b : U8) :
     ∃ v, ber.Length.advance_byte s b = ok v := by
   unfold ber.Length.advance_byte
   repeat' first
     | exact ⟨_, rfl⟩
-    | apply bind_total _ _ (and_then_total _ _); intro o
-    | simp only [lift, bind_ok, bind_tc_eq, core.option.Option.ok_or,
-        core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | simp only [lift, bind_ok]
     | split
 
 theorem ber_length_byte_total (s : ber.Length) (b : U8) :
@@ -733,7 +727,7 @@ theorem ber_length_byte_total (s : ber.Length) (b : U8) :
     ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok]
   split
   · exact ⟨_, rfl⟩
-  · obtain ⟨⟨r, t⟩, hr⟩ := ber_length_advance_total and_then_total s b
+  · obtain ⟨⟨r, t⟩, hr⟩ := ber_length_advance_total s b
     simp only [hr, bind_ok]
     cases r with
     | Err _ => exact ⟨_, rfl⟩
@@ -742,7 +736,7 @@ theorem ber_length_byte_total (s : ber.Length) (b : U8) :
 theorem ber_length_lawful :
     Lawful ber.Length.Insts.Fictionet_codecParseBytewise (·.given)
       (byteMeaning ber.Length.Insts.Fictionet_codecParseBytewise) :=
-  lawful_default _ _ (fun _ => rfl) (ber_length_byte_total and_then_total) rfl
+  lawful_default _ _ (fun _ => rfl) ber_length_byte_total rfl
 
 end BerLength
 
@@ -839,25 +833,12 @@ end Repetition
 
 section BerBase128
 
-variable (and_then_total : ∀ (o : Option U128) (b : U8), ∃ v,
-    core.option.Option.and_then
-      ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128 o b = ok v)
-  (filter_total : ∀ (o : Option U128) (most : U128), ∃ v,
-    core.option.Option.filter
-      ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool o most = ok v)
-
-include and_then_total filter_total
-
 theorem ber_base128_advance_total (s : ber.Base128) (b : U8) :
     ∃ v, ber.Base128.advance_byte s b = ok v := by
   unfold ber.Base128.advance_byte
   repeat' first
     | exact ⟨_, rfl⟩
-    | apply bind_total _ _ (and_then_total _ _); intro o
-    | apply bind_total _ _ (filter_total _ _); intro o
-    | simp only [lift, bind_ok, bind_tc_eq, core.option.Option.ok_or,
-        core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | simp only [lift, bind_ok]
     | split
 
 theorem ber_base128_byte_total (s : ber.Base128) (b : U8) :
@@ -866,7 +847,7 @@ theorem ber_base128_byte_total (s : ber.Base128) (b : U8) :
     ber.Base128.Insts.Fictionet_codecParseBytewise.full, bind_ok]
   split
   · exact ⟨_, rfl⟩
-  · obtain ⟨⟨r, t⟩, hr⟩ := ber_base128_advance_total and_then_total filter_total s b
+  · obtain ⟨⟨r, t⟩, hr⟩ := ber_base128_advance_total s b
     simp only [hr, bind_ok]
     cases r with
     | Err _ => exact ⟨_, rfl⟩
@@ -875,29 +856,28 @@ theorem ber_base128_byte_total (s : ber.Base128) (b : U8) :
 theorem ber_base128_lawful :
     Lawful ber.Base128.Insts.Fictionet_codecParseBytewise (·.given)
       (byteMeaning ber.Base128.Insts.Fictionet_codecParseBytewise) :=
-  lawful_default _ _ (fun _ => rfl)
-    (ber_base128_byte_total and_then_total filter_total) rfl
+  lawful_default _ _ (fun _ => rfl) ber_base128_byte_total rfl
 
 end BerBase128
 
 section Leb128
 
-variable (saturating_mul_total : ∀ a b : U32, ∃ v, core.num.U32.saturating_mul a b = ok v)
-  (checked_shl_total : ∀ (a : U64) (b : U32), ∃ v, core.num.U64.checked_shl a b = ok v)
-
-include saturating_mul_total checked_shl_total
-
+/-- `advance_byte` always returns: a digit is placed only below ten bytes,
+so its shift stays under 64. -/
 theorem leb128_advance_total (s : leb128.Leb128) (b : U8) :
     ∃ v, leb128.Leb128.advance_byte s b = ok v := by
+  suffices h : leb128.Leb128.advance_byte s b ⦃ _ => True ⦄ by
+    obtain ⟨v, hv, -⟩ := ok_of_spec h
+    exact ⟨v, hv⟩
   unfold leb128.Leb128.advance_byte
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | apply bind_total _ _ (saturating_mul_total _ _); intro o
-    | apply bind_total _ _ (checked_shl_total _ _); intro o
-    | simp only [lift, bind_ok, bind_tc_eq, core.option.Option.ok_or,
-        core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    | split
+  simp only [lift, bind_ok]
+  split
+  · simp
+  · rename_i hlt
+    have h10 : s.have.val < 10 := by
+      simp only [ge_iff_le, UScalar.le_equiv, not_le, core.cmp.impls.OrdU8.min_val] at hlt
+      scalar_tac
+    step*
 
 theorem leb128_byte_total (s : leb128.Leb128) (b : U8) :
     ∃ t, leb128.Leb128.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
@@ -905,7 +885,7 @@ theorem leb128_byte_total (s : leb128.Leb128) (b : U8) :
     leb128.Leb128.Insts.Fictionet_codecParseBytewise.full, bind_ok]
   split
   · exact ⟨_, rfl⟩
-  · obtain ⟨⟨r, t⟩, hr⟩ := leb128_advance_total saturating_mul_total checked_shl_total s b
+  · obtain ⟨⟨r, t⟩, hr⟩ := leb128_advance_total s b
     simp only [hr, bind_ok]
     cases r with
     | Err _ => exact ⟨_, rfl⟩
@@ -914,8 +894,7 @@ theorem leb128_byte_total (s : leb128.Leb128) (b : U8) :
 theorem leb128_lawful :
     Lawful leb128.Leb128.Insts.Fictionet_codecParseBytewise (·.given)
       (byteMeaning leb128.Leb128.Insts.Fictionet_codecParseBytewise) :=
-  lawful_default _ _ (fun _ => rfl)
-    (leb128_byte_total saturating_mul_total checked_shl_total) rfl
+  lawful_default _ _ (fun _ => rfl) leb128_byte_total rfl
 
 end Leb128
 
