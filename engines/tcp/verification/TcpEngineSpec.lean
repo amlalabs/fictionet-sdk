@@ -3242,7 +3242,8 @@ example :
       { segment := message (seq := 300) (ack := some 101) (syn := true) } 0)).1.state = .established ∧
     (step rfcCrossB.1 {} 0 (.segment
       { segment := message (seq := 100) (ack := some 301) (syn := true) } 0)).1.state = .established := by
-  decide_cbv
+  cbv
+  decide
 
 /-- The existing SYN challenge rule also fires during an active crossed handshake. -/
 example :
@@ -3393,6 +3394,35 @@ set_option cbv.maxSteps 2000000
 private def rfcSackHeld (starts : List Nat) : List (Int × UInt8) :=
   starts.flatMap fun start => (List.range 500).map fun offset => ((start + offset : Nat), 0)
 
+private theorem rfcSackSorted (starts : List Nat)
+    (ordered : starts.Pairwise (fun a b => a + 500 ≤ b)) :
+    ((rfcSackHeld starts).map (fun e => (e.1, e.1 + 1))).Pairwise
+      (fun a b => (decide (a.1 ≤ b.1)) = true) := by
+  rw [List.pairwise_map]
+  simp only [decide_eq_true_eq]
+  unfold rfcSackHeld
+  apply List.pairwise_flatMap.mpr
+  constructor
+  · intro start _
+    apply List.pairwise_map.mpr
+    apply (List.pairwise_le_range (n := 500)).imp
+    intro a b hab
+    dsimp
+    omega
+  · apply ordered.imp
+    intro a b hab x hx y hy
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hy
+    have ibound := List.mem_range.mp hi
+    dsimp
+    omega
+
+private theorem rfcSackSort (starts : List Nat)
+    (ordered : starts.Pairwise (fun a b => a + 500 ≤ b)) :
+    ((rfcSackHeld starts).map (fun e => (e.1, e.1 + 1))).mergeSort
+      (fun a b => a.1 ≤ b.1) = (rfcSackHeld starts).map (fun e => (e.1, e.1 + 1)) :=
+  List.mergeSort_of_pairwise (rfcSackSorted starts ordered)
+
 /-- RFC 2018 section 7, first case: four contiguous packets advance the cumulative ACK. -/
 example :
     let initial : Tcb := { state := .established, rcvNext := 5000, rcvWindow := 10000, sackPeer := true }
@@ -3410,7 +3440,9 @@ example :
         sackTrigger := some (5000 + 500 * count) }) =
       [[(5500, 6000)], [(5500, 6500)], [(5500, 7000)], [(5500, 7500)],
        [(5500, 8000)], [(5500, 8500)], [(5500, 9000)]] := by
-  decide_cbv
+  simp only [List.map_cons, List.map_nil, reportBlocks, heldBlocks, mergeBlocks]
+  repeat' rw [rfcSackSort _ (by decide)]
+  decide +kernel
 
 /-- RFC 2018 section 7, third case: newest blocks precede the repeated older blocks. -/
 example :
@@ -3435,7 +3467,9 @@ example :
       sackPeer := true, rcvNext := 7500,
       held := rfcSackHeld [8000], sackHistory := [(6000, 7500), (8000, 8500)] } =
       [(8000, 8500)] := by
-  decide_cbv
+  simp only [reportBlocks, heldBlocks, mergeBlocks]
+  repeat' rw [rfcSackSort _ (by decide)]
+  decide +kernel
 
 end
 
