@@ -27,7 +27,7 @@ theorem chunks_nil (size fuel : Nat) : chunks size fuel [] = [] := by
 
 /-- A counter mode preserves length and is its own inverse. The fuel covers
 the input's length, including its final partial block. -/
-theorem counter_mode {S : Type} (size : Nat) (hs : 0 < size)
+theorem counterMode_length_recover {S : Type} (size : Nat) (hs : 0 < size)
     (stream : S → Bytes) (next : S → S) (run : List Bytes → S → Bytes)
     (hnil : ∀ s, run [] s = [])
     (hcons : ∀ b bs s, run (b :: bs) s = xorBytes b (stream s) ++ run bs (next s))
@@ -85,7 +85,7 @@ theorem gctr_length_recover (E : BlockCipher)
     (hE : ∀ k b, (E.encryptBlock k b).length = 16) (k p cb : Bytes) :
     (gctr E k (blocks16 p) cb).length = p.length ∧
     gctr E k (blocks16 (gctr E k (blocks16 p) cb)) cb = p := by
-  have h := counter_mode 16 (by omega) (E.encryptBlock k) inc32 (gctr E k)
+  have h := counterMode_length_recover 16 (by omega) (E.encryptBlock k) inc32 (gctr E k)
     (fun _ => rfl) (fun _ _ _ => rfl) (hE k) p.length p cb (by omega)
   refine ⟨h.1, ?_⟩
   unfold blocks16
@@ -96,7 +96,7 @@ theorem ccmCtr_length_recover (E : BlockCipher)
     (hE : ∀ k b, (E.encryptBlock k b).length = 16) (k n p : Bytes) (i : Nat) :
     (ccmCtr E k n (blocks16 p) i).length = p.length ∧
     ccmCtr E k n (blocks16 (ccmCtr E k n (blocks16 p) i)) i = p := by
-  have h := counter_mode 16 (by omega) (fun i => E.encryptBlock k (ccmCounterBlock n i))
+  have h := counterMode_length_recover 16 (by omega) (fun i => E.encryptBlock k (ccmCounterBlock n i))
     (· + 1) (ccmCtr E k n) (fun _ => rfl) (fun _ _ _ => rfl)
     (fun _ => hE _ _) p.length p i (by omega)
   refine ⟨h.1, ?_⟩
@@ -111,7 +111,7 @@ theorem length_chachaBlock (k : Bytes) (i : Nat) (n : Bytes) :
 theorem chacha20Encrypt_length_recover (k n p : Bytes) (i : Nat) :
     (chacha20Encrypt k i n p).length = p.length ∧
     chacha20Encrypt k i n (chacha20Encrypt k i n p) = p := by
-  have h := counter_mode 64 (by omega) (fun i => chachaBlock k i n)
+  have h := counterMode_length_recover 64 (by omega) (fun i => chachaBlock k i n)
     (· + 1) (chachaBlocks k n) (fun _ => rfl) (fun _ _ _ => rfl)
     (fun _ => length_chachaBlock _ _ _) p.length p i (by omega)
   refine ⟨h.1, ?_⟩

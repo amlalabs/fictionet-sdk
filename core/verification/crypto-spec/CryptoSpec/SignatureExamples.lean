@@ -49,7 +49,7 @@ def ec6979P521SampleS : Nat := 0x0617CCE7CF5064806C467F678D3B4080D6F1CC50AF26CA2
 
 /-- An RFC 6979 example: the public key of x is U, signing the message with
 k gives r || s, and that signature verifies. -/
-def ecdsa6979 (c : NistCurve) (h : SignatureHash) (x ux uy : Nat) (msg : String) (k r s : Nat) : Bool :=
+def ecdsa6979Example (c : NistCurve) (h : SignatureHash) (x ux uy : Nat) (msg : String) (k r s : Nat) : Bool :=
   let S := ecdsa c h
   let d := beBytes c.coordLen x
   let q := c.encode (some (ux, uy))
@@ -58,13 +58,13 @@ def ecdsa6979 (c : NistCurve) (h : SignatureHash) (x ux uy : Nat) (msg : String)
   S.sign d (ascii msg) (beBytes c.orderLen k) == some sig &&
   S.verify q (ascii msg) sig
 
-#guard ecdsa6979 secp256r1 .sha256 ec6979P256x ec6979P256Ux ec6979P256Uy "sample"
+#guard ecdsa6979Example secp256r1 .sha256 ec6979P256x ec6979P256Ux ec6979P256Uy "sample"
   ec6979P256SampleK ec6979P256SampleR ec6979P256SampleS
-#guard ecdsa6979 secp256r1 .sha256 ec6979P256x ec6979P256Ux ec6979P256Uy "test"
+#guard ecdsa6979Example secp256r1 .sha256 ec6979P256x ec6979P256Ux ec6979P256Uy "test"
   ec6979P256TestK ec6979P256TestR ec6979P256TestS
-#guard ecdsa6979 secp384r1 .sha384 ec6979P384x ec6979P384Ux ec6979P384Uy "sample"
+#guard ecdsa6979Example secp384r1 .sha384 ec6979P384x ec6979P384Ux ec6979P384Uy "sample"
   ec6979P384SampleK ec6979P384SampleR ec6979P384SampleS
-#guard ecdsa6979 secp521r1 .sha512 ec6979P521x ec6979P521Ux ec6979P521Uy "sample"
+#guard ecdsa6979Example secp521r1 .sha512 ec6979P521x ec6979P521Ux ec6979P521Uy "sample"
   ec6979P521SampleK ec6979P521SampleR ec6979P521SampleS
 
 -- The "sample" signature does not verify "test"; nor with s changed by one;
@@ -318,52 +318,52 @@ def ecWSig25 : Bytes := hex (
 
 /-! ## Wycheproof checks -/
 
-def pssKey : RsaPublicKey := ⟨pssN, pssE⟩
-def pkcsKey : RsaPrivateKey := ⟨pkcsN, pkcsE, pkcsD⟩
+def pssPub : RsaPublicKey := ⟨pssN, pssE⟩
+def pkcsPriv : RsaPrivateKey := ⟨pkcsN, pkcsE, pkcsD⟩
 
 -- The PKCS #1 groups use the same 2048-bit key as the PSS group.
-#guard pkcsKey.publicKey == pssKey
+#guard pkcsPriv.publicKey == pssPub
 #guard rsaModBits pssN == 2048 && rsaModLen pssN == 256
 
 -- RSASSA-PSS, tcId 1 and 2: valid.
-#guard (rsaPss .sha256).verify pssKey pssMsg1 pssSig1
-#guard (rsaPss .sha256).verify pssKey pssMsg2 pssSig2
+#guard (rsaPss .sha256).verify pssPub pssMsg1 pssSig1
+#guard (rsaPss .sha256).verify pssPub pssMsg2 pssSig2
 -- tcId 67 (salt length 0), 94 (bit 7 of maskedDB set), 96 (last octet not
 -- 0xbc), 102 (s = n), 103 (257 octets), 106 (truncated), 108 (a PKCS #1
 -- v1.5 signature): invalid.
-#guard !(rsaPss .sha256).verify pssKey pssMsg67 pssSig67
-#guard !(rsaPss .sha256).verify pssKey pssMsg94 pssSig94
-#guard !(rsaPss .sha256).verify pssKey pssMsg96 pssSig96
-#guard !(rsaPss .sha256).verify pssKey pssMsg102 pssSig102
-#guard !(rsaPss .sha256).verify pssKey pssMsg103 pssSig103
-#guard !(rsaPss .sha256).verify pssKey pssMsg106 pssSig106
-#guard !(rsaPss .sha256).verify pssKey pssMsg108 pssSig108
+#guard !(rsaPss .sha256).verify pssPub pssMsg67 pssSig67
+#guard !(rsaPss .sha256).verify pssPub pssMsg94 pssSig94
+#guard !(rsaPss .sha256).verify pssPub pssMsg96 pssSig96
+#guard !(rsaPss .sha256).verify pssPub pssMsg102 pssSig102
+#guard !(rsaPss .sha256).verify pssPub pssMsg103 pssSig103
+#guard !(rsaPss .sha256).verify pssPub pssMsg106 pssSig106
+#guard !(rsaPss .sha256).verify pssPub pssMsg108 pssSig108
 -- The same signature of tcId 1 is valid only with the 32-octet salt length.
-#guard !rsaPssVerify sha256 20 pssKey pssMsg1 pssSig1
+#guard !rsaPssVerify sha256 20 pssPub pssMsg1 pssSig1
 
 -- RSASSA-PKCS1-v1_5 signing, tcId 81 and 84: the reference signs to the
 -- published signature, which verifies.
-#guard (rsaPkcs1 .sha256).sign pkcsKey pkcsMsg81 [] == some pkcsSig81
-#guard (rsaPkcs1 .sha256).sign pkcsKey pkcsMsg84 [] == some pkcsSig84
-#guard (rsaPkcs1 .sha256).verify pssKey pkcsMsg81 pkcsSig81
-#guard (rsaPkcs1 .sha256).verify pssKey pkcsMsg84 pkcsSig84
+#guard (rsaPkcs1 .sha256).sign pkcsPriv pkcsMsg81 [] == some pkcsSig81
+#guard (rsaPkcs1 .sha256).sign pkcsPriv pkcsMsg84 [] == some pkcsSig84
+#guard (rsaPkcs1 .sha256).verify pssPub pkcsMsg81 pkcsSig81
+#guard (rsaPkcs1 .sha256).verify pssPub pkcsMsg84 pkcsSig84
 -- Verification, tcId 1: valid. tcId 9 (BER long-form length) and 24 (zeros
 -- appended to the DigestInfo): invalid. tcId 8 (DigestInfo without the NULL
 -- parameters) is "acceptable" to Wycheproof; RFC 8017 9.2 fixes T with the
 -- NULL, so the reference refuses it.
-#guard (rsaPkcs1 .sha256).verify pssKey pkcsVMsg1 pkcsVSig1
-#guard !(rsaPkcs1 .sha256).verify pssKey pkcsVMsg8 pkcsVSig8
-#guard !(rsaPkcs1 .sha256).verify pssKey pkcsVMsg9 pkcsVSig9
-#guard !(rsaPkcs1 .sha256).verify pssKey pkcsVMsg24 pkcsVSig24
+#guard (rsaPkcs1 .sha256).verify pssPub pkcsVMsg1 pkcsVSig1
+#guard !(rsaPkcs1 .sha256).verify pssPub pkcsVMsg8 pkcsVSig8
+#guard !(rsaPkcs1 .sha256).verify pssPub pkcsVMsg9 pkcsVSig9
+#guard !(rsaPkcs1 .sha256).verify pssPub pkcsVMsg24 pkcsVSig24
 -- A PKCS #1 signature is not a PSS signature, and the wrong hash fails.
-#guard !(rsaPss .sha256).verify pssKey pkcsMsg81 pkcsSig81
-#guard !(rsaPkcs1 .sha384).verify pssKey pkcsMsg81 pkcsSig81
+#guard !(rsaPss .sha256).verify pssPub pkcsMsg81 pkcsSig81
+#guard !(rsaPkcs1 .sha384).verify pssPub pkcsMsg81 pkcsSig81
 
 -- RSASSA-PSS signing round trip with a 32-octet salt; a salt of another
 -- length is refused.
-#guard ((rsaPss .sha256).sign pkcsKey (ascii "sample") (List.replicate 32 (byte 0x5a))).map
-  (fun s => (rsaPss .sha256).verify pssKey (ascii "sample") s) == some true
-#guard (rsaPss .sha256).sign pkcsKey (ascii "sample") (List.replicate 31 (byte 0x5a)) == none
+#guard ((rsaPss .sha256).sign pkcsPriv (ascii "sample") (List.replicate 32 (byte 0x5a))).map
+  (fun s => (rsaPss .sha256).verify pssPub (ascii "sample") s) == some true
+#guard (rsaPss .sha256).sign pkcsPriv (ascii "sample") (List.replicate 31 (byte 0x5a)) == none
 
 -- ECDSA P-256 SHA-256 (r || s), tcId 1: valid. tcId 2 (r + n, longer), 11
 -- (r = s = 0), 13 (r = 0, s = n), 25 (r = n, s = 0): invalid.
