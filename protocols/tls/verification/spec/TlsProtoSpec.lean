@@ -1,5 +1,133 @@
+import Charsets.Repertoire
+import X509ProtoSpec
+import KeysProtoSpec
+
 /-!
 # TLS 1.3 wire specification (RFC 8446)
+
+## MUST table
+
+Section numbers are RFC 8446 unless another RFC is named. Names are in
+`Tls` unless qualified. Sender predicates end in `Ok`; a `Fault` constructor
+states the rejected condition and required alert, with `Receive` applying
+the section 6.2 permission to close without sending an alert. Section
+4.6.2's explicit MUST-send response is handled by `ReceiveBoundHandshake`.
+This table includes the in-scope SHALL and REQUIRED rules. The scope below
+continues to exclude primitive security proofs, older-version negotiation,
+deployment anti-replay policy, and extension algorithms beyond their stated
+wire formats. State rules already present here are retained for the later
+move unit; this addition does not move them.
+
+| RFC section | Mandatory rule | Definition |
+| --- | --- | --- |
+| 2, 4 | Send the protocol flights in order; abort unexpected handshake messages. | `ClientFlight`, `ServerFlight`, `ClientExpects`, `ServerExpects`, `HeaderFault`, `HandshakeProgress.Next` |
+| 2, 4.4.4 | No application data before sending Finished except offered 0-RTT; buffer ordinary peer data until handshake completion. | `TraceOk`, `HistoryAllowsApplication`, `AcceptedReceiveRunOk`, `RuntimeTraceOk` |
+| 2, 4.2.8 | A server's share uses a group supported by the client. | `ServerHelloOk`, `ClientShareValid`, `ServerHelloFault.shareNotOffered` |
+| 2.1, 4.1.1 | Abort when no cryptographic parameters work; retry when the selected group has no client share. | `ServerAbort`, `KeyChoiceOk`, `MustRetryFor`, `ServerReplyOk` |
+| 2.2, 4.2.11 | An external PSK has its provisioned hash, defaulting to SHA-256 when none is defined. | `PskOrigin.info`, `ClientPskOriginsOk`, `KeyChoiceOk` |
+| 3.3, 3.4 | Numbers are network byte order; vectors have the specified length-prefix width and legal bounds. | `be`, `vec`, `Bound.Holds`, `Grammar.Parses` |
+| 3.5, 9.3 | Parse and ignore unknown offered values rather than rejecting extensible lists. | `clientHelloG`, `supportedVersionsCH`, `signatureSchemeListG`, `namedGroupListG`, `pskModesG`, `ClientHelloFault` |
+| 4.1.1 | Select a supported offered suite; selected PSK mode is offered; retry a missing selected-group share. | `KeyChoiceOk`, `ServerReplyOk`, `ServerAbort` |
+| 4.1.2 | After HRR send the same ClientHello except permitted share, cookie, PSK age/binder, early-data and padding changes. | `RetryHelloOk`, `PsksKept`, `SecondClientHelloOk`, `ClientHelloFault.badRetry` |
+| 4.1.2 | A ClientHello outside the initial/retry position terminates with unexpected_message. | `ServerExpects`, `HeaderFault.unexpected`, `HistoryExpects` |
+| 4.1.2 | TLS 1.3 legacy_version is 0303; legacy compression is exactly one zero; malformed compression is illegal_parameter. | `ClientHelloOk`, `ClientHelloFault.compression` |
+| 4.1.2 | Legacy session ID is empty or cached; compatibility mode generates a new thirty-two-octet ID. | `clientHelloG`, `ClientHelloOk`, `TlsEngine.SentHello` |
+| 4.1.2 | Ignore unsupported suites and unrecognized extensions; check the complete extension block with no trailing bytes. | `clientHelloG`, `ExtBlockFault`, `KeyChoiceOk`, `ServerAbort` |
+| 4.1.3 | ServerHello echoes the session ID, selects an offered TLS 1.3 suite, uses zero compression and 0303 legacy_version. | `ServerHelloOk`, `HelloCommonFault`, `HelloVersionFault` |
+| 4.1.3 | Recognize HRR by its fixed random; ServerHello contains supported_versions and only cryptographic-context extensions. | `helloRetryRequestRandom`, `ServerHello.IsRetry`, `ServerHelloOk`, `ServerHelloFault`, `extTable` |
+| 4.1.3 | Check downgrade sentinels in an older-version reply and abort with illegal_parameter. | `downgradeTls12`, `downgradeTls11`, `HelloVersionFault.downgrade`, `ServerHelloFault.downgradeSentinel` |
+| 4.1.4 | HRR has supported_versions and no unsolicited extensions except cookie. | `HelloRetryRequestOk`, `RetryFault`, `ExtBlockFault.unsolicited` |
+| 4.1.4 | Reject a second HRR or one making no change; process extensions and send the updated ClientHello. | `RetryFault.second`, `RetryFault.noChange`, `SecondClientHelloOk`, `ClientNext.retry` |
+| 4.1.4 | HRR suite was offered; retain the suite and selected version in ServerHello and reject changes. | `HelloCommonFault.suiteNotOffered`, `ServerHelloOk`, `ServerHelloFault.suiteChanged`, `ServerHelloFault.versionChanged` |
+| 4.2 | Never send unsolicited responses except HRR cookie; reject them with unsupported_extension. | `ExtBlockFault.unsolicited`, `ServerHelloOk`, `HelloRetryRequestOk`, `EncryptedExtensionsOk`, `ServerCertificateOk`, `ClientCertificateOk` |
+| 4.2 | Recognized extensions appear only in allowed messages; no duplicate extension types. | `extTable`, `AllowedIn`, `NoDupExts`, `ExtBlockFault.notSpecifiedForMessage`, `ExtBlockFault.duplicate` |
+| 4.2, 4.2.11 | ClientHello pre_shared_key is last, checked by the server. | `ClientHelloOk`, `SecondClientHelloOk`, `ClientHelloFault.pskNotLast` |
+| 4.2.1 | ClientHello advertises supported_versions including TLS 1.3; negotiate only from that list, ignoring legacy_version and unknown offered versions. | `ClientHelloOk`, `OffersVersion`, `ClientHelloFault.noTls13`, `KeyChoiceOk` |
+| 4.2.1 | A TLS 1.3 ServerHello selects 0304 and sends supported_versions with legacy_version 0303; client checks version before other fields. | `ServerHelloOk`, `HelloVersionFault`, `ClientReceivesServerHello` |
+| 4.2.1, Appendix D.1, D.2 | A TLS 1.3-only endpoint rejects an absent/unacceptable selected version with protocol_version, ignoring obsolete hello fields except the SSL 3.0 prohibition. | `HelloVersionFault`, `ClientHelloFault.noTls13`, `ClientHelloFault.legacySsl3` |
+| 4.2.2 | Do not send an initial cookie; copy the HRR cookie into ClientHello2. | `ClientHelloOk`, `RetryHelloOk`, `ClientHelloFault.unrequestedCookie` |
+| 4.2.2 | A stateless retry server ignores in-flight early records rather than requiring saved first-hello state. | `ServerHelloCtx.stateless`, `ReceiveContextBound`, `RecordCtx`, `ReceiveRecord` |
+| 4.2.3 | Certificate-authentication clients send signature_algorithms; a server receiving none aborts with missing_extension. | `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ServerAbort` |
+| 4.2.3 | Certificate keys and CertificateVerify schemes are compatible; PSS salt equals hash length, RSAE/PSS key OIDs match, and PSS certificate parameters are DER with matching restrictions. | `TlsSignatureVerifies`, `signatureParameters`, `PssCertificateParametersOk`, `CertFacts.CertificateSignatureOk`, `CertificateVerifyOk` |
+| 4.2.3 | SHA-1 offer values have lowest priority; a server sends SHA-1 certificates only if no valid alternative chain exists. | `ClientHelloOk`, `ServerCertificateOk`, `CertFacts.availableChains` |
+| 4.2.3 | Do not offer or negotiate unallocated legacy signature pairs, including MD5, SHA-224 and DSA. | `Sig.IsUnallocatedLegacyPair`, `ClientHelloOk`, `CertificateRequestOk`, `CertificateVerifyOk`, `CertificateVerifyFault.unallocatedLegacy` |
+| 4.2.3 | Accept certificate signatures using a supported key type even when no corresponding CertificateVerify scheme exists. | `Implementation`, `CertSigAdvertised`, `CertFacts`, `CertificateFault` |
+| 4.2.5 | OID filters occur only in CertificateRequest; each OID is unique; anyExtendedKeyUsage is prohibited. | `AllowedIn`, `CertificateRequestOk`, `CertificateRequestFault.duplicateOid`, `CertificateRequestFault.anyEku` |
+| 4.2.5 | Client certificates contain recognized requested OIDs and every requested value; ignore unknown filters, reject an unmet recognized filter if rejecting. | `ClientCertificateOk`, `CertificateFault.oidFilterUnmet`, `CertFacts.keyUsageMatching`, `CertFacts.extendedKeyUsageMatching` |
+| 4.2.6 | Post-handshake authentication must have been offered; servers never send post_handshake_auth. | `CertificateRequestOk`, `CertificateRequestFault.postWithoutAuth`, `AllowedIn` |
+| 4.2.7 | Do not act on server group preferences before handshake completion. | `RuntimeTraceOk` |
+| 4.2.8 | Shares have distinct groups, follow supported_groups order, and never name an unoffered group. | `SharesFollowGroups`, `ClientHelloOk`, `ClientHelloFault.shareRules`, `ServerHelloOk` |
+| 4.2.8 | HRR selects an offered group without a prior share; ClientHello2 replaces the share list with exactly that group's share; ServerHello retains it. | `RetryFault.badSelectedGroup`, `RetryHelloOk`, `ServerHelloFault.groupChanged`, `ServerHelloOk` |
+| 4.2.8 | ServerHello contains exactly one selected-group share for DHE, and none for psk_ke. | `keyShareSH`, `KeyChoiceOk`, `ServerHelloOk`, `ServerHelloFault.pskShareNotAllowed` |
+| 4.2.8.1 | FFDHE public values are full-width big endian and satisfy 1 < Y < p-1. | `FfdheShare`, `ShareValid`, `SentShareValid`, `ServerHelloFault.invalidShare` |
+| 4.2.8.2 | P-curve points are uncompressed, finite, in range and on-curve; Montgomery public values have their fixed widths. | `UncompressedPoint`, `OnCurve`, `ShareValid`, `SentShareValid` |
+| 4.2.9 | PSK offers include modes; servers select only offered modes and never send the modes extension; psk_ke forbids shares and psk_dhe_ke requires both shares. | `ClientHelloFault.pskWithoutModes`, `ClientHelloOk`, `KeyChoiceOk`, `ServerHelloOk`, `ServerHelloFault.pskNeedsShare`, `AllowedIn` |
+| 4.2.10 | Early-data clients offer early_data and PSK; early keys use the first PSK. | `ClientHelloOk`, `ClientEarlyDataOk`, `EarlyTrafficBound`, `EncryptedExtensionsFault.earlyDataIdentity` |
+| 4.2.10 | Validate ticket age before accepting early data; accepted early data uses the PSK's version, suite and ALPN. | `ServerTicketAgeOk`, `EncryptedExtensionsOk`, `PskOrigin.EarlyParameters`, `EarlyTrafficBound` |
+| 4.2.10 | Accept with early_data, reject and skip the flight, or retry; ClientHello2 omits early_data. | `ServerReplyOk`, `RetryHelloOk`, `ReceiveContextBound`, `RecordCtx.afterRecord` |
+| 4.2.10 | Never acknowledge early data if PSK, identity zero or parameter checks fail; client rejects an inconsistent acknowledgement. | `EncryptedExtensionsOk`, `EncryptedExtensionsFault.earlyDataIdentity`, `EncryptedExtensionsFault.earlyDataWithoutPsk` |
+| 4.2.10 | Accepted early records use ordinary record error handling and no alert-level bypass. | `ReceiveRecord`, `AcceptedReceiveRunOk` |
+| 4.2.10 | Do not automatically resend early data without checking the negotiated ALPN. | `RuntimeTraceOk` |
+| 4.2.11 | PSKs bind a single compatible hash; ignore external obfuscated ages. | `PskOrigin.info`, `PskOfferOk`, `KeyChoiceOk`, `ServerHelloFault.pskHash` |
+| 4.2.11 | Validate the selected binder before accepting PSK establishment; absent or invalid binder aborts. | `ServerPolicy.binderValid`, `KeyChoiceOk`, `ServerAbort` |
+| 4.2.11 | Client checks selected_identity range, PSK hash and required share; an early-data selection must be identity zero. | `ServerHelloFault.pskIndex`, `ServerHelloFault.pskHash`, `ServerHelloFault.pskNeedsShare`, `EncryptedExtensionsFault.earlyDataIdentity` |
+| 4.2.11.1 | Never use a ticket after its lifetime; obfuscate millisecond age modulo 2^32. | `obfuscatedAge`, `PskOfferOk`, `ClientPskOriginsOk` |
+| 4.2.11.2 | Binders hash the truncated ClientHello with full original length fields; HRR replaces ClientHello1 by message_hash. | `truncateClientHello`, `expectedBinder`, `BindersOk`, `transcriptBytes` |
+| 4.2.11.3 | Accepting early data requires sending the server flight before waiting for EndOfEarlyData. | `RuntimeTraceOk`, `ServerFlight`, `HandshakeProgress.Next` |
+| 4.3.1 | Send EncryptedExtensions immediately after ServerHello, encrypted with handshake keys; client rejects forbidden extensions. | `ServerFlight`, `HandshakeProgress.Next`, `RecordKeyOk`, `EncryptedExtensionsFault.forbidden` |
+| 4.3.2 | CertificateRequest follows EE; main context is empty, every request context is unique, and signature_algorithms is present. | `ServerFlight`, `CertificateRequestOk`, `CertificateRequestFault.mainContext`, `CertificateRequestFault.repeatedContext`, `CertificateRequestFault.noSigAlgs` |
+| 4.3.2 | Ignore unknown CertificateRequest extensions; do not send a main-handshake request with PSK authentication. | `ExtBlockFault`, `CertificateRequestOk`, `CertificateRequestFault.pskMain` |
+| 4.4.1 | Transcript hashes complete handshake encodings in the prescribed order, excluding record headers, using message_hash after HRR. | `transcriptBytes`, `transcriptHash`, `AuthContext.Ordered`, `AuthContext.Bound` |
+| 4.4.2 | Certificate authentication sends a Certificate; client sends one iff requested, empty if none is suitable, and always sends Finished. | `ClientFlight`, `ServerFlight`, `HandshakeProgress.Next`, `ClientCertificateOk` |
+| 4.4.2 | Certificate context echoes the request, server context is empty, sender's own certificate is first, and the server list is nonempty. | `ServerCertificateOk`, `ClientCertificateOk`, `CertificateFault.serverContext`, `CertificateFault.clientContext`, `CertificateFault.serverEmpty` |
+| 4.4.2 | Certificate-entry extensions respond to the matching request; raw public keys have at most one DER SPKI; do not use OpenPGP. | `ServerCertificateOk`, `ClientCertificateOk`, `CertificateFault.rawPublicKeyCount`, `CertificateFault.openPgp`, `CertFacts.subjectPublicKeyInfo` |
+| 4.4.2.1 | OCSP status bodies use CertificateStatus; client requests use empty status_request; ignore status_request_v2 and never send it in EE/CR/Certificate. | `certificateStatusG`, `statusRequestCR`, `ExtBlockFault.statusRequestV2`, `AllowedIn` |
+| 4.4.2.2 | Server certificate is X.509v3 unless negotiated otherwise, key permits signing, algorithms fit the peer's offers when a valid matching chain exists, and SHA-1 fallback needs the permitted offer. | `ServerCertificateOk`, `CertFacts`, `CertSigAdvertised`, `ServerAbort` |
+| 4.4.2.3 | Client certificate is X.509v3 unless negotiated otherwise, signatures are acceptable and recognized filters match. | `ClientCertificateOk`, `CertSigAdvertised`, `CertFacts` |
+| 4.4.2.4 | Reject an empty server certificate; abort a path needing MD5; certificate failures use the specified certificate alerts. | `CertificateFault.serverEmpty`, `CertificateFault.md5`, `CertificateFault.unacceptable`, `CertificateAlert` |
+| 4.4.3 | CertificateVerify follows a nonempty certificate, uses an offered compatible scheme, RSA-PSS, no PKCS#1 v1.5 or SHA-1, and verifies the exact side-specific transcript content. | `CertificateVerifyOk`, `CertificateVerifyFault`, `TlsSignatureVerifies`, `signedContent`, `serverCvContext`, `clientCvContext` |
+| 4.4.3 | Signature verification failure terminates with decrypt_error. | `CertificateVerifyFault.badSignature` |
+| 4.4.4 | Verify Finished's hash-sized HMAC over the actual transcript and side's BaseKey; mismatch is decrypt_error. | `finishedG`, `verifyData`, `baseKeyFor`, `FinishedOk`, `FinishedFault.mismatch` |
+| 4.4.4 | Every record after Finished uses application keys, excluding the client early-flight transition rules. | `RecordKeyOk`, `ClientMainKey`, `ServerMainKey`, `ReadRunOk`, `SentRecordsOk` |
+| 4.5 | Client sends EndOfEarlyData after server Finished iff early data was accepted, under early keys; servers never send it. | `ClientFlight`, `ClientMainKey`, `RuntimeTraceOk`, `ClientExpects`, `HeaderFault.unexpected` |
+| 4.6.1 | Resume only with the PSK's hash and a new SNI valid for the original certificate; applications see the resumption SNI. | `ClientPskOriginsOk`, `KeyChoiceOk`, `RuntimeTraceOk` |
+| 4.6.1 | Ticket lifetime is at most seven days; clients cache for at most seven days; ticket nonces are unique. | `NewSessionTicketOk`, `PskOfferOk`, `RuntimeTraceOk` |
+| 4.6.1 | Ignore unrecognized NewSessionTicket extensions. | `NewSessionTicketFault`, `ExtBlockFault`, `ClientReceivesNewSessionTicket` |
+| 4.6.1 | Early-data byte accounting excludes padding and type bytes and obeys the ticket's allowance. | `earlyAppDataBytes`, `TraceOk`, `EarlyTrafficBound`, `AppDataFault` |
+| 4.6.2 | Answer each post-handshake request with consecutive Certificate, optional CertificateVerify and Finished; decline with empty Certificate plus Finished. | `PostAuthResponse`, `HandshakeProgress.Next`, `AuthContext.Ordered`, `ServerNext` |
+| 4.6.2 | A request without prior post_handshake_auth requires an unexpected_message response; accept delayed/out-of-order responses by unique context. | `RequiredPostAuthAlert`, `ReceiveBoundHandshake`, `outstandingRequests`, `CertificateFault.clientContext`, `PostAuth` |
+| 4.6.3 | KeyUpdate is allowed only after Finished; invalid request_update is illegal_parameter. | `ClientExpects`, `ServerExpects`, `TraceOk`, `KeyUpdateFault.badRequest` |
+| 4.6.3 | Encrypt KeyUpdate with old keys, update the receiving key, and respond with update_not_requested before sending application data. | `RecordKeyOk`, `ReadRunOk`, `HistoryKeyUpdateResponses`, `TraceOk` |
+| 5 | Ignore only unprotected CCS value 01 in its permitted window; other CCS is unexpected_message. | `ReceiveRecord`, `PlainRecordFault.ccsValue`, `PlainRecordFault.ccsOutsideWindow`, `ProtectedRecordFault.ccs` |
+| 5 | Do not send undefined record types; reject unexpected record types. | `PlainRecordOk`, `ProtectedRecordOk`, `PlainRecordFault.undefinedType`, `ProtectedRecordFault.innerType` |
+| 5.1 | Do not interleave records inside fragmented handshakes or span key changes; key-changing messages end records. | `FragmentationOk`, `SentHandshakeLayout`, `KeyChangeFault`, `MustEndRecord`, `AcceptedReceiveRunOk` |
+| 5.1 | No empty handshake fragment; alerts are exactly one complete message per record. | `PlainRecordOk`, `ProtectedRecordOk`, `PlainRecordFault.emptyHandshake`, `PlainRecordFault.alertLength`, `ProtectedRecordFault.alertLength` |
+| 5.1 | Sent legacy_record_version is 0303 except initial ClientHello may use 0301; plaintext receivers ignore it. | `PlainRecordOk`, `PlainRecordFault`, `tlsPlaintextG` |
+| 5.1 | Plaintext length is at most 2^14; reject overflow; never send unprotected application data. | `PlainRecordOk`, `PlainRecordFault.overflow`, `PlainRecordFault.plainApplicationData`, `RecordKeyOk` |
+| 5.2 | Ciphertext length is at most 2^14+256; AEAD expansion is at most 255; authenticate the complete header as additional data. | `ProtectedRecordOk`, `ProtectedRecordFault.overflow`, `additionalData`, `deprotectWith` |
+| 5.2 | Failed decryption terminates with bad_record_mac. | `ProtectedRecordFault.badMac` |
+| 5.3 | Sequence starts at zero per key, increments per protected record, and rekeys or closes before wrap. | `SequenceOk`, `ReadRunOk`, `seqBefore`, `SentRecordsWitnessOk`, `ProtectedRecordFault.seqWrap` |
+| 5.3 | Reject nonce ranges whose maximum is below eight; XOR the full-width padded sequence with the static IV. | `AeadNonceParametersOk`, `recordNonce`, `ivLength`, `ProtectedRecordOk` |
+| 5.4 | Padding octets are zero; no empty protected handshake or alert content; scan only decrypted bytes and reject all-zero plaintext. | `innerPlaintext`, `splitInner`, `ProtectedRecordOk`, `ProtectedRecordFault.emptyContent`, `ProtectedRecordFault.allZero` |
+| 5.4 | Full inner plaintext is at most 2^14+1. | `ProtectedRecordOk`, `ProtectedRecordFault.innerOverflow` |
+| 6 | Fatal and unknown alerts are errors irrespective of received level; sent error alerts have fatal level. | `Alert.IsError`, `alertMeaning`, `AlertSendOk` |
+| 6 | Malformed messages terminate with decode_error; semantic invalidity terminates with illegal_parameter. | `Receive`, `ExtBlockFault.malformedBody`, `HeaderFault`, `ReceiveBoundHandshake` |
+| 6 | Error alerts stop further traffic; clients erase failed-handshake secrets. | `TraceOk`, `RuntimeTraceOk`, `RuntimeTerminatedOk` |
+| 6.1 | Ignore data received after closure; send close_notify before write close except on error; transport reuse requires peer close_notify before end-of-data. | `TraceOk`, `RuntimeTraceOk` |
+| 6.2 | Fatal send/receive closes immediately; fatal local errors close with no further data; any sent alert has the prescribed code. | `TraceOk`, `Receive`, `RuntimeTerminatedOk` |
+| 9.1 | Implement AES-128-GCM/SHA-256, required RSA/ECDSA signature schemes and secp256r1. | `Implementation` |
+| 9.2 | Implement mandatory extensions; every non-PSK hello has signatures and groups; groups and shares occur together; violations are missing_extension. | `MandatoryExt`, `Recognition`, `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ClientHelloFault.groupsSharesMismatch` |
+| 9.2 | Support server_name when the application can use it. | `MandatoryExt`, `Recognition` |
+| 9.3 | A client supports advertised parameters; a server ignores unknown offers; clients ignore unknown ticket extensions. | `ClientPolicy`, `ClientHelloOk`, `KeyChoiceOk`, `ClientHelloFault`, `NewSessionTicketFault` |
+| Appendix D.3 | Early-data clients fail rather than falling back to an older version. | `HelloVersionFault`, `ServerHelloFault.olderVersion` |
+| Appendix D.4 | A server sends compatibility CCS when the client uses a nonempty session ID. | `ServerCompatCcsOk` |
+| Appendix D.5, Appendix B | Do not send obsolete algorithms/record types, SSLv2-compatible hello, SSL3 hello version, record versions below 0300 or truncated HMAC; reject SSL3 hello versions. | `ClientHelloOk`, `ServerHelloOk`, `PlainRecordOk`, `Sig.IsUnallocatedLegacyPair`, `Suite`, `HelloVersionFault.ssl3`, `ClientHelloFault.legacySsl3` |
+| RFC 6066 section 3 | ServerNameList has one name per type, length-framed names, host_name without a trailing dot or IP literal; an SNI acknowledgement is empty. | `serverNameG`, `DnsHostName`, `ClientHelloOk`, `ClientHelloFault.duplicateNameType`, `ClientHelloFault.badHostName`, `serverNameEE`, `EncryptedExtensionsOk` |
+| RFC 6066 section 8 | OCSP request values are DER; nonce has two OCTET STRING layers; check stapled OCSP and abort an unsatisfactory response. | `OcspResponderId`, `OcspRequestExtensions`, `statusRequestCH`, `certificateStatusG`, `CertificateFault.ocspUnsatisfactory` |
+| RFC 7301 sections 3.1, 3.2 | Protocol names are nonempty, length-delimited and untruncated; the server selects exactly one offered supported protocol or fails when no common protocol exists. | `protocolNameListG`, `EncryptedExtensionsOk`, `EncryptedExtensionsFault.alpnCount`, `EncryptedExtensionsFault.alpnNotOffered`, `ServerAbort` |
+| RFC 6962 section 3.3.1 | Send SCTs only when requested and encode a nonempty SignedCertificateTimestampList. | `sctListG`, `ServerCertificateOk`, `ExtBlockFault.unsolicited` |
+| RFC 7685 section 3 | Client padding is all zero and the server never echoes it. | `PaddingBody`, `ClientHelloOk`, `ClientHelloFault.paddingNotZero`, `AllowedIn` |
+| RFC 7250 section 3 | Raw public-key payload is DER SubjectPublicKeyInfo. | `CertFacts.subjectPublicKeyInfo`, `ServerCertificateOk`, `ClientCertificateOk` |
 
 This file states, in Lean, what RFC 8446 says about the bytes of TLS 1.3:
 which byte strings are valid handshake messages, records and alerts, what
@@ -703,6 +831,27 @@ def protocolNameListG : Grammar (List Bytes) :=
 /-- RFC 6066 §8 `CertificateStatusType`: `ocsp(1)`. -/
 def statusTypeOcsp : UInt8 := 1
 
+/-- RFC 6066 section 8, importing RFC 2560's EXPLICIT ResponderID:
+byName wraps a DER Name; byKey wraps the twenty-octet SHA-1 KeyHash. -/
+def OcspResponderId (bytes : Bytes) : Prop :=
+  (∃ name : X509Spec.DName, name.Syntax ∧ name.der.WF ∧
+    (X509Spec.Der.cons (X509Spec.tC 1) [name.der]).encode = bytes) ∨
+  (∃ hash : Bytes, hash.length = 20 ∧
+    (X509Spec.Der.cons (X509Spec.tC 2) [X509Spec.octetsDer hash]).encode = bytes)
+
+/-- RFC 6066 section 8: an empty field means no request extensions;
+otherwise it is a nonempty DER Extensions sequence. The OCSP nonce MUST
+be an inner DER OCTET STRING inside extnValue's OCTET STRING. -/
+def OcspRequestExtensions (bytes : Bytes) : Prop :=
+  bytes = [] ∨ ∃ extensions : List X509Spec.Extension,
+    extensions ≠ [] ∧
+    (X509Spec.seqDer (extensions.map X509Spec.Extension.der)).WF ∧
+    (X509Spec.seqDer (extensions.map X509Spec.Extension.der)).encode = bytes ∧
+    ∀ extension ∈ extensions,
+      X509Spec.OidValid extension.extnID ∧
+      (extension.extnID = [1, 3, 6, 1, 5, 5, 7, 48, 1, 2] →
+        ∃ nonce : Bytes, (X509Spec.octetsDer nonce).encode = extension.extnValue)
+
 /-- RFC 6066 §8 `CertificateStatusRequest`. For `ocsp` the request is an
 `OCSPStatusRequest`: `ResponderID responder_id_list<0..2^16-1>` with
 `opaque ResponderID<1..2^16-1>`, then `opaque Extensions<0..2^16-1>`. For
@@ -722,7 +871,8 @@ def statusRequestCH : Grammar StatusRequest where
   syn
     | .ocsp ids exts =>
       (listVec ⟨0, 2 ^ 16 - 1⟩ (opaqueVec ⟨1, 2 ^ 16 - 1⟩)).syn ids ∧
-        (Bound.mk 0 (2 ^ 16 - 1)).Holds exts
+        (Bound.mk 0 (2 ^ 16 - 1)).Holds exts ∧
+        (∀ id ∈ ids, OcspResponderId id) ∧ OcspRequestExtensions exts
     | .other t _ => t ≠ statusTypeOcsp
 
 /-- RFC 8446 §4.4.2.1: in a CertificateRequest the server asks for OCSP "by
@@ -2289,6 +2439,36 @@ def CertificateAlert (a : UInt8) : Prop :=
   a = Alert.certificateUnknown ∨ a = Alert.unknownCa ∨
   a = Alert.badCertificateStatusResponse
 
+/-- RFC 8446 section 4.2.3, RSASSA-PSS PSS certificate signatures:
+parameters are DER RSASSA-PSS-params, use the scheme's hash for both the
+signature and MGF1, have digest-sized salt and trailer one, and are
+identical to the signing public key's parameters when those are present.
+This equality is stricter than RFC 4055's generic minimum-salt rule. -/
+def PssCertificateParametersOk (hash : SignatureHash) (signature : Bytes)
+    (key : Option Bytes) : Prop :=
+  ∃ tree params, Keys.Encodes .der tree signature ∧ Keys.PssParamsTlv .der tree params ∧
+    (let digest : Keys.Digest := match hash with
+      | .sha1 => .sha1 | .sha256 => .sha256 | .sha384 => .sha384 | .sha512 => .sha512
+     Keys.digestOf params.hashAlgorithm = some digest ∧
+     Keys.HashParamsOk params.hashAlgorithm ∧
+     params.maskGenAlgorithm.algorithm = Keys.oidMgf1 ∧
+     ∃ mgfHash, Keys.Mgf1HashOf params.maskGenAlgorithm mgfHash ∧
+       Keys.digestOf mgfHash = some digest ∧ Keys.HashParamsOk mgfHash) ∧
+    params.saltLength = Int.ofNat hash.length ∧ params.trailerField = 1 ∧
+    (∀ publicParameters, key = some publicParameters → signature = publicParameters)
+
+/-- RFC 7250 section 3: exactly a DER SubjectPublicKeyInfo, including
+well-formed algorithm parameters and no trailing bytes. -/
+def DerSubjectPublicKeyInfo (bytes : Bytes) : Prop :=
+  ∃ value : X509Spec.SubjectPublicKeyInfo,
+    X509Spec.OidValid value.algorithm.algorithm ∧ value.der.WF ∧ value.der.encode = bytes
+
+/-- RFC 8446 sections 4.4.2.2 and 4.4.2.3: an X.509v3 certificate uses
+the certificate spec's actual DER syntax and version, not an opaque bit. -/
+def DerX509v3 (bytes : Bytes) : Prop :=
+  ∃ certificate : X509Spec.Certificate,
+    X509Spec.Denotes bytes certificate ∧ certificate.tbsCertificate.version = 2
+
 /-- Facts about the contents of a certificate (`cert_data`, an X.509
 certificate, RFC 5280) that the TLS rules of §4.4.2.2, §4.4.2.3 and §4.2.5
 refer to. Reading them out of the DER is RFC 5280's business (§4.4.2.4:
@@ -2299,6 +2479,8 @@ structure CertFacts where
   x509v3 : Bytes → Prop
   /-- §4.4.2 and RFC 7250 §3: DER SubjectPublicKeyInfo syntax. -/
   subjectPublicKeyInfo : Bytes → Prop
+  x509v3Syntax : ∀ bytes, x509v3 bytes ↔ DerX509v3 bytes
+  subjectPublicKeyInfoSyntax : ∀ bytes, subjectPublicKeyInfo bytes ↔ DerSubjectPublicKeyInfo bytes
   /-- §4.4.2.2: locally available certificate chains, with path validity
   determined by the certificate library, independently of TLS offers. -/
   availableChains : List (List Bytes)
@@ -2306,6 +2488,10 @@ structure CertFacts where
   /-- The SignatureScheme (§4.2.3) the certificate is signed with, when its
   signature algorithm is one. -/
   sigScheme : Bytes → Option UInt16
+  /-- The actual signature parameters and corresponding issuer public-key
+  parameters, as read by the certificate service (section 4.2.3). -/
+  signatureParameters : Bytes → Bytes
+  signerKeyParameters : Bytes → Option Bytes
   /-- The certificate's signature uses the SHA-1 hash. -/
   usesSha1 : Bytes → Prop
   /-- The certificate is self-signed or is expected to be a trust anchor
@@ -2342,6 +2528,14 @@ structure CertFacts where
     (matchesFilter cert f ↔ ∃ present, extendedKeyUsage cert = some present ∧
       (f.values = [] ∨ ∃ required, EkuValues f.values required ∧
         ∀ oid ∈ required, oid ∈ present))
+
+/-- RFC 8446 section 4.2.3: the PSS-PSS certificate-parameter obligation
+applies to every transmitted non-anchor certificate using that scheme. -/
+def CertFacts.CertificateSignatureOk (facts : CertFacts) (certificate : Bytes) : Prop :=
+  ∀ scheme hash, facts.sigScheme certificate = some scheme →
+    Tls.signatureParameters scheme = some (.pss hash true) →
+    PssCertificateParametersOk hash (facts.signatureParameters certificate)
+      (facts.signerKeyParameters certificate)
 
 structure CertificateCtx where
   recog : Recognition
@@ -4290,6 +4484,8 @@ def ServerCertificateOk (ch : ClientHello) (facts : CertFacts) (own : Bytes)
     (advertisedChain : Bool) (c : Certificate)
     (certificateType : UInt8 := CertificateType.x509) : Prop :=
   certificateG.syn c ∧
+  (certificateType = CertificateType.x509 → ∀ e ∈ c.certificateList, ¬ facts.beginsPath e.certData →
+    facts.CertificateSignatureOk e.certData) ∧
   -- §4.4.2: RawPublicKey has at most one DER SubjectPublicKeyInfo.
   (certificateType = CertificateType.x509 ∨ certificateType = CertificateType.rawPublicKey) ∧
   (certificateType = CertificateType.rawPublicKey → c.certificateList.length ≤ 1 ∧
@@ -4363,6 +4559,8 @@ certificates contain. -/
 def ClientCertificateOk (cr : CertificateRequest) (facts : CertFacts) (own : Bytes)
     (c : Certificate) (certificateType : UInt8 := CertificateType.x509) : Prop :=
   certificateG.syn c ∧
+  (certificateType = CertificateType.x509 → ∀ e ∈ c.certificateList, ¬ facts.beginsPath e.certData →
+    facts.CertificateSignatureOk e.certData) ∧
   (certificateType = CertificateType.x509 ∨ certificateType = CertificateType.rawPublicKey) ∧
   (certificateType = CertificateType.rawPublicKey → c.certificateList.length ≤ 1 ∧
     ∀ e ∈ c.certificateList, facts.subjectPublicKeyInfo e.certData) ∧
@@ -5570,6 +5768,90 @@ def ConnectionRunOk (env : HandshakeEnvironment) (client : ClientPolicy)
     run[i]? = some f → f.sentMessages[j]? = some e →
     SentHandshakeEventOk env client serverFor ages
       (((run.take i).flatMap fun prior => prior.sentMessages ++ prior.received) ++ f.sentMessages.take j) e
+
+/-! ## RFC examples
+
+These examples check published presentation-language values and the
+CertificateVerify byte string directly, without native evaluation or a
+translated implementation. The raw RSA SPKI is RFC 7250 Appendix A.
+-/
+
+/-- RFC 8446 section 3.4: mandatory<300..400> uses two length octets,
+cannot be empty, and accepts both endpoints; longer<0..800> counts octets. -/
+example : lenWidth 400 = 2 ∧ lenWidth 800 = 2 ∧
+    ¬ (opaqueVec ⟨300, 400⟩).syn [] ∧
+    (opaqueVec ⟨300, 400⟩).syn (List.replicate 300 0) ∧
+    (opaqueVec ⟨300, 400⟩).syn (List.replicate 400 0) ∧
+    (u16Vec ⟨0, 800⟩).enc [1, 2, 4] = [0, 6, 0, 1, 0, 2, 0, 4] := by
+  simp only [opaqueVec, Bound.Holds]
+  decide +kernel
+
+/-- RFC 8446 section 4.4.3: every byte in the published server
+CertificateVerify content with a transcript hash of thirty-two 01 octets. -/
+example : signedContent serverCvContext (List.replicate 32 1) =
+    List.replicate 64 0x20 ++
+    [0x54, 0x4C, 0x53, 0x20, 0x31, 0x2E, 0x33, 0x2C,
+     0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20,
+     0x43, 0x65, 0x72, 0x74, 0x69, 0x66, 0x69, 0x63,
+     0x61, 0x74, 0x65, 0x56, 0x65, 0x72, 0x69, 0x66, 0x79,
+     0x00] ++ List.replicate 32 0x01 := by
+  decide +kernel
+
+/-- RFC 8446 section 4.1.3: both literal downgrade sentinels. -/
+example : downgradeTls12 = "DOWNGRD".toUTF8.toList ++ [1] ∧
+    downgradeTls11 = "DOWNGRD".toUTF8.toList ++ [0] ∧
+    helloRetryRequestRandom =
+      [0xCF, 0x21, 0xAD, 0x74, 0xE5, 0x9A, 0x61, 0x11,
+       0xBE, 0x1D, 0x8C, 0x02, 0x1E, 0x65, 0xB8, 0x91,
+       0xC2, 0xA2, 0x11, 0x16, 0x7A, 0xBB, 0x8C, 0x5E,
+       0x07, 0x9E, 0x09, 0xE2, 0xC8, 0xA8, 0x33, 0x9C] := by
+  decide +kernel
+
+/-- RFC 8446 section 4.4.1: synthetic message_hash is a handshake message,
+including the one-octet type and three-octet digest length. -/
+example : messageHash (List.replicate 32 1) = [0xFE, 0, 0, 32] ++ List.replicate 32 1 := by
+  decide +kernel
+
+/-- RFC 8446 Figure 1, Figure 2 and Figure 3: full certificate, retry
+and PSK-only message sequences, including the empty-certificate case. -/
+example :
+    ServerFlight false true true = [2, 8, 13, 11, 15, 20] ∧
+    ClientFlight false false true false = [1, 11, 20] ∧
+    ServerFlight true true false = [2, 2, 8, 11, 15, 20] ∧
+    ServerFlight false false false = [2, 8, 20] ∧
+    ClientFlight false true false false = [1, 5, 20] := by
+  decide +kernel
+
+private def exampleRsaModulus : Bytes :=
+  [0xCD, 0xFD, 0x89, 0x48, 0xBE, 0x36, 0xB9, 0x95, 0x76, 0xD4, 0x13,
+   0x30, 0x0E, 0xBF, 0xB2, 0xED, 0x67, 0x0A, 0xC0, 0x16, 0x3F,
+   0x51, 0x09, 0x9D, 0x29, 0x2F, 0xB2, 0x6D, 0x3F, 0x3E, 0x6C,
+   0x2F, 0x90, 0x80, 0xA1, 0x71, 0xDF, 0xBE, 0x38, 0xC5, 0xCB,
+   0xA9, 0x9A, 0x40, 0x14, 0x90, 0x0A, 0xF9, 0xB7, 0x07, 0x0B,
+   0xE1, 0xDA, 0xE7, 0x09, 0xBF, 0x0D, 0x57, 0x41, 0x86, 0x60,
+   0xA1, 0xC1, 0x27, 0x91, 0x5B, 0x0A, 0x98, 0x46, 0x1B, 0xF6,
+   0xA2, 0x84, 0xF8, 0x65, 0xC7, 0xCE, 0x2D, 0x96, 0x17, 0xAA,
+   0x91, 0xF8, 0x61, 0x04, 0x50, 0x70, 0xEB, 0xB4, 0x43, 0xB7,
+   0xDC, 0x9A, 0xCC, 0x31, 0x01, 0x14, 0xD4, 0xCD, 0xCC, 0xC2,
+   0x37, 0x6D, 0x69, 0x82, 0xD6, 0xC6, 0xC4, 0xBE, 0xF2, 0x34,
+   0xA5, 0xC9, 0xA6, 0x19, 0x53, 0x32, 0x7A, 0x86, 0x0E, 0x91,
+   0x82, 0x0F, 0xA1, 0x42, 0x54, 0xAA, 0x01]
+
+set_option maxRecDepth 4096 in
+/-- RFC 7250 Appendix A, Figures 9 and 10: all 162 octets of the
+raw RSA SubjectPublicKeyInfo, with the 1024-bit modulus and exponent 65537. -/
+example :
+    (X509Spec.seqDer [
+      (X509Spec.AlgorithmIdentifier.mk [1, 2, 840, 113549, 1, 1, 1]
+        (some (.prim (X509Spec.tU 5) []))).der,
+      X509Spec.bitsDer (([0x30, 0x81, 0x89, 0x02, 0x81, 0x81, 0x00] ++
+        exampleRsaModulus ++ [0x02, 0x03, 0x01, 0x00, 0x01]).flatMap
+          (fun byte : UInt8 => (X509Spec.octetBits byte.toNat)))]).encode =
+      [0x30, 0x81, 0x9F, 0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48,
+       0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01, 0x05, 0x00, 0x03, 0x81,
+       0x8D, 0x00, 0x30, 0x81, 0x89, 0x02, 0x81, 0x81, 0x00] ++
+       exampleRsaModulus ++ [0x02, 0x03, 0x01, 0x00, 0x01] := by
+  decide +kernel
 
 end Tls
 
