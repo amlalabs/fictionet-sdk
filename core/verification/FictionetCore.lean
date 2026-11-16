@@ -652,6 +652,70 @@ structure rand_core.CryptoRng (Self : Type _) (Self_Clause1_Clause0_Error :
   RngInst : rand_core.Rng Self
   TryCryptoRngInst : rand_core.TryCryptoRng Self Self_Clause1_Clause0_Error
 
+/-- [fictionet_core::domain_names::fold_case]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.fold_case (byte : Std.U8) : Result Std.U8 := do
+  if byte < 65#u8
+  then ok byte
+  else if byte > 90#u8
+       then ok byte
+       else byte + 32#u8
+
+/-- [fictionet_core::domain_names::case_equal]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.case_equal_loop.body
+  (left : Slice Std.U8) (right : Slice Std.U8) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len left
+  if position < i
+  then
+    let i1 ← Slice.index_usize left position
+    let i2 ← domain_names.fold_case i1
+    let i3 ← Slice.index_usize right position
+    let i4 ← domain_names.fold_case i3
+    if i2 != i4
+    then ok (done false)
+    else let position1 ← position + 1#usize
+         ok (cont position1)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::case_equal]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.case_equal_loop
+  (left : Slice Std.U8) (right : Slice Std.U8) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun position1 => domain_names.case_equal_loop.body left right position1)
+    position
+
+/-- [fictionet_core::domain_names::case_equal]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.case_equal
+  (left : Slice Std.U8) (right : Slice Std.U8) : Result Bool := do
+  let i := Slice.len left
+  let i1 := Slice.len right
+  if i != i1
+  then ok false
+  else domain_names.case_equal_loop left right 0#usize
+
+/-- [fictionet_core::domain_names::label_valid]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.label_valid (label : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty label
+  if b
+  then ok false
+  else let i := Slice.len label
+       ok (i <= 63#usize)
+
 /-- [fictionet_core::entropy::Stream]
     Source: 'core/src/entropy.rs'
     Visibility: public -/
