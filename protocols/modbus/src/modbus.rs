@@ -1,7 +1,8 @@
 //! Modbus application messages and TCP framing, following the Modbus
 //! Application Protocol and Messaging on TCP/IP specifications.
 
-use fictionet_codec::parse::{Borrowed, Span};
+use fictionet_codec::emit::PutBytes;
+use fictionet_codec::parse::{Borrowed, Seq, Span};
 use fictionet_codec::{Fed, Layout, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
@@ -75,10 +76,53 @@ fn frame_header(header: Header, available: usize) -> Frame {
     }
 }
 
+/// An MBAP header followed by a borrowed application PDU.
+pub type AduEmitter<'a> = Seq<<Header as Layout<'a>>::Emitter, PutBytes<'a>>;
+
+/// Emit one ADU, deriving its Length from the PDU. The caller retains the
+/// payload until the emitter finishes. Empty and oversized PDUs are refused.
+pub fn encode_adu(transaction: u16, protocol: u16, unit: u8, pdu: &[u8]) -> Option<AduEmitter<'_>> {
+    if pdu.is_empty() {
+        return None;
+    }
+    if pdu.len() > MAX_PDU {
+        return None;
+    }
+    let header = Header {
+        transaction,
+        protocol,
+        length: (pdu.len() + 1) as u16,
+        unit,
+    };
+    let head = match Header::emitter(&header, pdu) {
+        Ok(head) => head,
+        Err(_) => return None,
+    };
+    Some(Seq::new(head, PutBytes::new(pdu)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn adu_emission_uses_the_derived_length_and_borrows_the_pdu() {
+        for length in [1, 2, 5, 252, 253] {
+            let pdu = vec![42; length];
+            for room in [1, 2, 7, 260] {
+                let emitter = encode_adu(0x1501, 0x1234, 255, &pdu).unwrap();
+                let wire = emit_in(emitter, room);
+                assert_eq!(&wire[..4], &[0x15, 1, 0x12, 0x34]);
+                assert_eq!(&wire[4..6], &((length + 1) as u16).to_be_bytes());
+                assert_eq!(wire[6], 255);
+                assert_eq!(&wire[7..], pdu.as_slice());
+                assert!(matches!(frame(&wire), Frame::Adu { end, .. } if end == wire.len()));
+            }
+        }
+        assert!(encode_adu(0, 0, 0, &[]).is_none());
+        assert!(encode_adu(0, 0, 0, &[0; 254]).is_none());
+    }
 
     #[test]
     fn mbap_fields_round_trip_at_every_cut() {

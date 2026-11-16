@@ -16,3 +16,5 @@ package protoModbus where
 @[default_target] lean_lib ModbusHeader
 
 @[default_target] lean_lib ModbusFrame
+
+@[default_target] lean_lib ModbusAdu
