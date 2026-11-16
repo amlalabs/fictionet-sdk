@@ -297,8 +297,16 @@ impl<B: AsRef<[u8]>> Source<ClientEvent> for Client<B> {
     }
 }
 
-/// A response for the wire: an application's bytes, or an exception made
-/// from the request's header.
+/// A request ADU and what its answer must match.
+#[derive(Clone, Copy)]
+struct Question {
+    pending: Pending,
+    bytes: [u8; wire::MAX_FRAME],
+    len: usize,
+}
+
+/// A response for the wire: an application's bytes, or an exception for
+/// the request with this header.
 #[derive(Clone, Copy)]
 enum Answer {
     Bytes {
@@ -306,9 +314,19 @@ enum Answer {
         len: usize,
     },
     Refused {
-        pending: Pending,
+        transaction: u16,
+        unit: u8,
+        function: u8,
         exception: Exception,
     },
+}
+
+/// One request from the wire: a question for the application, or one the
+/// engine refuses itself.
+#[derive(Clone, Copy)]
+enum Asked {
+    Question(Question),
+    Refused(Answer),
 }
 
 /// One row of the server's table. A question waits for the application
@@ -320,9 +338,7 @@ enum Slot {
         id: u64,
         deadline: Time,
         told: bool,
-        pending: Pending,
-        bytes: [u8; wire::MAX_FRAME],
-        len: usize,
+        question: Question,
     },
     Answer(Answer),
 }
@@ -335,13 +351,6 @@ fn fresh(name: u64) -> Option<u64> {
     name.checked_add(1)
 }
 
-#[derive(Clone, Copy)]
-struct Asked {
-    pending: Pending,
-    bytes: [u8; wire::MAX_FRAME],
-    len: usize,
-    exception: Option<Exception>,
-}
 #[derive(Clone, Copy)]
 struct Answered {
     id: u64,
@@ -365,7 +374,7 @@ enum Signal {
 }
 impl Row<Signal> for Slot {
     fn on(self, signal: Signal) -> (Self, bool) {
-        match (self, signal) {
+        let next = match (self, signal) {
             (
                 Slot::Empty,
                 Signal::Place {
@@ -373,61 +382,46 @@ impl Row<Signal> for Slot {
                     deadline,
                     asked,
                 },
-            ) => {
-                let Asked {
-                    pending,
-                    bytes,
-                    len,
-                    exception,
-                } = asked;
-                let placed = match exception {
-                    Some(exception) => Slot::Answer(Answer::Refused { pending, exception }),
-                    None => Slot::Question {
-                        id,
-                        deadline,
-                        told: false,
-                        pending,
-                        bytes,
-                        len,
-                    },
-                };
-                (placed, true)
-            }
+            ) => match asked {
+                Asked::Question(question) => Slot::Question {
+                    id,
+                    deadline,
+                    told: false,
+                    question,
+                },
+                Asked::Refused(answer) => Slot::Answer(answer),
+            },
             (
                 Slot::Question {
                     id,
                     deadline,
                     told,
-                    pending,
-                    ..
+                    question,
                 },
                 Signal::Answer { now, answer },
             ) if answerable(told, id, answer.id, deadline.0, now.0)
-                && fits(pending, answer.heard) =>
+                && fits(question.pending, answer.heard) =>
             {
-                (
-                    Slot::Answer(Answer::Bytes {
-                        bytes: answer.bytes,
-                        len: answer.len,
-                    }),
-                    true,
-                )
+                Slot::Answer(Answer::Bytes {
+                    bytes: answer.bytes,
+                    len: answer.len,
+                })
             }
             (
                 Slot::Question {
-                    deadline, pending, ..
+                    deadline, question, ..
                 },
                 Signal::Expire(now),
-            ) if now >= deadline => (
-                Slot::Answer(Answer::Refused {
-                    pending,
-                    exception: Exception::ServerDeviceFailure,
-                }),
-                true,
-            ),
-            (_, Signal::Clear) => (Slot::Empty, true),
-            _ => (self, false),
-        }
+            ) if now >= deadline => Slot::Answer(Answer::Refused {
+                transaction: question.pending.transaction,
+                unit: question.pending.unit,
+                function: question.pending.function,
+                exception: Exception::ServerDeviceFailure,
+            }),
+            (_, Signal::Clear) => Slot::Empty,
+            _ => return (self, false),
+        };
+        (next, true)
     }
 }
 impl Slot {
@@ -438,21 +432,17 @@ impl Slot {
                 id,
                 deadline,
                 told: false,
-                pending,
-                bytes,
-                len,
+                question,
             } => (
                 Slot::Question {
                     id,
                     deadline,
                     told: true,
-                    pending,
-                    bytes,
-                    len,
+                    question,
                 },
                 Some(ServerEvent::Request {
                     id,
-                    packet: packet(bytes, len),
+                    packet: packet(question.bytes, question.len),
                 }),
             ),
             _ => (self, None),
