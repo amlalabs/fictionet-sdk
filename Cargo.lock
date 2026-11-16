@@ -867,6 +867,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-proto-charsets"
+version = "0.1.0"
+
+[[package]]
 name = "fictionet-proto-dhcp"
 version = "0.1.0"
 dependencies = [
