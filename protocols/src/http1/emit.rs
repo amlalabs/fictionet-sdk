@@ -31,7 +31,7 @@ impl<'a> PutRequestLine<'a> {
         let [a, b, c, d, e, f, g, h] = version.as_bytes();
         let method = PutBytes::new(method);
         let target = PutBytes::new(target);
-        let space = PutArray::new([b' ']);
+        let space = PutArray::new(*b" ");
         let tail = Seq::new(space, target);
         let body = Seq::new(method, tail);
         let ending = PutArray::new([b' ', a, b, c, d, e, f, g, h, b'\r', b'\n']);
@@ -50,9 +50,7 @@ impl Emit for PutRequestLine<'_> {
 /// Writes a status line: the version, the status code and the reason
 /// phrase, then CRLF.
 #[derive(Clone, Debug)]
-pub struct PutStatusLine<'a>(
-    Seq<PutArray<9>, Seq<PutArray<3>, Seq<PutArray<1>, Seq<PutBytes<'a>, PutArray<2>>>>>,
-);
+pub struct PutStatusLine<'a>(Seq<PutArray<13>, Seq<PutBytes<'a>, PutArray<2>>>);
 
 impl<'a> PutStatusLine<'a> {
     /// An emitter with all of the line left to write. The status must be
@@ -63,16 +61,12 @@ impl<'a> PutStatusLine<'a> {
             return Err(Error::StartLine);
         }
         let [a, b, c, d, e, f, g, h] = version.as_bytes();
-        let digit = |place: u16| b'0'.saturating_add((status / place % 10) as u8);
+        let hundreds = b'0'.saturating_add((status / 100) as u8);
+        let tens = b'0'.saturating_add((status / 10 % 10) as u8);
+        let ones = b'0'.saturating_add((status % 10) as u8);
         Ok(PutStatusLine(Seq::new(
-            PutArray::new([a, b, c, d, e, f, g, h, b' ']),
-            Seq::new(
-                PutArray::new([digit(100), digit(10), digit(1)]),
-                Seq::new(
-                    PutArray::new([b' ']),
-                    Seq::new(PutBytes::new(reason), PutArray::new([b'\r', b'\n'])),
-                ),
-            ),
+            PutArray::new([a, b, c, d, e, f, g, h, b' ', hundreds, tens, ones, b' ']),
+            Seq::new(PutBytes::new(reason), PutArray::new(*b"\r\n")),
         )))
     }
 }
@@ -106,8 +100,8 @@ impl<'a> PutField<'a> {
         Ok(PutField(Seq::new(
             PutBytes::new(name),
             Seq::new(
-                PutArray::new([b':', b' ']),
-                Seq::new(PutBytes::new(value), PutArray::new([b'\r', b'\n'])),
+                PutArray::new(*b": "),
+                Seq::new(PutBytes::new(value), PutArray::new(*b"\r\n")),
             ),
         )))
     }
@@ -180,8 +174,8 @@ impl<'a> PutChunk<'a> {
                 size: Size::new(size),
                 sized: false,
                 rest: Seq::new(
-                    PutArray::new([b'\r', b'\n']),
-                    Seq::new(PutBytes::new(data), PutArray::new([b'\r', b'\n'])),
+                    PutArray::new(*b"\r\n"),
+                    Seq::new(PutBytes::new(data), PutArray::new(*b"\r\n")),
                 ),
             }),
             _ => Err(Error::ChunkSize),

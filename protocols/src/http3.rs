@@ -626,9 +626,14 @@ impl<'a> Layout<'a> for Frame {
             Payload::PushPromise(p) => PutPayload::PushPromise(PushPromise::emitter(p, bytes)?),
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
                 let text = p.value.of(bytes).ok_or(Flaw::Span)?;
-                if text.len() > MAX_PRIORITY_BYTES
-                    || text.iter().any(|b| !matches!(b, b'\t' | 0x20..=0x7e))
-                {
+                if text.len() > MAX_PRIORITY_BYTES {
+                    return Err(Error::Priority);
+                }
+                let mut valid = true;
+                for &byte in text {
+                    valid &= matches!(byte, b'\t' | 0x20..=0x7e);
+                }
+                if !valid {
                     return Err(Error::Priority);
                 }
                 PutPayload::PriorityUpdate(PriorityUpdate::emitter(p, bytes)?)
