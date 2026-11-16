@@ -18,3 +18,11 @@ Validation: both touched spec lake builds pass; cargo xtask verify proto-dns
 passes. Kernel checked examples preserve the earlier checks and cover legacy
 reception, compressed sender rejection, exact RP/RRSIG targets and binary
 payload rejection. No Rust files were read or edited.
+
+## UDP specification changes
+
+- Complete, awaiting merge: give the protocol and engine distinct importable library names, add the engine dependency, and replace deprecated Lean lemmas. Build both specs and every dependent with warnings treated as errors, verify the UDP crate, and merge separately.
+- Pending: configure socket capacity and permit a distinct refusal only at capacity. Preserve other binding rules and prove the capacity boundaries. Verify and merge separately.
+- Pending: charge queued ICMP reports eight octets, enforce receive buffer capacity for both delivery kinds, and update the affected proofs. Verify and merge separately.
+
+No Rust behavior changes or implementation refinement claims are part of this task. Each merge follows a merge from main and a fresh verification run. The final report records commits, checks, failures, and remaining work.
