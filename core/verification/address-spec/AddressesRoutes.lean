@@ -1,11 +1,11 @@
-import Std
+import WirePrelude
 
 /-!
 # Shared binary addresses and route selection
 
 | Source | In-scope requirement | Definition |
 |---|---|---|
-| RFC 791 3.1, Appendix B; RFC 4291 2 | Address widths and network bit order | `Address`, `decodeAddress` |
+| RFC 791 3.1, Appendix B; RFC 4291 2 | Address widths and network bit order | `Address`, `decodeAddress`, imported `Wire.beNat` |
 | RFC 4632 3.1, 5; RFC 4291 2.3 | Explicit prefix length, leading significant bits | `Prefix`, `makePrefix`, `contains`, `network` |
 | RFC 4632 5.1 | Longest matching route wins, including default and host routes | `LongestMatch` |
 | RFC 4632 5.1 | Locally generated aggregate has a discard next hop | `AggregateSafe`, `Action.discard` |
@@ -54,6 +54,8 @@ are ignored. `makePrefix` rejects excess lengths, never clamps them.
 `contains` never matches across families, including IPv4-mapped IPv6 values.
 `LongestMatch` specifies both a present result and the absence of any match.
 `Action.discard` remains a successful lookup, distinct from no route.
+Binary input is `Wire.Bytes` from the shared prelude, whose `Wire.beNat`
+is the only byte-order definition used here. This package imports no translation.
 
 Host predicates are address decisions on otherwise decoded packets, not entire
 packet validity. `Receive4` and `Receive6` say whether an address decision may
@@ -91,16 +93,12 @@ def Address.value : Address → Nat
   | .v4 a => a.toNat
   | .v6 a => a.toNat
 
-/-- RFC 791 Appendix B: octets interpreted in network order. -/
-def octetValue (bytes : List UInt8) : Nat :=
-  bytes.foldl (fun acc b => acc * 256 + b.toNat) 0
-
 /-- RFC 791 3.1 and RFC 4291 2: exact binary widths, no implicit conversion. -/
-def decodeAddress (ipv6 : Bool) (bytes : List UInt8) : Option Address :=
+def decodeAddress (ipv6 : Bool) (bytes : Wire.Bytes) : Option Address :=
   if ipv6 then
-    if bytes.length = 16 then some (.v6 (BitVec.ofNat 128 (octetValue bytes))) else none
+    if bytes.length = 16 then some (.v6 (BitVec.ofNat 128 (Wire.beNat bytes))) else none
   else
-    if bytes.length = 4 then some (.v4 (BitVec.ofNat 32 (octetValue bytes))) else none
+    if bytes.length = 4 then some (.v4 (BitVec.ofNat 32 (Wire.beNat bytes))) else none
 
 /-- RFC 4632 3.1 and RFC 4291 2.3: prefix length includes both endpoints. -/
 structure Prefix where
@@ -411,7 +409,7 @@ structure RouteObligations {S α : Type} (capacity : Nat) (ops : RouteOperations
 
 /-- RFC address helper interface, extending the independently usable route API. -/
 structure Operations (State NextHop : Type) extends RouteOperations State NextHop where
-  decode : Bool → List UInt8 → Except Unit (Option Address)
+  decode : Bool → Wire.Bytes → Except Unit (Option Address)
   make : Address → Nat → Except Unit (Option Prefix)
   containment : Prefix → Address → Except Unit Bool
   addressClass : Address → Except Unit AddressClass
@@ -436,10 +434,10 @@ last four bits of CD30 and the following 64 bits. RFC 4632 3.1 explicitly lists
 0.0.0.0/0 (default), /31 and /32 (host route); no legacy class restriction.
 -/
 
-example : decodeAddress false [192, 0, 2, 1] = some (.v4 0xc0000201#32) := by decide
-example : decodeAddress false [192, 0, 2] = none := by decide
-example : decodeAddress false [192, 0, 2, 1, 0] = none := by decide
-example : decodeAddress true [0] = none := by decide
+example : decodeAddress false ([192, 0, 2, 1].map Wire.byte) = some (.v4 0xc0000201#32) := by decide
+example : decodeAddress false ([192, 0, 2].map Wire.byte) = none := by decide
+example : decodeAddress false ([192, 0, 2, 1, 0].map Wire.byte) = none := by decide
+example : decodeAddress true [Wire.byte 0] = none := by decide
 example : makePrefix (.v4 0#32) 33 = none := by decide
 example : makePrefix (.v6 0#128) 129 = none := by decide
 example : contains ⟨.v4 0#32, ⟨0, by decide⟩⟩ (.v4 0xffffffff#32) = true := by decide
