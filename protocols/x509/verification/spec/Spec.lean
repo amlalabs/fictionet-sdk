@@ -1,5 +1,6 @@
 import Charsets.PrepFacts
 import Charsets.Iso2022
+import Charsets.Repertoire
 
 /-
 X.509 certificate specification, written from RFC 5280 sections 4.1 and 4.2.
@@ -412,23 +413,42 @@ def utf8Decode : List Nat → Option (List Nat)
 /-- Number of characters of a well-formed UTF-8 string, or none. -/
 def utf8Count (s : List Nat) : Option Nat := (utf8Decode s).map List.length
 
-/-- BMPString: UCS-2 code units, big-endian, each a BMP character (no
-surrogate code points). -/
+/-- BMPString: UCS-2 code units, big-endian, from ISO/IEC 10646-1:2000,
+the edition cited by X.680 (2002) 2.2 and 37.15 (RFC 5280's X.680 reference).
+Allocated and private use positions only; X.690 (2002) 8.21.8. -/
 def ucs2Decode : List Nat → Option (List Nat)
   | [] => some []
   | a :: b :: r =>
-    if 0xD800 ≤ a * 256 + b ∧ a * 256 + b ≤ 0xDFFF then none
-    else (ucs2Decode r).map ((a * 256 + b) :: ·)
+    if Charsets.IsBmp2000 (a * 256 + b) then (ucs2Decode r).map ((a * 256 + b) :: ·)
+    else none
   | _ => none
 
-/-- UniversalString: UCS-4 code points, big-endian, each at most U+10FFFF
-and not a surrogate. -/
+/-- UniversalString: UCS-4 positions, big-endian, from ISO/IEC 10646-1:2000
+(X.680 (2002) 37.6, 37.7; X.690 (2002) 8.21.7). This includes that edition's
+private use groups above 10FFFF. RFC 4518 preparation prohibits those
+positions, so acceptance as a string does not imply a successful comparison. -/
 def ucs4Decode : List Nat → Option (List Nat)
   | [] => some []
   | a :: b :: c :: d :: r =>
     let u := ((a * 256 + b) * 256 + c) * 256 + d
-    if u > 0x10FFFF ∨ (0xD800 ≤ u ∧ u ≤ 0xDFFF) then none else (ucs4Decode r).map (u :: ·)
+    if Charsets.IsUcs2000 u then (ucs4Decode r).map (u :: ·) else none
   | _ => none
+
+/-- The cited edition admits private use in the BMP and in the upper
+groups, but not unallocated positions, surrogates or plane endings. A
+character added in Unicode 3.2 remains valid UTF-8 under RFC 3629. -/
+example :
+    ucs2Decode [0xE0, 0x00] = some [0xE000] ∧
+    ucs2Decode [0x02, 0x20] = none ∧
+    ucs2Decode [0xD8, 0x00] = none ∧
+    ucs2Decode [0xFF, 0xFE] = none ∧
+    ucs4Decode [0x00, 0xE0, 0x00, 0x00] = some [0xE00000] ∧
+    ucs4Decode [0x60, 0x00, 0x00, 0x00] = some [0x60000000] ∧
+    ucs4Decode [0x00, 0x01, 0x00, 0x00] = none ∧
+    ucs4Decode [0x60, 0x00, 0xFF, 0xFF] = none ∧
+    utf8Decode [0xC8, 0xA0] = some [0x0220] ∧
+    Charsets.prepare .caseIgnore [0xE00000] = none := by
+  decide +kernel
 
 /-- TeletexString (X.690 8.23.5 and 11.4; 8.21.5 and 11.4 in the 2002
 edition): the characters the contents code in DER, or none when the contents
