@@ -415,9 +415,6 @@ where
                 }),
                 &[],
             )?,
-            Reply::GlobalFailure => {
-                self.encode::<channel::Message>(&channel::Message::RequestFailure([]), &[])?
-            }
             Reply::Unimplemented(sequence) => self.encode::<wire::Message>(
                 &wire::Message::Unimplemented(wire::Unimplemented { sequence }),
                 &[],
@@ -491,7 +488,50 @@ where
 
     pub(super) fn channel_output(&mut self, index: usize) -> Result<bool, Error> {
         let slot = *self.channels.get(index).ok_or(Error::Channel)?;
-        if !slot.open {
+        if !slot.open || slot.deciding {
+            return Ok(false);
+        }
+        if let Local::Queued {
+            opening,
+            address,
+            originator,
+        } = slot.local
+        {
+            let bytes = *self.sending.get(index).ok_or(Error::Channel)?;
+            let first = Span {
+                start: 0,
+                end: address,
+            };
+            let second = Span {
+                start: address,
+                end: address.checked_add(originator).ok_or(Error::Limit)?,
+            };
+            let request = match opening {
+                Opening::Forwarded {
+                    port,
+                    originator_port,
+                } => channel::OpenKind::ForwardedTcpIp(channel::TcpIp {
+                    host: first,
+                    port,
+                    originator: second,
+                    originator_port,
+                }),
+            };
+            self.encode::<channel::Message>(
+                &channel::Message::ChannelOpen(channel::ChannelOpen {
+                    head: channel::OpenHead {
+                        sender: slot.id,
+                        window: self.window,
+                        max_packet: self.packet,
+                    },
+                    request,
+                }),
+                &bytes,
+            )?;
+            self.channel_signal(index, ChannelSignal::Asked)?;
+            return Ok(true);
+        }
+        if slot.local != Local::None {
             return Ok(false);
         }
         if slot.confirm {
