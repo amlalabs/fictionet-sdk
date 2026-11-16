@@ -13,7 +13,10 @@ Sources:
   ASN.1 module (Appendix A, `DEFINITIONS IMPLICIT TAGS`).
 * RFC 5915: ECPrivateKey (Section 3) and its encoding rules (Section 4).
 * RFC 8017 Appendix A.1: rsaEncryption, RSAPublicKey (A.1.1) and
-  RSAPrivateKey (A.1.2), with the meaning of every field from Section 3.
+  RSAPrivateKey (A.1.2), with the meaning of every field from Section 3;
+  id-RSASSA-PSS and RSASSA-PSS-params (A.2.3), HashAlgorithm and
+  MaskGenAlgorithm (A.2.1), the hash identifiers and their parameters
+  (B.1), and the ASN.1 module (Appendix C, `DEFINITIONS EXPLICIT TAGS`).
 * RFC 8410: X25519, X448, Ed25519 and Ed448 identifiers (Section 3) and the
   private key format (Section 7, CurvePrivateKey).
 * Referenced by those for the parts they delegate: RFC 5480 Sections 2.1.1,
@@ -28,7 +31,9 @@ Sources:
 The formats a Fictionet TLS or SSH stack reads and writes for its keys:
 
 1. OneAsymmetricKey / PrivateKeyInfo, version v1 and v2, for these
-   algorithms: rsaEncryption; id-ecPublicKey, id-ecDH and id-ecMQV on the
+   algorithms: rsaEncryption; id-RSASSA-PSS (RFC 8017 A.2.3, with its
+   RSASSA-PSS-params; TLS 1.3 signs with such keys, RFC 8446 Section 4.2.3
+   rsa_pss_pss_*); id-ecPublicKey, id-ecDH and id-ecMQV on the
    named curves secp256r1, secp384r1 and secp521r1; id-X25519, id-X448,
    id-Ed25519 and id-Ed448. Any other algorithm is decoded as opaque key
    material or rejected (both are allowed, see `OakMay`).
@@ -41,13 +46,25 @@ The formats a Fictionet TLS or SSH stack reads and writes for its keys:
    OneAsymmetricKey.
 
 Encoding rules: both DER and BER are specified (`Rules`). RFC 5958 Sections 2
-and 3: generators SHOULD use DER and receivers MUST support BER. RFC 5958
-Section 7.1: an application/pkcs8 object MUST be DER. RFC 5915 Section 4:
-generators SHOULD use DER, receivers SHOULD handle BER and DER. A decoder is
-judged against the rules it claims (`Format.Decoder r`). The privateKey OCTET
-STRING content and the publicKey BIT STRING content are read with the same
-rules as the outer structure (interpretation: RFC 5958 states one rule set
-for the whole object).
+and 3: generators SHOULD use DER and "receivers MUST support BER [X.690],
+which also includes DER". So a receiver of OneAsymmetricKey,
+AsymmetricKeyPackage or EncryptedPrivateKeyInfo conforms only as a BER
+decoder (`OakReceiver`, `PackageReceiver`, `EpkiReceiver`). RFC 5958
+Section 7.1: an application/pkcs8 object MUST be DER (a generator rule,
+`Pkcs8MediaType`). RFC 5915 Section 4: generators SHOULD use DER, receivers
+SHOULD be prepared to handle BER and DER, so a stand-alone ECPrivateKey
+decoder may be judged under DER or BER (`EcKeyReceiver`).
+
+The privateKey OCTET STRING contents and the publicKey BIT STRING contents
+are octets inside a string value, not part of the outer encoding, so the
+outer rules (for instance the DER of RFC 5958 Section 7.1) do not reach
+them. RFC 5208 Section 5: for an RSA key "the contents are a BER encoding of
+a value of type RSAPrivateKey". The spec reads every inner encoding as BER
+(which includes DER). For an inner ECPrivateKey, RFC 5915 Section 4 makes
+BER handling a SHOULD: a receiver may reject an inner ECPrivateKey that is
+not DER (`OakMay`), and a generator SHOULD write it in DER
+(`OakRecommended`). The privateKeyAlgorithm parameters (the RSASSA-PSS
+parameters included) are part of the outer encoding and follow its rules.
 
 ## Errors
 
@@ -67,6 +84,17 @@ those sets; it may pick any of them when several rules are broken.
   spec does state (`.algorithmParameters`). A decoder must reject such keys
   or return them as opaque material (`KeyMaterial.other`) where the RFC
   allows an unknown algorithm.
+* The other RFC 8017 Appendix A.2 identifiers used as key algorithms:
+  id-RSAES-OAEP and the PKCS #1 v1.5 signature OIDs (md2WithRSAEncryption
+  to sha512-256WithRSAEncryption). Reason: RFC 8017 A.2 defines them as
+  scheme identifiers ("object identifiers for the encryption and signature
+  schemes"), and TLS 1.3 (RFC 8446 Section 4.2.3) and SSH key types name RSA
+  keys only by rsaEncryption and id-RSASSA-PSS. They are `.unknown` here
+  (opaque or rejected).
+* Version numbers other than v1 and v2. Reason: the RFCs define no
+  components for them, and Version is extensible (`(v1, ..., v2)` in
+  RFC 5958 Appendix A, `(v1,...)` in RFC 5208 Appendix A), so the RFCs do
+  not require a receiver to reject them; a decoder may (`OakMay`).
 * Decryption of EncryptedPrivateKeyInfo. Reason: the key-encryption
   algorithms (PBES2 and others) are defined in RFC 8018 and RFC 7292, not in
   these RFCs; RFC 5208 and 5958 leave KeyEncryptionAlgorithms as an open set.
@@ -533,6 +561,79 @@ def oidX448 : Oid := ⟨[1, 3, 101, 111]⟩
 def oidEd25519 : Oid := ⟨[1, 3, 101, 112]⟩
 /-- RFC 8410 Section 3: id-Ed448, 1.3.101.113. -/
 def oidEd448 : Oid := ⟨[1, 3, 101, 113]⟩
+/-- RFC 8017 A.2.3: `id-RSASSA-PSS ::= { pkcs-1 10 }`, 1.2.840.113549.1.1.10. -/
+def oidRsassaPss : Oid := ⟨[1, 2, 840, 113549, 1, 1, 10]⟩
+/-- RFC 8017 B.2.1 and Appendix C: `id-mgf1 ::= { pkcs-1 8 }`. -/
+def oidMgf1 : Oid := ⟨[1, 2, 840, 113549, 1, 1, 8]⟩
+
+/-- The hash functions of OAEP-PSSDigestAlgorithms (RFC 8017 A.2.1). -/
+inductive Digest
+  | sha1
+  | sha224
+  | sha256
+  | sha384
+  | sha512
+  | sha512_224
+  | sha512_256
+  deriving DecidableEq, Repr
+
+/-- RFC 8017 B.1 and Appendix C: id-sha1 is 1.3.14.3.2.26; the SHA-2
+identifiers are 2.16.840.1.101.3.4.2.x with x = 4 (SHA-224), 1 (SHA-256),
+2 (SHA-384), 3 (SHA-512), 5 (SHA-512/224), 6 (SHA-512/256). -/
+def Digest.oid : Digest → Oid
+  | .sha1 => ⟨[1, 3, 14, 3, 2, 26]⟩
+  | .sha224 => ⟨[2, 16, 840, 1, 101, 3, 4, 2, 4]⟩
+  | .sha256 => ⟨[2, 16, 840, 1, 101, 3, 4, 2, 1]⟩
+  | .sha384 => ⟨[2, 16, 840, 1, 101, 3, 4, 2, 2]⟩
+  | .sha512 => ⟨[2, 16, 840, 1, 101, 3, 4, 2, 3]⟩
+  | .sha512_224 => ⟨[2, 16, 840, 1, 101, 3, 4, 2, 5]⟩
+  | .sha512_256 => ⟨[2, 16, 840, 1, 101, 3, 4, 2, 6]⟩
+
+def allDigests : List Digest := [.sha1, .sha224, .sha256, .sha384, .sha512, .sha512_224, .sha512_256]
+
+/-- A NULL value as a tree. -/
+def nullTlv : Tlv := .prim .universal 5 []
+
+/-- RFC 8017 A.2.1: the default hash, `sha1 HashAlgorithm ::= { algorithm
+id-sha1, parameters SHA1Parameters : NULL }`. -/
+def sha1Default : AlgId := ⟨Digest.sha1.oid, some nullTlv⟩
+
+/-- RFC 8017 A.2.1: the default mask generation function, `mgf1SHA1 ::= {
+algorithm id-mgf1, parameters HashAlgorithm : sha1 }`; the parameters value
+is the AlgorithmIdentifier `sha1` as a tree. -/
+def mgf1Sha1Default : AlgId :=
+  ⟨oidMgf1, some (.cons .universal 16 [.prim .universal 6 Digest.sha1.oid.content, nullTlv])⟩
+
+/-- RFC 8017 A.2.3: RSASSA-PSS-params, every field with its DEFAULT applied
+when absent. -/
+structure PssParams where
+  hashAlgorithm : AlgId
+  maskGenAlgorithm : AlgId
+  saltLength : Int
+  trailerField : Int
+
+/-- One component of a SEQUENCE with `DEFAULT` under the explicit tag
+`[n]` (RFC 8017 Appendix C is `DEFINITIONS EXPLICIT TAGS`, so `[n]` is a
+constructed context-specific encoding wrapping the complete inner encoding).
+Absent: the value is the default. Present: the inner encoding gives the value;
+under DER a value equal to its default MUST be omitted (X.690 11.5), under
+BER it may be present (X.690 8.1, no such rule). -/
+def DefaultComp {α : Type} (r : Rules) (n : Nat) (inner : Tlv → α → Prop) (dflt : α)
+    (part : List Tlv) (v : α) : Prop :=
+  (part = [] ∧ v = dflt) ∨
+  (∃ x, part = [.cons .contextSpecific n [x]] ∧ inner x v ∧ (r = .der → v ≠ dflt))
+
+/-- RFC 8017 A.2.3: `RSASSA-PSS-params ::= SEQUENCE { hashAlgorithm [0]
+HashAlgorithm DEFAULT sha1, maskGenAlgorithm [1] MaskGenAlgorithm DEFAULT
+mgf1SHA1, saltLength [2] INTEGER DEFAULT 20, trailerField [3] TrailerField
+DEFAULT trailerFieldBC }`, with `TrailerField ::= INTEGER {
+trailerFieldBC(1) }`. The saltLength default is the ASN.1 `DEFAULT 20`. -/
+def PssParamsTlv (r : Rules) (t : Tlv) (p : PssParams) : Prop :=
+  ∃ a b c d, t = .cons .universal 16 (a ++ b ++ c ++ d) ∧
+    DefaultComp r 0 AlgIdTlv sha1Default a p.hashAlgorithm ∧
+    DefaultComp r 1 AlgIdTlv mgf1Sha1Default b p.maskGenAlgorithm ∧
+    DefaultComp r 2 UInt 20 c p.saltLength ∧
+    DefaultComp r 3 UInt 1 d p.trailerField
 
 /-- The EC algorithms that carry an ECPrivateKey (RFC 5915 Section 1 a). -/
 inductive EcAlg
@@ -607,6 +708,7 @@ def CurveAlg.publicKeyLength : CurveAlg → Nat
 
 inductive AlgClass
   | rsa
+  | rsaPss
   | ec (a : EcAlg)
   | curve (a : CurveAlg)
   | unknown
@@ -614,6 +716,7 @@ inductive AlgClass
 
 def classify (o : Oid) : AlgClass :=
   if o = oidRsaEncryption then .rsa
+  else if o = oidRsassaPss then .rsaPss
   else if o = oidEcPublicKey then .ec .ecPublicKey
   else if o = oidEcDH then .ec .ecDH
   else if o = oidEcMQV then .ec .ecMQV
@@ -638,7 +741,9 @@ inductive Error
   DER (X.690 8.3, 8.6, 8.7, 8.8, 8.19, 10.2, 11.2, 11.6). -/
   | asn1
   /-- A version number the structure does not define (RFC 5958 Appendix A,
-  RFC 5915 Section 3, RFC 8017 A.1.2). -/
+  RFC 5915 Section 3, RFC 8017 A.1.2). A MUST for ECPrivateKey and
+  RSAPrivateKey, whose Version types have no extension marker; a MAY for
+  OneAsymmetricKey, whose Version is extensible. -/
   | unsupportedVersion
   /-- OneAsymmetricKey version v1 with publicKey present (RFC 5958
   Section 2). -/
@@ -646,11 +751,18 @@ inductive Error
   /-- RSAPrivateKey: version 0 with otherPrimeInfos, version 1 without, or an
   empty otherPrimeInfos (RFC 8017 A.1.2). -/
   | rsaOtherPrimes
-  /-- Algorithm parameters break the algorithm's rule (RFC 8017 A.1 and A.2.1,
-  RFC 5480 Section 2.1.1, RFC 8410 Section 3, RFC 5915 Section 3). -/
+  /-- Algorithm parameters break the algorithm's rule (RFC 8017 A.1, A.2.1,
+  A.2.3, B.1 and Appendix C, RFC 5480 Section 2.1.1, RFC 8410 Section 3,
+  RFC 5915 Section 3). -/
   | algorithmParameters
   /-- A private-key algorithm outside the scope (MAY reject). -/
   | unsupportedAlgorithm
+  /-- RSASSA-PSS parameters naming a hash function outside
+  OAEP-PSSDigestAlgorithms or a mask generation function other than id-mgf1
+  (RFC 8017 A.2.1 and A.2.3). Both sets end in an extension marker
+  ("Allows for future expansion"), so a receiver may reject or accept; a
+  generator of this version must not produce it. -/
+  | unsupportedDigest
   /-- A named curve outside the scope. -/
   | unsupportedCurve
   /-- ECPrivateKey without parameters (RFC 5915 Section 3). -/
@@ -759,13 +871,68 @@ def RsaPrivateKey.MathValid (k : RsaPrivateKey) : Prop :=
 
 /-! ### AlgorithmIdentifier of a private key -/
 
-/-- MUST rules on privateKeyAlgorithm. -/
-def AlgMust (a : AlgId) : Error → Prop
+/-! ### RSASSA-PSS parameters (RFC 8017 A.2.1, A.2.3, B.1) -/
+
+/-- The listed hash function an AlgorithmIdentifier names, if any. -/
+def digestOf (a : AlgId) : Option Digest := allDigests.find? (fun d => decide (a.algorithm = d.oid))
+
+/-- RFC 8017 B.1: the parameters of id-sha1 ... id-sha512/256 "should
+generally be omitted, but if present, it shall have a value of type NULL",
+and "implementations MUST accept AlgorithmIdentifier values both without
+parameters and with NULL parameters". -/
+def HashParamsOk (a : AlgId) : Prop := a.parameters = none ∨ a.parameters = some nullTlv
+
+/-- The hash function inside id-mgf1 parameters: RFC 8017 A.2.1, "The
+parameters field associated with id-mgf1 SHALL be an algorithm ID with an OID
+in the set OAEP-PSSDigestAlgorithms"; Appendix C, "When id-mgf1 is used in an
+AlgorithmIdentifier, the parameters MUST be present and MUST be a
+HashAlgorithm". -/
+def Mgf1HashOf (m : AlgId) (h : AlgId) : Prop := ∃ p, m.parameters = some p ∧ AlgIdTlv p h
+
+def PssMust (p : PssParams) : Error → Prop
+  | .algorithmParameters =>
+      -- hashAlgorithm: B.1 parameters rule for the listed hashes.
+      (digestOf p.hashAlgorithm ≠ none ∧ ¬ HashParamsOk p.hashAlgorithm) ∨
+      -- maskGenAlgorithm id-mgf1: parameters present and a HashAlgorithm,
+      -- itself under the B.1 parameters rule.
+      (p.maskGenAlgorithm.algorithm = oidMgf1 ∧ ¬ ∃ h, Mgf1HashOf p.maskGenAlgorithm h) ∨
+      (p.maskGenAlgorithm.algorithm = oidMgf1 ∧
+        ∃ h, Mgf1HashOf p.maskGenAlgorithm h ∧ digestOf h ≠ none ∧ ¬ HashParamsOk h) ∨
+      -- saltLength "is the octet length of the salt": a negative value is
+      -- no length.
+      p.saltLength < 0 ∨
+      -- trailerField "SHALL be 1 for this version of the document ... Other
+      -- trailer fields ... are not supported".
+      p.trailerField ≠ 1
+  | _ => False
+
+def PssMay (p : PssParams) : Error → Prop
+  -- hashAlgorithm "SHALL be an algorithm ID with an OID in the set
+  -- OAEP-PSSDigestAlgorithms"; maskGenAlgorithm "SHALL be an algorithm ID
+  -- with an OID in the set PKCS1MGFAlgorithms, which for this version SHALL
+  -- consist of id-mgf1". Both sets are extensible.
+  | .unsupportedDigest =>
+      digestOf p.hashAlgorithm = none ∨
+      p.maskGenAlgorithm.algorithm ≠ oidMgf1 ∨
+      (∃ h, Mgf1HashOf p.maskGenAlgorithm h ∧ digestOf h = none)
+  | _ => False
+
+/-- MUST rules on privateKeyAlgorithm, whose parameters are read under the
+outer rules `r`. -/
+def AlgMust (r : Rules) (a : AlgId) : Error → Prop
   | .algorithmParameters =>
       match classify a.algorithm with
       -- RFC 8017 A.1: the parameters "SHALL have a value of type NULL";
-      -- A.2.1: "the parameters MUST be present and MUST be NULL".
+      -- Appendix C (comment on rsaEncryption): "the parameters MUST be
+      -- present and MUST be NULL".
       | .rsa => ¬ ∃ p, a.parameters = some p ∧ NullTlv p
+      -- RFC 8017 A.2.3: the parameters "SHALL have a value of type
+      -- RSASSA-PSS-params"; Appendix C: "When id-RSASSA-PSS is used in an
+      -- AlgorithmIdentifier, the parameters MUST be present and MUST be
+      -- RSASSA-PSS-params"; then the rules on each field.
+      | .rsaPss =>
+          (¬ ∃ p pp, a.parameters = some p ∧ PssParamsTlv r p pp) ∨
+          (∃ p pp, a.parameters = some p ∧ PssParamsTlv r p pp ∧ PssMust pp .algorithmParameters)
       -- RFC 5480 2.1.1 and 2.1.2: ECParameters "MUST always be present";
       -- only namedCurve; implicitCurve and specifiedCurve "MUST NOT be used".
       | .ec _ => a.parameters = none ∨ ∃ p, a.parameters = some p ∧ ¬ ∃ o, OidTlv p o
@@ -779,8 +946,11 @@ def AlgMust (a : AlgId) : Error → Prop
 
 /-- RFC 5958 Appendix A: PrivateKeyAlgorithms is an open set ("for local
 profiles"); a decoder may reject an algorithm it does not support. -/
-def AlgMay (a : AlgId) : Error → Prop
+def AlgMay (r : Rules) (a : AlgId) : Error → Prop
   | .unsupportedAlgorithm => classify a.algorithm = .unknown
+  | .unsupportedDigest =>
+      classify a.algorithm = .rsaPss ∧
+      ∃ p pp, a.parameters = some p ∧ PssParamsTlv r p pp ∧ PssMay pp .unsupportedDigest
   | _ => False
 
 /-! ### EC public keys (ECPoint, RFC 5480 Section 2.2) -/
@@ -890,9 +1060,12 @@ def RsaKeyMay (k : RsaPrivateKey) : Error → Prop
 
 /-- RFC 8017 A.1: rsaEncryption "identifies RSA public and private keys as
 defined in Appendices A.1.1 and A.1.2", so the publicKey of an rsaEncryption
-OneAsymmetricKey is an RSAPublicKey in a whole number of octets. -/
-def RsaPubOfBits (r : Rules) (bits : List Bool) (pk : RsaPublicKey) : Prop :=
-  bits.length % 8 = 0 ∧ ∃ t, Encodes r t (bitsToBytes bits) ∧ RsaPublicKeyTlv t pk
+OneAsymmetricKey is an RSAPublicKey in a whole number of octets. The same
+holds for id-RSASSA-PSS keys (RFC 8446 Section 4.2.3: "RSASSA-PSS algorithms
+with public key OID RSASSA-PSS"; RFC 8017 Section 3.1 defines one RSA public
+key form). The contents are read as BER (see the header). -/
+def RsaPubOfBits (bits : List Bool) (pk : RsaPublicKey) : Prop :=
+  bits.length % 8 = 0 ∧ ∃ t, Encodes .ber t (bitsToBytes bits) ∧ RsaPublicKeyTlv t pk
 
 /-! ### CurvePrivateKey (RFC 8410 Section 7) -/
 
@@ -918,49 +1091,60 @@ def CurvePublicMay (km : KeyMath) (a : CurveAlg) (priv : Bytes) (bits : List Boo
 
 def oakOuterCurve (k : RawOak) : Option Curve := curveOfParams k.privateKeyAlgorithm.parameters
 
+/-- RFC 5915 Section 4 for an ECPrivateKey inside privateKey: generators
+SHOULD use DER and receivers "SHOULD be prepared to handle BER", so a receiver
+may reject an inner ECPrivateKey that is BER but not DER. -/
+def EcInnerDer (b : Bytes) : Prop := ∃ t ek, Encodes .der t b ∧ EcPrivateKeyTlv .der t ek
+
 def OakMust (r : Rules) (k : RawOak) (e : Error) : Prop :=
-  -- Version ::= INTEGER { v1(0), v2(1) } (v1, ..., v2): only v1 and v2 are
-  -- defined.
-  (e = .unsupportedVersion ∧ k.version ≠ 0 ∧ k.version ≠ 1) ∨
   -- "If publicKey is present, then version is set to v2"; Appendix A: "If any
   -- items tagged as version 2 are used, the version must be v2".
   (e = .versionMismatch ∧ k.version = 0 ∧ k.publicKey ≠ none) ∨
-  AlgMust k.privateKeyAlgorithm e ∨
+  AlgMust r k.privateKeyAlgorithm e ∨
   match classify k.privateKeyAlgorithm.algorithm with
-  | .rsa =>
-      -- privateKey holds an RSAPrivateKey (RFC 5208 Section 5, RFC 5958 Section 2).
-      LayerMust r RsaPrivateKeyTlv RsaKeyMust k.privateKey e ∨
-      (e = .publicKeyFormat ∧ ∃ bits, k.publicKey = some bits ∧ ¬ ∃ pk, RsaPubOfBits r bits pk)
+  | .rsa | .rsaPss =>
+      -- privateKey holds "a BER encoding of a value of type RSAPrivateKey"
+      -- (RFC 5208 Section 5; RFC 8017 A.1 names PKCS #8 as an intended use of
+      -- RSAPrivateKey, the one RSA private key syntax it defines).
+      LayerMust .ber RsaPrivateKeyTlv RsaKeyMust k.privateKey e ∨
+      (e = .publicKeyFormat ∧ ∃ bits, k.publicKey = some bits ∧ ¬ ∃ pk, RsaPubOfBits bits pk)
   | .ec _ =>
       -- privateKey holds an ECPrivateKey (RFC 5915 Section 1 b).
-      LayerMust r (EcPrivateKeyTlv r) (EcKeyMust (.inPkcs8 (oakOuterCurve k))) k.privateKey e ∨
+      LayerMust .ber (EcPrivateKeyTlv .ber) (EcKeyMust (.inPkcs8 (oakOuterCurve k))) k.privateKey e ∨
       (∃ bits, k.publicKey = some bits ∧ EcPublicMust (oakOuterCurve k) bits e)
   | .curve a =>
       -- privateKey holds the octets of a CurvePrivateKey (RFC 8410 Section 7).
-      LayerMust r (OctetStr r .universal 4) (CurveKeyMust a) k.privateKey e ∨
+      LayerMust .ber (OctetStr .ber .universal 4) (CurveKeyMust a) k.privateKey e ∨
       (∃ bits, k.publicKey = some bits ∧ CurvePublicMust a bits e)
   | .unknown => False
 
 def OakMay (km : KeyMath) (r : Rules) (k : RawOak) (e : Error) : Prop :=
-  AlgMay k.privateKeyAlgorithm e ∨
+  AlgMay r k.privateKeyAlgorithm e ∨
+  -- Version ::= INTEGER { v1(0), v2(1) } (v1, ..., v2) (RFC 5958 Appendix A;
+  -- RFC 5208 Appendix A: (v1,...)): only v1 and v2 are defined, but the
+  -- constraint is extensible, so a receiver may accept another version or
+  -- reject it.
+  (e = .unsupportedVersion ∧ k.version ≠ 0 ∧ k.version ≠ 1) ∨
   -- Components beyond publicKey belong to a later version; X.680 extension
   -- handling lets a receiver skip them, and nothing here requires it to.
   (e = .unknownExtension ∧ k.extensions ≠ []) ∨
   match classify k.privateKeyAlgorithm.algorithm with
-  | .rsa =>
-      LayerMay r RsaPrivateKeyTlv RsaKeyMay k.privateKey e ∨
+  | .rsa | .rsaPss =>
+      LayerMay .ber RsaPrivateKeyTlv RsaKeyMay k.privateKey e ∨
       -- RFC 5958 Section 2: RSA public keys are included in RSAPrivateKey; a
       -- separate publicKey that differs from (n, e) does not belong to the key.
-      (e = .inconsistentKeyPair ∧ ∃ bits pk t rk, k.publicKey = some bits ∧ RsaPubOfBits r bits pk ∧
-        Encodes r t k.privateKey ∧ RsaPrivateKeyTlv t rk ∧
+      (e = .inconsistentKeyPair ∧ ∃ bits pk t rk, k.publicKey = some bits ∧ RsaPubOfBits bits pk ∧
+        Encodes .ber t k.privateKey ∧ RsaPrivateKeyTlv t rk ∧
         (pk.modulus ≠ rk.modulus ∨ pk.publicExponent ≠ rk.publicExponent))
   | .ec _ =>
-      LayerMay r (EcPrivateKeyTlv r) (EcKeyMay km (.inPkcs8 (oakOuterCurve k))) k.privateKey e ∨
-      (∃ bits t ek, k.publicKey = some bits ∧ Encodes r t k.privateKey ∧ EcPrivateKeyTlv r t ek ∧
+      LayerMay .ber (EcPrivateKeyTlv .ber) (EcKeyMay km (.inPkcs8 (oakOuterCurve k))) k.privateKey e ∨
+      ((e = .tlv ∨ e = .asn1) ∧ (∃ t ek, Encodes .ber t k.privateKey ∧ EcPrivateKeyTlv .ber t ek) ∧
+        ¬ EcInnerDer k.privateKey) ∨
+      (∃ bits t ek, k.publicKey = some bits ∧ Encodes .ber t k.privateKey ∧ EcPrivateKeyTlv .ber t ek ∧
         EcPublicMay km (oakOuterCurve k) ek.privateKey bits e)
   | .curve a =>
-      ∃ bits t key, k.publicKey = some bits ∧ Encodes r t k.privateKey ∧
-        OctetStr r .universal 4 t key ∧ CurvePublicMay km a key bits e
+      ∃ bits t key, k.publicKey = some bits ∧ Encodes .ber t k.privateKey ∧
+        OctetStr .ber .universal 4 t key ∧ CurvePublicMay km a key bits e
   | .unknown => False
 
 /-! ## 8. Meanings -/
@@ -970,6 +1154,10 @@ inductive KeyMaterial
   /-- rsaEncryption: the RSAPrivateKey, and the publicKey field read as an
   RSAPublicKey when present. -/
   | rsa (key : RsaPrivateKey) (publicKey : Option RsaPublicKey)
+  /-- id-RSASSA-PSS: the RSASSA-PSS parameters (defaults applied), the
+  RSAPrivateKey, and the publicKey field read as an RSAPublicKey when
+  present. -/
+  | rsaPss (params : PssParams) (key : RsaPrivateKey) (publicKey : Option RsaPublicKey)
   /-- An EC algorithm on curve `curve` (from privateKeyAlgorithm), with the
   ECPrivateKey. -/
   | ec (alg : EcAlg) (curve : Curve) (key : EcPrivateKey)
@@ -979,20 +1167,29 @@ inductive KeyMaterial
   /-- An algorithm outside the scope, accepted as opaque octets. -/
   | other
 
+/-- The publicKey field read as an RSAPublicKey. -/
+def RsaPubField (k : RawOak) (pub : Option RsaPublicKey) : Prop :=
+  match k.publicKey, pub with
+  | none, none => True
+  | some bits, some pk => RsaPubOfBits bits pk
+  | _, _ => False
+
+/-- The key material of `k`. The privateKeyAlgorithm parameters follow the
+outer rules `r`; the inner encodings are read as BER (see the header). -/
 def MaterialOf (r : Rules) (k : RawOak) : KeyMaterial → Prop
   | .rsa key pub =>
       classify k.privateKeyAlgorithm.algorithm = .rsa ∧
-      (∃ t, Encodes r t k.privateKey ∧ RsaPrivateKeyTlv t key) ∧
-      (match k.publicKey, pub with
-        | none, none => True
-        | some bits, some pk => RsaPubOfBits r bits pk
-        | _, _ => False)
+      (∃ t, Encodes .ber t k.privateKey ∧ RsaPrivateKeyTlv t key) ∧ RsaPubField k pub
+  | .rsaPss params key pub =>
+      classify k.privateKeyAlgorithm.algorithm = .rsaPss ∧
+      (∃ p, k.privateKeyAlgorithm.parameters = some p ∧ PssParamsTlv r p params) ∧
+      (∃ t, Encodes .ber t k.privateKey ∧ RsaPrivateKeyTlv t key) ∧ RsaPubField k pub
   | .ec alg c key =>
       classify k.privateKeyAlgorithm.algorithm = .ec alg ∧ oakOuterCurve k = some c ∧
-      ∃ t, Encodes r t k.privateKey ∧ EcPrivateKeyTlv r t key
+      ∃ t, Encodes .ber t k.privateKey ∧ EcPrivateKeyTlv .ber t key
   | .curve a priv pub =>
       classify k.privateKeyAlgorithm.algorithm = .curve a ∧
-      (∃ t, Encodes r t k.privateKey ∧ OctetStr r .universal 4 t priv) ∧
+      (∃ t, Encodes .ber t k.privateKey ∧ OctetStr .ber .universal 4 t priv) ∧
       pub = k.publicKey.map bitsToBytes
   | .other => classify k.privateKeyAlgorithm.algorithm = .unknown
 
@@ -1048,14 +1245,20 @@ structure Format.Decoder {V : Type} (F : Format V) (r : Rules) (dec : Bytes → 
   complete : ∀ b v, F.Valid r b v → ∃ v', dec b = .ok v' ∧ F.equiv v' v
 
 /-- MAY rejections a generator is free to trigger: an algorithm outside the
-scope and the compressed point form (RFC 5480 2.2 allows it). All others
-mark output the RFCs forbid: a missing ECPrivateKey parameters field (RFC 5915
+scope, the compressed point form (RFC 5480 2.2 allows it), and an inner
+ECPrivateKey in BER that is not DER (RFC 5915 Section 4 makes DER a SHOULD;
+`.tlv` and `.asn1` are MAY codes only through that rule). All others mark
+output the RFCs forbid: a missing ECPrivateKey parameters field (RFC 5915
 Section 3, MUST include), an invalid key or mismatched public key (the
 fields' meanings, RFC 8017 A.1.2, RFC 5915 Section 3, RFC 5958 Section 2),
-undefined components. -/
+a version this document does not define, undefined components, and an
+RSASSA-PSS hash or mask generation function outside the sets this version
+of RFC 8017 lists (A.2.1, A.2.3: "SHALL be"). -/
 def generatorMayTrigger : Error → Prop
   | .unsupportedAlgorithm => True
   | .unsupportedPointFormat => True
+  | .tlv => True
+  | .asn1 => True
   | _ => False
 
 /-- A generator writing value `v` as `b` under rules `r` conforms: `b`
@@ -1135,7 +1338,9 @@ def rsaPublicKey : Format RsaPublicKey where
 /-! ### Generator rules beyond validity -/
 
 /-- RFC 5958 Section 7.1: "The PKCS #8 object inside this media type MUST be
-DER-encoded PrivateKeyInfo." -/
+DER-encoded PrivateKeyInfo." The DER covers the PrivateKeyInfo encoding, not
+the octets inside its privateKey and publicKey strings (RFC 5208 Section 5:
+the RSA contents "are a BER encoding"). -/
 def Pkcs8MediaType (km : KeyMath) (v : OneAsymmetricKey) (b : Bytes) : Prop :=
   (oneAsymmetricKey km).Generated .der v b
 
@@ -1143,11 +1348,12 @@ def Pkcs8MediaType (km : KeyMath) (v : OneAsymmetricKey) (b : Bytes) : Prop :=
 Section 2); version v1 when publicKey is absent (Section 2, "version is set
 to v1"; Appendix A, "else the version should be v1"); and for an EC key, the
 ECPrivateKey publicKey field (RFC 5915 Section 3, "SHOULD always include")
-and DER for the ECPrivateKey (Section 4), which `Rules.der` covers since the
-inner encoding uses the same rules. -/
+and DER for the inner ECPrivateKey (RFC 5915 Section 4, "generators SHOULD
+use Distinguished Encoding Rules (DER)"). -/
 def OakRecommended (r : Rules) (v : OneAsymmetricKey) : Prop :=
   r = .der ∧ (v.raw.publicKey = none → v.raw.version = 0) ∧
-  ∀ alg c key, v.material = .ec alg c key → key.publicKey ≠ none
+  ∀ alg c key, v.material = .ec alg c key →
+    key.publicKey ≠ none ∧ ∃ t, Encodes .der t v.raw.privateKey ∧ EcPrivateKeyTlv .der t key
 
 /-- RFC 5915 Sections 3 and 4 for a stand-alone ECPrivateKey. -/
 def EcRecommended (r : Rules) (v : EcKeyValue) : Prop :=
@@ -1157,5 +1363,29 @@ def EcRecommended (r : Rules) (v : EcKeyValue) : Prop :=
 def PackageRecommended (r : Rules) : Prop := r = .der
 
 def EncryptedRecommended (r : Rules) : Prop := r = .der
+
+/-! ### Receivers -/
+
+/-- RFC 5958 Section 2: "receivers MUST support BER [X.690], which also
+includes DER". A conforming receiver of OneAsymmetricKey / PrivateKeyInfo is
+a BER decoder. -/
+def OakReceiver (km : KeyMath) (dec : Bytes → Except Error OneAsymmetricKey) : Prop :=
+  (oneAsymmetricKey km).Decoder .ber dec
+
+/-- RFC 5958 Section 2, the same rule for AsymmetricKeyPackage. -/
+def PackageReceiver (km : KeyMath) (dec : Bytes → Except Error (List OneAsymmetricKey)) : Prop :=
+  (asymmetricKeyPackage km).Decoder .ber dec
+
+/-- RFC 5958 Section 3 step 1: "receivers MUST support BER [X.690], which also
+includes DER"; the outer EncryptedPrivateKeyInfo is read under the same
+rule. -/
+def EpkiReceiver (dec : Bytes → Except Error EncryptedPrivateKeyInfo) : Prop :=
+  encryptedPrivateKeyInfo.Decoder .ber dec
+
+/-- RFC 5915 Section 4: receivers "SHOULD be prepared to handle Basic Encoding
+Rules (BER) [X.690] and DER". BER handling is a SHOULD, so a stand-alone
+ECPrivateKey decoder conforms under either rule set. -/
+def EcKeyReceiver (km : KeyMath) (dec : Bytes → Except Error EcKeyValue) : Prop :=
+  ∃ r, (ecPrivateKey km).Decoder r dec
 
 end Keys
