@@ -19,7 +19,7 @@ theorem words_spec : ∀ l : Bytes, (words16 l).sum = UdpSpec.words (l.map octet
   | [] => rfl
   | [a] => by simp [words16, UdpSpec.words, octet, Nat.mul_comm]
   | a :: b :: xs => by
-    simp only [words16, List.sum_cons, List.map_cons, UdpSpec.words, UdpSpec.word, octet]
+    simp only [words16, List.sum_cons, List.map_cons, UdpSpec.words, UdpSpec.word_val, octet]
     rw [words_spec xs]
     omega
 
