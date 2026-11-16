@@ -92,11 +92,9 @@ every ICMP and ICMPv6 message type defined in RFC 792 and RFC 4443.
   Routing header" (2.7, 2.5.2) have no field to apply to: RFC 8200 4.4 gives
   the Routing header only "type-specific data", and where addresses sit in it is
   defined by each routing type's own RFC.
-* Hop-by-Hop and Destination options other than Pad1 and PadN (Router Alert
-  RFC 2711, Jumbo Payload RFC 2675, and others): defined outside this list. A
-  node may recognize more options through `Ipv6Config.recognizesOption`; their
-  contents are carried as `Ipv6Option.other`. Jumbograms are therefore not
-  supported: a Jumbo Payload option is an unrecognized option with action 11.
+* Options beyond padding, Router Alert and Jumbo Payload need their defining
+  protocol's semantics. Router Alert (RFC 2113, RFC 2711) and Jumbo Payload
+  (RFC 2675) are covered below; recognition callbacks cannot bypass their rules.
 * Neighbor Discovery and MLD messages (ICMPv6 types 130-137, 143) and IGMP:
   separate protocols (RFC 4861, RFC 3810, RFC 3376). Their ICMPv6 types are
   passed to those specs through the `recognizesType` input of `Icmp6AllowedAction`.
@@ -381,6 +379,8 @@ inductive Ipv4Option where
   /-- Type 136, length 4. Obsolete: "it SHOULD NOT be sent, and it MUST be
   silently ignored if received" (RFC 1122 3.2.1.8(b)). -/
   | streamId (id : BitVec 16)
+  /-- RFC 2113 section 2.1: type 148, copied, length four, network-order value. -/
+  | routerAlert (value : BitVec 16)
   /-- Type 68: pointer, overflow (4 bits), flag (4 bits) and the timestamp data
   area (length - 4 octets) as it stands. -/
   | timestamp (pointer : Nat) (overflow : BitVec 4) (flag : Nat) (area : Bytes)
@@ -403,6 +403,7 @@ def Ipv4Option.type : Ipv4Option → Nat
   | .strictSourceRoute .. => 137
   | .recordRoute .. => 7
   | .streamId _ => 136
+  | .routerAlert _ => 148
   | .timestamp .. => 68
   | .other t _ => t
 
@@ -460,6 +461,7 @@ def ipv4OptionErrors (pos : Nat) : RawOption → List Ipv4Error
         (if ptr < 4 then [.optionBadPointer (pos + 2)] else []) ++
         (if ptr ≥ 4 ∧ ptr ≤ len ∧ ptr % 4 ≠ 0 then [.optionBadPointer (pos + 2)] else []) ++
         (if ptr ≥ 4 ∧ ptr ≤ len ∧ ptr + 3 > len then [.optionNoRoom (pos + 2)] else [])
+    else if t = 148 ∧ len ≠ 4 then [.optionBadLength (pos + 1)]
     else []
 
 /-- The decoded value of one framed option, when it breaks no rule. -/
@@ -471,6 +473,7 @@ def decodeIpv4Option : RawOption → Ipv4Option
       .security (BitVec.ofNat 16 (be16 d 0)) (BitVec.ofNat 16 (be16 d 2))
         (BitVec.ofNat 16 (be16 d 4)) (BitVec.ofNat 24 (beNat d 6 3))
     else if t = 136 ∧ len = 4 then .streamId (BitVec.ofNat 16 (be16 d 0))
+    else if t = 148 then .routerAlert (BitVec.ofNat 16 (be16 d 0))
     else if t = 68 then
       .timestamp (byteAt d 0) (BitVec.ofNat 4 (byteAt d 1 / 16)) (byteAt d 1 % 16) (d.drop 2)
     else if t = 131 then .looseSourceRoute (byteAt d 0) (addrList (d.drop 1))
@@ -798,6 +801,13 @@ END-OF-LIST) received in datagrams MUST be passed to the transport layer (or to
 ICMP processing when the datagram is an ICMP message)" (RFC 1122 3.2.1.8). -/
 def ipv4OptionsPassedUp (d : Ipv4Datagram) : List Ipv4Option :=
   d.header.options.filter (fun o => o.type ≠ 0 ∧ o.type ≠ 1)
+
+/-- RFC 2113 section 2.2: hosts ignore Router Alert; supporting transit
+routers inspect value zero. Unknown values are silently ignored. The copied
+bit is part of type 148, so the existing fragment-copy rule includes it. -/
+def Ipv4RouterAlertAction (isHost recognizesOption : Bool) (value : BitVec 16)
+    (inspect : Bool) : Prop :=
+  inspect = (isHost = false && recognizesOption && value.toNat == 0)
 
 /-! ## IPv4 forwarding: TTL (RFC 791 3.1 and 3.2 Time to Live) -/
 
@@ -2028,7 +2038,7 @@ def espMeaning (b : Bytes) : Option EspPacket :=
   else none
 
 def EspEncodes (p : EspPacket) (b : Bytes) : Prop :=
-  espMeaning b = some p ∧ p.spi.toNat ≥ 256 ∧
+  espMeaning b = some p ∧ p.spi.toNat ≥ 256 ∧ p.sealed.length ≥ 2 ∧
   b = natBytes 4 p.spi.toNat ++ natBytes 4 p.sequence.toNat ++ p.sealed
 
 structure EspPlaintext where
@@ -2048,12 +2058,14 @@ def espPlaintextMeaning (b : Bytes) : Option EspPlaintext :=
   else none
 
 /-- The encryption transform specifies any algorithm-specific padding. Without
-such a convention RFC 4303 section 2.4 requires 1,2,...,Pad Length. Alignment
-includes the explicit IV and excludes SPI/Sequence (section 2.4). -/
-def EspPlaintextEncodes (ivLength blockSize : Nat) (defaultPadding : Bool)
+such a convention RFC 4303 section 2.4 requires 1,2,...,Pad Length. Block
+alignment excludes IV; ICV alignment includes it (section 2.4). The next-layer
+header is aligned to four/eight octets for IPv4/IPv6 (section 2.3). -/
+def EspPlaintextEncodes (ipv6 : Bool) (ivLength blockSize : Nat) (defaultPadding : Bool)
     (p : EspPlaintext) (b : Bytes) : Prop :=
   espPlaintextMeaning b = some p ∧ p.padding.length ≤ 255 ∧ blockSize > 0 ∧
-  (ivLength + b.length) % blockSize = 0 ∧ (ivLength + b.length) % 4 = 0 ∧
+  b.length % blockSize = 0 ∧ (ivLength + b.length) % 4 = 0 ∧
+  (8 + ivLength) % (if ipv6 then 8 else 4) = 0 ∧
   (defaultPadding = true →
     p.padding = (List.range p.padding.length).map (fun i => UInt8.ofNat (i + 1))) ∧
   b = p.payload ++ p.padding ++ [UInt8.ofNat p.padding.length, UInt8.ofNat p.nextHeader.toNat]
@@ -2086,6 +2098,34 @@ def v6NextHeader (b : Bytes) : Nat := byteAt b 6
 def v6HopLimit (b : Bytes) : Nat := byteAt b 7
 def v6Src (b : Bytes) : Nat := beNat b 8 16
 def v6Dst (b : Bytes) : Nat := beNat b 24 16
+
+/-- Locate the first Jumbo Payload field inside a bounded Hop-by-Hop options
+area. The ordinary option walk still checks errors and actions in wire order.
+This preliminary lookup supplies the packet bound when the base length is zero
+(RFC 2675 sections 2-3), without treating link padding as IP payload. -/
+def findJumboPayload (pos : Nat) : Bytes → Option (Nat × Nat)
+  | [] => none
+  | t :: rest =>
+    if t.toNat = 0 then findJumboPayload (pos + 1) rest
+    else match rest with
+      | [] => none
+      | len :: data =>
+        if len.toNat > data.length then none
+        else if t.toNat = 194 then some (pos, be32 data 0)
+        else findJumboPayload (pos + 2 + len.toNat) (data.drop len.toNat)
+termination_by l => l.length
+decreasing_by
+  all_goals simp_wf
+  all_goals (try simp [List.length_drop])
+  all_goals omega
+
+def v6JumboField (b : Bytes) : Option (Nat × Nat) :=
+  if v6NextHeader b = 0 ∧ b.length ≥ 48 + 8 * byteAt b 41 then
+    findJumboPayload 42 (slice b 42 (6 + 8 * byteAt b 41))
+  else none
+
+def v6PacketPayloadLength (b : Bytes) : Nat :=
+  if v6PayloadLength b = 0 then ((v6JumboField b).map Prod.snd).getD 0 else v6PayloadLength b
 
 /-- Multicast addresses: high-order octet 0xFF (RFC 4291 section 2.7, which RFC
 8200 section 3 cites for addresses). -/
@@ -2173,11 +2213,17 @@ inductive Ipv6Error where
   /-- AH/ESP cannot supply their mandatory fixed fields or AH length/alignment.
   Security failures are discarded, not passed to an ordinary upper protocol. -/
   | ipsecMalformed (ptr : Nat)
+  /-- Sender alignment or Router Alert placement violation. -/
+  | optionFormat (ptr : Nat)
+  /-- RFC 2675 section 3: missing/invalid Jumbo field, nonzero base Payload
+  Length with Jumbo, or any Fragment header with Jumbo Payload. -/
+  | jumboMalformed (ptr : Nat)
   deriving DecidableEq, Repr
 
 def Ipv6Error.mandatory : Ipv6Error → Bool
   | .padNonzero _ => false
   | .firstFragmentIncomplete => false
+  | .optionFormat _ => false
   | _ => true
 
 def Ipv6Error.report : Ipv6Error → ErrorReport
@@ -2191,6 +2237,8 @@ def Ipv6Error.report : Ipv6Error → ErrorReport
   | .fragmentMisaligned => .parameterProblem 0 4
   | .fragmentTooLong p => .parameterProblem 0 p
   | .firstFragmentIncomplete => .parameterProblem 3 0
+  | .optionFormat p => .parameterProblem 0 p
+  | .jumboMalformed p => .parameterProblem 0 p
   | _ => .silent
 
 /-- Allowed reports. The option action bits make the ICMPv6 message part of the
@@ -2208,18 +2256,51 @@ def Ipv6Error.AllowedReport (dstMulticast : Bool) (e : Ipv6Error) (r : ErrorRepo
   | .optionUnrecognized _ 3 => if dstMulticast then r = .silent else r = e.report
   | .optionUnrecognized _ _ => r = .silent
   | .routingUnrecognized _ => r = e.report
+  | .jumboMalformed _ => if dstMulticast then r = .silent else r = e.report
   | _ => r = .silent ∨ r = e.report
 
 /-! ## IPv6 options (RFC 8200 4.2) -/
 
+/-!
+| Requirement | Definition | Source |
+| --- | --- | --- |
+| Router Alert lengths, copied flag, alignment | `decodeIpv4Option`, `walkOptions` | RFC 2113 section 2.1; RFC 2711 section 2.1 |
+| At most one IPv6 Router Alert per Hop-by-Hop header | `Ipv6Encodes` | RFC 2711 section 2.1 |
+| Hosts/final recipients and unknown values ignore Router Alert | `Ipv4RouterAlertAction`, `Ipv6RouterAlertAction` | RFC 2113 section 2.2; RFC 2711 section 2.2 |
+| Jumbo type, length, alignment, zero base length | `walkOptions` | RFC 2675 sections 2-3 |
+| Zero base length requires Jumbo in Hop-by-Hop | `ipv6Walk` | RFC 2675 section 3 |
+| Jumbo payload length governs actual packet bounds | `v6PacketPayloadLength` | RFC 2675 section 3 |
+| Jumbo and Fragment cannot coexist | `walkChain`, `Ipv6Split` | RFC 2675 section 3 |
+| Jumbo errors report exact pointers, except multicast | `Ipv6Error.AllowedReport` | RFC 2675 section 3 |
+| UDP zero length and actual checksum length | `ipv6ReceivedPseudoHeader`, `Ipv6UdpDefaultSendChecksum` | RFC 2675 section 4 |
+| TCP MSS and urgent-pointer adaptations | `JumboTcpMssSent`, `JumboTcpMssReceived`, `JumboTcpUrgentSend`, `jumboTcpUrgentReceived` | RFC 2675 section 5 |
+-/
+
+/-- RFC 2711 section 2.2: the final recipient ignores Router Alert, as does a
+transit router that does not recognize its value. The interested protocol owns
+the subsequent inspection; its definition mandates Router Alert origination
+(section 3). Router rate policy permitted by section 4 is engine state. -/
+def Ipv6RouterAlertAction (finalDestination recognizesValue : Bool) (inspect : Bool) : Prop :=
+  inspect = (!finalDestination && recognizesValue)
+
+/-- RFC 2711 section 3: every RSVP packet (IP protocol 46) carries Router
+Alert value one in Hop-by-Hop Options. Other using protocols specify their own
+value and inclusion requirements; unknown values remain receivable. -/
 inductive Ipv6Option where
   /-- Type 0, one octet, no length or data. -/
   | pad1
   /-- Type 1; Opt Data Len = data length (N - 2 for N octets of padding). -/
   | padN (data : Bytes)
+  /-- RFC 2711 section 2.1: type 5, length two, network-order value. -/
+  | routerAlert (value : BitVec 16)
+  /-- RFC 2675 section 2: type 194, length four, payload length above 65535. -/
+  | jumboPayload (length : BitVec 32)
   /-- Any other type the node recognizes or skips (action 00), with its data. -/
   | other (type : Nat) (data : Bytes)
   deriving DecidableEq, Repr
+
+def Ipv6RouterAlertRequired (protocol : Nat) (options : List Ipv6Option) : Prop :=
+  protocol = 46 → Ipv6Option.routerAlert (BitVec.ofNat 16 1) ∈ options
 
 /-- The action an unrecognized option type demands: its two high-order bits. -/
 def optionAction (type : Nat) : Nat := type / 64
@@ -2239,11 +2320,12 @@ structure OptionsWalk where
 
 /-- Process the options area `l` whose first octet is at packet offset `pos`,
 "strictly in the order they appear". -/
-def walkOptions (cfg : Ipv6Config) (pos : Nat) : Bytes → OptionsWalk
+def walkOptions (cfg : Ipv6Config) (hopByHop : Bool) (headerStart basePayloadLength pos : Nat) :
+    Bytes → OptionsWalk
   | [] => { options := [], soft := [], stop := none }
   | t :: rest =>
     if t.toNat = 0 then
-      let r := walkOptions cfg (pos + 1) rest
+      let r := walkOptions cfg hopByHop headerStart basePayloadLength (pos + 1) rest
       { r with options := .pad1 :: r.options }
     else
       match rest with
@@ -2253,11 +2335,30 @@ def walkOptions (cfg : Ipv6Config) (pos : Nat) : Bytes → OptionsWalk
           { options := [], soft := [], stop := some (.optionOverrun (pos + 1)) }
         else
           let d := data.take len.toNat
-          let r := walkOptions cfg (pos + 2 + len.toNat) (data.drop len.toNat)
+          let r := walkOptions cfg hopByHop headerStart basePayloadLength
+            (pos + 2 + len.toNat) (data.drop len.toNat)
           if t.toNat = 1 then
             let bad := (List.range d.length).filter (fun k => byteAt d k ≠ 0)
             { r with options := .padN d :: r.options,
                      soft := bad.map (fun k => Ipv6Error.padNonzero (pos + 2 + k)) ++ r.soft }
+          else if t.toNat = 5 ∧ hopByHop then
+            if len.toNat ≠ 2 then
+              { options := [], soft := [], stop := some (.optionOverrun (pos + 1)) }
+            else { r with
+              options := .routerAlert (BitVec.ofNat 16 (be16 d 0)) :: r.options
+              soft := (if (pos - headerStart) % 2 ≠ 0 then [.optionFormat pos] else []) ++ r.soft }
+          else if t.toNat = 194 then
+            if ¬ hopByHop then
+              { options := [], soft := [], stop := some (.optionUnrecognized pos 3) }
+            else if len.toNat ≠ 4 then
+              { options := [], soft := [], stop := some (.optionOverrun (pos + 1)) }
+            else if basePayloadLength ≠ 0 then
+              { options := [], soft := [], stop := some (.jumboMalformed pos) }
+            else if be32 d 0 ≤ 65535 then
+              { options := [], soft := [], stop := some (.jumboMalformed (pos + 2)) }
+            else { r with
+              options := .jumboPayload (BitVec.ofNat 32 (be32 d 0)) :: r.options
+              soft := (if (pos - headerStart) % 4 ≠ 2 then [.optionFormat pos] else []) ++ r.soft }
           else if cfg.recognizesOption t.toNat ∨ optionAction t.toNat = 0 then
             { r with options := .other t.toNat d :: r.options }
           else
@@ -2389,6 +2490,22 @@ decreasing_by
 def chainComplete (cfg : Ipv6Config) (nh : Nat) (l : Bytes) : Bool :=
   (chainHeaderSize cfg nh l).isSome
 
+/-- Sender check of the visible extension chain, including plaintext AH's
+successor. ESP contents require the SA provider before they can be examined. -/
+def chainHasFragment (nh : Nat) (l : Bytes) : Bool :=
+  if nh = nhFragment then true
+  else if nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhAuth then
+    if l.length < 2 then false
+    else if _h : extSize nh (byteAt l 1) ≤ l.length then
+      chainHasFragment (byteAt l 0) (l.drop (extSize nh (byteAt l 1)))
+    else false
+  else false
+termination_by l.length
+decreasing_by
+  have := extSize_pos nh (byteAt l 1)
+  simp [List.length_drop]
+  omega
+
 /-- Process the header chain. `l` is the rest of the payload, starting at packet
 offset `pos`; `nh` is the Next Header value found at packet offset `nhPos`;
 `fromIpv6Header` says that field is the IPv6 header's own; `pl` is the Payload
@@ -2400,7 +2517,7 @@ headers in any order and occurring any number of times in the same packet,
 except for the Hop-by-Hop Options header, which is restricted to appear
 immediately after an IPv6 header only" (4.1). -/
 def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : Bool) (pos : Nat)
-    (l : Bytes) : ChainWalk :=
+    (l : Bytes) (basePayloadLength : Nat := 0) : ChainWalk :=
   if nh = nhNoNext then { exts := [], soft := [], result := .ok (.noNext pos) }
   else if nh = nhHopByHop ∧ ¬ fromIpv6Header then
     { exts := [], soft := [], result := .error [.hopByHopMisplaced nhPos] }
@@ -2410,7 +2527,7 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
       let n := byteAt l 0
       let size := 8 + 8 * byteAt l 1
       let content := slice l 2 (size - 2)
-      let next := walkChain cfg pl n pos false (pos + size) (l.drop size)
+      let next := walkChain cfg pl n pos false (pos + size) (l.drop size) basePayloadLength
       if nh = nhRouting then
         let rtype := byteAt content 0
         let segLeft := byteAt content 1
@@ -2420,7 +2537,7 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
         else
           { next with exts := ⟨pos, .routing rtype segLeft (content.drop 2), n⟩ :: next.exts }
       else
-        let w := walkOptions cfg (pos + 2) content
+        let w := walkOptions cfg (nh = nhHopByHop) pos basePayloadLength (pos + 2) content
         match w.stop with
         | some e => { exts := [], soft := w.soft, result := .error [e] }
         | none =>
@@ -2429,7 +2546,8 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
           { next with exts := ⟨pos, ext, n⟩ :: next.exts, soft := w.soft ++ next.soft }
     else { exts := [], soft := [], result := .error [.extOverrun (pos + 1)] }
   else if nh = nhFragment then
-    if _h : l.length < 8 then { exts := [], soft := [], result := .error [.extOverrun nhPos] }
+    if pl > 65535 then { exts := [], soft := [], result := .error [.jumboMalformed pos] }
+    else if _h : l.length < 8 then { exts := [], soft := [], result := .error [.extOverrun nhPos] }
     else
       let n := byteAt l 0
       let offset := be16 l 2 / 8
@@ -2438,7 +2556,7 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
         ⟨pos, .fragment offset more (BitVec.ofNat 32 (be32 l 4)), n⟩
       if offset = 0 ∧ ¬ more then
         -- atomic fragment: "processed as a fully reassembled packet" (RFC 8200 4.5)
-        let next := walkChain cfg pl n pos false (pos + 8) (l.drop 8)
+        let next := walkChain cfg pl n pos false (pos + 8) (l.drop 8) basePayloadLength
         { next with exts := entry :: next.exts }
       else
         let fragLen := l.length - 8
@@ -2470,18 +2588,26 @@ decreasing_by
 
 /-- The payload of `b`: octets 40 ..< 40 + Payload Length. Octets beyond are not
 part of the packet. -/
-def v6Payload (b : Bytes) : Bytes := slice b 40 (v6PayloadLength b)
+def v6Payload (b : Bytes) : Bytes := slice b 40 (v6PacketPayloadLength b)
 
 def ipv6Walk (cfg : Ipv6Config) (b : Bytes) : ChainWalk :=
-  walkChain cfg (v6PayloadLength b) (v6NextHeader b) 6 true 40 (v6Payload b)
+  if v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6JumboField b = none then
+    if b.length ≥ 48 + 8 * byteAt b 41 then
+      let w := walkOptions cfg true 40 0 42 (slice b 42 (6 + 8 * byteAt b 41))
+      match w.stop with
+      | some e => { exts := [], soft := w.soft, result := .error [e] }
+      | none => { exts := [], soft := w.soft, result := .error [.jumboMalformed 4] }
+    else { exts := [], soft := [], result := .error [.jumboMalformed 4] }
+  else walkChain cfg (v6PacketPayloadLength b) (v6NextHeader b) 6 true 40 (v6Payload b)
+    (v6PayloadLength b)
 
 /-- `Ipv6HasError cfg b e`: packet `b` breaks the rule behind `e`. -/
 def Ipv6HasError (cfg : Ipv6Config) (b : Bytes) (e : Ipv6Error) : Prop :=
   match e with
-  | .truncated => b.length < 40 ∨ b.length < 40 + v6PayloadLength b
+  | .truncated => b.length < 40 ∨ b.length < 40 + v6PacketPayloadLength b
   | .badVersion => b.length ≥ 1 ∧ v6Version b ≠ 6
   | e =>
-    b.length ≥ 40 + v6PayloadLength b ∧ v6Version b = 6 ∧
+    b.length ≥ 40 + v6PacketPayloadLength b ∧ v6Version b = 6 ∧
     (e ∈ (ipv6Walk cfg b).soft ∨
      ∃ es, (ipv6Walk cfg b).result = .error es ∧ e ∈ es)
 
@@ -2519,7 +2645,7 @@ def Ipv6Tail.offset : Ipv6Tail → Nat
   | .fragmentData o => o
 
 def ipv6Meaning (cfg : Ipv6Config) (b : Bytes) : Option Ipv6Packet :=
-  if b.length ≥ 40 ∧ b.length ≥ 40 + v6PayloadLength b ∧ v6Version b = 6 then
+  if b.length ≥ 40 ∧ b.length ≥ 40 + v6PacketPayloadLength b ∧ v6Version b = 6 then
     match (ipv6Walk cfg b).result with
     | .ok tail =>
       some
@@ -2533,7 +2659,7 @@ def ipv6Meaning (cfg : Ipv6Config) (b : Bytes) : Option Ipv6Packet :=
               dst := BitVec.ofNat 128 (v6Dst b) }
           exts := (ipv6Walk cfg b).exts
           tail := tail
-          body := slice b tail.offset (40 + v6PayloadLength b - tail.offset) }
+          body := slice b tail.offset (40 + v6PacketPayloadLength b - tail.offset) }
     | .error _ => none
   else none
 
@@ -2670,7 +2796,19 @@ octets beyond the payload, Pad1/PadN data zero (by validity), reserved Fragment
 fields zero ("Initialized to zero for transmission"), every extension header a
 multiple of 8 octets (by the length encoding), and meaning `p`. -/
 def Ipv6Encodes (cfg : Ipv6Config) (p : Ipv6Packet) (b : Bytes) : Prop :=
-  Ipv6Valid cfg b ∧ b.length = 40 + v6PayloadLength b ∧ ipv6Meaning cfg b = some p ∧
+  Ipv6Valid cfg b ∧ b.length = 40 + v6PacketPayloadLength b ∧ ipv6Meaning cfg b = some p ∧
+  (v6JumboField b ≠ none → chainHasFragment (v6NextHeader b) (v6Payload b) = false) ∧
+  (∀ off, p.tail = .upper 46 off → ∃ e ∈ p.exts, ∃ opts,
+    e.ext = .hopByHop opts ∧ Ipv6RouterAlertRequired 46 opts) ∧
+  (∀ e ∈ p.exts, match e.ext with
+    | .hopByHop opts =>
+      (opts.filter (fun o => match o with | .routerAlert _ => true | _ => false)).length ≤ 1 ∧
+      (opts.filter (fun o => match o with | .jumboPayload _ => true | _ => false)).length ≤ 1
+    | .destination opts => ∀ o ∈ opts, match o with
+      | .other 5 _ => False
+      | .routerAlert _ | .jumboPayload _ => False
+      | _ => True
+    | _ => True) ∧
   (∀ off, p.tail = .ipsec nhAuth off → ∃ a, AhEncodes true a p.body) ∧
   (∀ off, p.tail = .ipsec 50 off → ∃ e, EspEncodes e p.body) ∧
   ∀ e ∈ p.exts, ∀ o m i, e.ext = .fragment o m i →
@@ -2731,6 +2869,7 @@ Fragmentable Part starts after the upper-layer header (`upperLen` octets for the
 packet's upper-layer protocol) or at the octet after a No Next Header. -/
 def Ipv6Split (cfg : Ipv6Config) (upperLen : Nat) (orig : Bytes) (parts : Ipv6Parts) : Prop :=
   ∃ p, Ipv6Encodes cfg p orig ∧
+    v6PacketPayloadLength orig ≤ 65535 ∧
     (∀ e ∈ p.exts, ∀ o m i, e.ext ≠ .fragment o m i) ∧
     (match p.tail with
      | .upper nh o => upperLen = upperHeaderSize cfg nh (orig.drop o) ∧ o + upperLen ≤ orig.length
@@ -2902,7 +3041,7 @@ def Ipv6AtomicProcessing (cfg : Ipv6Config) (b out : Bytes)
       | some h => h.pos
       | none => 6
     out = overwrite (overwrite
-      (b.take e.pos ++ slice b (e.pos + 8) (40 + v6PayloadLength b - e.pos - 8))
+      (b.take e.pos ++ slice b (e.pos + 8) (40 + v6PacketPayloadLength b - e.pos - 8))
       predecessor [UInt8.ofNat e.nextHeader]) 4 (natBytes 2 (v6PayloadLength b - 8)) ∧
     remaining = held
 
@@ -3091,15 +3230,18 @@ give no order, so any of them is allowed, except that a multicast packet with sc
 Hop-by-Hop header (RFC 8200 4). It must not inspect subsequent destination-only
 headers. The same option ordering and actions apply as at a destination. -/
 def ipv6TransitErrors (cfg : Ipv6Config) (inspectHopByHop : Bool) (b : Bytes) : List Ipv6Error :=
-  if b.length < 40 ∨ b.length < 40 + v6PayloadLength b then [.truncated]
+  if b.length < 40 ∨ b.length < 40 + v6PacketPayloadLength b then [.truncated]
   else if v6Version b ≠ 6 then [.badVersion]
   else if inspectHopByHop ∧ v6NextHeader b = nhHopByHop then
-    let l := v6Payload b
-    if l.length < 2 then [.extOverrun 6]
+    let l := if v6PayloadLength b = 0 ∧ v6JumboField b = none then b.drop 40 else v6Payload b
+    if v6PayloadLength b = 0 ∧ v6JumboField b = none ∧ l.length < 8 then [.jumboMalformed 4]
+    else if l.length < 2 then [.extOverrun 6]
     else if 8 + 8 * byteAt l 1 > l.length then [.extOverrun 41]
     else
-      let w := walkOptions cfg 42 (slice l 2 (6 + 8 * byteAt l 1))
-      w.soft ++ w.stop.toList
+      let w := walkOptions cfg true 40 (v6PayloadLength b) 42 (slice l 2 (6 + 8 * byteAt l 1))
+      w.soft ++ w.stop.toList ++
+        (if v6PayloadLength b = 0 ∧ v6JumboField b = none ∧ w.stop = none then
+          [.jumboMalformed 4] else [])
   else []
 
 /-- Forwarding preserves exactly the IP packet, excluding link padding, and
@@ -3117,11 +3259,11 @@ def Ipv6Forward (cfg : Ipv6Config) (inspectHopByHop : Bool)
     (∀ e ∈ errors, e.mandatory = false) ∧
     match o with
     | .timeExceeded => v6HopLimit b ≤ 1 ∧ ¬ scop0
-    | .packetTooBig m => m = link.mtu ∧ 40 + v6PayloadLength b > link.mtu ∧ ¬ scop0
+    | .packetTooBig m => m = link.mtu ∧ 40 + v6PacketPayloadLength b > link.mtu ∧ ¬ scop0
     | .addressUnreachable => Ipv6PointToPointLoop link b ∧ ¬ scop0
     | .forward out =>
-      v6HopLimit b ≥ 2 ∧ 40 + v6PayloadLength b ≤ link.mtu ∧ ¬ Ipv6MustNotForward link b ∧
-      out = overwrite (b.take (40 + v6PayloadLength b)) 7 [UInt8.ofNat (v6HopLimit b - 1)]
+      v6HopLimit b ≥ 2 ∧ 40 + v6PacketPayloadLength b ≤ link.mtu ∧ ¬ Ipv6MustNotForward link b ∧
+      out = overwrite (b.take (40 + v6PacketPayloadLength b)) 7 [UInt8.ofNat (v6HopLimit b - 1)]
     | _ => False
 
 /-! ## The upper-layer pseudo-header (RFC 8200 8.1) -/
@@ -3139,7 +3281,7 @@ to `pseudoHeader6` at the source. -/
 def ipv6ReceivedPseudoHeader (p : Ipv6Packet) : Option Bytes :=
   match p.tail with
   | .upper nh _ =>
-    let len := if nh = 17 then be16 p.body 4 else p.body.length
+    let len := if nh = 17 ∧ be16 p.body 4 ≠ 0 then be16 p.body 4 else p.body.length
     if nh = 17 ∧ (p.body.length < 8 ∨ len < 8 ∨ len > p.body.length) then none
     else some (pseudoHeader6 p.header.src p.header.dst len nh)
   | _ => none
@@ -3150,14 +3292,42 @@ optional tunnel-only zero-checksum mode has additional requirements in RFC 6936
 and is a separate profile, not a Boolean override of this default rule. -/
 def Ipv6UdpDefaultChecksum (p : Ipv6Packet) : Prop :=
   ∃ off ph, p.tail = .upper 17 off ∧ ipv6ReceivedPseudoHeader p = some ph ∧
-    be16 p.body 6 ≠ 0 ∧ ChecksumVerifies (ph ++ p.body.take (be16 p.body 4))
+    be16 p.body 6 ≠ 0 ∧ ChecksumVerifies
+      (ph ++ p.body.take (if be16 p.body 4 = 0 then p.body.length else be16 p.body 4))
 
 /-- Default IPv6 UDP send checksum, including conversion of a computed zero to
 hex FFFF (RFC 8200 8.1). -/
 def Ipv6UdpDefaultSendChecksum (p : Ipv6Packet) : Prop :=
   ∃ off ph, p.tail = .upper 17 off ∧ ipv6ReceivedPseudoHeader p = some ph ∧
-    let sum := internetChecksum (ph ++ overwrite (p.body.take (be16 p.body 4)) 6 [0, 0])
+    be16 p.body 4 = (if p.body.length > 65535 then 0 else p.body.length) ∧
+    let sum := internetChecksum (ph ++ overwrite p.body 6 [0, 0])
     be16 p.body 6 = (if sum = 0 then 65535 else sum)
+
+/-- RFC 2675 section 5.1: advertise 65535 when the directly attached MTU
+minus the ordinary IPv6/TCP headers reaches that value. -/
+def JumboTcpMssSent (interfaceMtu mss : Nat) : Prop :=
+  mss = min 65535 (interfaceMtu - 60)
+
+/-- RFC 2675 section 5.1: received MSS 65535 is infinity; the effective data
+limit then comes from PMTU minus the ordinary sixty header octets. Extensions
+and TCP options consume additional space under RFC 8200 section 8.3. -/
+def JumboTcpMssReceived (advertised pathMtu effective : Nat) : Prop :=
+  effective = if advertised = 65535 then pathMtu - 60 else min advertised (pathMtu - 60)
+
+/-- RFC 2675 section 5.2: 65535 is the end-of-this-segment sentinel. An urgent
+offset that cannot be represented and points inside the data requires a split;
+the first piece ends before that byte and leaves a representable second offset.
+`firstPiece = none` means no split. The wire field here is for the first piece;
+the second piece's ordinary urgent field is `urgentOffset - firstPiece`. -/
+def JumboTcpUrgentSend (urgentOffset dataLength wirePointer : Nat)
+    (firstPiece : Option Nat) : Prop :=
+  if urgentOffset < 65535 then firstPiece = none ∧ wirePointer = urgentOffset
+  else if urgentOffset ≥ dataLength then firstPiece = none ∧ wirePointer = 65535
+  else ∃ first, firstPiece = some first ∧ 0 < first ∧ first ≤ urgentOffset ∧
+    first < dataLength ∧ urgentOffset - first < 65535 ∧ wirePointer = 65535
+
+def jumboTcpUrgentReceived (wirePointer dataLength : Nat) : Nat :=
+  if wirePointer = 65535 then dataLength else wirePointer
 
 /-- Maximum upper-layer data for a chosen packet size accounts for the forty
 octet IPv6 header and all extension and upper-layer headers (RFC 8200 8.3).
@@ -3286,7 +3456,7 @@ the upper-layer header, when that octet is within the payload. -/
 def carriesIcmp6ErrorOrRedirect (a : Ipv6Arrival) : Prop :=
   let b := a.packet
   ∃ off, chainUpperAt (v6NextHeader b) 40 (v6Payload b) = some (nhIcmpv6, off) ∧
-    off < 40 + v6PayloadLength b ∧ off < b.length ∧
+    off < 40 + v6PacketPayloadLength b ∧ off < b.length ∧
     (byteAt b off < 128 ∨ byteAt b off = 137)
 
 /-- RFC 4443 2.4 (e): "An ICMPv6 error message MUST NOT be originated as a result
@@ -3402,7 +3572,7 @@ Problem with the code and pointer of an error the invoking packet really has. Th
 quote is checked by `Icmp6ErrorResponse`. -/
 def Icmp6ErrorFor (cfg : Ipv6Config) (inv : Bytes) (cause : Icmp6Cause) (x : Icmp6Message) : Prop :=
   match cause with
-  | .tooBig mtu => 0 < mtu ∧ mtu < 2 ^ 32 ∧ 40 + v6PayloadLength inv > mtu ∧
+  | .tooBig mtu => 0 < mtu ∧ mtu < 2 ^ 32 ∧ 40 + v6PacketPayloadLength inv > mtu ∧
     ∃ q, x = .packetTooBig (BitVec.ofNat 32 mtu) q
   | .hopLimitExceeded => v6HopLimit inv ≤ 1 ∧ ∃ q, x = .timeExceeded 0 q
   | .reassemblyTimeout =>
@@ -3449,7 +3619,8 @@ def Icmp6ErrorResponse (cfg : Ipv6Config) (n : Ipv6NodeAddresses) (a : Ipv6Arriv
     Icmp6Encodes src dst x p.body ∧
     match x with
     | .destinationUnreachable _ q | .packetTooBig _ q | .timeExceeded _ q
-    | .parameterProblem _ _ q => Icmp6Quote (off - 40) (a.packet.take (40 + v6PayloadLength a.packet)) q
+    | .parameterProblem _ _ q => Icmp6Quote (off - 40)
+        (a.packet.take (40 + v6PacketPayloadLength a.packet)) q
     | _ => False) ∧
   v6Dst out = v6Src a.packet ∧
   Icmp6SourceAddress n (BitVec.ofNat 128 (v6Dst a.packet)) src
@@ -3596,6 +3767,34 @@ def Icmp6NotForCongestion (droppedForCongestion : Bool) (originated : Bool) : Pr
 
 /- The following boundary facts exercise the RFC obligations independently of
 any codec implementation. -/
+
+/-- RFC 2113 section 2.1: Router Alert carries a network-order value and is
+copied into fragments. Reserved values retain their meaning as unknown values. -/
+example : decodeIpv4Option (.tlv 148 4 [255, 255]) = .routerAlert (BitVec.ofNat 16 65535) ∧
+    ipv4OptionCopied 148 = true := by decide
+
+/-- RFC 2675 section 3: recognition cannot admit Jumbo with nonzero base length. -/
+example (cfg : Ipv6Config) :
+    (walkOptions cfg true 40 8 42 [194, 4, 0, 1, 0, 0]).stop = some (.jumboMalformed 42) := by
+  rw [walkOptions]
+  rfl
+
+/-- RFC 2675 section 3: a Jumbo length of 65535 points at the length field. -/
+example (cfg : Ipv6Config) :
+    (walkOptions cfg true 40 0 42 [194, 4, 0, 0, 255, 255]).stop = some (.jumboMalformed 44) := by
+  rw [walkOptions]
+  rfl
+
+/-- RFC 2675 section 3: even an atomic Fragment header is forbidden in Jumbo. -/
+example (cfg : Ipv6Config) :
+    (walkChain cfg 65536 44 6 true 40 [59, 0, 0, 0, 0, 0, 0, 1]).result =
+      .error [.jumboMalformed 40] := by
+  rw [walkChain]
+  rfl
+
+/-- RFC 2675 section 5.2: a large urgent offset inside the segment needs a split. -/
+example : ¬ JumboTcpUrgentSend 70000 80000 65535 none := by
+  simp [JumboTcpUrgentSend]
 
 /-- RFC 4302 section 2.2: an eight-octet AH omits mandatory fixed fields. -/
 example : ahMeaning true [59, 0, 0, 0, 0, 0, 1, 0] = none := by rfl
