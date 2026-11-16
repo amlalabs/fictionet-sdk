@@ -1069,8 +1069,16 @@ where
             | none => need
           go f (line :: acc) need rest'
 
-/-- The distinct stream IDs of the blocked sections. -/
+/-- The distinct stream IDs of the held sections. -/
 def streamIds (l : List BlockedSection) : List Nat := (l.map (·.streamId)).eraseDups
+
+/-- Section 2.2.1: the streams that are blocked at insert count `ic`. A stream
+is blocked while some section the decoder has started reading on it has a
+Required Insert Count above the insert count; a stream whose held sections
+are all covered is unblocked, even before they are resumed, and does not
+count toward SETTINGS_QPACK_BLOCKED_STREAMS (Section 2.1.2). -/
+def blockedStreamIds (l : List BlockedSection) (ic : Nat) : List Nat :=
+  streamIds (l.filter fun b => decide (b.ric > ic))
 
 /-- Decoding the representations of a section whose stream is not blocked,
 with Required Insert Count `ric` and Base `base`. Every representation is
@@ -1094,8 +1102,11 @@ complete payload of the frame that carries it).
    stream becomes unblocked only when the insert count reaches the RIC of
    "all encoded field sections the decoder has started reading from the
    stream" (Section 2.2.1), so a later section never overtakes an earlier
-   one. If blocking makes more blocked streams than the decoder's
-   SETTINGS_QPACK_BLOCKED_STREAMS, it is a connection error of type
+   one. The section is then held. Only streams with a held section whose
+   RIC is above the insert count are blocked (`blockedStreamIds`); a held
+   stream already unblocked by the insert count is not. If this section's
+   RIC is above the insert count and that makes more blocked streams than the
+   decoder's SETTINGS_QPACK_BLOCKED_STREAMS, it is a connection error of type
    QPACK_DECOMPRESSION_FAILED (Section 2.1.2).
 4. Otherwise the representations are decoded by `decodeBody`. -/
 def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid : Nat)
@@ -1118,9 +1129,10 @@ def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid 
             match decodeBase ric (b1.toNat ≥ 0x80) delta with
             | none => .error dfEither
             | some base =>
-              let ids := streamIds st.blocked
-              if ric > st.table.insertCount ∨ sid ∈ ids then
-                let ids := if sid ∈ ids then ids else sid :: ids
+              let ic := st.table.insertCount
+              if ric > ic ∨ sid ∈ streamIds st.blocked then
+                let ids := blockedStreamIds st.blocked ic
+                let ids := if ric > ic ∧ sid ∉ ids then sid :: ids else ids
                 if ids.length > st.blockedStreams then .error dfConnection
                 else .blocked ⟨sid, ric, base, r3⟩
               else decodeBody lim pol st.table ric base r3
@@ -1566,6 +1578,19 @@ example :
 example :
     resumeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 4 =
     none := by decide +kernel
+
+/-- Section 2.1.2 with SETTINGS_QPACK_BLOCKED_STREAMS = 1: stream 4 holds a
+section with Required Insert Count 2 and both inserts have arrived, so stream
+4 is unblocked though not yet resumed. A section on stream 8 that needs a
+third insert blocks stream 8 alone: one blocked stream, which is allowed. -/
+example :
+    decodeSection floorLimits strictPolicy ⟨220, 1, b2Table, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 8
+      [0x04, 0x00, 0x80] = .blocked ⟨8, 3, 3, [0x80]⟩ := by decide +kernel
+/-- With stream 4 still blocked (empty table), the same section on stream 8
+would be a second blocked stream: a connection error. -/
+example :
+    decodeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 8
+      [0x04, 0x00, 0x80] = .error dfConnection := by decide +kernel
 
 /-- Sections 2.2.2.2, 4.4.2: a decoder may cancel only a stream it reset or
 abandoned, and with a non-zero maximum capacity it must. -/

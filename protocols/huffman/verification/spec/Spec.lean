@@ -13,7 +13,8 @@ says about string literals:
 * Section 5.1, Integer Representation: the String Length field is a 5.1
   integer with N = 7, so the integer format, its decoding, and the rule that
   integers over an implementation's limits MUST be rejected are stated here
-  too, for any prefix size N from 1 to 8.
+  too, for any prefix size N from 1 to 8 (`PrefixSize`; every integer
+  definition and contract requires it).
 
 For every part the file gives:
 
@@ -573,8 +574,16 @@ above it belong to the representation that contains the integer (for a string
 literal, the H flag). -/
 def prefixOf (N : Nat) (first : Byte) : Nat := first.toNat % 2 ^ N
 
-/-- `first :: cont` represents the integer `v` with an N-bit prefix
-(1 ≤ N ≤ 8). RFC 7541 Section 5.1:
+/-- A prefix size the RFC defines. RFC 7541 Section 5.1: "The prefix size, N,
+is always between 1 and 8 bits." No other N gives an integer format. -/
+def PrefixSize (N : Nat) : Prop := 1 ≤ N ∧ N ≤ 8
+
+instance (N : Nat) : Decidable (PrefixSize N) := by
+  unfold PrefixSize; infer_instance
+
+/-- `first :: cont` represents the integer `v` with an N-bit prefix. N must be
+a prefix size the RFC defines (`PrefixSize`); for any other N nothing is a
+representation. RFC 7541 Section 5.1:
 
 * if the prefix is less than 2^N - 1, the value is the prefix and there are no
   more octets ("If the integer value is small enough, i.e., strictly less than
@@ -587,6 +596,7 @@ Redundant high-order zero groups (for example `0x80 0x00`) are part of the
 format: the RFC notes "It is also possible for an encoder to send a large number
 of zero values", and only limits them through implementation limits. -/
 def IntRep (N v : Nat) (first : Byte) (cont : List Byte) : Prop :=
+  PrefixSize N ∧
   if prefixOf N first < 2 ^ N - 1 then
     cont = [] ∧ v = prefixOf N first
   else
@@ -647,9 +657,12 @@ def IntErrorApplies (lim : IntLimits) (N : Nat) (bytes : List Byte) : IntError �
 /-- The contract for an integer decoder with prefix size N and limits `lim`. It
 returns the value and the input after the integer. It must accept exactly the
 inputs that start with a representation within the limits, and reject the rest
-with an error that applies. RFC 7541 Section 5.1. -/
+with an error that applies. N must be a prefix size the RFC defines
+(`PrefixSize`), so no decoder meets this contract for any other N. RFC 7541
+Section 5.1. -/
 def IntDecoderCorrect (lim : IntLimits) (N : Nat)
     (dec : List Byte → Except IntError (Nat × List Byte)) : Prop :=
+  PrefixSize N ∧
   ∀ bytes,
     (∀ v rest, dec bytes = .ok (v, rest) ↔
       ∃ first cont, bytes = first :: (cont ++ rest) ∧ IntRep N v first cont ∧
@@ -668,9 +681,10 @@ redundant zero groups. -/
 def IntRepMinimal (N v : Nat) (first : Byte) (cont : List Byte) : Prop :=
   IntRep N v first cont ∧ (∀ b ∈ cont.getLast?, cont.length = 1 ∨ b.toNat ≠ 0)
 
-/-- The contract for an integer encoder. RFC 7541 Section 5.1. -/
+/-- The contract for an integer encoder. N must be a prefix size the RFC
+defines (`PrefixSize`). RFC 7541 Section 5.1. -/
 def IntEncoderCorrect (N : Nat) (enc : Nat → Nat → List Byte) : Prop :=
-  ∀ v high, high < 2 ^ (8 - N) → IntEncodes N v high (enc v high)
+  PrefixSize N ∧ ∀ v high, high < 2 ^ (8 - N) → IntEncodes N v high (enc v high)
 
 /-! ## String literals (RFC 7541 Section 5.2) -/
 
@@ -934,5 +948,9 @@ EOS. -/
 example : decodeHuffman [0x00] = .error .paddingNotEos := by decide +kernel
 /-- `0x07` is `00000 111`: '0' followed by 3 bits of EOS padding. -/
 example : decodeHuffman [0x07] = .ok (ascii "0") := by decide +kernel
+
+/-- Prefix sizes outside 1 to 8 give no representation. -/
+example : ¬ IntRep 0 0 0x00 [] := by decide +kernel
+example : ¬ IntRep 9 1 0x01 [] := by decide +kernel
 
 end Fictionet.Spec.Huffman
