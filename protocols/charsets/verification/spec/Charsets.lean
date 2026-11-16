@@ -5,6 +5,7 @@ import Charsets.Hangul
 import Charsets.NormalizeTest
 import Charsets.Prep
 import Charsets.PrepFacts
+import Charsets.PrepAscii
 
 /-!
 # Character data for the protocol specifications
@@ -28,6 +29,9 @@ each names its sources and their SHA-256.
 | RFC 4518 2.6.1 to 2.6.3 | Insignificant Character Handling | `insignificant` |
 | RFC 4518 2 | failure makes the assertion Undefined | `prepare`, `prepare_eq_none_iff`, `evaluate`, `evaluate_undefined_iff` |
 | RFC 5280 7.1 | caseIgnoreMatch after preparation | `Profile.caseIgnore`, `Match`, `match_equivalence` |
+
+Preparation is not idempotent in general (`prepare_twice_differs`). It is on
+ISO 646 strings (`prepare_ascii_idempotent`).
 
 Inputs these must reject or tell apart, and the examples of RFC 4518, are in
 `Charsets.PrepFacts`.
