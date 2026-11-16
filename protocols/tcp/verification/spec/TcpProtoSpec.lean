@@ -22,7 +22,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
 | 9293 §3.4 | Process RST and URG even with an empty receive window | `InWindowOk`, `SyncedActionOk` |
 | 9293 §3.4.1 | Select ISNs using a clock | `IsnClockOk`, `SendOk` |
-| 9293 §3.4.1 | Keep the ISN function unpredictable externally | `LocalConfig.isnOffset` service; `TcpSpec.IssSource` in the engine |
+| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk` over `LocalConfig.isnKeyed`, required by `ValidTrace`: for every connection F() depends on the secret `isnKey` |
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime | `CloseOk`, `timeWait`, `twAnchor` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
@@ -187,9 +187,10 @@ listening socket without opening one, are judged by `ClosedOk` and
   including RFC 6298 §3's sampling frequency. RTT samples used to update the averaged RTT are observed on each
   arrival and constrained by the RTTM rule (`RttmOk`), independently of RTO.
   An <RST> cannot update TS.Recent or provide an RTT sample (§5.2).
-* MUST-9 (F() of the ISN "MUST NOT be computable from the outside"): a
-  secrecy property of the function, not of any log; `isnOffset` is any
-  function of the connection's addresses and ports.
+* MUST-9 (F() of the ISN "MUST NOT be computable from the outside"):
+  `IsnKeyedOk` requires F() to depend on the secret key `isnKey` for every
+  connection. How hard the key is to recover from observed ISNs is a
+  cryptographic property no log shows.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
   endpoint has no security compartments; the engine's IP interface states
@@ -1496,10 +1497,13 @@ structure LocalConfig where
   /-- Its ISN clock (MUST-8, `IsnClockOk`): the counter value at time `t`
   (ms), taken modulo 2^32. -/
   isnClock : Nat → Nat
-  /-- The ISN offset for a connection, a function of its addresses and ports
-  (local port, remote port), the F() of §3.4.1; any function is allowed,
-  since SHLD-1 is a SHOULD. -/
-  isnOffset : Network → UInt16 → UInt16 → Nat
+  /-- The secret key of the ISN offset (§3.4.1, MUST-9). -/
+  isnKey : Nat
+  /-- The F() of §3.4.1: the ISN offset for a connection under a key, a
+  function of the key, the connection's addresses and its ports (local port,
+  remote port). Any key-dependent function is allowed (`IsnKeyedOk`), since
+  SHLD-1 is a SHOULD. -/
+  isnKeyed : Nat → Network → UInt16 → UInt16 → Nat
   /-- It implements the RFC 5961 RST mitigation (§3.10.7.4 second check). -/
   rfc5961Rst : Bool
   /-- It implements the RFC 5961 SYN mitigation (§3.10.7.4 fourth check). -/
@@ -1509,6 +1513,10 @@ structure LocalConfig where
   /-- MAX.SND.WND hard-coded "to a maximum permissible window value" in place
   of the largest window received (§3.10.7.4 fifth check). -/
   maxSndWndCap : Option Nat
+
+/-- The ISN offset for a connection: F() under the secret key (§3.4.1). -/
+def LocalConfig.isnOffset (cfg : LocalConfig) (net : Network) (srcPort dstPort : UInt16) : Nat :=
+  cfg.isnKeyed cfg.isnKey net srcPort dstPort
 
 /-- The TCP size currently allowed by IP path discovery (RFC 7323 §5.7).
 Validated reductions lower the bound; a subsequently confirmed path limit
@@ -1542,6 +1550,13 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
 wraps": the counter, before it is taken modulo 2^32, increases over every
 interval. -/
 def IsnClockOk (clk : Nat → Nat) : Prop := ∀ t₁ t₂, t₁ < t₂ → clk t₁ < clk t₂
+
+/-- MUST-9: "F() MUST NOT be computable from the outside". An outside
+observer knows the addresses and ports but not the secret key, so for every
+connection the value of F() must depend on the key: no value agrees with
+F() for that connection under every key. -/
+def IsnKeyedOk (f : Nat → Network → UInt16 → UInt16 → Nat) : Prop :=
+  ∀ net srcPort dstPort, ¬∃ value, ∀ key, f key net srcPort dstPort = value
 
 /-! ## Values computed from the log -/
 
@@ -2619,7 +2634,8 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
 
 /-- A correct log: times in order, a timestamp clock that meets RFC 7323
 §4.1 and §5.4 within `tolPpm` when timestamps are actually sent, an ISN
-clock meeting RFC 9293 §3.4.1 when a SYN is sent, the ACK deadline, and
+clock and a key-dependent F() meeting RFC 9293 §3.4.1 when a SYN is sent,
+the ACK deadline, and
 every entry correct after the ones before it. Unused clocks add no rule. -/
 def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
     (tr : List Event) : Prop :=
@@ -2630,7 +2646,7 @@ def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk cfg.clock tolPpm (bytesSent tr) mslMs) ∧
-  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock) ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock ∧ IsnKeyedOk cfg.isnKeyed) ∧
   AckDeadlinesOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net cfg a pe
 
@@ -2830,7 +2846,7 @@ private def exCrossWindowReply : Tx :=
 private def exWireConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
-    isnClock := fun t => t * 250, isnOffset := fun _ _ _ => 750,
+    isnClock := fun t => t * 250, isnKey := 750, isnKeyed := fun key _ _ _ => key,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
 private def exWireSend : Tx :=
@@ -2883,10 +2899,16 @@ private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.se
     · intro t₁ t₂ h ht
       dsimp [exWireConfig, mslMs] at *
       omega
-  have hisn : IsnClockOk exWireConfig.isnClock := by
-    intro t₁ t₂ h
-    dsimp [exWireConfig]
-    omega
+  have hisn : IsnClockOk exWireConfig.isnClock ∧ IsnKeyedOk exWireConfig.isnKeyed := by
+    constructor
+    · intro t₁ t₂ h
+      dsimp [exWireConfig]
+      omega
+    · intro _ _ _ ⟨value, h⟩
+      have h1 := h value
+      have h2 := h (value + 1)
+      dsimp [exWireConfig] at h1 h2
+      omega
   have hencode : Encodes exNet exWireSend.seg exWireSend.bytes := by
     unfold Encodes
     refine ⟨?_, by decide, by decide⟩
@@ -2905,7 +2927,7 @@ private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.se
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
       Event.tx?, Event.rx?, ourSyns, tsOkNow, handshakeSeen, peerSyns,
       tsState, synced, isProbe, peerAckWindow, ectEver, cwrPending,
-      exWireSend, exWireConfig, exWireAgreed, exNet, Network.version,
+      exWireSend, exWireConfig, LocalConfig.isnOffset, exWireAgreed, exNet, Network.version,
       defaultSendMss, maxSegmentLen, fixedHeaderLen, Segment.isSyn,
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,
       Segment.wsValues, Segment.tsValues, Segment.sackValues,
