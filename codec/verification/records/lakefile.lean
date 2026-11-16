@@ -11,7 +11,7 @@ require wirePrelude from "../prelude"
 require codecMeaning from "../meaning"
 require protoLink from "../../../protocols/link/verification"
 require protoSsh from "../../../protocols/ssh/verification"
-require protoModbus from "../../../protocols/modbus/verification"
+require protoTls from "../../../protocols/tls/verification"
 
 package codecRecords where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
