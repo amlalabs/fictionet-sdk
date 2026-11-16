@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoPrefixInt
+public import Library
 public import Driver
 public import Spec
 public import SpecFacts
@@ -11,6 +12,7 @@ public import Refines.Mask
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
+open Library
 open fictionet_proto_prefix_int
 open CodecInputProofs
 open PrefixInt
@@ -131,11 +133,6 @@ theorem added_spec (s : prefix_int.Integer) (d : U64) (k : Nat) (hd : d.val < 12
         · rw [hw] at hc
           rw [hc.2.1, hjv']
 
-
-theorem sat_add_val (a b : Usize) :
-    (core.num.Usize.saturating_add a b).val = min Usize.max (a.val + b.val) := by
-  rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]
-
 theorem from_val (x : U8) : (core.convert.num.FromU64U8.from x).val = x.val :=
   core.convert.num.FromU64U8.from_val_eq x
 
@@ -220,7 +217,7 @@ theorem group_step (N : PrefixSize) (p : U8) (mv : U64) (mo : Usize) (s : prefix
     ∃ t, prefix_int.Integer.group s b = ok t ∧ Inv N p mv mo t (done ++ [oct b]) := by
   obtain ⟨b0, cs, rfl, hb, hcs, hoct, hoctlt, hval, hvle, hsh⟩ := hr
   have hsat : (core.num.Usize.saturating_add s.octets 1#usize).val = cs.length + 2 := by
-    rw [sat_add_val]
+    rw [usize_sat_add_val]
     have := mo.hmax
     have h1 : (1#usize).val = 1 := rfl
     rw [h1]
