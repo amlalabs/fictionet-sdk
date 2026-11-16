@@ -337,15 +337,6 @@ axiom core.slice.Slice.split_first
 axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
-
 /-- [core::slice::{impl core::default::Default for &'_0 [T]}::default]:
     Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{core::default::Default<&'0 [@T]>}::default]
