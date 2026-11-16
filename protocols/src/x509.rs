@@ -302,6 +302,199 @@ choice!(Value);
 choice!(Time);
 choice!(GeneralName);
 
+impl SM<Tag> for Frame {
+    fn step<I: Source<Tag>>(&mut self, now: Now, inputs: &mut I) -> Option<Now> {
+        if self.out.is_some() {
+            return None;
+        }
+        let tag = inputs.next()?;
+        self.out = Some((|| {
+            use Kind::*;
+            let seq = Tag::SEQUENCE;
+            let context = |n| Tag::context(n).as_constructed();
+            let field = |slot: usize, kind: Kind, required: Option<Tag>| {
+                if required.is_some_and(|t| t != tag) || !accepts(kind, tag, required.is_some()) {
+                    return Err(Error::Shape);
+                }
+                Ok((kind, slot))
+            };
+            let (kind, slot) = match self.kind {
+                Certificate | Crl => match self.next {
+                    0 => field(
+                        0,
+                        if self.kind == Certificate {
+                            TbsCertificate
+                        } else {
+                            TbsCertList
+                        },
+                        Some(seq),
+                    ),
+                    1 => field(1, AlgorithmIdentifier, Some(seq)),
+                    2 => field(2, Bits, Some(Tag::BIT_STRING)),
+                    _ => Err(Error::Shape),
+                },
+                TbsCertificate => match self.next {
+                    0 if tag == context(0) => field(0, ExplicitVersion, Some(context(0))),
+                    0 | 1 => field(1, Integer, Some(Tag::INTEGER)),
+                    2 => field(2, AlgorithmIdentifier, Some(seq)),
+                    3 => field(3, Name, Some(seq)),
+                    4 => field(4, Validity, Some(seq)),
+                    5 => field(5, Name, Some(seq)),
+                    6 => field(6, PublicKeyInfo, Some(seq)),
+                    7 if tag == Tag::context(1) && self.flags & 3 != 0 => field(7, Bits, Some(tag)),
+                    7 | 8 if tag == Tag::context(2) && self.flags & 3 != 0 => {
+                        field(8, Bits, Some(tag))
+                    }
+                    7..=9 if tag == context(3) && self.flags & 3 == 2 => {
+                        field(9, CertificateExtensions, Some(tag))
+                    }
+                    _ => Err(Error::Version),
+                },
+                TbsCertList => match self.next {
+                    0 if tag == Tag::INTEGER => field(0, Version, Some(tag)),
+                    0 | 1 => field(1, AlgorithmIdentifier, Some(seq)),
+                    2 => field(2, Name, Some(seq)),
+                    3 => field(3, Time, None),
+                    4 if is_time(tag) => field(4, Time, None),
+                    4 | 5 if tag == seq => field(5, Revoked, Some(seq)),
+                    4..=6 if tag == context(0) && self.flags & 3 == 1 => {
+                        field(6, CrlExtensions, Some(tag))
+                    }
+                    _ => Err(Error::Version),
+                },
+                RevokedCertificate => match self.next {
+                    0 => field(0, Integer, Some(Tag::INTEGER)),
+                    1 => field(1, Time, None),
+                    2 => field(2, Extensions, Some(seq)),
+                    _ => Err(Error::Shape),
+                },
+                AlgorithmIdentifier => match self.next {
+                    0 => field(0, Oid, Some(Tag::OID)),
+                    1 if self.flags == 0 => field(1, Raw, None),
+                    1 if self.flags == 2 => field(1, Oid, Some(Tag::OID)),
+                    _ => Err(Error::Value),
+                },
+                PublicKeyInfo => match self.next {
+                    0 => field(0, AlgorithmIdentifier, Some(seq)),
+                    1 => field(1, Bits, Some(Tag::BIT_STRING)),
+                    _ => Err(Error::Shape),
+                },
+                Attribute | AccessDescription => match self.next {
+                    0 => field(0, Oid, Some(Tag::OID)),
+                    1 => field(
+                        1,
+                        if self.kind == Attribute {
+                            Value
+                        } else {
+                            GeneralName
+                        },
+                        None,
+                    ),
+                    _ => Err(Error::Shape),
+                },
+                Validity if self.next < 2 => field(self.next, Time, None),
+                Extension => match self.next {
+                    0 => field(0, Oid, Some(Tag::OID)),
+                    1 if tag == Tag::BOOLEAN => field(1, Boolean, Some(tag)),
+                    1 | 2 => field(2, Octets, Some(Tag::OCTET_STRING)),
+                    _ => Err(Error::Shape),
+                },
+                BasicConstraints => match self.next {
+                    0 if tag == Tag::BOOLEAN => field(0, Boolean, Some(tag)),
+                    0 | 1 if self.flags & 1 != 0 => field(1, Integer, Some(Tag::INTEGER)),
+                    _ => Err(Error::Value),
+                },
+                AuthorityKeyIdentifier => {
+                    let slot = match tag {
+                        t if t == Tag::context(0) => 0,
+                        t if t == context(1) => 1,
+                        t if t == Tag::context(2) => 2,
+                        _ => return Err(Error::Shape),
+                    };
+                    if slot < self.next {
+                        return Err(Error::Shape);
+                    }
+                    field(
+                        slot,
+                        match slot {
+                            0 => Octets,
+                            1 => GeneralNames,
+                            _ => Integer,
+                        },
+                        Some(tag),
+                    )
+                }
+                DistributionPoint => {
+                    let slot = match tag {
+                        t if t == context(0) => 0,
+                        t if t == Tag::context(1) => 1,
+                        t if t == context(2) => 2,
+                        _ => return Err(Error::Shape),
+                    };
+                    if slot < self.next {
+                        return Err(Error::Shape);
+                    }
+                    field(
+                        slot,
+                        match slot {
+                            0 => DistributionPointName,
+                            1 => ReasonFlags,
+                            _ => GeneralNames,
+                        },
+                        Some(tag),
+                    )
+                }
+                DistributionPointName if self.next == 0 => match tag {
+                    t if t == context(0) => field(0, GeneralNames, Some(t)),
+                    t if t == context(1) => field(0, RelativeName, Some(t)),
+                    _ => Err(Error::Shape),
+                },
+                GeneralName if self.tag == context(0) => match self.next {
+                    0 => field(0, Oid, Some(Tag::OID)),
+                    1 => field(1, OtherValue, Some(context(0))),
+                    _ => Err(Error::Shape),
+                },
+                GeneralName if self.tag == context(4) && self.next == 0 => {
+                    field(0, Name, Some(seq))
+                }
+                CertificateExtensions | CrlExtensions if self.next == 0 => {
+                    field(0, Extensions, Some(seq))
+                }
+                ExplicitVersion if self.next == 0 => field(0, Version, Some(Tag::INTEGER)),
+                OtherValue if self.next == 0 => field(0, Value, None),
+                Name => self.item(tag, Rdn, Some(Tag::SET), MAX_RDNS),
+                Rdn | RelativeName => self.item(tag, Attribute, Some(seq), MAX_RDN_ATTRIBUTES),
+                Extensions => self.item(tag, Extension, Some(seq), MAX_EXTENSIONS),
+                ExtendedKeyUsage => self.item(tag, Oid, Some(Tag::OID), MAX_KEY_PURPOSES),
+                SubjectAltName | IssuerAltName | GeneralNames => {
+                    self.item(tag, GeneralName, None, MAX_GENERAL_NAMES)
+                }
+                CrlDistributionPoints => {
+                    self.item(tag, DistributionPoint, Some(seq), MAX_DISTRIBUTION_POINTS)
+                }
+                AuthorityInfoAccess => {
+                    self.item(tag, AccessDescription, Some(seq), MAX_ACCESS_DESCRIPTIONS)
+                }
+                Revoked => self.item(tag, RevokedCertificate, Some(seq), MAX_REVOKED),
+                Raw | Value => self.item(tag, Raw, None, asn1::MAX_INPUT),
+                GeneralName if matches!(self.tag.number, 3 | 5) => {
+                    self.item(tag, Raw, None, asn1::MAX_INPUT)
+                }
+                _ => Err(Error::Shape),
+            }?;
+            self.next = slot.checked_add(1).ok_or(Error::Limit)?;
+            self.count = self.count.checked_add(1).ok_or(Error::Limit)?;
+            Ok((kind, slot))
+        })());
+        Some(now)
+    }
+}
+impl Source<Result<(Kind, usize), Error>> for Frame {
+    fn next(&mut self) -> Option<Result<(Kind, usize), Error>> {
+        self.out.take()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1172,7 +1365,13 @@ impl Get {
         };
         let (kind, slot) =
             if let Some(parent) = depth.checked_sub(1).and_then(|n| self.frames.get_mut(n)) {
-                parent.child(header.tag)?
+                {
+                    parent.step(
+                        Now(0),
+                        &mut fictionet_core::FromIter(core::iter::once(header.tag)),
+                    );
+                    parent.next().ok_or(Error::Shape)??
+                }
             } else {
                 if !accepts(self.root, header.tag, false) {
                     return Err(Error::Shape);
@@ -1583,15 +1782,20 @@ impl fictionet_codec::parse::Bytewise for Get {
     fn full(&self) -> bool {
         self.done || self.out.is_some() || self.der.full()
     }
+
     fn byte(&mut self, byte: u8) {
-        if self.full() { return; }
+        if self.full() {
+            return;
+        }
         self.der.byte(byte);
         if let Some(event) = self.der.next() {
             let out = match event {
                 Ok(event) => self.event(event, Some(byte)),
                 Err(error) => Err(error.into()),
             };
-            if out.is_err() { self.done = true; }
+            if out.is_err() {
+                self.done = true;
+            }
             self.out = Some(out);
         }
     }
@@ -1729,36 +1933,22 @@ impl<'a> Put<'a> {
         };
         let mut parser = Get::new(kind);
         let mut result = Ok(());
-        for part in core::iter::once(head).chain(fields.iter().copied()) {
+        for part in core::iter::once(head).chain(fields.iter().map(|part| *part)) {
             if result.is_ok() {
                 let mut piece = Piece::new(part);
-                let mut running = true;
-                let mut driving = true;
-                let mut progress = false;
-                let mut output = false;
-                while running && result.is_ok() {
-                    if driving {
-                        if parser.done {
-                            if !piece.is_empty() { result = Err(Error::Shape); }
-                            running = false;
-                        } else {
-                            progress = parser.step(Now(0), &mut piece).is_some();
-                            output = false;
-                            driving = false;
+                let mut stopped = false;
+                while !stopped && result.is_ok() {
+                    if parser.done {
+                        if !piece.is_empty() {
+                            result = Err(Error::Shape);
                         }
+                        stopped = true;
                     } else {
+                        let progress = parser.step(Now(0), &mut piece).is_some();
                         match parser.next() {
-                            Some(out) => {
-                                output = true;
-                                result = match out {
-                                    Ok(_) => parser.check_with(&held),
-                                    Err(error) => Err(error),
-                                };
-                            }
-                            None => {
-                                running = progress || output;
-                                driving = true;
-                            }
+                            Some(Ok(_)) => result = parser.check_with(&held),
+                            Some(Err(error)) => result = Err(error),
+                            None => stopped = !progress,
                         }
                     }
                 }
@@ -2161,6 +2351,7 @@ impl Parse for PemBlocks {
 
 #[derive(Clone, Copy, Debug)]
 struct Frame {
+    out: Option<Result<(Kind, usize), Error>>,
     kind: Kind,
     tag: Tag,
     span: Span,
@@ -2174,6 +2365,7 @@ struct Frame {
 
 impl Frame {
     const EMPTY: Self = Self {
+        out: None,
         kind: Kind::Raw,
         tag: Tag::NULL,
         span: Span::EMPTY,
@@ -2223,181 +2415,6 @@ impl Frame {
             _ => &[],
         };
         names.get(slot).copied().map_or(kind.name(), |name| name)
-    }
-
-    fn child(&mut self, tag: Tag) -> Result<(Kind, usize), Error> {
-        use Kind::*;
-        let seq = Tag::SEQUENCE;
-        let context = |n| Tag::context(n).as_constructed();
-        let field = |slot: usize, kind: Kind, required: Option<Tag>| {
-            if required.is_some_and(|t| t != tag) || !accepts(kind, tag, required.is_some()) {
-                return Err(Error::Shape);
-            }
-            Ok((kind, slot))
-        };
-        let (kind, slot) = match self.kind {
-            Certificate | Crl => match self.next {
-                0 => field(
-                    0,
-                    if self.kind == Certificate {
-                        TbsCertificate
-                    } else {
-                        TbsCertList
-                    },
-                    Some(seq),
-                ),
-                1 => field(1, AlgorithmIdentifier, Some(seq)),
-                2 => field(2, Bits, Some(Tag::BIT_STRING)),
-                _ => Err(Error::Shape),
-            },
-            TbsCertificate => match self.next {
-                0 if tag == context(0) => field(0, ExplicitVersion, Some(context(0))),
-                0 | 1 => field(1, Integer, Some(Tag::INTEGER)),
-                2 => field(2, AlgorithmIdentifier, Some(seq)),
-                3 => field(3, Name, Some(seq)),
-                4 => field(4, Validity, Some(seq)),
-                5 => field(5, Name, Some(seq)),
-                6 => field(6, PublicKeyInfo, Some(seq)),
-                7 if tag == Tag::context(1) && self.flags & 3 != 0 => field(7, Bits, Some(tag)),
-                7 | 8 if tag == Tag::context(2) && self.flags & 3 != 0 => field(8, Bits, Some(tag)),
-                7..=9 if tag == context(3) && self.flags & 3 == 2 => {
-                    field(9, CertificateExtensions, Some(tag))
-                }
-                _ => Err(Error::Version),
-            },
-            TbsCertList => match self.next {
-                0 if tag == Tag::INTEGER => field(0, Version, Some(tag)),
-                0 | 1 => field(1, AlgorithmIdentifier, Some(seq)),
-                2 => field(2, Name, Some(seq)),
-                3 => field(3, Time, None),
-                4 if is_time(tag) => field(4, Time, None),
-                4 | 5 if tag == seq => field(5, Revoked, Some(seq)),
-                4..=6 if tag == context(0) && self.flags & 3 == 1 => {
-                    field(6, CrlExtensions, Some(tag))
-                }
-                _ => Err(Error::Version),
-            },
-            RevokedCertificate => match self.next {
-                0 => field(0, Integer, Some(Tag::INTEGER)),
-                1 => field(1, Time, None),
-                2 => field(2, Extensions, Some(seq)),
-                _ => Err(Error::Shape),
-            },
-            AlgorithmIdentifier => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 if self.flags == 0 => field(1, Raw, None),
-                1 if self.flags == 2 => field(1, Oid, Some(Tag::OID)),
-                _ => Err(Error::Value),
-            },
-            PublicKeyInfo => match self.next {
-                0 => field(0, AlgorithmIdentifier, Some(seq)),
-                1 => field(1, Bits, Some(Tag::BIT_STRING)),
-                _ => Err(Error::Shape),
-            },
-            Attribute | AccessDescription => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 => field(
-                    1,
-                    if self.kind == Attribute {
-                        Value
-                    } else {
-                        GeneralName
-                    },
-                    None,
-                ),
-                _ => Err(Error::Shape),
-            },
-            Validity if self.next < 2 => field(self.next, Time, None),
-            Extension => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 if tag == Tag::BOOLEAN => field(1, Boolean, Some(tag)),
-                1 | 2 => field(2, Octets, Some(Tag::OCTET_STRING)),
-                _ => Err(Error::Shape),
-            },
-            BasicConstraints => match self.next {
-                0 if tag == Tag::BOOLEAN => field(0, Boolean, Some(tag)),
-                0 | 1 if self.flags & 1 != 0 => field(1, Integer, Some(Tag::INTEGER)),
-                _ => Err(Error::Value),
-            },
-            AuthorityKeyIdentifier => {
-                let slot = match tag {
-                    t if t == Tag::context(0) => 0,
-                    t if t == context(1) => 1,
-                    t if t == Tag::context(2) => 2,
-                    _ => return Err(Error::Shape),
-                };
-                if slot < self.next {
-                    return Err(Error::Shape);
-                }
-                field(
-                    slot,
-                    match slot {
-                        0 => Octets,
-                        1 => GeneralNames,
-                        _ => Integer,
-                    },
-                    Some(tag),
-                )
-            }
-            DistributionPoint => {
-                let slot = match tag {
-                    t if t == context(0) => 0,
-                    t if t == Tag::context(1) => 1,
-                    t if t == context(2) => 2,
-                    _ => return Err(Error::Shape),
-                };
-                if slot < self.next {
-                    return Err(Error::Shape);
-                }
-                field(
-                    slot,
-                    match slot {
-                        0 => DistributionPointName,
-                        1 => ReasonFlags,
-                        _ => GeneralNames,
-                    },
-                    Some(tag),
-                )
-            }
-            DistributionPointName if self.next == 0 => match tag {
-                t if t == context(0) => field(0, GeneralNames, Some(t)),
-                t if t == context(1) => field(0, RelativeName, Some(t)),
-                _ => Err(Error::Shape),
-            },
-            GeneralName if self.tag == context(0) => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 => field(1, OtherValue, Some(context(0))),
-                _ => Err(Error::Shape),
-            },
-            GeneralName if self.tag == context(4) && self.next == 0 => field(0, Name, Some(seq)),
-            CertificateExtensions | CrlExtensions if self.next == 0 => {
-                field(0, Extensions, Some(seq))
-            }
-            ExplicitVersion if self.next == 0 => field(0, Version, Some(Tag::INTEGER)),
-            OtherValue if self.next == 0 => field(0, Value, None),
-            Name => self.item(tag, Rdn, Some(Tag::SET), MAX_RDNS),
-            Rdn | RelativeName => self.item(tag, Attribute, Some(seq), MAX_RDN_ATTRIBUTES),
-            Extensions => self.item(tag, Extension, Some(seq), MAX_EXTENSIONS),
-            ExtendedKeyUsage => self.item(tag, Oid, Some(Tag::OID), MAX_KEY_PURPOSES),
-            SubjectAltName | IssuerAltName | GeneralNames => {
-                self.item(tag, GeneralName, None, MAX_GENERAL_NAMES)
-            }
-            CrlDistributionPoints => {
-                self.item(tag, DistributionPoint, Some(seq), MAX_DISTRIBUTION_POINTS)
-            }
-            AuthorityInfoAccess => {
-                self.item(tag, AccessDescription, Some(seq), MAX_ACCESS_DESCRIPTIONS)
-            }
-            Revoked => self.item(tag, RevokedCertificate, Some(seq), MAX_REVOKED),
-            Raw | Value => self.item(tag, Raw, None, asn1::MAX_INPUT),
-            GeneralName if matches!(self.tag.number, 3 | 5) => {
-                self.item(tag, Raw, None, asn1::MAX_INPUT)
-            }
-            _ => Err(Error::Shape),
-        }?;
-        self.next = slot.checked_add(1).ok_or(Error::Limit)?;
-        self.count = self.count.checked_add(1).ok_or(Error::Limit)?;
-        Ok((kind, slot))
     }
 
     fn item(

@@ -17,7 +17,12 @@ theorem stops_when_given {I : Type}
     (input : I) (given : s.given = true) :
     ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSMU8.step source s now input =
       Std.Result.ok (none, s, input) := by
-  simp [ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSMU8.step, given]
+  simp [ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSMU8.step,
+    fictionet_codec.parse.pull,
+    ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseBytewise,
+    ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full, given]
+  rw [fictionet_codec.parse.pull_loop]
+  simp
 
 #print axioms output_is_taken_once
 #print axioms stops_when_given

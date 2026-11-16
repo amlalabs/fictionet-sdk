@@ -1299,7 +1299,7 @@ fn text_in(text: Literal, bytes: &[u8]) -> Result<&[u8], Error> {
 }
 
 /// Writes one instruction or one part of a field section.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub enum Put<'a> {
     /// Nothing to write.
     Nothing,
@@ -1311,6 +1311,38 @@ pub enum Put<'a> {
     Named(Seq<PutInteger, PutText<'a>>),
     /// Two strings.
     Literal(Seq<PutText<'a>, PutText<'a>>),
+}
+
+impl core::fmt::Debug for Put<'_> {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        debug_put(*self, out)
+    }
+}
+
+fn debug_put(value: Put<'_>, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    match value {
+        Put::Nothing => out.write_str("Nothing"),
+        Put::Number(value) => {
+            out.write_str("Number(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+        Put::Numbers(value) => {
+            out.write_str("Numbers(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+        Put::Named(value) => {
+            out.write_str("Named(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+        Put::Literal(value) => {
+            out.write_str("Literal(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+    }
 }
 
 impl Emit for Put<'_> {
@@ -1504,6 +1536,7 @@ impl Slot {
 /// values, and entry overhead retained. Dropping it releases its storage.
 #[derive(Clone, Debug)]
 pub struct Table {
+    out: Option<Result<(), Error>>,
     slots: VecDeque<Slot>,
     size: u64,
     capacity: u64,
@@ -1515,6 +1548,7 @@ impl Table {
     /// An empty table with capacity zero and the negotiated maximum.
     pub fn new(maximum: u64) -> Self {
         Self {
+            out: None,
             slots: VecDeque::new(),
             size: 0,
             capacity: 0,
@@ -1578,16 +1612,6 @@ impl Table {
         }
     }
 
-    /// Sets the capacity and evicts the oldest entries as needed.
-    pub fn set_capacity(&mut self, capacity: u64) -> Result<(), Error> {
-        if capacity > self.maximum {
-            return Err(Error::Capacity(capacity));
-        }
-        self.capacity = capacity;
-        self.evict_to(capacity);
-        Ok(())
-    }
-
     fn evict_to(&mut self, room: u64) {
         while self.size > room {
             let Some(slot) = self.slots.pop_front() else {
@@ -1596,29 +1620,6 @@ impl Table {
             };
             self.size = self.size.saturating_sub(slot.size());
         }
-    }
-
-    /// Inserts a field, evicting the oldest entries to make room.
-    pub fn insert(&mut self, name: &[u8], value: &[u8]) -> Result<u64, Error> {
-        let slot = Slot::new(name, value, self.capacity)?;
-        self.place(slot)
-    }
-
-    /// Inserts using a retained name, even if that entry is evicted.
-    pub fn insert_named(&mut self, absolute: u64, value: &[u8]) -> Result<u64, Error> {
-        let name = &self
-            .slot(absolute)
-            .ok_or(Error::DynamicIndex(absolute))?
-            .name;
-        let slot = Slot::new(name, value, self.capacity)?;
-        self.place(slot)
-    }
-
-    /// Inserts a retained entry again, even if the old copy is evicted.
-    pub fn duplicate(&mut self, absolute: u64) -> Result<u64, Error> {
-        let slot = self.slot(absolute).ok_or(Error::DynamicIndex(absolute))?;
-        let slot = Slot::new(&slot.name, &slot.value, self.capacity)?;
-        self.place(slot)
     }
 
     fn place(&mut self, slot: Slot) -> Result<u64, Error> {
@@ -1633,45 +1634,6 @@ impl Table {
         Ok(absolute)
     }
 
-    /// Applies an instruction, copying plain strings and decoding coded strings
-    /// into the table's owned entries before any referenced entry is evicted.
-    pub fn apply(&mut self, instruction: &EncoderInstruction, wire: &[u8]) -> Result<(), Error> {
-        match *instruction {
-            EncoderInstruction::SetCapacity(capacity) => self.set_capacity(capacity),
-            EncoderInstruction::Duplicate(index) => {
-                let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
-                self.duplicate(absolute)
-                    .map(|_| ())
-                    .map_err(|error| match error {
-                        Error::DynamicIndex(_) => Error::DynamicIndex(index),
-                        other => other,
-                    })
-            }
-            EncoderInstruction::InsertWithLiteralName { name, value } => {
-                let name = owned_text(name, wire, self.capacity)?;
-                let value = owned_text(value, wire, self.capacity)?;
-                self.place_text(name, value)
-            }
-            EncoderInstruction::InsertWithNameRef {
-                is_static,
-                index,
-                value,
-            } => {
-                let source = if is_static {
-                    static_entry(index)
-                        .ok_or(Error::StaticIndex(index))?
-                        .0
-                        .as_bytes()
-                } else {
-                    let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
-                    self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
-                };
-                let name = copy_text(source, self.capacity)?;
-                let value = owned_text(value, wire, self.capacity)?;
-                self.place_text(name, value)
-            }
-        }
-    }
     fn place_text(&mut self, name: Vec<u8>, value: Vec<u8>) -> Result<(), Error> {
         let slot = Slot { name, value };
         let size = u64::try_from(slot.name.len())
@@ -1843,33 +1805,24 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
     let mut out = Vec::new();
     let mut failure = None;
     let mut running = true;
-    let mut driving = true;
-    let mut progress = false;
-    let mut output = false;
     while running && failure.is_none() {
-        if driving {
-            progress = decoder.step(Time(0), &mut input).is_some();
-            output = false;
-            driving = false;
-        } else {
-            match decoder.next() {
-                Some(Ok(byte)) => {
-                    output = true;
-                    let length = out.len().checked_add(1).and_then(|length| u64::try_from(length).ok());
-                    match length {
-                        Some(length) if length <= capacity => match out.try_reserve(1) {
-                            Ok(()) => out.push(byte),
-                            Err(_) => failure = Some(Error::Memory),
-                        },
-                        _ => failure = Some(Error::EntryTooLarge),
-                    }
-                }
-                Some(Err(error)) => failure = Some(error.into()),
-                None => {
-                    running = progress || output;
-                    driving = true;
+        let progress = decoder.step(Time(0), &mut input).is_some();
+        match decoder.next() {
+            Some(Ok(byte)) => {
+                let length = out
+                    .len()
+                    .checked_add(1)
+                    .and_then(|length| u64::try_from(length).ok());
+                match length {
+                    Some(length) if length <= capacity => match out.try_reserve(1) {
+                        Ok(()) => out.push(byte),
+                        Err(_) => failure = Some(Error::Memory),
+                    },
+                    _ => failure = Some(Error::EntryTooLarge),
                 }
             }
+            Some(Err(error)) => failure = Some(error.into()),
+            None => running = progress,
         }
     }
     if let Some(error) = failure {
@@ -1877,6 +1830,78 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
     }
     decoder.end()?;
     Ok(out)
+}
+
+impl<'a> SM<(&'a EncoderInstruction, &'a [u8])> for Table {
+    fn step<I: Source<(&'a EncoderInstruction, &'a [u8])>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
+        if self.out.is_some() {
+            return None;
+        }
+        let (instruction, wire) = inputs.next()?;
+        self.out = Some((|| match *instruction {
+            EncoderInstruction::SetCapacity(capacity) => {
+                if capacity > self.maximum {
+                    return Err(Error::Capacity(capacity));
+                }
+                self.capacity = capacity;
+                self.evict_to(capacity);
+                Ok(())
+            }
+            EncoderInstruction::Duplicate(index) => {
+                let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
+                let slot = self.slot(absolute).ok_or(Error::DynamicIndex(index))?;
+                let slot = Slot::new(&slot.name, &slot.value, self.capacity)?;
+                self.place(slot).map(|_| ())
+            }
+            EncoderInstruction::InsertWithLiteralName { name, value } => {
+                let name = owned_text(name, wire, self.capacity)?;
+                let value = owned_text(value, wire, self.capacity)?;
+                self.place_text(name, value)
+            }
+            EncoderInstruction::InsertWithNameRef {
+                is_static,
+                index,
+                value,
+            } => {
+                let source = if is_static {
+                    static_entry(index)
+                        .ok_or(Error::StaticIndex(index))?
+                        .0
+                        .as_bytes()
+                } else {
+                    let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
+                    self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
+                };
+                let name = copy_text(source, self.capacity)?;
+                let value = owned_text(value, wire, self.capacity)?;
+                self.place_text(name, value)
+            }
+        })());
+        Some(now)
+    }
+}
+impl<'a> SM<(&'a [u8], &'a [u8])> for Table {
+    fn step<I: Source<(&'a [u8], &'a [u8])>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.out.is_some() {
+            return None;
+        }
+        let (name, value) = inputs.next()?;
+        self.out = Some(
+            Slot::new(name, value, self.capacity)
+                .and_then(|slot| self.place(slot))
+                .map(|_| ()),
+        );
+        Some(now)
+    }
+}
+impl Source<Result<(), Error>> for Table {
+    fn next(&mut self) -> Option<Result<(), Error>> {
+        self.out.take()
+    }
 }
 
 #[cfg(test)]
@@ -2256,10 +2281,40 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn unread_table_results_preserve_the_following_instruction() -> Result<(), Error> {
+        let mut table = Table::new(128);
+        let first = EncoderInstruction::SetCapacity(128);
+        let second = EncoderInstruction::SetCapacity(64);
+        let mut inputs =
+            fictionet_core::FromIter([(&first, &[][..]), (&second, &[][..])].into_iter());
+        assert!(table.step(Time(0), &mut inputs).is_some());
+        let remaining = inputs.0.len();
+        let before = (table.capacity(), table.size(), table.insert_count());
+        assert!(table.step(Time(0), &mut inputs).is_none());
+        assert!(inputs.0.len() == remaining);
+        assert!((table.capacity(), table.size(), table.insert_count()) == before);
+        table.next().ok_or(Error::Cut)??;
+        assert!(table.step(Time(0), &mut inputs).is_some());
+        table.next().ok_or(Error::Cut)??;
+        assert!(inputs.next().is_none());
+        assert!(table.capacity() < before.0);
+        Ok(())
+    }
+
+    #[test]
     fn dynamic_table_owns_decoded_inserts_and_evicts_by_protocol_size() -> Result<(), Error> {
         for coded in [false, true] {
             let mut table = Table::new(100);
-            table.set_capacity(100)?;
+            {
+                table.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        &EncoderInstruction::SetCapacity(100),
+                        &[][..],
+                    ))),
+                );
+                table.next().ok_or(Error::Cut)?
+            }?;
             let mut source = b"namevalue".to_vec();
             let input = EncoderInstruction::InsertWithLiteralName {
                 name: Literal {
@@ -2273,7 +2328,16 @@ mod tests {
             };
             let mut wire = drive::emit_in(input.emitter(&source, coded)?, 2);
             let instruction = instruction(&wire, 3)?;
-            table.apply(&instruction, &wire)?;
+            {
+                table.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        &instruction,
+                        wire.as_slice(),
+                    ))),
+                );
+                table.next().ok_or(Error::Cut)?
+            }?;
             source.fill(0);
             wire.fill(0);
             let (name, value) = table.get(0).ok_or(Error::Cut)?;
@@ -2293,25 +2357,106 @@ mod tests {
                 )?
                 .ok_or(Error::Cut)?;
             assert!(field.name.as_ptr() == name.as_ptr() && field.value.as_ptr() == value.as_ptr());
-            table.duplicate(0)?;
+            {
+                table.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        &EncoderInstruction::Duplicate(
+                            table
+                                .insert_count()
+                                .checked_sub(1)
+                                .and_then(|last| last.checked_sub(0))
+                                .ok_or(Error::Cut)?,
+                        ),
+                        &[][..],
+                    ))),
+                );
+                table.next().ok_or(Error::Cut)?
+            }?;
             assert!(table.size() == table.len() as u64 * 41);
-            table.set_capacity(41)?;
+            {
+                table.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        &EncoderInstruction::SetCapacity(41),
+                        &[][..],
+                    ))),
+                );
+                table.next().ok_or(Error::Cut)?
+            }?;
             assert!(table.len() == 1 && table.get(0).is_none() && table.get(1).is_some());
-            table.duplicate(1)?;
+            {
+                table.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        &EncoderInstruction::Duplicate(
+                            table
+                                .insert_count()
+                                .checked_sub(1)
+                                .and_then(|last| last.checked_sub(1))
+                                .ok_or(Error::Cut)?,
+                        ),
+                        &[][..],
+                    ))),
+                );
+                table.next().ok_or(Error::Cut)?
+            }?;
             assert!(table.get(1).is_none() && table.get(2).is_some());
             let snapshot = (table.len(), table.size(), table.insert_count());
-            assert!(table.insert(&[b'n'; 30], &[b'v'; 39]).is_err());
+            assert!(
+                {
+                    table.step(
+                        Time(0),
+                        &mut fictionet_core::FromIter(core::iter::once((
+                            [b'n'; 30].as_slice(),
+                            [b'v'; 39].as_slice(),
+                        ))),
+                    );
+                    table.next().ok_or(Error::Cut)?
+                }
+                .is_err()
+            );
             assert!((table.len(), table.size(), table.insert_count()) == snapshot);
-            assert!(table.set_capacity(101).is_err());
+            assert!(
+                {
+                    table.step(
+                        Time(0),
+                        &mut fictionet_core::FromIter(core::iter::once((
+                            &EncoderInstruction::SetCapacity(101),
+                            &[][..],
+                        ))),
+                    );
+                    table.next().ok_or(Error::Cut)?
+                }
+                .is_err()
+            );
         }
         Ok(())
     }
     #[test]
     fn references_obey_static_table_bounds_and_required_insert_count() -> Result<(), Error> {
         let mut table = Table::new(200);
-        table.set_capacity(200)?;
+        {
+            table.step(
+                Time(0),
+                &mut fictionet_core::FromIter(core::iter::once((
+                    &EncoderInstruction::SetCapacity(200),
+                    &[][..],
+                ))),
+            );
+            table.next().ok_or(Error::Cut)?
+        }?;
         for value in [b"a", b"b", b"c"] {
-            table.insert(b"name", value)?;
+            {
+                table.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        (b"name").as_slice(),
+                        (value).as_slice(),
+                    ))),
+                );
+                table.next().ok_or(Error::Cut)?
+            }?;
         }
         let at = Base {
             required: 2,
@@ -2340,7 +2485,16 @@ mod tests {
                     == (index < STATIC_TABLE.len() as u64)
             );
         }
-        table.set_capacity(80)?;
+        {
+            table.step(
+                Time(0),
+                &mut fictionet_core::FromIter(core::iter::once((
+                    &EncoderInstruction::SetCapacity(80),
+                    &[][..],
+                ))),
+            );
+            table.next().ok_or(Error::Cut)?
+        }?;
         assert!(
             table
                 .field(
@@ -2573,13 +2727,28 @@ mod tests {
                     model.pop_front();
                 }
             }
-            let result = encoder.apply(&instruction, &source);
+            let result = {
+                encoder.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        &instruction,
+                        source.as_slice(),
+                    ))),
+                );
+                encoder.next().ok_or(Error::Cut)?
+            };
             assert!(result.is_ok() == accepted);
             if accepted {
                 let wire =
                     drive::emit_in(instruction.emitter(&source, round.is_multiple_of(2))?, 3);
                 let parsed = super::tests::instruction(&wire, wire.len() / 2)?;
-                decoder.apply(&parsed, &wire)?;
+                {
+                    decoder.step(
+                        Time(0),
+                        &mut fictionet_core::FromIter(core::iter::once((&parsed, wire.as_slice()))),
+                    );
+                    decoder.next().ok_or(Error::Cut)?
+                }?;
             }
             for table in [&encoder, &decoder] {
                 assert!(
@@ -2654,14 +2823,41 @@ mod tests {
     #[test]
     fn exhausted_insert_count_preserves_the_table() -> Result<(), Error> {
         let mut table = Table::new(128);
-        table.set_capacity(128)?;
+        {
+            table.step(
+                Time(0),
+                &mut fictionet_core::FromIter(core::iter::once((
+                    &EncoderInstruction::SetCapacity(128),
+                    &[][..],
+                ))),
+            );
+            table.next().ok_or(Error::Cut)?
+        }?;
         let name = b"name";
         let value = b"value";
-        table.insert(name, value)?;
+        {
+            table.step(
+                Time(0),
+                &mut fictionet_core::FromIter(core::iter::once((
+                    (name).as_slice(),
+                    (value).as_slice(),
+                ))),
+            );
+            table.next().ok_or(Error::Cut)?
+        }?;
         table.inserted = u64::MAX;
         let before = (table.len(), table.size(), table.insert_count());
         assert!(matches!(
-            table.insert(b"other", b"field"),
+            {
+                table.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((
+                        (b"other").as_slice(),
+                        (b"field").as_slice(),
+                    ))),
+                );
+                table.next().ok_or(Error::Cut)?
+            },
             Err(Error::TooLong)
         ));
         assert!((table.len(), table.size(), table.insert_count()) == before);
