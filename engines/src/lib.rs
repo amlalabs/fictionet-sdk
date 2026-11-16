@@ -9,8 +9,6 @@ extern crate alloc;
 pub(crate) mod shape;
 
 pub mod dns;
-#[path = "dns/wire.rs"]
-mod dns_wire;
 pub mod http1;
 pub mod http2;
 pub mod http3;
