@@ -87,7 +87,7 @@ namespace Hpack
 abbrev Bytes := List UInt8
 
 /-- Octets of an ASCII string; used only to write down Appendix A. -/
-def ascii (s : String) : Bytes := s.toList.map fun c => c.toNat.toUInt8
+abbrev ascii := Fictionet.Spec.Huffman.ascii
 
 /-! ## §1.3 Header fields -/
 
