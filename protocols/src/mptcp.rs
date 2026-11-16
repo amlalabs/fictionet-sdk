@@ -14,7 +14,7 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_core::{Piece, SM, Source, Time};
 
 /// The TCP option kind every MPTCP option has.
 pub const KIND: u8 = 30;
@@ -146,13 +146,6 @@ impl Sequence {
         match self {
             Self::Short(_) => 4,
             Self::Long(_) => 8,
-        }
-    }
-
-    fn push(&mut self, byte: u8) {
-        match self {
-            Self::Short(value) => *value = (*value << 8) | u32::from(byte),
-            Self::Long(value) => *value = (*value << 8) | u64::from(byte),
         }
     }
 }
@@ -566,7 +559,7 @@ impl Parser {
                     let Some(ack) = &mut d.data_ack else {
                         return Err(Error::Length);
                     };
-                    ack.push(byte);
+                    ack.step(Time(0), &mut Piece::new([byte]));
                 } else {
                     let Some(m) = &mut d.mapping else {
                         return Err(Error::Length);
@@ -574,7 +567,8 @@ impl Parser {
                     let pos = pos.saturating_sub(ack_len);
                     let width = m.data_sequence_number.width();
                     if pos < width {
-                        m.data_sequence_number.push(byte);
+                        m.data_sequence_number
+                            .step(Time(0), &mut Piece::new([byte]));
                     } else if pos < width.saturating_add(4) {
                         m.subflow_sequence_number =
                             (m.subflow_sequence_number << 8) | u32::from(byte);
@@ -1010,6 +1004,21 @@ impl Emit for Encoder {
         }
         self.at = self.at.saturating_add(count as u8);
         (count, self.at == self.length)
+    }
+}
+
+impl SM<u8> for Sequence {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            match self {
+                Self::Short(value) => *value = (*value << 8) | u32::from(byte),
+                Self::Long(value) => *value = (*value << 8) | u64::from(byte),
+            }
+
+            did = true;
+        }
+        if did { Some(now) } else { None }
     }
 }
 

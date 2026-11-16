@@ -140,54 +140,30 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-// Folding each pair bounds the accumulator independently of input length.
-#[derive(Clone, Copy)]
-struct Checksum {
-    sum: u32,
-    high: Option<u8>,
+fn checksum(envelope: Envelope) -> fictionet_codec::checksum::Internet {
+    let mut sum = fictionet_codec::checksum::Internet::new();
+    sum.step(Time(0), &mut Piece::new(envelope.source.octets()));
+    sum.step(Time(0), &mut Piece::new(envelope.destination.octets()));
+    sum.step(Time(0), &mut Piece::new([0, 58]));
+    sum
 }
 
-impl Checksum {
-    fn new(envelope: Envelope) -> Self {
-        let mut sum = Self {
-            sum: 58,
-            high: None,
-        };
-        for byte in envelope.source.octets() {
-            sum.push(byte);
-        }
-        for byte in envelope.destination.octets() {
-            sum.push(byte);
-        }
-        sum
+fn checksum_value(
+    mut sum: fictionet_codec::checksum::Internet,
+    length: usize,
+) -> Result<u16, Error> {
+    let word = u16::try_from(length).map_err(|_| Error::Length)?;
+    if !length.is_multiple_of(2) {
+        sum.step(Time(0), &mut Piece::new([0]));
     }
-
-    fn push(&mut self, byte: u8) {
-        match self.high.take() {
-            None => self.high = Some(byte),
-            Some(high) => self.word(u16::from_be_bytes([high, byte])),
-        }
-    }
-
-    fn word(&mut self, word: u16) {
-        let sum = self.sum + u32::from(word);
-        self.sum = (sum & 0xffff) + (sum >> 16);
-    }
-
-    fn finish(mut self, length: usize) -> Result<u16, Error> {
-        let length = u16::try_from(length).map_err(|_| Error::Length)?;
-        if let Some(high) = self.high.take() {
-            self.word(u16::from(high) << 8);
-        }
-        self.word(length);
-        Ok(!(self.sum as u16))
-    }
+    sum.step(Time(0), &mut Piece::new(word.to_be_bytes()));
+    Ok(sum.value())
 }
 
 #[derive(Clone)]
 pub struct Message {
     envelope: Envelope,
-    sum: Checksum,
+    sum: fictionet_codec::checksum::Internet,
     total: usize,
     header: Header,
     have: usize,
@@ -208,7 +184,7 @@ impl Message {
         }
         Ok(Self {
             envelope,
-            sum: Checksum::new(envelope),
+            sum: checksum(envelope),
             total: 0,
             header: Header::RouterSolicitation,
             have: 0,
@@ -440,7 +416,7 @@ impl Message {
             .checked_add(1)
             .filter(|total| *total <= MAX_MESSAGE)
             .ok_or(Error::Length)?;
-        self.sum.push(byte);
+        self.sum.step(Time(0), &mut Piece::new([byte]));
         if self.header_done {
             self.option_byte(byte)
         } else {
@@ -494,7 +470,7 @@ impl Parse for Message {
         if !self.header_done || self.option_have != 0 {
             return Err(Error::Cut);
         }
-        if self.sum.finish(self.total)? != 0 {
+        if checksum_value(self.sum, self.total)? != 0 {
             return Err(Error::Checksum);
         }
         self.done = true;
@@ -502,7 +478,7 @@ impl Parse for Message {
         Ok(())
     }
     fn reset(&mut self) {
-        self.sum = Checksum::new(self.envelope);
+        self.sum = checksum(self.envelope);
         self.total = 0;
         self.header = Header::RouterSolicitation;
         self.have = 0;
@@ -933,14 +909,13 @@ impl<'a> PutMessage<'a> {
             .checked_add(options.len())
             .filter(|n| *n <= MAX_MESSAGE)
             .ok_or(Error::Length)?;
-        let mut sum = Checksum::new(envelope);
-        for &byte in b.get(..length).ok_or(Error::Length)? {
-            sum.push(byte);
-        }
-        for &byte in options {
-            sum.push(byte);
-        }
-        b[2..4].copy_from_slice(&sum.finish(total)?.to_be_bytes());
+        let mut sum = checksum(envelope);
+        sum.step(
+            Time(0),
+            &mut Piece::new(b.get(..length).ok_or(Error::Length)?),
+        );
+        sum.step(Time(0), &mut Piece::new(options));
+        b[2..4].copy_from_slice(&checksum_value(sum, total)?.to_be_bytes());
         let mut parser = Message::new(envelope)?;
         let mut result = Ok(());
         for part in [b.get(..length).ok_or(Error::Length)?, options] {
@@ -1208,11 +1183,9 @@ mod tests {
         *changed.get_mut(4).ok_or(Error::Length)? = 255;
         *changed.get_mut(10).ok_or(Error::Length)? = 255;
         changed.get_mut(2..4).ok_or(Error::Length)?.fill(0);
-        let mut sum = Checksum::new(envelope());
-        for byte in &changed {
-            sum.push(*byte);
-        }
-        let checksum = sum.finish(changed.len())?;
+        let mut sum = checksum(envelope());
+        sum.step(Time(0), &mut Piece::new(changed.as_slice()));
+        let checksum = checksum_value(sum, changed.len())?;
         changed
             .get_mut(2..4)
             .ok_or(Error::Length)?

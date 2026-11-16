@@ -12,6 +12,7 @@ use fictionet_codec::parse::{
     Be, Item, Le, LineError, Part, ReadArray, Repeat, Seq, Span, Uint, UintError, Until,
 };
 use fictionet_codec::{Fed, Parse};
+use fictionet_core::FromIter;
 use fictionet_core::{Piece, SM, Source, Time};
 
 macro_rules! numbers {
@@ -353,8 +354,8 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
         for cut in 0..=data.len() {
             let (before, after) = data.split_at(cut);
             let mut internet = Internet::new();
-            internet.feed(before);
-            internet.feed(after);
+            internet.step(Time(0), &mut Piece::new(before));
+            internet.step(Time(0), &mut Piece::new(after));
             assert_eq!(internet.value(), checksum::internet(&data));
             for polynomial in [0xedb88320, 0x82f63b78] {
                 let mut model = !0u32;
@@ -372,9 +373,46 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
                 assert_eq!(actual, !model);
             }
             let mut crc = Crc::<0xedb88320>::new();
-            crc.feed(before);
-            crc.feed(after);
+            crc.step(Time(0), &mut Piece::new(before));
+            crc.step(Time(0), &mut Piece::new(after));
             assert_eq!(crc.value(), checksum::crc32(&data));
         }
+    }
+}
+
+#[test]
+fn checksum_runs_and_byte_sources_agree_across_words_and_fold_boundaries() {
+    fn crc<const POLY: u32>(bytes: &[u8]) {
+        let mut run = Crc::<POLY>::new();
+        let mut byte = Crc::<POLY>::new();
+        let mut piece = Piece::new(bytes);
+        run.step(Time(0), &mut piece);
+        byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
+        assert!(piece.is_empty());
+        assert!(run.value() == byte.value());
+        assert!(run.step(Time(0), &mut piece).is_none());
+    }
+
+    let mut varied = Varied(37);
+    for length in [0, 1, 3, 4, 7, 8, 9, (1 << 20) - 1, 1 << 20, (1 << 20) + 1] {
+        let bytes = varied.bytes(length);
+        let mut run = Internet::new();
+        let mut byte = Internet::new();
+        run.step(Time(0), &mut Piece::new(bytes.as_slice()));
+        byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
+        assert!(run.value() == byte.value());
+        for cut in [0, 1, 3, 4, 7, 8, length / 2, length] {
+            if let Some((first, last)) = bytes.split_at_checked(cut) {
+                let mut split = Internet::new();
+                split.step(Time(0), &mut Piece::new(first));
+                let _ = split.value();
+                split.step(Time(0), &mut Piece::new(last));
+                assert!(split.value() == run.value());
+            }
+        }
+        crc::<0xedb8_8320>(&bytes);
+        crc::<0x82f6_3b78>(&bytes);
+        crc::<0>(&bytes);
+        crc::<{ u32::MAX }>(&bytes);
     }
 }

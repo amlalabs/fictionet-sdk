@@ -9,7 +9,7 @@ use fictionet_codec::ascii::{hex_value, is_tchar, is_uri_reg_name_char};
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_core::{FromIter, Piece, SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -151,28 +151,7 @@ impl Matches {
             len: 0,
         }
     }
-    /// Drops candidate `i` unless `bytes` continue `word` after the bytes matched so far.
-    fn word(&mut self, i: u32, word: &[u8], bytes: &[u8], insensitive: bool) {
-        if i < 16 && self.bits & (1u16 << i) != 0 {
-            let mut same = bytes.len() <= word.len().saturating_sub(self.len);
-            let mut k = 0usize;
-            while same && k < bytes.len() {
-                same = same_byte(
-                    word.get(self.len.saturating_add(k)),
-                    bytes.get(k),
-                    insensitive,
-                );
-                k = k.wrapping_add(1);
-            }
-            if !same {
-                self.bits &= !(1u16 << i);
-            }
-        }
-    }
-    /// Counts `n` bytes as compared.
-    fn took(&mut self, n: usize) {
-        self.len = self.len.saturating_add(n);
-    }
+
     fn is(&self, i: u32, word: &[u8]) -> bool {
         i < 16 && self.len == word.len() && self.bits & (1u16 << i) != 0
     }
@@ -180,6 +159,7 @@ impl Matches {
 
 #[derive(Clone, Copy, Debug)]
 struct Address {
+    result: Result<(), Error>,
     groups: u8,
     elided: bool,
     colons: u8,
@@ -191,6 +171,7 @@ struct Address {
 impl Address {
     const fn new() -> Self {
         Self {
+            result: Ok(()),
             groups: 0,
             elided: false,
             colons: 0,
@@ -208,46 +189,7 @@ impl Address {
         self.decimal = 0;
         self.plain = false;
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
-        match byte {
-            b':' if self.dots != 0 => return Err(Error::Host),
-            b':' if self.digits != 0 => {
-                self.groups = self.groups.saturating_add(1);
-                self.clear();
-                self.colons = 1;
-            }
-            b':' if self.colons == 1 && !self.elided => {
-                self.elided = true;
-                self.colons = 2;
-            }
-            b':' if self.colons == 0 && self.groups == 0 => self.colons = 1,
-            b'.' if self.octet() && self.dots < 3 => {
-                self.dots = self.dots.saturating_add(1);
-                self.clear();
-            }
-            _ if byte.is_ascii_hexdigit() => {
-                if self.colons == 1 && self.groups == 0 {
-                    return Err(Error::Host);
-                }
-                self.plain = if self.digits == 0 {
-                    byte.is_ascii_digit()
-                } else {
-                    self.plain && self.decimal != 0 && byte.is_ascii_digit()
-                };
-                self.decimal = self
-                    .decimal
-                    .saturating_mul(10)
-                    .saturating_add(u16::from(byte.wrapping_sub(b'0')));
-                self.digits = self.digits.saturating_add(1);
-                if self.digits > 4 {
-                    return Err(Error::Host);
-                }
-                self.colons = 0;
-            }
-            _ => return Err(Error::Host),
-        }
-        Ok(())
-    }
+
     fn end(&self) -> bool {
         let groups = if self.dots != 0 {
             if self.dots != 3 || !self.octet() {
@@ -267,6 +209,7 @@ impl Address {
 
 #[derive(Clone, Copy, Debug)]
 struct Authority {
+    result: Result<(), Error>,
     count: usize,
     bracket: bool,
     closed: bool,
@@ -278,6 +221,7 @@ struct Authority {
 impl Authority {
     const fn new() -> Self {
         Self {
+            result: Ok(()),
             count: 0,
             bracket: false,
             closed: false,
@@ -287,48 +231,7 @@ impl Authority {
             address: Address::new(),
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.count == 0 && byte == b'[' {
-            self.bracket = true;
-        } else if self.port {
-            if !byte.is_ascii_digit() {
-                return Err(Error::Host);
-            }
-            self.port_digits = true;
-            let value = match self.port_value.checked_mul(10) {
-                Some(value) => value,
-                None => return Err(Error::Host),
-            };
-            self.port_value = match value.checked_add(u32::from(byte.wrapping_sub(b'0'))) {
-                Some(value) => value,
-                None => return Err(Error::Host),
-            };
-            if self.port_value > 65535 {
-                return Err(Error::Host);
-            }
-        } else if self.bracket && !self.closed {
-            if byte == b']' {
-                if !self.address.end() {
-                    return Err(Error::Host);
-                }
-                self.closed = true;
-            } else {
-                self.address.byte(byte)?;
-            }
-        } else if byte == b':' && self.count != 0 {
-            self.port = true;
-        } else if self.closed
-            || !(is_uri_reg_name_char(byte) || byte == b'%')
-            || matches!(byte, b',' | b'@')
-        {
-            return Err(Error::Host);
-        }
-        self.count = match self.count.checked_add(1) {
-            Some(count) => count,
-            None => return Err(Error::Host),
-        };
-        Ok(())
-    }
+
     fn end(&self, require_port: bool) -> bool {
         self.count != 0
             && (!self.bracket || self.closed)
@@ -338,6 +241,7 @@ impl Authority {
 
 #[derive(Clone, Copy, Debug)]
 struct Target {
+    result: Result<(), Error>,
     state: u8,
     count: usize,
     authority: Authority,
@@ -348,6 +252,7 @@ struct Target {
 impl Target {
     const fn new(connect: bool, options: bool) -> Self {
         Self {
+            result: Ok(()),
             state: 0,
             count: 0,
             authority: Authority::new(),
@@ -356,53 +261,7 @@ impl Target {
             options,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
-        if !byte.is_ascii_graphic() || byte == b'#' {
-            return Err(Error::StartLine);
-        }
-        if self.connect {
-            self.authority.byte(byte).map_err(|_| Error::StartLine)?;
-        } else {
-            if self.state == 0 {
-                self.state = match byte {
-                    b'/' => 1,
-                    b'*' => 2,
-                    _ => 3,
-                };
-            }
-            match self.state {
-                1 => {}
-                2 if !self.options || self.count != 0 => return Err(Error::StartLine),
-                2 => {}
-                3 if byte == b':' => {
-                    if !self.scheme.is(0, b"http") && !self.scheme.is(1, b"https") {
-                        return Err(Error::StartLine);
-                    }
-                    self.state = 4;
-                }
-                3 => {
-                    self.scheme.word(0, b"http", &[byte], true);
-                    self.scheme.word(1, b"https", &[byte], true);
-                    self.scheme.took(1);
-                }
-                4 | 5 if byte == b'/' => self.state = self.state.saturating_add(1),
-                4 | 5 => return Err(Error::StartLine),
-                6 if matches!(byte, b'/' | b'?') => {
-                    if !self.authority.end(false) {
-                        return Err(Error::StartLine);
-                    }
-                    self.state = 1;
-                }
-                6 => self.authority.byte(byte).map_err(|_| Error::StartLine)?,
-                _ => return Err(Error::StartLine),
-            }
-        }
-        self.count = match self.count.checked_add(1) {
-            Some(count) => count,
-            None => return Err(Error::StartLine),
-        };
-        Ok(())
-    }
+
     fn end(&self) -> bool {
         self.count != 0
             && if self.connect {
@@ -667,10 +526,11 @@ impl<const CAP: usize> Message<CAP> {
                         Error::Field
                     });
                 }
-                self.member.word(0, b"chunked", &[byte], true);
-                self.member.word(1, b"close", &[byte], true);
-                self.member.word(2, b"keep-alive", &[byte], true);
-                self.member.took(1);
+                let words: &[&[u8]] = &[b"chunked", b"close", b"keep-alive"];
+                self.member.step(
+                    Time(0),
+                    &mut FromIter(core::iter::once((words, &[byte][..], true))),
+                );
             }
             Field::Host if ows => {
                 if self.authority.count != 0 {
@@ -681,7 +541,8 @@ impl<const CAP: usize> Message<CAP> {
                 if self.space {
                     return Err(Error::Host);
                 }
-                self.authority.byte(byte)?;
+                self.authority.step(Time(0), &mut Piece::new([byte]));
+                self.authority.result?;
             }
             Field::Other => {}
         }
@@ -731,16 +592,23 @@ impl<const CAP: usize> Message<CAP> {
         Ok(())
     }
     fn method_bytes(&mut self, bytes: &[u8]) {
-        self.matched.word(0, b"CONNECT", bytes, false);
-        self.matched.word(1, b"OPTIONS", bytes, false);
-        self.matched.took(bytes.len());
+        let words: &[&[u8]] = &[b"CONNECT", b"OPTIONS"];
+        self.matched.step(
+            Time(0),
+            &mut FromIter(core::iter::once((words, bytes, false))),
+        );
     }
     fn name_bytes(&mut self, bytes: &[u8]) {
-        self.matched.word(0, b"content-length", bytes, true);
-        self.matched.word(1, b"transfer-encoding", bytes, true);
-        self.matched.word(2, b"connection", bytes, true);
-        self.matched.word(3, b"host", bytes, true);
-        self.matched.took(bytes.len());
+        let words: &[&[u8]] = &[
+            b"content-length",
+            b"transfer-encoding",
+            b"connection",
+            b"host",
+        ];
+        self.matched.step(
+            Time(0),
+            &mut FromIter(core::iter::once((words, bytes, true))),
+        );
     }
     /// Places the value's span for field bytes that start at `at`.
     fn value_bytes(&mut self, bytes: &[u8], at: usize) {
@@ -852,7 +720,10 @@ impl<const CAP: usize> Message<CAP> {
                 self.second.end = at;
                 self.line = Line::Version;
             }
-            Line::Target => self.target.byte(byte)?,
+            Line::Target => {
+                self.target.step(Time(0), &mut Piece::new([byte]));
+                self.target.result?;
+            }
             Line::Version if matches!(self.side, Side::Response(_)) && byte == b' ' => {
                 if self.version_read != 8 {
                     return Err(Error::Version);
@@ -1312,6 +1183,215 @@ impl<const CAP: usize> Parse for Message<CAP> {
             }
             Event::End => {}
         }
+    }
+}
+
+impl SM<u8> for Address {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                match byte {
+                    b':' if self.dots != 0 => return Err(Error::Host),
+                    b':' if self.digits != 0 => {
+                        self.groups = self.groups.saturating_add(1);
+                        self.clear();
+                        self.colons = 1;
+                    }
+                    b':' if self.colons == 1 && !self.elided => {
+                        self.elided = true;
+                        self.colons = 2;
+                    }
+                    b':' if self.colons == 0 && self.groups == 0 => self.colons = 1,
+                    b'.' if self.octet() && self.dots < 3 => {
+                        self.dots = self.dots.saturating_add(1);
+                        self.clear();
+                    }
+                    _ if byte.is_ascii_hexdigit() => {
+                        if self.colons == 1 && self.groups == 0 {
+                            return Err(Error::Host);
+                        }
+                        self.plain = if self.digits == 0 {
+                            byte.is_ascii_digit()
+                        } else {
+                            self.plain && self.decimal != 0 && byte.is_ascii_digit()
+                        };
+                        self.decimal = self
+                            .decimal
+                            .saturating_mul(10)
+                            .saturating_add(u16::from(byte.wrapping_sub(b'0')));
+                        self.digits = self.digits.saturating_add(1);
+                        if self.digits > 4 {
+                            return Err(Error::Host);
+                        }
+                        self.colons = 0;
+                    }
+                    _ => return Err(Error::Host),
+                }
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl SM<u8> for Authority {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                if self.count == 0 && byte == b'[' {
+                    self.bracket = true;
+                } else if self.port {
+                    if !byte.is_ascii_digit() {
+                        return Err(Error::Host);
+                    }
+                    self.port_digits = true;
+                    let value = match self.port_value.checked_mul(10) {
+                        Some(value) => value,
+                        None => return Err(Error::Host),
+                    };
+                    self.port_value = match value.checked_add(u32::from(byte.wrapping_sub(b'0'))) {
+                        Some(value) => value,
+                        None => return Err(Error::Host),
+                    };
+                    if self.port_value > 65535 {
+                        return Err(Error::Host);
+                    }
+                } else if self.bracket && !self.closed {
+                    if byte == b']' {
+                        if !self.address.end() {
+                            return Err(Error::Host);
+                        }
+                        self.closed = true;
+                    } else {
+                        self.address.step(Time(0), &mut Piece::new([byte]));
+                        self.address.result?;
+                    }
+                } else if byte == b':' && self.count != 0 {
+                    self.port = true;
+                } else if self.closed
+                    || !(is_uri_reg_name_char(byte) || byte == b'%')
+                    || matches!(byte, b',' | b'@')
+                {
+                    return Err(Error::Host);
+                }
+                self.count = match self.count.checked_add(1) {
+                    Some(count) => count,
+                    None => return Err(Error::Host),
+                };
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl SM<u8> for Target {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                if !byte.is_ascii_graphic() || byte == b'#' {
+                    return Err(Error::StartLine);
+                }
+                if self.connect {
+                    self.authority.step(Time(0), &mut Piece::new([byte]));
+                    self.authority.result.map_err(|_| Error::StartLine)?;
+                } else {
+                    if self.state == 0 {
+                        self.state = match byte {
+                            b'/' => 1,
+                            b'*' => 2,
+                            _ => 3,
+                        };
+                    }
+                    match self.state {
+                        1 => {}
+                        2 if !self.options || self.count != 0 => return Err(Error::StartLine),
+                        2 => {}
+                        3 if byte == b':' => {
+                            if !self.scheme.is(0, b"http") && !self.scheme.is(1, b"https") {
+                                return Err(Error::StartLine);
+                            }
+                            self.state = 4;
+                        }
+                        3 => {
+                            let words: &[&[u8]] = &[b"http", b"https"];
+                            self.scheme.step(
+                                Time(0),
+                                &mut FromIter(core::iter::once((words, &[byte][..], true))),
+                            );
+                        }
+                        4 | 5 if byte == b'/' => self.state = self.state.saturating_add(1),
+                        4 | 5 => return Err(Error::StartLine),
+                        6 if matches!(byte, b'/' | b'?') => {
+                            if !self.authority.end(false) {
+                                return Err(Error::StartLine);
+                            }
+                            self.state = 1;
+                        }
+                        6 => {
+                            self.authority.step(Time(0), &mut Piece::new([byte]));
+                            self.authority.result.map_err(|_| Error::StartLine)?;
+                        }
+                        _ => return Err(Error::StartLine),
+                    }
+                }
+                self.count = match self.count.checked_add(1) {
+                    Some(count) => count,
+                    None => return Err(Error::StartLine),
+                };
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl<'a, 'b> SM<(&'a [&'b [u8]], &'a [u8], bool)> for Matches {
+    fn step<I: Source<(&'a [&'b [u8]], &'a [u8], bool)>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
+        let mut did = false;
+        while let Some((words, bytes, insensitive)) = inputs.next() {
+            for (i, word) in words.iter().enumerate() {
+                let bit = u32::try_from(i).ok().and_then(|i| 1u16.checked_shl(i));
+                if let Some(bit) = bit
+                    && self.bits & bit != 0
+                {
+                    let mut same = bytes.len() <= word.len().saturating_sub(self.len);
+                    for (k, byte) in bytes.iter().enumerate() {
+                        same = same
+                            && same_byte(
+                                word.get(self.len.saturating_add(k)),
+                                Some(byte),
+                                insensitive,
+                            );
+                    }
+                    if !same {
+                        self.bits &= !bit;
+                    }
+                }
+            }
+            self.len = self.len.saturating_add(bytes.len());
+            did = true;
+        }
+        if did { Some(now) } else { None }
     }
 }
 
