@@ -17,3 +17,7 @@ fictionet-core = { path = "../../core" }
 
 [dev-dependencies]
 rmodbus = "0.13"
+
+[[bench]]
+name = "framing"
+harness = false
