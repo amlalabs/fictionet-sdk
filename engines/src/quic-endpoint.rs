@@ -4,11 +4,11 @@
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;
-use fictionet_codec::Fed;
+use fictionet_codec::{Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time, Timers};
 use fictionet_crypto::{Aead, Hash, Random};
 use fictionet_protocols::quic::{
-    VERSION_1, VERSION_2,
+    Packet, ReadPacket, VERSION_1, VERSION_2,
     route::{ReadRoute, Route},
 };
 
@@ -611,10 +611,10 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                     .source
                     .of(datagram.bytes.as_ref())
                     .ok_or(Error::Encoding)?;
-                if !slot.authenticated {
-                    if let Some(slot) = self.slots.get_mut(at) {
-                        slot.identity.peer_id = Id::new(source)?;
-                    }
+                if !slot.authenticated
+                    && let Some(slot) = self.slots.get_mut(at)
+                {
+                    slot.identity.peer_id = Id::new(source)?;
                 }
             }
         }
@@ -875,14 +875,17 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             if slot.negotiated || source != identity.initial_id.bytes() {
                 return Err(Error::Encoding);
             }
-            let versions = bytes.get(route.end..).ok_or(Error::Encoding)?;
-            if versions.is_empty() || versions.len() % 4 != 0 {
+            let mut parser = ReadPacket::new(8).or(Err(Error::Encoding))?;
+            parser.step(Time(0), &mut Piece::new(bytes));
+            parser.end().or(Err(Error::Encoding))?;
+            let Some(Ok(Fed::Last(Packet::VersionNegotiation { versions, .. }))) = parser.next()
+            else {
                 return Err(Error::Encoding);
-            }
+            };
             let mut selected = None;
             let mut current = false;
-            for bytes in versions.chunks_exact(4) {
-                let offered = u32::from_be_bytes(bytes.try_into().or(Err(Error::Encoding))?);
+            for offered in versions.items(bytes) {
+                let offered = offered.value;
                 current |= offered == identity.version;
                 if matches!(offered, VERSION_1 | VERSION_2) && selected.is_none() {
                     selected = Some(offered);
@@ -906,6 +909,9 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             slot.negotiated = true;
         }
         slot.restart = true;
+        if let Some(send) = self.send.get_mut(at) {
+            *send = None;
+        }
         Ok(true)
     }
 

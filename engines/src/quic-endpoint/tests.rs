@@ -333,6 +333,146 @@ fn negotiation_checks_both_identifiers_versions_and_authentication_before_restar
     Ok(())
 }
 
+#[test]
+fn client_open_without_retry_learns_the_authenticated_server_identifier() -> Result<(), Error> {
+    use crate::quic_conn as q;
+    for version in [VERSION_1, VERSION_2] {
+        let mut clients = machine(false, 1)?;
+        let mut servers = machine(false, 1)?;
+        let original = Id::new(&[9; 20])?;
+        command(
+            &mut clients,
+            0,
+            Command::Open {
+                peer: peer(443),
+                version,
+                initial_id: original,
+            },
+        );
+        let Some(Event::Opened { conn, local_id, .. }) = Source::<Event>::next(&mut clients) else {
+            return Err(Error::Encoding);
+        };
+        let mut client = connection(
+            q::Role::Client,
+            version,
+            Id::new(&local_id)?,
+            original,
+            original,
+            original,
+            None,
+        )?;
+        while Source::<q::HandshakeEvent<Vec<u8>>>::next(&mut client).is_some() {}
+        let request = alloc::vec![23; 61];
+        connection_input(
+            &mut client,
+            q::Handshake::Write {
+                space: q::Space::Initial,
+                bytes: request.clone(),
+                length: request.len(),
+            },
+        );
+        let initial = connection_packet(&mut client)?;
+        receive(&mut servers, 0, peer(777), initial.bytes);
+        let Some(Event::Request {
+            conn: accepted,
+            local_id: server_id,
+            peer_id,
+            initial_id,
+            original_id,
+            retried,
+            ..
+        }) = Source::<Event>::next(&mut servers)
+        else {
+            return Err(Error::Encoding);
+        };
+        assert!(!retried);
+        command(&mut servers, 0, Command::Accept { conn: accepted });
+        let Some(ConnectionOutput::Datagram { datagram, .. }) =
+            Source::<ConnectionOutput<_>>::next(&mut servers)
+        else {
+            return Err(Error::Encoding);
+        };
+        let mut server = connection(
+            q::Role::Server,
+            version,
+            Id::new(&server_id)?,
+            peer_id,
+            initial_id,
+            original_id,
+            None,
+        )?;
+        connection_input(&mut server, q::Network::Datagram(datagram.bytes));
+        while Source::<q::HandshakeEvent<Vec<u8>>>::next(&mut server).is_some() {}
+        let response = alloc::vec![31; 71];
+        connection_input(
+            &mut server,
+            q::Handshake::Write {
+                space: q::Space::Initial,
+                bytes: response.clone(),
+                length: response.len(),
+            },
+        );
+        let packet = connection_packet(&mut server)?;
+        receive(&mut clients, 0, peer(443), packet.bytes);
+        let Some(ConnectionOutput::Datagram { datagram, .. }) =
+            Source::<ConnectionOutput<_>>::next(&mut clients)
+        else {
+            return Err(Error::Encoding);
+        };
+        connection_input(&mut client, q::Network::Datagram(datagram.bytes));
+        assert!(matches!(
+            Source::<q::Event>::next(&mut client),
+            Some(q::Event::Authenticated)
+        ));
+        clients.step(
+            Time(0),
+            &mut FromIter(core::iter::once(
+                ConnectionInput::<Vec<u8>>::Authenticated { conn },
+            )),
+        );
+        connection_input(
+            &mut client,
+            q::Handshake::Read {
+                space: q::Space::Initial,
+                more: response.len(),
+                boundary: true,
+            },
+        );
+        connection_input(&mut client, q::Handshake::Buffer(alloc::vec![0; 8192]));
+        let Some(q::HandshakeEvent::Crypto { bytes, length, .. }) =
+            Source::<q::HandshakeEvent<Vec<u8>>>::next(&mut client)
+        else {
+            return Err(Error::Encoding);
+        };
+        assert!(bytes.get(..length) == Some(response.as_slice()));
+        let mut parameters = alloc::vec![0; 128];
+        let length = server
+            .parameters(&mut parameters)
+            .or(Err(Error::Encoding))?;
+        connection_input(
+            &mut client,
+            q::Handshake::Parameters {
+                bytes: parameters,
+                length,
+            },
+        );
+        assert!(client.state() == q::State::Handshaking);
+        let selected = if version == VERSION_1 {
+            VERSION_2
+        } else {
+            VERSION_1
+        };
+        receive(
+            &mut clients,
+            0,
+            peer(443),
+            negotiation(&local_id, original, &[selected])?,
+        );
+        assert!(Source::<ConnectionOutput<_>>::next(&mut clients).is_none());
+    }
+    Ok(())
+}
+
 fn machine(retry: bool, capacity: usize) -> Result<Machine, Error> {
     Machine::new(
         Settings {

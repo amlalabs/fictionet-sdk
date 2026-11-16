@@ -251,11 +251,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             return Err(Error::Protocol);
         }
         *attributed = true;
-        if self.settings.role == Role::Client && space == Space::Initial {
-            if let wire::Packet::Initial { header, .. } = decoded {
-                self.settings.peer_id = Id::new(header.scid.of(packet).ok_or(Error::Encoding)?)
-                    .or(Err(Error::Encoding))?;
-            }
+        if self.settings.role == Role::Client
+            && space == Space::Initial
+            && let wire::Packet::Initial { header, .. } = decoded
+        {
+            self.settings.peer_id =
+                Id::new(header.scid.of(packet).ok_or(Error::Encoding)?).or(Err(Error::Encoding))?;
         }
         let slot = self.space_ref(space)?;
         if slot.received.contains(&number) {

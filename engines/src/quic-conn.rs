@@ -362,6 +362,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             return Err(Error::Protocol);
         }
         let slot = self.space_mut(Space::Initial)?;
+        let (credit, grant) = (slot.credit, slot.grant);
         slot.read = None;
         slot.write = None;
         slot.largest = None;
@@ -380,6 +381,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         }
         self.sent.clear();
         self.in_flight = 0;
+        self.window = 12000;
         self.recovery_deadline = None;
         self.settings.version = version;
         self.settings.peer_id = peer_id;
@@ -391,8 +393,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         self.initial_token = if retry { Some(token) } else { None };
         self.initial_keys()?;
         let slot = self.space_mut(Space::Initial)?;
-        slot.credit = 0;
-        slot.grant = 0;
+        slot.credit = credit;
+        slot.grant = grant;
         Ok(())
     }
 
@@ -1534,16 +1536,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Frame<B>> for Co
     fn step<I: Source<Frame<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.clock(now);
         let mut did = false;
-        if self.stream_send.is_none() && state::receiving(self.state) {
-            if let Some(frame) = inputs.next() {
-                did = true;
-                match frame {
-                    Frame::Close { application, error } => {
-                        self.application_close = application;
-                        self.close(error);
-                    }
-                    frame => self.stream_send = Some(frame),
+        if self.stream_send.is_none()
+            && state::receiving(self.state)
+            && let Some(frame) = inputs.next()
+        {
+            did = true;
+            match frame {
+                Frame::Close { application, error } => {
+                    self.application_close = application;
+                    self.close(error);
                 }
+                frame => self.stream_send = Some(frame),
             }
         }
         self.wake(did)

@@ -480,10 +480,15 @@ fn pair(version: u32, length: usize) -> Result<(Conn, Conn), Error> {
             .ok_or(Error::Encoding)?,
     )
     .or(Err(Error::Encoding))?;
+    let initial = [9; 20];
+    let initial =
+        Id::new(initial.get(..length).ok_or(Error::Encoding)?).or(Err(Error::Encoding))?;
     for (conn, local, peer) in [(&mut client, local, remote), (&mut server, remote, local)] {
         conn.settings.version = version;
         conn.settings.local_id = local;
         conn.settings.peer_id = peer;
+        conn.settings.initial_id = initial;
+        conn.settings.original_id = initial;
         let initial = conn.space_mut(Space::Initial)?;
         initial.read = None;
         initial.write = None;
@@ -817,11 +822,93 @@ fn application_and_transport_close_commands_reach_the_peer_in_both_versions() ->
                 &mut FromIter(core::iter::once(C::Close { application, error })),
             );
             SM::<Frame<Vec<u8>>>::step(&mut client, Time(0), &mut streams);
-            let datagram = packet(&mut client).ok_or(Error::Protocol)?;
-            input(&mut server, Network::Datagram(Piece::new(datagram.bytes)));
+            let mut datagram = packet(&mut client).ok_or(Error::Protocol)?;
+            server.receive_datagram(&mut datagram.bytes)?;
+            let (_, pn, end) = server.invariant(&datagram.bytes)?;
+            let first = *datagram.bytes.first().ok_or(Error::Encoding)?;
+            let start = pn
+                .checked_add(usize::from(first & 3))
+                .and_then(|n| n.checked_add(1))
+                .ok_or(Error::Encoding)?;
+            let tag = end.checked_sub(16).ok_or(Error::Encoding)?;
+            let (frame, _) = parse(
+                wire::Frame::parser(),
+                datagram.bytes.get(start..tag).ok_or(Error::Encoding)?,
+            )?;
+            assert!(matches!(frame, wire::Frame::ApplicationClose(_)) == application);
+            assert!(matches!(frame, wire::Frame::ConnectionClose(_)) != application);
             assert!(server.state() == State::Draining && server.error == error);
             assert!(packet(&mut server).is_none());
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_stream_boundary_pulls_only_one_unconsumed_frame_and_retains_it_until_packet_output()
+-> Result<(), Error> {
+    let (mut client, mut server) = pair(wire::VERSION_2, 7)?;
+    let mut commands = FromIter(
+        [
+            Frame::MaxData { maximum: 61 },
+            Frame::MaxStreamData {
+                stream: 0,
+                maximum: 37,
+            },
+        ]
+        .into_iter(),
+    );
+    client.step(Time(0), &mut commands);
+    client.step(Time(0), &mut commands);
+    assert!(commands.0.len() > 0);
+    for _ in 0..2 {
+        let packet = packet(&mut client).ok_or(Error::Protocol)?;
+        input(&mut server, Network::Datagram(Piece::new(packet.bytes)));
+        assert!(matches!(
+            Source::<StreamInput<Vec<u8>>>::next(&mut server),
+            Some(StreamInput::Frame(_))
+        ));
+        while Source::<StreamInput<Vec<u8>>>::next(&mut server).is_some() {}
+        client.step(Time(0), &mut commands);
+    }
+    assert!(commands.0.len() == 0);
+    assert!(client.stream_send.is_none());
+    Ok(())
+}
+
+#[test]
+fn restarts_preserve_outstanding_crypto_credit_and_reject_changes_after_authentication()
+-> Result<(), Error> {
+    for retry in [false, true] {
+        let mut client = connection(Role::Client)?;
+        let credit = writable(&mut client);
+        let first = credit / 2;
+        client.write_crypto(Space::Initial, alloc::vec![19; first], first)?;
+        let peer_id = Id::new(&[5; 12]).or(Err(Error::Encoding))?;
+        let token = if retry {
+            alloc::vec![27; 32]
+        } else {
+            Vec::new()
+        };
+        let version = if retry {
+            wire::VERSION_1
+        } else {
+            wire::VERSION_2
+        };
+        client.restart(version, peer_id, Piece::new(token.clone()))?;
+        let remainder = credit.checked_sub(first).ok_or(Error::Capacity)?;
+        client.write_crypto(Space::Initial, alloc::vec![29; remainder], remainder)?;
+        let slot = client.space_ref(Space::Initial)?;
+        let held = slot
+            .transmit
+            .iter()
+            .try_fold(0usize, |sum, tx| sum.checked_add(tx.length))
+            .ok_or(Error::Capacity)?;
+        assert!(held.checked_add(slot.credit) == Some(credit));
+        assert!(writable(&mut client) == 0);
+        assert!(packet(&mut client).is_some());
+        client.authenticated = true;
+        assert!(client.restart(version, peer_id, Piece::new(token)).is_err());
     }
     Ok(())
 }
