@@ -763,7 +763,7 @@ impl Lines {
             }
         };
         Ok(PutLine {
-            parts: parts.map(PutBytes::new),
+            parts: parts.map(|bytes| PutBytes::new(bytes)),
             at: 0,
         })
     }

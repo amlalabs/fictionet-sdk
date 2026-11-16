@@ -2291,7 +2291,7 @@ impl Packet {
             view.field(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                dcid.of(bytes).map_or(Value::Missing, Value::Bytes),
+                dcid.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             );
             at = at.saturating_add(dcid.len());
         }
@@ -2319,18 +2319,18 @@ impl Packet {
                 view.field(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    token.of(bytes).map_or(Value::Missing, Value::Bytes),
+                    token.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
                 view.field(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    tag.of(bytes).map_or(Value::Missing, Value::Bytes),
+                    tag.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
             }
             _ => view.field(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                body.of(bytes).map_or(Value::Missing, Value::Bytes),
+                body.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             ),
         }
         view.close();

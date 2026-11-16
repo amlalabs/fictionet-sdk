@@ -1844,7 +1844,7 @@ impl Parse for Get {
                     });
                 let value = if text {
                     at.of(place.input)
-                        .map_or(ViewValue::Missing, ViewValue::Text)
+                        .map_or(ViewValue::Missing, |bytes| ViewValue::Text(bytes))
                 } else {
                     place.bytes(at)
                 };
@@ -2292,7 +2292,7 @@ impl Parse for PemBlocks {
                     ViewName::Is("PEM label"),
                     at,
                     at.of(place.input)
-                        .map_or(ViewValue::Missing, ViewValue::Text),
+                        .map_or(ViewValue::Missing, |bytes| ViewValue::Text(bytes)),
                 );
             }
             PemEvent::Data { bytes, len } => view.field(
@@ -2300,7 +2300,7 @@ impl Parse for PemBlocks {
                 place.at,
                 bytes
                     .get(..*len)
-                    .map_or(ViewValue::Missing, ViewValue::Bytes),
+                    .map_or(ViewValue::Missing, |bytes| ViewValue::Bytes(bytes)),
             ),
         }
     }
