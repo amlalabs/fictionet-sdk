@@ -14,5 +14,3 @@ package protoQpack where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoQpack
-lean_lib QpackRules
-@[default_target] lean_lib QpackTable
