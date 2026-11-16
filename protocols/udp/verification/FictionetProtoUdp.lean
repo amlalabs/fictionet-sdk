@@ -26,14 +26,14 @@ noncomputable section
 namespace fictionet_proto_udp
 
 /-- [core::array::iter::IntoIter]
-    Source: '/rustc/library/core/src/array/iter.rs', lines 20:0-20:38
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::IntoIter]
     Visibility: public -/
 @[rust_type "core::array::iter::IntoIter"]
 axiom core.array.iter.IntoIter (T : Type _) (N : Std.Usize) : Type
 
 /-- [core::array::iter::{impl core::iter::traits::collect::IntoIterator<T, core::array::iter::IntoIter<T, N>> for [T; N]}::into_iter]:
-    Source: '/rustc/library/core/src/array/iter.rs', lines 59:4-59:40
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter]
     Visibility: public -/
 @[rust_fun
@@ -43,7 +43,7 @@ axiom Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
   Array T N → Result (core.array.iter.IntoIter T N)
 
 /-- [core::array::iter::{impl core::iter::traits::iterator::Iterator<T> for core::array::iter::IntoIter<T, N>}::next]:
-    Source: '/rustc/library/core/src/array/iter.rs', lines 245:4-245:44
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next]
     Visibility: public -/
 @[rust_fun
@@ -54,18 +54,18 @@ axiom core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
     (core.array.iter.IntoIter T N))
 
 /-- [fictionet_proto_udp::udp::HEADER_LEN]
-    Source: 'protocols/udp/src/udp.rs', lines 8:0-8:32
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def udp.HEADER_LEN : Std.Usize := 8#usize
 
 /-- [fictionet_proto_udp::udp::MAX_PAYLOAD]
-    Source: 'protocols/udp/src/udp.rs', lines 9:0-9:42
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def udp.MAX_PAYLOAD : Result Std.U16 := core.num.U16.MAX - 8#u16
 
 /-- [fictionet_proto_udp::udp::Error]
-    Source: 'protocols/udp/src/udp.rs', lines 12:0-15:1
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive udp.Error where
@@ -73,28 +73,28 @@ inductive udp.Error where
 | Length : udp.Error
 
 /-- [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Error}::clone]:
-    Source: 'protocols/udp/src/udp.rs', lines 11:9-11:14
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Error.Insts.CoreCloneClone.clone
   (self : udp.Error) : Result udp.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs', lines 11:9-11:14 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Error.Insts.CoreCloneClone : core.clone.Clone udp.Error := {
   clone := udp.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::Copy for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs', lines 11:16-11:20 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Error.Insts.CoreMarkerCopy : core.marker.Copy udp.Error := {
   cloneInst := udp.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Error}::fmt]:
-    Source: 'protocols/udp/src/udp.rs', lines 11:22-11:27
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Error.Insts.CoreFmtDebug.fmt
   (self : udp.Error) (f : core.fmt.Formatter) :
@@ -105,21 +105,21 @@ def udp.Error.Insts.CoreFmtDebug.fmt
   | udp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs', lines 11:22-11:27 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Error.Insts.CoreFmtDebug : core.fmt.Debug udp.Error := {
   fmt := udp.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs', lines 11:29-11:38 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq udp.Error := {
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Error}::eq]:
-    Source: 'protocols/udp/src/udp.rs', lines 11:29-11:38
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Error.Insts.CoreCmpPartialEqError.eq
   (self : udp.Error) (other : udp.Error) : Result Bool := do
@@ -128,7 +128,7 @@ def udp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs', lines 11:29-11:38 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq udp.Error
   udp.Error := {
@@ -136,7 +136,7 @@ def udp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq udp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs', lines 11:40-11:42 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 impl_def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
   partialEqInst := udp.Error.Insts.CoreCmpPartialEqError
@@ -145,7 +145,7 @@ impl_def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
 }
 
 /-- [fictionet_proto_udp::udp::Header]
-    Source: 'protocols/udp/src/udp.rs', lines 18:0-23:1
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 structure udp.Header where
   source : Std.U16
@@ -154,28 +154,28 @@ structure udp.Header where
   checksum : Std.U16
 
 /-- [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}::clone]:
-    Source: 'protocols/udp/src/udp.rs', lines 17:9-17:14
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCloneClone.clone
   (self : udp.Header) : Result udp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs', lines 17:9-17:14 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreCloneClone : core.clone.Clone udp.Header := {
   clone := udp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::Copy for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs', lines 17:16-17:20 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreMarkerCopy : core.marker.Copy udp.Header := {
   cloneInst := udp.Header.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Header}::fmt]:
-    Source: 'protocols/udp/src/udp.rs', lines 17:22-17:27
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreFmtDebug.fmt
   (self : udp.Header) (f : core.fmt.Formatter) :
@@ -190,21 +190,21 @@ def udp.Header.Insts.CoreFmtDebug.fmt
     (toStr "checksum") dyn3
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs', lines 17:22-17:27 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreFmtDebug : core.fmt.Debug udp.Header := {
   fmt := udp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs', lines 17:29-17:38 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq udp.Header := {
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}::eq]:
-    Source: 'protocols/udp/src/udp.rs', lines 17:29-17:38
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : udp.Header) (other : udp.Header) : Result Bool := do
@@ -219,7 +219,7 @@ def udp.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs', lines 17:29-17:38 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq udp.Header
   udp.Header := {
@@ -227,14 +227,14 @@ def udp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq udp.Header
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/udp.rs', lines 17:40-17:42
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : udp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs', lines 17:40-17:42 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreCmpEq : core.cmp.Eq udp.Header := {
   partialEqInst := udp.Header.Insts.CoreCmpPartialEqHeader
@@ -242,7 +242,7 @@ def udp.Header.Insts.CoreCmpEq : core.cmp.Eq udp.Header := {
 }
 
 /-- [fictionet_proto_udp::udp::ReadHeader]
-    Source: 'protocols/udp/src/udp.rs', lines 47:0-52:1
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 structure udp.ReadHeader where
   value : udp.Header
@@ -252,7 +252,7 @@ structure udp.ReadHeader where
     udp.Error)
 
 /-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::parser]:
-    Source: 'protocols/udp/src/udp.rs', lines 25:4-37:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.parser : Result udp.ReadHeader := do
   ok
@@ -270,7 +270,7 @@ def udp.Header.parser : Result udp.ReadHeader := do
     }
 
 /-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::emitter]:
-    Source: 'protocols/udp/src/udp.rs', lines 38:4-45:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.emitter
   (self : udp.Header) :
@@ -303,7 +303,7 @@ def udp.Header.emitter
       residual
 
 /-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::ReadHeader}::advance_byte]:
-    Source: 'protocols/udp/src/udp.rs', lines 54:4-73:5 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 def udp.ReadHeader.advance_byte
   (self : udp.ReadHeader) (byte : Std.U8) :
   Result ((core.result.Result Unit udp.Error) × udp.ReadHeader)
@@ -1272,7 +1272,7 @@ def udp.ReadHeader.advance_byte
         else ok (core.result.Result.Err udp.Error.Length, self)
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_udp::udp::ReadHeader}::full]:
-    Source: 'protocols/udp/src/udp.rs', lines 76:4-78:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.ReadHeader.Insts.Fictionet_codecParseBytewise.full
   (self : udp.ReadHeader) : Result Bool := do
@@ -1281,7 +1281,7 @@ def udp.ReadHeader.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_udp::udp::ReadHeader}::byte]:
-    Source: 'protocols/udp/src/udp.rs', lines 80:4-88:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
   (self : udp.ReadHeader) (byte : Std.U8) : Result udp.ReadHeader := do
@@ -1298,7 +1298,7 @@ def udp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs', lines 75:0-89:1 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.ReadHeader.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise udp.ReadHeader := {
@@ -1308,7 +1308,7 @@ def udp.ReadHeader.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_core::SM<u8> for fictionet_proto_udp::udp::ReadHeader}::step]:
-    Source: 'protocols/udp/src/udp.rs', lines 91:4-93:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.ReadHeader.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1319,7 +1319,7 @@ def udp.ReadHeader.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_core::SM<u8> for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs', lines 90:0-94:1 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.ReadHeader.Insts.Fictionet_coreSMU8 : fictionet_core.SM udp.ReadHeader
   Std.U8 := {
@@ -1329,7 +1329,7 @@ def udp.ReadHeader.Insts.Fictionet_coreSMU8 : fictionet_core.SM udp.ReadHeader
 }
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_udp::udp::Header>, fictionet_proto_udp::udp::Error>> for fictionet_proto_udp::udp::ReadHeader}::next]:
-    Source: 'protocols/udp/src/udp.rs', lines 96:4-98:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
   (self : udp.ReadHeader) :
@@ -1340,7 +1340,7 @@ def udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_udp::udp::Header>, fictionet_proto_udp::udp::Error>> for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs', lines 95:0-99:1 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError :
   fictionet_core.Source udp.ReadHeader (core.result.Result
@@ -1353,7 +1353,7 @@ def udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError :
 }
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::show]: loop 0:
-    Source: 'protocols/udp/src/udp.rs', lines 115:8-122:9
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 @[rust_loop]
 def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show_loop
@@ -1377,7 +1377,7 @@ def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show_loop
 partial_fixpoint
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::show]:
-    Source: 'protocols/udp/src/udp.rs', lines 113:4-124:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -1401,14 +1401,14 @@ def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
   fictionet_codecviewViewInst.close view2
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::reset]:
-    Source: 'protocols/udp/src/udp.rs', lines 110:4-112:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.reset
   (self : udp.ReadHeader) : Result udp.ReadHeader := do
   udp.Header.parser
 
 /-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::end]:
-    Source: 'protocols/udp/src/udp.rs', lines 103:4-109:5
+    Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
   (self : udp.ReadHeader) :
@@ -1422,7 +1422,7 @@ def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
     else ok (core.result.Result.Err udp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs', lines 100:0-125:1 -/
+    Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse udp.ReadHeader udp.Header udp.Error := {

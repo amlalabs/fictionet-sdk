@@ -26,7 +26,7 @@ noncomputable section
 namespace fictionet_proto_mptcp
 
 /-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
-    Source: '/rustc/library/core/src/array/equality.rs', lines 5:0-7:28
+    Source: '/rustc/library/core/src/array/equality.rs'
     Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
 def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
@@ -36,14 +36,14 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
 }
 
 /-- [core::bool::{bool}::then_some]:
-    Source: '/rustc/library/core/src/bool.rs', lines 36:4-36:72
+    Source: '/rustc/library/core/src/bool.rs'
     Name pattern: [core::bool::{bool}::then_some]
     Visibility: public -/
 @[rust_fun "core::bool::{bool}::then_some"]
 axiom core.bool.Bool.then_some {T : Type _} : Bool → T → Result (Option T)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -54,7 +54,7 @@ axiom U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
+    Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
     Visibility: public -/
 @[rust_fun
@@ -66,7 +66,7 @@ axiom core.ops.range.RangeInclusive.contains
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -76,7 +76,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -85,7 +85,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::map_or]:
-    Source: '/rustc/library/core/src/option.rs', lines 1224:4-1227:28
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::map_or]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::map_or"]
@@ -95,7 +95,7 @@ axiom core.option.Option.map_or
   Option T → U → F → Result U
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -105,7 +105,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- Trait implementation: [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 2439:0-2439:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>"]
@@ -116,7 +116,7 @@ def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
 }
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -126,7 +126,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -136,7 +136,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -148,7 +148,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -158,165 +158,165 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [fictionet_proto_mptcp::mptcp::KIND]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 20:0-20:24
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.KIND : Std.U8 := 30#u8
 
 /-- [fictionet_proto_mptcp::mptcp::VERSION]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 22:0-22:26
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.VERSION : Std.U8 := 1#u8
 
 /-- [fictionet_proto_mptcp::mptcp::MAX_LEN]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 24:0-24:30
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.MAX_LEN : Std.Usize := 40#usize
 
 /-- [fictionet_proto_mptcp::mptcp::MAX_REMOVE_IDS]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 26:0-26:46
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.MAX_REMOVE_IDS : Result Std.Usize := mptcp.MAX_LEN - 3#usize
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::MP_CAPABLE]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 31:4-31:35
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.MP_CAPABLE : Std.U8 := 0#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::MP_JOIN]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 32:4-32:32
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.MP_JOIN : Std.U8 := 1#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::DSS]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 33:4-33:28
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.DSS : Std.U8 := 2#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::ADD_ADDR]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 34:4-34:33
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.ADD_ADDR : Std.U8 := 3#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::REMOVE_ADDR]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 35:4-35:36
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.REMOVE_ADDR : Std.U8 := 4#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::MP_PRIO]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 36:4-36:32
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.MP_PRIO : Std.U8 := 5#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::MP_FAIL]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 37:4-37:32
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.MP_FAIL : Std.U8 := 6#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::MP_FASTCLOSE]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 38:4-38:37
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.MP_FASTCLOSE : Std.U8 := 7#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::MP_TCPRST]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 39:4-39:34
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.subtype.MP_TCPRST : Std.U8 := 8#u8
 
 /-- [fictionet_proto_mptcp::mptcp::subtype::MP_EXPERIMENTAL]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 40:4-40:40
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.subtype.MP_EXPERIMENTAL : Std.U8 := 15#u8
 
 /-- [fictionet_proto_mptcp::mptcp::algorithm::HMAC_SHA256]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 46:4-46:37
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.algorithm.HMAC_SHA256 : Std.U8 := 1#u8
 
 /-- [fictionet_proto_mptcp::mptcp::algorithm::ALL]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 47:4-47:29
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.algorithm.ALL : Std.U8 := 31#u8
 
 /-- [fictionet_proto_mptcp::mptcp::reason::UNSPECIFIED]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 53:4-53:37
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.reason.UNSPECIFIED : Std.U8 := 0#u8
 
 /-- [fictionet_proto_mptcp::mptcp::reason::MPTCP_SPECIFIC]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 54:4-54:40
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.reason.MPTCP_SPECIFIC : Std.U8 := 1#u8
 
 /-- [fictionet_proto_mptcp::mptcp::reason::LACK_OF_RESOURCES]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 55:4-55:43
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.reason.LACK_OF_RESOURCES : Std.U8 := 2#u8
 
 /-- [fictionet_proto_mptcp::mptcp::reason::ADMINISTRATIVELY_PROHIBITED]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 56:4-56:53
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.reason.ADMINISTRATIVELY_PROHIBITED : Std.U8 := 3#u8
 
 /-- [fictionet_proto_mptcp::mptcp::reason::TOO_MUCH_OUTSTANDING_DATA]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 57:4-57:51
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.reason.TOO_MUCH_OUTSTANDING_DATA : Std.U8 := 4#u8
 
 /-- [fictionet_proto_mptcp::mptcp::reason::UNACCEPTABLE_PERFORMANCE]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 58:4-58:50
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.reason.UNACCEPTABLE_PERFORMANCE : Std.U8 := 5#u8
 
 /-- [fictionet_proto_mptcp::mptcp::reason::MIDDLEBOX_INTERFERENCE]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 59:4-59:48
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.reason.MIDDLEBOX_INTERFERENCE : Std.U8 := 6#u8
 
 /-- [fictionet_proto_mptcp::mptcp::DSS_DATA_FIN]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 62:0-62:30 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.DSS_DATA_FIN : Std.U8 := 16#u8
 
 /-- [fictionet_proto_mptcp::mptcp::DSS_LONG_DSN]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 63:0-63:30 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.DSS_LONG_DSN : Std.U8 := 8#u8
 
 /-- [fictionet_proto_mptcp::mptcp::DSS_MAPPING]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 64:0-64:29 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.DSS_MAPPING : Std.U8 := 4#u8
 
 /-- [fictionet_proto_mptcp::mptcp::DSS_LONG_ACK]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 65:0-65:30 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.DSS_LONG_ACK : Std.U8 := 2#u8
 
 /-- [fictionet_proto_mptcp::mptcp::DSS_ACK]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 66:0-66:25 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.DSS_ACK : Std.U8 := 1#u8
 
 /-- [fictionet_proto_mptcp::mptcp::CAPABLE_A]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 67:0-67:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.CAPABLE_A : Std.U8 := 128#u8
 
 /-- [fictionet_proto_mptcp::mptcp::CAPABLE_B]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 68:0-68:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.CAPABLE_B : Std.U8 := 64#u8
 
 /-- [fictionet_proto_mptcp::mptcp::CAPABLE_C]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 69:0-69:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.CAPABLE_C : Std.U8 := 32#u8
 
 /-- [fictionet_proto_mptcp::mptcp::LOW_FLAG]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 70:0-70:26 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.LOW_FLAG : Std.U8 := 1#u8
 
 /-- [fictionet_proto_mptcp::mptcp::Error]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 74:0-87:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Error where
@@ -328,28 +328,28 @@ inductive mptcp.Error where
 | Span : mptcp.Error
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Error}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:9-73:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Error.Insts.CoreCloneClone.clone
   (self : mptcp.Error) : Result mptcp.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:9-73:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Error.Insts.CoreCloneClone : core.clone.Clone mptcp.Error := {
   clone := mptcp.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:16-73:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Error.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Error := {
   cloneInst := mptcp.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Error}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:22-73:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Error.Insts.CoreFmtDebug.fmt
   (self : mptcp.Error) (f : core.fmt.Formatter) :
@@ -364,21 +364,21 @@ def mptcp.Error.Insts.CoreFmtDebug.fmt
   | mptcp.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:22-73:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Error.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Error := {
   fmt := mptcp.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:29-73:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Error := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Error}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:29-73:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Error.Insts.CoreCmpPartialEqError.eq
   (self : mptcp.Error) (other : mptcp.Error) : Result Bool := do
@@ -387,7 +387,7 @@ def mptcp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:29-73:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq mptcp.Error
   mptcp.Error := {
@@ -395,7 +395,7 @@ def mptcp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq mptcp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 73:40-73:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 impl_def mptcp.Error.Insts.CoreCmpEq : core.cmp.Eq mptcp.Error := {
   partialEqInst := mptcp.Error.Insts.CoreCmpPartialEqError
@@ -404,7 +404,7 @@ impl_def mptcp.Error.Insts.CoreCmpEq : core.cmp.Eq mptcp.Error := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Keys]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 91:0-104:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Keys where
@@ -414,28 +414,28 @@ inductive mptcp.Keys where
 | Data : Std.U64 → Std.U64 → Std.U16 → Option Std.U16 → mptcp.Keys
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Keys}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:9-90:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Keys.Insts.CoreCloneClone.clone
   (self : mptcp.Keys) : Result mptcp.Keys := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:9-90:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Keys.Insts.CoreCloneClone : core.clone.Clone mptcp.Keys := {
   clone := mptcp.Keys.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:16-90:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Keys.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Keys := {
   cloneInst := mptcp.Keys.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Keys}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:22-90:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Keys.Insts.CoreFmtDebug.fmt
   (self : mptcp.Keys) (f : core.fmt.Formatter) :
@@ -463,21 +463,21 @@ def mptcp.Keys.Insts.CoreFmtDebug.fmt
       "data_level_length") __self_21 (toStr "checksum") __self_31
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:22-90:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Keys.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Keys := {
   fmt := mptcp.Keys.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:29-90:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Keys.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Keys := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Keys> for fictionet_proto_mptcp::mptcp::Keys}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:29-90:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Keys.Insts.CoreCmpPartialEqKeys.eq
   (self : mptcp.Keys) (other : mptcp.Keys) : Result Bool := do
@@ -527,7 +527,7 @@ def mptcp.Keys.Insts.CoreCmpPartialEqKeys.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Keys> for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:29-90:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Keys.Insts.CoreCmpPartialEqKeys : core.cmp.PartialEq mptcp.Keys
   mptcp.Keys := {
@@ -535,14 +535,14 @@ def mptcp.Keys.Insts.CoreCmpPartialEqKeys : core.cmp.PartialEq mptcp.Keys
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Keys}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:40-90:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Keys.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Keys) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 90:40-90:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Keys.Insts.CoreCmpEq : core.cmp.Eq mptcp.Keys := {
   partialEqInst := mptcp.Keys.Insts.CoreCmpPartialEqKeys
@@ -550,7 +550,7 @@ def mptcp.Keys.Insts.CoreCmpEq : core.cmp.Eq mptcp.Keys := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Capable]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 108:0-115:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Capable where
   version : Std.U8
@@ -561,28 +561,28 @@ structure mptcp.Capable where
   keys : mptcp.Keys
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Capable}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:9-107:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Capable.Insts.CoreCloneClone.clone
   (self : mptcp.Capable) : Result mptcp.Capable := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:9-107:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Capable.Insts.CoreCloneClone : core.clone.Clone mptcp.Capable := {
   clone := mptcp.Capable.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:16-107:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Capable.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Capable := {
   cloneInst := mptcp.Capable.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Capable}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:22-107:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Capable.Insts.CoreFmtDebug.fmt
   (self : mptcp.Capable) (f : core.fmt.Formatter) :
@@ -606,21 +606,21 @@ def mptcp.Capable.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Capable") s values
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:22-107:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Capable.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Capable := {
   fmt := mptcp.Capable.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:29-107:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Capable.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Capable := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Capable> for fictionet_proto_mptcp::mptcp::Capable}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:29-107:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Capable.Insts.CoreCmpPartialEqCapable.eq
   (self : mptcp.Capable) (other : mptcp.Capable) : Result Bool := do
@@ -641,7 +641,7 @@ def mptcp.Capable.Insts.CoreCmpPartialEqCapable.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Capable> for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:29-107:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Capable.Insts.CoreCmpPartialEqCapable : core.cmp.PartialEq
   mptcp.Capable mptcp.Capable := {
@@ -649,14 +649,14 @@ def mptcp.Capable.Insts.CoreCmpPartialEqCapable : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Capable}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:40-107:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Capable.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Capable) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 107:40-107:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Capable.Insts.CoreCmpEq : core.cmp.Eq mptcp.Capable := {
   partialEqInst := mptcp.Capable.Insts.CoreCmpPartialEqCapable
@@ -664,7 +664,7 @@ def mptcp.Capable.Insts.CoreCmpEq : core.cmp.Eq mptcp.Capable := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Join]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 119:0-135:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Join where
@@ -673,28 +673,28 @@ inductive mptcp.Join where
 | Ack : Array Std.U8 20#usize → mptcp.Join
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Join}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:9-118:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Join.Insts.CoreCloneClone.clone
   (self : mptcp.Join) : Result mptcp.Join := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:9-118:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Join.Insts.CoreCloneClone : core.clone.Clone mptcp.Join := {
   clone := mptcp.Join.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:16-118:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Join.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Join := {
   cloneInst := mptcp.Join.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Join}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:22-118:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Join.Insts.CoreFmtDebug.fmt
   (self : mptcp.Join) (f : core.fmt.Formatter) :
@@ -726,21 +726,21 @@ def mptcp.Join.Insts.CoreFmtDebug.fmt
       "hmac") __self_01
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:22-118:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Join.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Join := {
   fmt := mptcp.Join.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:29-118:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Join.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Join := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Join> for fictionet_proto_mptcp::mptcp::Join}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:29-118:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Join.Insts.CoreCmpPartialEqJoin.eq
   (self : mptcp.Join) (other : mptcp.Join) : Result Bool := do
@@ -795,7 +795,7 @@ def mptcp.Join.Insts.CoreCmpPartialEqJoin.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Join> for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:29-118:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Join.Insts.CoreCmpPartialEqJoin : core.cmp.PartialEq mptcp.Join
   mptcp.Join := {
@@ -803,14 +803,14 @@ def mptcp.Join.Insts.CoreCmpPartialEqJoin : core.cmp.PartialEq mptcp.Join
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Join}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:40-118:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Join.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Join) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 118:40-118:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Join.Insts.CoreCmpEq : core.cmp.Eq mptcp.Join := {
   partialEqInst := mptcp.Join.Insts.CoreCmpPartialEqJoin
@@ -818,7 +818,7 @@ def mptcp.Join.Insts.CoreCmpEq : core.cmp.Eq mptcp.Join := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Sequence]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 139:0-142:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Sequence where
@@ -826,28 +826,28 @@ inductive mptcp.Sequence where
 | Long : Std.U64 → mptcp.Sequence
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Sequence}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:9-138:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Sequence.Insts.CoreCloneClone.clone
   (self : mptcp.Sequence) : Result mptcp.Sequence := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:9-138:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Sequence.Insts.CoreCloneClone : core.clone.Clone mptcp.Sequence := {
   clone := mptcp.Sequence.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:16-138:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Sequence.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Sequence := {
   cloneInst := mptcp.Sequence.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Sequence}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:22-138:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Sequence.Insts.CoreFmtDebug.fmt
   (self : mptcp.Sequence) (f : core.fmt.Formatter) :
@@ -862,21 +862,21 @@ def mptcp.Sequence.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Long") __self_01
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:22-138:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Sequence.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Sequence := {
   fmt := mptcp.Sequence.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:29-138:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Sequence.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Sequence := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Sequence> for fictionet_proto_mptcp::mptcp::Sequence}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:29-138:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Sequence.Insts.CoreCmpPartialEqSequence.eq
   (self : mptcp.Sequence) (other : mptcp.Sequence) : Result Bool := do
@@ -898,7 +898,7 @@ def mptcp.Sequence.Insts.CoreCmpPartialEqSequence.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Sequence> for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:29-138:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Sequence.Insts.CoreCmpPartialEqSequence : core.cmp.PartialEq
   mptcp.Sequence mptcp.Sequence := {
@@ -906,14 +906,14 @@ def mptcp.Sequence.Insts.CoreCmpPartialEqSequence : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Sequence}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:40-138:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Sequence.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Sequence) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 138:40-138:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Sequence.Insts.CoreCmpEq : core.cmp.Eq mptcp.Sequence := {
   partialEqInst := mptcp.Sequence.Insts.CoreCmpPartialEqSequence
@@ -921,14 +921,14 @@ def mptcp.Sequence.Insts.CoreCmpEq : core.cmp.Eq mptcp.Sequence := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::width]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 145:4-150:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Sequence.width (self : mptcp.Sequence) : Result Std.U8 := do
   match self with
   | mptcp.Sequence.Short _ => ok 4#u8
   | mptcp.Sequence.Long _ => ok 8#u8
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::{impl core::ops::function::FnOnce<(fictionet_proto_mptcp::mptcp::Sequence,), u8> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::width}::call_once]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 145:4-150:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def P.Insts.CoreOpsFunctionFnOnceTupleSequenceU8.call_once
   (state : mptcp.Sequence → Result Std.U8) (args : mptcp.Sequence) :
   Result Std.U8
@@ -936,7 +936,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleSequenceU8.call_once
   mptcp.Sequence.width args
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::{impl core::ops::function::FnOnce<(fictionet_proto_mptcp::mptcp::Sequence,), u8> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::width}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 145:4-150:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleSequenceU8 : core.ops.function.FnOnce
   (mptcp.Sequence → Result Std.U8) mptcp.Sequence Std.U8 := {
@@ -944,7 +944,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleSequenceU8 : core.ops.function.FnOnce
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Mapping]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 155:0-160:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Mapping where
   data_sequence_number : mptcp.Sequence
@@ -953,28 +953,28 @@ structure mptcp.Mapping where
   checksum : Option Std.U16
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Mapping}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:9-154:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Mapping.Insts.CoreCloneClone.clone
   (self : mptcp.Mapping) : Result mptcp.Mapping := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:9-154:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Mapping.Insts.CoreCloneClone : core.clone.Clone mptcp.Mapping := {
   clone := mptcp.Mapping.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:16-154:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Mapping.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Mapping := {
   cloneInst := mptcp.Mapping.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Mapping}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:22-154:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Mapping.Insts.CoreFmtDebug.fmt
   (self : mptcp.Mapping) (f : core.fmt.Formatter) :
@@ -992,21 +992,21 @@ def mptcp.Mapping.Insts.CoreFmtDebug.fmt
     "data_level_length") dyn2 (toStr "checksum") dyn3
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:22-154:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Mapping.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Mapping := {
   fmt := mptcp.Mapping.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:29-154:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Mapping.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Mapping := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Mapping> for fictionet_proto_mptcp::mptcp::Mapping}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:29-154:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Mapping.Insts.CoreCmpPartialEqMapping.eq
   (self : mptcp.Mapping) (other : mptcp.Mapping) : Result Bool := do
@@ -1026,7 +1026,7 @@ def mptcp.Mapping.Insts.CoreCmpPartialEqMapping.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Mapping> for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:29-154:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Mapping.Insts.CoreCmpPartialEqMapping : core.cmp.PartialEq
   mptcp.Mapping mptcp.Mapping := {
@@ -1034,14 +1034,14 @@ def mptcp.Mapping.Insts.CoreCmpPartialEqMapping : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Mapping}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:40-154:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Mapping.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Mapping) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 154:40-154:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Mapping.Insts.CoreCmpEq : core.cmp.Eq mptcp.Mapping := {
   partialEqInst := mptcp.Mapping.Insts.CoreCmpPartialEqMapping
@@ -1049,7 +1049,7 @@ def mptcp.Mapping.Insts.CoreCmpEq : core.cmp.Eq mptcp.Mapping := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Dss]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 164:0-168:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Dss where
   data_ack : Option mptcp.Sequence
@@ -1057,28 +1057,28 @@ structure mptcp.Dss where
   data_fin : Bool
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Dss}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:9-163:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Dss.Insts.CoreCloneClone.clone
   (self : mptcp.Dss) : Result mptcp.Dss := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Dss}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:9-163:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Dss.Insts.CoreCloneClone : core.clone.Clone mptcp.Dss := {
   clone := mptcp.Dss.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Dss}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:16-163:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Dss.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Dss := {
   cloneInst := mptcp.Dss.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Dss}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:22-163:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Dss.Insts.CoreFmtDebug.fmt
   (self : mptcp.Dss) (f : core.fmt.Formatter) :
@@ -1095,21 +1095,21 @@ def mptcp.Dss.Insts.CoreFmtDebug.fmt
     "data_ack") dyn (toStr "mapping") dyn1 (toStr "data_fin") dyn2
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Dss}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:22-163:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Dss.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Dss := {
   fmt := mptcp.Dss.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Dss}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:29-163:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Dss.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Dss := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Dss> for fictionet_proto_mptcp::mptcp::Dss}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:29-163:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Dss.Insts.CoreCmpPartialEqDss.eq
   (self : mptcp.Dss) (other : mptcp.Dss) : Result Bool := do
@@ -1127,7 +1127,7 @@ def mptcp.Dss.Insts.CoreCmpPartialEqDss.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Dss> for fictionet_proto_mptcp::mptcp::Dss}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:29-163:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Dss.Insts.CoreCmpPartialEqDss : core.cmp.PartialEq mptcp.Dss
   mptcp.Dss := {
@@ -1135,14 +1135,14 @@ def mptcp.Dss.Insts.CoreCmpPartialEqDss : core.cmp.PartialEq mptcp.Dss
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Dss}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:40-163:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Dss.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Dss) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Dss}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 163:40-163:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Dss.Insts.CoreCmpEq : core.cmp.Eq mptcp.Dss := {
   partialEqInst := mptcp.Dss.Insts.CoreCmpPartialEqDss
@@ -1150,7 +1150,7 @@ def mptcp.Dss.Insts.CoreCmpEq : core.cmp.Eq mptcp.Dss := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Address]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 172:0-175:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Address where
@@ -1158,28 +1158,28 @@ inductive mptcp.Address where
 | V6 : Array Std.U8 16#usize → mptcp.Address
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Address}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:9-171:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Address.Insts.CoreCloneClone.clone
   (self : mptcp.Address) : Result mptcp.Address := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:9-171:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Address.Insts.CoreCloneClone : core.clone.Clone mptcp.Address := {
   clone := mptcp.Address.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:16-171:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Address.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Address := {
   cloneInst := mptcp.Address.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Address}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:22-171:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Address.Insts.CoreFmtDebug.fmt
   (self : mptcp.Address) (f : core.fmt.Formatter) :
@@ -1198,21 +1198,21 @@ def mptcp.Address.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V6") __self_01
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:22-171:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Address.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Address := {
   fmt := mptcp.Address.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:29-171:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Address.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Address := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Address> for fictionet_proto_mptcp::mptcp::Address}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:29-171:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Address.Insts.CoreCmpPartialEqAddress.eq
   (self : mptcp.Address) (other : mptcp.Address) : Result Bool := do
@@ -1236,7 +1236,7 @@ def mptcp.Address.Insts.CoreCmpPartialEqAddress.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Address> for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:29-171:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
   mptcp.Address mptcp.Address := {
@@ -1244,14 +1244,14 @@ def mptcp.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Address}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:40-171:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Address.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Address) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 171:40-171:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Address.Insts.CoreCmpEq : core.cmp.Eq mptcp.Address := {
   partialEqInst := mptcp.Address.Insts.CoreCmpPartialEqAddress
@@ -1259,7 +1259,7 @@ def mptcp.Address.Insts.CoreCmpEq : core.cmp.Eq mptcp.Address := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::AddAddr]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 179:0-184:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.AddAddr where
   address_id : Std.U8
@@ -1268,28 +1268,28 @@ structure mptcp.AddAddr where
   hmac : Option (Array Std.U8 8#usize)
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::AddAddr}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:9-178:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.AddAddr.Insts.CoreCloneClone.clone
   (self : mptcp.AddAddr) : Result mptcp.AddAddr := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:9-178:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.AddAddr.Insts.CoreCloneClone : core.clone.Clone mptcp.AddAddr := {
   clone := mptcp.AddAddr.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:16-178:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.AddAddr.Insts.CoreMarkerCopy : core.marker.Copy mptcp.AddAddr := {
   cloneInst := mptcp.AddAddr.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::AddAddr}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:22-178:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.AddAddr.Insts.CoreFmtDebug.fmt
   (self : mptcp.AddAddr) (f : core.fmt.Formatter) :
@@ -1308,21 +1308,21 @@ def mptcp.AddAddr.Insts.CoreFmtDebug.fmt
     dyn3
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:22-178:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.AddAddr.Insts.CoreFmtDebug : core.fmt.Debug mptcp.AddAddr := {
   fmt := mptcp.AddAddr.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:29-178:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.AddAddr.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.AddAddr := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::AddAddr> for fictionet_proto_mptcp::mptcp::AddAddr}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:29-178:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr.eq
   (self : mptcp.AddAddr) (other : mptcp.AddAddr) : Result Bool := do
@@ -1345,7 +1345,7 @@ def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::AddAddr> for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:29-178:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr : core.cmp.PartialEq
   mptcp.AddAddr mptcp.AddAddr := {
@@ -1353,14 +1353,14 @@ def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::AddAddr}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:40-178:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.AddAddr.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.AddAddr) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 178:40-178:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.AddAddr.Insts.CoreCmpEq : core.cmp.Eq mptcp.AddAddr := {
   partialEqInst := mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr
@@ -1368,7 +1368,7 @@ def mptcp.AddAddr.Insts.CoreCmpEq : core.cmp.Eq mptcp.AddAddr := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::MptcpOption]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 188:0-198:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.MptcpOption where
@@ -1383,14 +1383,14 @@ inductive mptcp.MptcpOption where
 | TcpRst : Bool → Std.U8 → mptcp.MptcpOption
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::MptcpOption}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:9-187:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.Insts.CoreCloneClone.clone
   (self : mptcp.MptcpOption) : Result mptcp.MptcpOption := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:9-187:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.MptcpOption.Insts.CoreCloneClone : core.clone.Clone mptcp.MptcpOption
   := {
@@ -1398,7 +1398,7 @@ def mptcp.MptcpOption.Insts.CoreCloneClone : core.clone.Clone mptcp.MptcpOption
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:16-187:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.MptcpOption.Insts.CoreMarkerCopy : core.marker.Copy mptcp.MptcpOption
   := {
@@ -1406,7 +1406,7 @@ def mptcp.MptcpOption.Insts.CoreMarkerCopy : core.marker.Copy mptcp.MptcpOption
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::MptcpOption}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:22-187:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.Insts.CoreFmtDebug.fmt
   (self : mptcp.MptcpOption) (f : core.fmt.Formatter) :
@@ -1455,7 +1455,7 @@ def mptcp.MptcpOption.Insts.CoreFmtDebug.fmt
       "transient") __self_01 (toStr "reason") __self_11
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:22-187:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.MptcpOption.Insts.CoreFmtDebug : core.fmt.Debug mptcp.MptcpOption
   := {
@@ -1463,14 +1463,14 @@ def mptcp.MptcpOption.Insts.CoreFmtDebug : core.fmt.Debug mptcp.MptcpOption
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:29-187:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.MptcpOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.MptcpOption := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::MptcpOption> for fictionet_proto_mptcp::mptcp::MptcpOption}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:29-187:38
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
   (self : mptcp.MptcpOption) (other : mptcp.MptcpOption) : Result Bool := do
@@ -1594,7 +1594,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::MptcpOption> for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:29-187:38 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption : core.cmp.PartialEq
   mptcp.MptcpOption mptcp.MptcpOption := {
@@ -1602,14 +1602,14 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::MptcpOption}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:40-187:42
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.MptcpOption) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 187:40-187:42 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.MptcpOption.Insts.CoreCmpEq : core.cmp.Eq mptcp.MptcpOption := {
   partialEqInst := mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption
@@ -1618,7 +1618,7 @@ def mptcp.MptcpOption.Insts.CoreCmpEq : core.cmp.Eq mptcp.MptcpOption := {
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Parser]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 202:0-209:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Parser where
   «at» : Std.U8
@@ -1630,28 +1630,28 @@ structure mptcp.Parser where
     mptcp.MptcpOption) mptcp.Error)
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Parser}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 201:9-201:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.CoreCloneClone.clone
   (self : mptcp.Parser) : Result mptcp.Parser := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 201:9-201:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.Insts.CoreCloneClone : core.clone.Clone mptcp.Parser := {
   clone := mptcp.Parser.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 201:16-201:20 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Parser := {
   cloneInst := mptcp.Parser.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Parser}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 201:22-201:27
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.CoreFmtDebug.fmt
   (self : mptcp.Parser) (f : core.fmt.Formatter) :
@@ -1679,14 +1679,14 @@ def mptcp.Parser.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Parser") s values
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 201:22-201:27 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Parser := {
   fmt := mptcp.Parser.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::MptcpOption}::parser]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 213:4-222:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.parser : Result mptcp.Parser := do
   ok
@@ -1700,12 +1700,12 @@ def mptcp.MptcpOption.parser : Result mptcp.Parser := do
     }
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::put::{closure}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 981:48-981:65 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Encoder.put.closure := Unit
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::put::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::put::{closure}}::call_once]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 981:48-981:65 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def
   mptcp.Encoder.put.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : mptcp.Encoder.put.closure)
@@ -1715,7 +1715,7 @@ def
   ok mptcp.Error.Length
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::put::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::put::{closure}}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 981:48-981:65 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def
   mptcp.Encoder.put.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -1726,7 +1726,7 @@ def
 }
 
 /-- [fictionet_proto_mptcp::mptcp::Encoder]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 967:0-971:1
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Encoder where
   bytes : Array Std.U8 40#usize
@@ -1734,7 +1734,7 @@ structure mptcp.Encoder where
   «at» : Std.U8
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::put]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 974:4-983:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Encoder.put
   (self : mptcp.Encoder) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Encoder)
@@ -1783,7 +1783,7 @@ def mptcp.Encoder.put
     ok (r1, self)
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::sequence]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 985:4-990:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Encoder.sequence
   (self : mptcp.Encoder) (sequence : mptcp.Sequence) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Encoder)
@@ -1799,7 +1799,7 @@ def mptcp.Encoder.sequence
     mptcp.Encoder.put self s
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::MptcpOption}::emitter]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 225:4-362:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.emitter
   (self : mptcp.MptcpOption) (bytes : Slice Std.U8) :
@@ -3077,16 +3077,16 @@ def mptcp.MptcpOption.emitter
       mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{closure}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 368:18-374:9 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.start.closure := Unit
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{closure#1}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 425:59-425:92 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Parser.start.closure_1 := mptcp.Parser.start.closure × Std.U8
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{impl core::ops::function::Fn<(bool,), fictionet_proto_mptcp::mptcp::Sequence> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{closure}}::call]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 368:18-374:9 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Parser.start.closure.Insts.CoreOpsFunctionFnTupleBoolSequence.call
   (c : mptcp.Parser.start.closure) (tupled_args : Bool) :
   Result mptcp.Sequence
@@ -3096,7 +3096,7 @@ def mptcp.Parser.start.closure.Insts.CoreOpsFunctionFnTupleBoolSequence.call
   else ok (mptcp.Sequence.Short 0#u32)
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{impl core::ops::function::FnOnce<(), fictionet_proto_mptcp::mptcp::Sequence> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{closure#1}<'_0, '_1>}::call_once]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 425:59-425:92 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def
   mptcp.Parser.start.closure_1.Insts.CoreOpsFunctionFnOnceTupleSequence.call_once
   (c : mptcp.Parser.start.closure_1) (_ : Unit) : Result mptcp.Sequence := do
@@ -3106,7 +3106,7 @@ def
     (i1 != 0#u8)
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{impl core::ops::function::FnOnce<(), fictionet_proto_mptcp::mptcp::Sequence> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start::{closure#1}<'_0, '_1>}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 425:59-425:92 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.start.closure_1.Insts.CoreOpsFunctionFnOnceTupleSequence :
   core.ops.function.FnOnce mptcp.Parser.start.closure_1 Unit mptcp.Sequence
@@ -3116,7 +3116,7 @@ def mptcp.Parser.start.closure_1.Insts.CoreOpsFunctionFnOnceTupleSequence :
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::start]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 366:4-507:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Parser.start
   (self : mptcp.Parser) (flags : Std.U8) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Parser)
@@ -3602,7 +3602,7 @@ def mptcp.Parser.start
   | _ => ok (core.result.Result.Err mptcp.Error.Subtype, self)
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_core::SM<u8> for fictionet_proto_mptcp::mptcp::Sequence}::step]: loop 0:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 1017:8-1024:9
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[rust_loop]
 def mptcp.Sequence.Insts.Fictionet_coreSMU8.step_loop
@@ -3630,7 +3630,7 @@ def mptcp.Sequence.Insts.Fictionet_coreSMU8.step_loop
 partial_fixpoint
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_core::SM<u8> for fictionet_proto_mptcp::mptcp::Sequence}::step]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 1015:4-1026:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Sequence.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -3645,7 +3645,7 @@ def mptcp.Sequence.Insts.Fictionet_coreSMU8.step
   else ok (none, self1, inputs1)
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::body]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 509:4-637:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Parser.body
   (self : mptcp.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Parser)
@@ -4474,7 +4474,7 @@ def mptcp.Parser.body
     ok (r1, self)
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::advance_byte]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 641:4-666:5 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Parser.advance_byte
   (self : mptcp.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Parser)
@@ -4684,7 +4684,7 @@ def mptcp.Parser.advance_byte
       ok (r1, self1)
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_mptcp::mptcp::Parser}::full]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 669:4-671:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : mptcp.Parser) : Result Bool := do
@@ -4693,7 +4693,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_mptcp::mptcp::Parser}::byte]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 673:4-681:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : mptcp.Parser) (byte : Std.U8) : Result mptcp.Parser := do
@@ -4710,7 +4710,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 668:0-682:1 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise mptcp.Parser := {
@@ -4720,7 +4720,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_core::SM<u8> for fictionet_proto_mptcp::mptcp::Parser}::step]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 684:4-686:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -4731,7 +4731,7 @@ def mptcp.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_core::SM<u8> for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 683:0-687:1 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM mptcp.Parser
   Std.U8 := {
@@ -4741,7 +4741,7 @@ def mptcp.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM mptcp.Parser
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_mptcp::mptcp::MptcpOption>, fictionet_proto_mptcp::mptcp::Error>> for fictionet_proto_mptcp::mptcp::Parser}::next]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 689:4-691:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next
   (self : mptcp.Parser) :
@@ -4752,7 +4752,7 @@ def mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_mptcp::mptcp::MptcpOption>, fictionet_proto_mptcp::mptcp::Error>> for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 688:0-692:1 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError :
   fictionet_core.Source mptcp.Parser (core.result.Result
@@ -4765,7 +4765,7 @@ def mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError :
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}::show]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 706:4-962:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -5012,14 +5012,14 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.show
       (toStr "reason")) place.at (fictionet_codec.view.Value.Number i)
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}::reset]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 703:4-705:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.reset
   (self : mptcp.Parser) : Result mptcp.Parser := do
   mptcp.MptcpOption.parser
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}::end]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 696:4-702:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.end
   (self : mptcp.Parser) :
@@ -5033,7 +5033,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.end
     else ok (core.result.Result.Err mptcp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 693:0-963:1 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError :
   fictionet_codec.parse.Parse mptcp.Parser mptcp.MptcpOption mptcp.Error := {
@@ -5049,7 +5049,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError :
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Encoder}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 966:9-966:14
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Encoder.Insts.CoreCloneClone.clone
   (self : mptcp.Encoder) : Result mptcp.Encoder := do
@@ -5059,14 +5059,14 @@ def mptcp.Encoder.Insts.CoreCloneClone.clone
   ok { bytes := a, length := i, «at» := i1 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Encoder}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 966:9-966:14 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Encoder.Insts.CoreCloneClone : core.clone.Clone mptcp.Encoder := {
   clone := mptcp.Encoder.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Encoder}::fmt]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 966:16-966:21
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Encoder.Insts.CoreFmtDebug.fmt
   (self : mptcp.Encoder) (f : core.fmt.Formatter) :
@@ -5080,14 +5080,14 @@ def mptcp.Encoder.Insts.CoreFmtDebug.fmt
     "bytes") dyn (toStr "length") dyn1 (toStr "at") dyn2
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::fmt::Debug for fictionet_proto_mptcp::mptcp::Encoder}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 966:16-966:21 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Encoder.Insts.CoreFmtDebug : core.fmt.Debug mptcp.Encoder := {
   fmt := mptcp.Encoder.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}::emit]: loop 0:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 1003:8-1008:9
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[rust_loop]
 def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -5117,7 +5117,7 @@ def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}::emit]:
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 994:4-1011:5
+    Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit
   (self : mptcp.Encoder) (out : Slice Std.U8) :
@@ -5143,7 +5143,7 @@ def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit
     ok ((count, i5 = self.length), { self with «at» := i5 }, out1)
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 993:0-1012:1 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Encoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   mptcp.Encoder := {
@@ -5151,7 +5151,7 @@ def mptcp.Encoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_core::SM<u8> for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs', lines 1014:0-1027:1 -/
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 def mptcp.Sequence.Insts.Fictionet_coreSMU8 : fictionet_core.SM mptcp.Sequence
   Std.U8 := {
