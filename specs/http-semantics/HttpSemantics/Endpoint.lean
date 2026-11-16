@@ -60,7 +60,8 @@ def SentMessageValid (v : Version) (ctx : SendContext) (kind : MessageKind)
         parseStatus raw = some s)) ∧
   (match kind with
   | .request m => method m = true ∧
-      MethodSend m out.content (ctx.contentTypeValid out.headers)
+      MethodSend m out.content
+        (!(evaluatedValues out.headers (ascii "content-type")).isEmpty && ctx.contentTypeValid out.headers)
         ((out.headers ++ out.trailers).any ctx.sensitive)
   | .response _ s => statusValid s = true)
 
