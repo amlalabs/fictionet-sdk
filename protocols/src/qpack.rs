@@ -289,10 +289,16 @@ impl Words {
         } else {
             if self.coded {
                 let mut source = FromIter(core::iter::once(byte));
-                while self.decode.step(Time(0), &mut source).is_some() {
-                    if let Some(symbol) = self.decode.next() {
-                        symbol?;
+                let mut error = None;
+                let mut running = true;
+                while running && error.is_none() {
+                    running = self.decode.step(Time(0), &mut source).is_some();
+                    if let Some(Err(failure)) = self.decode.next() {
+                        error = Some(failure);
                     }
+                }
+                if let Some(error) = error {
+                    return Err(error.into());
                 }
             }
             self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
@@ -1278,7 +1284,6 @@ impl Section {
     /// into `bytes`. With `coded`, its strings are written in the Huffman
     /// code. The end of a section has nothing to write.
     pub fn emitter<'a>(&self, bytes: &'a [u8], coded: bool) -> Result<Put<'a>, Error> {
-        let never = |never_indexed: bool, bit: u8| if never_indexed { bit } else { 0 };
         Ok(match *self {
             Section::End => Put::Nothing,
             Section::Prefix(prefix) => Put::Numbers(Seq::new(
@@ -1296,7 +1301,8 @@ impl Section {
                 index,
                 value,
             } => {
-                let flags = 0x40 | never(never_indexed, 0x20) | if is_static { 0x10 } else { 0 };
+                let flags =
+                    0x40 | if never_indexed { 0x20 } else { 0 } | if is_static { 0x10 } else { 0 };
                 Put::Named(Seq::new(
                     PutInteger::new(4, flags, index)?,
                     put_literal(7, 0, value, bytes, coded)?,
@@ -1307,7 +1313,7 @@ impl Section {
                 index,
                 value,
             } => Put::Named(Seq::new(
-                PutInteger::new(3, never(never_indexed, 0x08), index)?,
+                PutInteger::new(3, if never_indexed { 0x08 } else { 0 }, index)?,
                 put_literal(7, 0, value, bytes, coded)?,
             )),
             Section::LiteralWithLiteralName {
@@ -1315,7 +1321,13 @@ impl Section {
                 name,
                 value,
             } => Put::Literal(Seq::new(
-                put_literal(3, 0x20 | never(never_indexed, 0x10), name, bytes, coded)?,
+                put_literal(
+                    3,
+                    0x20 | if never_indexed { 0x10 } else { 0 },
+                    name,
+                    bytes,
+                    coded,
+                )?,
                 put_literal(7, 0, value, bytes, coded)?,
             )),
         })
@@ -1706,10 +1718,15 @@ fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, vi
         None
     };
     let value = if literal.huffman {
-        decoded.as_deref().map_or(Value::Missing, Value::Text)
+        match decoded.as_deref() {
+            Some(bytes) => Value::Text(bytes),
+            None => Value::Missing,
+        }
     } else {
-        span.and_then(|span| span.of(place.input))
-            .map_or(Value::Missing, Value::Text)
+        match span.and_then(|span| span.of(place.input)) {
+            Some(bytes) => Value::Text(bytes),
+            None => Value::Missing,
+        }
     };
     let span = span.unwrap_or(place.at);
     view.field(Name::Is(name), span, value);

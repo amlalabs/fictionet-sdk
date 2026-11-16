@@ -706,4 +706,256 @@ theorem round_trip (pfx flags : U8) (value : U64) (p : PutInteger)
     subst heq
     exact ⟨start, s1, hstart, by simp [feed_eq, start, walk, ht, hwalk], hout⟩
 
+/-- RFC 7541 section 5.1: continuation octets contribute seven-bit digits,
+least significant first. The receiver limits integers to sixty-four bits
+and at most ten continuation octets, as permitted by that section. -/
+def digits (value shift : Nat) : List U8 → Except prefix_int.Error (Nat × List U8)
+  | [] => .error .Cut
+  | byte :: tail =>
+    let next := value + byte.val % 128 * 2 ^ shift
+    if 63 < shift ∨ 2 ^ 64 ≤ next then .error .Overflow
+    else if byte.val < 128 then .ok (next, tail)
+    else digits next (shift + 7) tail
+
+/-- RFC 7541 section 5.1: the low prefix bits hold the number unless all
+are set, in which case the following base-128 digits extend that number.
+An empty input contains no integer. Widths outside one through eight use
+the constructor's nearest supported width. -/
+def grammar (pfx : Nat) : List U8 → Except prefix_int.Error (Option (Nat × List U8))
+  | [] => .ok none
+  | byte :: tail =>
+    let width := max 1 (min 8 pfx)
+    let limit := 2 ^ width - 1
+    let low := byte.val % (limit + 1)
+    if low < limit then .ok (some (low, tail))
+    else (digits limit 0 tail).map some
+
+private theorem take_overflow (s : Integer) (sh b : U8)
+    (hs : s.shift = some sh) (hsh : sh.val ≤ 63)
+    (hsum : 2 ^ 64 ≤ s.value.val + b.val % 128 * 2 ^ sh.val) :
+    Integer.take s b = ok (.Err .Overflow, s) := by
+  have hnot : ¬sh > 63#u8 := by scalar_tac
+  have hlow : (core.convert.num.FromU64U8.from (b &&& 127#u8)).val = b.val % 128 := by
+    rw [core.convert.num.FromU64U8.from_val_eq, low7]
+  generalize hlowdef : core.convert.num.FromU64U8.from (b &&& 127#u8) = low at hlow
+  obtain ⟨placed, hp, hpv, _⟩ := ok_of_spec (U64.ShiftLeft_spec low sh (by scalar_tac))
+  obtain ⟨back, hb, hbv, _⟩ := ok_of_spec (U64.ShiftRight_spec placed sh (by scalar_tac))
+  have hbound : placed.val < 2 ^ 64 := by scalar_tac
+  unfold Integer.take
+  simp only [hs, hnot, hlowdef, lift, bind_ok, hp, hb]
+  by_cases he : back = low
+  · have hplaced : placed.val = low.val * 2 ^ sh.val := by
+      have hfit : low.val * 2 ^ sh.val < 2 ^ 64 := by
+        have hdiv := Nat.div_mul_le_self placed.val (2 ^ sh.val)
+        rw [← Nat.shiftRight_eq_div_pow, ← hbv, he] at hdiv
+        omega
+      rw [hpv, Nat.shiftLeft_eq]
+      exact Nat.mod_eq_of_lt (by simpa [U64.size, U64.numBits] using hfit)
+    have hc : U64.checked_add s.value placed = none := by
+      have hadd := U64.checked_add_bv_spec s.value placed
+      cases ha : U64.checked_add s.value placed with
+      | none => rfl
+      | some v =>
+        rw [ha] at hadd
+        obtain ⟨_, hv, _⟩ := hadd
+        have hvbound : v.val < 2 ^ 64 := by
+          have hvbound := v.bv.isLt
+          exact hvbound
+        rw [hplaced, hlow] at hv
+        omega
+    simp [he, hc]
+  · simp [he]
+
+private def observes (s : Integer) (rest : List U8) :
+    Except prefix_int.Error (Option (Nat × List U8)) → Prop
+  | .ok none => s.out = none ∧
+      Integer.Insts.Fictionet_codecParseParseU64Error.end s = ok (.Ok (), s)
+  | .ok (some (n, suffix)) => ∃ v, v.val = n ∧ rest = suffix ∧
+      s.out = some (.Ok (.Last v)) ∧
+      Integer.Insts.Fictionet_codecParseParseU64Error.end s = ok (.Ok (), s)
+  | .error e => s.out = some (.Err e) ∨
+      (e = .Cut ∧ s.out = none ∧
+        Integer.Insts.Fictionet_codecParseParseU64Error.end s = ok (.Err .Cut, s))
+
+private theorem digits_refines (l : List U8) (s : Integer) (sh : U8)
+    (hs : s.shift = some sh) (hg : s.given = false) (ho : s.out = none) :
+    ∃ s1 rest, walk l s = ok (s1, rest) ∧
+      observes s1 rest ((digits s.value.val sh.val l).map some) := by
+  induction l generalizing s sh with
+  | nil =>
+    exact ⟨s, [], rfl, Or.inr ⟨rfl, ho, truncated s hg sh hs⟩⟩
+  | cons b tail ih =>
+    by_cases hsh : 63 < sh.val
+    · have ht := excessive_shift s b sh hs hsh
+      refine ⟨{s with given := true, out := some (.Err .Overflow)}, tail, ?_, ?_⟩
+      · simp [walk, ht]
+      · simp only [digits, hsh, true_or, ↓reduceIte, Except.map, observes]
+    · have hsh : sh.val ≤ 63 := by omega
+      by_cases hsum : 2 ^ 64 ≤ s.value.val + b.val % 128 * 2 ^ sh.val
+      · have ht := take_overflow s sh b hs hsh hsum
+        refine ⟨{s with given := true, out := some (.Err .Overflow)}, tail, ?_, ?_⟩
+        · simp [walk, ht]
+        · simp only [digits,
+            show 63 < sh.val ∨ 2 ^ 64 ≤ s.value.val + b.val % 128 * 2 ^ sh.val from Or.inr hsum,
+            ↓reduceIte, Except.map, observes]
+          exact Or.inl trivial
+      · obtain ⟨v, hv, ht⟩ := take_more s sh b hs hsh (by omega)
+        by_cases hb : b.val < 128
+        · let s1 := {s with value := v, given := true, out := some (.Ok (.Last v))}
+          refine ⟨s1, tail, ?_, ?_⟩
+          · simp [walk, ht, hb, s1]
+          · simp only [digits,
+              show ¬(63 < sh.val ∨ 2 ^ 64 ≤ s.value.val + b.val % 128 * 2 ^ sh.val) by omega,
+              ↓reduceIte, hb, Except.map, observes]
+            exact ⟨v, hv, by trivial, by trivial, by simp [s1,
+              Integer.Insts.Fictionet_codecParseParseU64Error.end]⟩
+        · obtain ⟨s2, rest, hw, hp⟩ := ih
+            {s with value := v, shift := some (core.num.U8.saturating_add sh 7#u8)}
+            (core.num.U8.saturating_add sh 7#u8) rfl hg ho
+          refine ⟨s2, rest, ?_, ?_⟩
+          · simpa [walk, ht, hb] using hw
+          · simpa only [digits, show ¬(63 < sh.val ∨
+                2 ^ 64 ≤ s.value.val + b.val % 128 * 2 ^ sh.val) by omega,
+              ↓reduceIte, hb, sat_add_seven sh hsh, hv] using hp
+
+private theorem mask_width (p : U8) : ∃ m, mask p = ok m ∧
+    m.val = 2 ^ (max 1 (min 8 p.val)) - 1 := by
+  apply ok_of_spec
+  unfold mask
+  split
+  · exact (WP.spec_ok _).mpr (by decide +kernel)
+  · exact (WP.spec_ok _).mpr (by decide +kernel)
+  · split
+    · split
+      · step as ⟨i, hval, _⟩
+        have hp : p.val = 2 ∨ p.val = 3 ∨ p.val = 4 ∨ p.val = 5 ∨
+            p.val = 6 ∨ p.val = 7 := by scalar_tac
+        rw [core.num.U8.wrapping_sub_val_eq, hval]
+        rcases hp with hp | hp | hp | hp | hp | hp <;>
+          simp [hp, U8.size, U8.numBits]
+      · have hv : 8 ≤ p.val := by scalar_tac
+        simp [Nat.min_eq_left hv]
+    · have hv : p.val ≤ 1 := by scalar_tac
+      have hp : p = 0#u8 ∨ p = 1#u8 := by scalar_tac
+      rcases hp with hp | hp <;> contradiction
+
+/-- RFC 7541 section 5.1: the extracted parser and its EOF handler return
+exactly the grammar's value, unread suffix, numerical overflow or
+truncation, for every finite input. No success premise is required. -/
+theorem grammar_refines (p : U8) (l : List U8) :
+    ∃ s0 s1 rest, Integer.new p = ok s0 ∧ feed s0 l = ok (s1, rest) ∧
+      observes s1 rest (grammar p.val l) := by
+  let s : Integer := ⟨p, 0#u64, none, false, none⟩
+  refine ⟨s, ?_⟩
+  cases l with
+  | nil =>
+    exact ⟨s, [], rfl, by simp [feed_eq, s, walk],
+      rfl, by simp [Integer.Insts.Fictionet_codecParseParseU64Error.end, s,
+        core.option.Option.is_none]⟩
+  | cons b tail =>
+    obtain ⟨m, hm, hwidth⟩ := mask_width p
+    have hpow := Nat.two_pow_pos (max 1 (min 8 p.val))
+    have hlow : (b &&& m).val = b.val % (m.val + 1) := by
+      rw [UScalar.val_and, hwidth, Nat.and_two_pow_sub_one_eq_mod]
+      congr 1
+      omega
+    have hcast : (core.convert.num.FromU64U8.from (b &&& m)).val = b.val % (m.val + 1) := by
+      rw [core.convert.num.FromU64U8.from_val_eq, hlow]
+    have ht := take_first s b m rfl hm
+    by_cases hb : b.val % (m.val + 1) < m.val
+    · have hne : b &&& m ≠ m := by
+        intro he
+        have hv := congrArg UScalar.val he
+        rw [hlow] at hv
+        omega
+      let v := core.convert.num.FromU64U8.from (b &&& m)
+      let s1 := {s with value := v, given := true, out := some (.Ok (.Last v))}
+      refine ⟨s1, tail, rfl, ?_, ?_⟩
+      · simp [feed_eq, s, walk, ht, hne, v, s1]
+      · rw [grammar]
+        rw [← hwidth]
+        rw [ite_eq_left hb]
+        exact ⟨v, hcast, rfl, rfl, by simp [s1,
+          Integer.Insts.Fictionet_codecParseParseU64Error.end]⟩
+    · have he : b &&& m = m := by
+        apply u8_eq
+        rw [hlow]
+        have := Nat.mod_lt b.val (by omega : 0 < m.val + 1)
+        omega
+      obtain ⟨s1, rest, hw, hp⟩ := digits_refines tail
+        {s with value := core.convert.num.FromU64U8.from m, shift := some 0#u8}
+        0#u8 rfl rfl rfl
+      refine ⟨s1, rest, rfl, ?_, ?_⟩
+      · simpa [feed_eq, s, walk, ht, he] using hw
+      · rw [grammar]
+        rw [← hwidth]
+        rw [ite_eq_right hb]
+        simpa only [core.convert.num.FromU64U8.from_val_eq, show (0#u8).val = 0 by rfl]
+          using hp
+
+private def pieces (s : Integer) : List (List U8) → Result (Integer × List U8)
+  | [] => feed s []
+  | first :: tail => do
+    let (s1, rest) ← feed s first
+    if s1.given then ok (s1, rest ++ tail.flatten) else pieces s1 tail
+
+/-- RFC 7541 section 5.1: any finite sequence of cuts, including empty
+pieces, gives the same state, output and unread suffix as concatenation. -/
+theorem every_cut (s : Integer) (chunks : List (List U8)) :
+    pieces s chunks = feed s chunks.flatten := by
+  induction chunks generalizing s with
+  | nil => rfl
+  | cons first tail ih =>
+    simp only [pieces, List.flatten_cons, split_input]
+    obtain ⟨s1, rest, hfeed⟩ : ∃ s1 rest, feed s first = ok (s1, rest) := by
+      rw [feed_eq]
+      split
+      · exact ⟨s, first, rfl⟩
+      · exact walk_total first s
+    rw [hfeed]
+    simp only [bind_ok, ih]
+
+/-- RFC 7541 section 5.1: the independent grammar describes the real
+integer parser for every input and every way of dividing that input. -/
+theorem refinement (p : U8) (chunks : List (List U8)) :
+    ∃ s0 s1 rest, Integer.new p = ok s0 ∧ pieces s0 chunks = ok (s1, rest) ∧
+      observes s1 rest (grammar p.val chunks.flatten) := by
+  simpa only [every_cut] using grammar_refines p chunks.flatten
+
+/-- RFC 7541 section 5.1: the independent grammar parses every output
+of the real encoder back to the input number, leaving any suffix unread. -/
+theorem encoder_refinement (pfx flags : U8) (value : U64) (p : PutInteger)
+    (hnew : PutInteger.new pfx flags value = ok (.Ok p)) :
+    ∃ l, Wire p l ∧ 1 ≤ l.length ∧ l.length ≤ 11 ∧
+      (∃ n, PutInteger.size pfx value = ok n ∧ n.val = l.length) ∧
+      ∀ tail, grammar pfx.val (l ++ tail) = .ok (some (value.val, tail)) := by
+  obtain ⟨l, hw, hmin, hmax, hsize, hread⟩ := round_trip pfx flags value p hnew
+  refine ⟨l, hw, hmin, hmax, hsize, ?_⟩
+  intro tail
+  obtain ⟨s0, s1, hs0, hf, ho⟩ := hread tail
+  obtain ⟨t0, t1, rest, ht0, ht, hp⟩ := grammar_refines pfx (l ++ tail)
+  have he : t0 = s0 := by rw [hs0] at ht0; simpa only [ok.injEq] using ht0.symm
+  subst t0
+  rw [hf] at ht
+  have he : t1 = s1 ∧ rest = tail := by simpa only [ok.injEq, Prod.mk.injEq] using ht.symm
+  rcases he with ⟨he1, he2⟩
+  subst t1
+  subst rest
+  cases hg : grammar pfx.val (l ++ tail) with
+  | error e =>
+    simp [hg, observes, ho] at hp
+  | ok found =>
+    cases found with
+    | none => simp [hg, observes, ho] at hp
+    | some found =>
+      rcases found with ⟨n, suffix⟩
+      rw [hg] at hp
+      obtain ⟨v, hv, htail, hout, _⟩ := hp
+      have he : v = value := by simpa [ho] using hout.symm
+      subst v
+      simp [hv, htail]
+
 end PrefixInt
+
+#print axioms PrefixInt.refinement
+#print axioms PrefixInt.encoder_refinement
