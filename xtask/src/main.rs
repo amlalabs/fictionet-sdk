@@ -102,6 +102,12 @@ fn scoped(executable: &Path, crate_name: &str) -> Command {
         "-p",
         memory,
     ]);
+    // Aeneas runs one worker per CPU it may use, and each worker holds its
+    // own symbolic state: on all 24 cores a whole protocols run passed 40 GB.
+    // Four CPUs keep the large crates under the cap and still run in parallel.
+    if matches!(crate_name, "protocols" | "engines") {
+        command.args(["taskset", "-c", "0-3"]);
+    }
     command.arg(executable).process_group(0);
     command
 }
