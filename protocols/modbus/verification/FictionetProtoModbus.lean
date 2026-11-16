@@ -26,7 +26,7 @@ noncomputable section
 namespace fictionet_proto_modbus
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -35,7 +35,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -44,7 +44,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 821:4-821:44
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
@@ -53,7 +53,7 @@ axiom core.convert.TryFromTUNever.Blanket.try_from
   U → Result (core.result.Result T Never)
 
 /-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 814:0-816:23
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
 @[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
 def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
@@ -62,7 +62,7 @@ def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -70,7 +70,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -79,7 +79,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -89,7 +89,7 @@ axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
   Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
@@ -99,7 +99,7 @@ def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -110,7 +110,7 @@ axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
@@ -120,7 +120,7 @@ def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
 }
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u16, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -131,7 +131,7 @@ axiom U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -142,7 +142,7 @@ axiom U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 562:4-562:48
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -153,7 +153,7 @@ axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -164,7 +164,7 @@ axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2627:4-2632:15
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish"]
@@ -175,7 +175,7 @@ axiom core.fmt.Formatter.debug_tuple_field2_finish
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- [core::fmt::{impl core::fmt::Display for &'_0 T}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2872:12-2872:58; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 2882:0-2882:83
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Display<&'0 @T>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Display<&'0 @T>}::fmt"]
@@ -185,7 +185,7 @@ axiom Shared0T.Insts.CoreFmtDisplay.fmt
     × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Display for &'_0 T}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2871:8-2871:46; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 2882:0-2882:83
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Display<&'0 @T>] -/
 @[reducible, rust_trait_impl "core::fmt::Display<&'0 @T>"]
 def Shared0T.Insts.CoreFmtDisplay {T : Type _} (DisplayInst : core.fmt.Display
@@ -194,7 +194,7 @@ def Shared0T.Insts.CoreFmtDisplay {T : Type _} (DisplayInst : core.fmt.Display
 }
 
 /-- Trait implementation: [core::fmt::num::imp::{impl core::fmt::Display for u8}]
-    Source: '/rustc/library/core/src/fmt/num.rs', lines 134:8-134:39; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/num.rs', lines 606:4-606:94
+    Source: '/rustc/library/core/src/fmt/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/num.rs'
     Name pattern: [core::fmt::Display<u8>] -/
 @[reducible, rust_trait_impl "core::fmt::Display<u8>"]
 def U8.Insts.CoreFmtDisplay : core.fmt.Display Std.U8 := {
@@ -202,21 +202,21 @@ def U8.Insts.CoreFmtDisplay : core.fmt.Display Std.U8 := {
 }
 
 /-- [core::marker::PhantomData]
-    Source: '/rustc/library/core/src/marker.rs', lines 811:0-811:39
+    Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
 /-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u32}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
 /-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shr"]
@@ -224,7 +224,7 @@ axiom core.num.U64.checked_shr
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::ops::bit::{impl core::ops::bit::BitAnd<u8, u8> for &'_0 u8}::bitand]:
-    Source: '/rustc/library/core/src/internal_macros.rs', lines 27:12-27:67; this code is generated from a macro invocation at: '/rustc/library/core/src/ops/bit.rs', lines 187:0-187:73
+    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
     Name pattern: [core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand]
     Visibility: public -/
 @[rust_fun "core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand"]
@@ -232,7 +232,7 @@ axiom Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand
   : Std.U8 → Std.U8 → Result Std.U8
 
 /-- [core::ops::bit::{impl core::ops::bit::BitOr<u8, u8> for &'_0 u8}::bitor]:
-    Source: '/rustc/library/core/src/internal_macros.rs', lines 27:12-27:67; this code is generated from a macro invocation at: '/rustc/library/core/src/ops/bit.rs', lines 291:0-291:72
+    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
     Name pattern: [core::ops::bit::{core::ops::bit::BitOr<&'0 u8, u8, u8>}::bitor]
     Visibility: public -/
 @[rust_fun "core::ops::bit::{core::ops::bit::BitOr<&'0 u8, u8, u8>}::bitor"]
@@ -240,7 +240,7 @@ axiom Shared0U8.Insts.CoreOpsBitBitOrU8U8.bitor
   : Std.U8 → Std.U8 → Result Std.U8
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -250,7 +250,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- Trait implementation: [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 2439:0-2439:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>"]
@@ -263,7 +263,7 @@ impl_def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
 }
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -273,7 +273,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -283,7 +283,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
@@ -291,7 +291,7 @@ axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -300,7 +300,7 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
 @[rust_fun
   "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
@@ -312,7 +312,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
   fictionet_codec.parse.Fed.Last.constructor args
 
 /-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
@@ -323,129 +323,129 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
 }
 
 /-- [fictionet_proto_modbus::modbus::PORT]
-    Source: 'protocols/modbus/src/modbus.rs', lines 12:0-12:26
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.PORT : Std.U16 := 502#u16
 
 /-- [fictionet_proto_modbus::modbus::MAX_PDU]
-    Source: 'protocols/modbus/src/modbus.rs', lines 14:0-14:31
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.MAX_PDU : Std.Usize := 253#usize
 
 /-- [fictionet_proto_modbus::modbus::HEADER_LEN]
-    Source: 'protocols/modbus/src/modbus.rs', lines 16:0-16:32
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.HEADER_LEN : Std.Usize := 7#usize
 
 /-- [fictionet_proto_modbus::modbus::MAX_FRAME]
-    Source: 'protocols/modbus/src/modbus.rs', lines 18:0-18:50
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.MAX_FRAME : Result Std.Usize := modbus.HEADER_LEN + modbus.MAX_PDU
 
 /-- [fictionet_proto_modbus::modbus::function::READ_COILS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 23:4-23:36
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.function.READ_COILS : Std.U8 := 1#u8
 
 /-- [fictionet_proto_modbus::modbus::function::READ_DISCRETE_INPUTS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 24:4-24:46
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.READ_DISCRETE_INPUTS : Std.U8 := 2#u8
 
 /-- [fictionet_proto_modbus::modbus::function::READ_HOLDING_REGISTERS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 25:4-25:48
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.READ_HOLDING_REGISTERS : Std.U8 := 3#u8
 
 /-- [fictionet_proto_modbus::modbus::function::READ_INPUT_REGISTERS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 26:4-26:46
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.READ_INPUT_REGISTERS : Std.U8 := 4#u8
 
 /-- [fictionet_proto_modbus::modbus::function::WRITE_SINGLE_COIL]
-    Source: 'protocols/modbus/src/modbus.rs', lines 27:4-27:43
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.WRITE_SINGLE_COIL : Std.U8 := 5#u8
 
 /-- [fictionet_proto_modbus::modbus::function::WRITE_SINGLE_REGISTER]
-    Source: 'protocols/modbus/src/modbus.rs', lines 28:4-28:47
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.WRITE_SINGLE_REGISTER : Std.U8 := 6#u8
 
 /-- [fictionet_proto_modbus::modbus::function::WRITE_MULTIPLE_COILS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 29:4-29:46
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.WRITE_MULTIPLE_COILS : Std.U8 := 15#u8
 
 /-- [fictionet_proto_modbus::modbus::function::WRITE_MULTIPLE_REGISTERS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 30:4-30:50
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.WRITE_MULTIPLE_REGISTERS : Std.U8 := 16#u8
 
 /-- [fictionet_proto_modbus::modbus::function::ENCAPSULATED_INTERFACE]
-    Source: 'protocols/modbus/src/modbus.rs', lines 32:4-32:48
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.ENCAPSULATED_INTERFACE : Std.U8 := 43#u8
 
 /-- [fictionet_proto_modbus::modbus::function::MEI_DEVICE_IDENTIFICATION]
-    Source: 'protocols/modbus/src/modbus.rs', lines 34:4-34:51
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.MEI_DEVICE_IDENTIFICATION : Std.U8 := 14#u8
 
 /-- [fictionet_proto_modbus::modbus::function::EXCEPTION_FLAG]
-    Source: 'protocols/modbus/src/modbus.rs', lines 36:4-36:40
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.function.EXCEPTION_FLAG : Std.U8 := 128#u8
 
 /-- [fictionet_proto_modbus::modbus::MAX_READ_BITS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 40:0-40:36
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.MAX_READ_BITS : Std.U16 := 2000#u16
 
 /-- [fictionet_proto_modbus::modbus::MAX_READ_REGISTERS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 42:0-42:40
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.MAX_READ_REGISTERS : Std.U16 := 125#u16
 
 /-- [fictionet_proto_modbus::modbus::MAX_WRITE_BITS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 44:0-44:37
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.MAX_WRITE_BITS : Std.U16 := 1968#u16
 
 /-- [fictionet_proto_modbus::modbus::MAX_WRITE_REGISTERS]
-    Source: 'protocols/modbus/src/modbus.rs', lines 46:0-46:41
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.MAX_WRITE_REGISTERS : Std.U16 := 123#u16
 
 /-- [fictionet_proto_modbus::modbus::MAX_READ_BYTES]
-    Source: 'protocols/modbus/src/modbus.rs', lines 48:0-48:35
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.MAX_READ_BYTES : Std.U8 := 250#u8
 
 /-- [fictionet_proto_modbus::modbus::COIL_ON]
-    Source: 'protocols/modbus/src/modbus.rs', lines 51:0-51:32
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.COIL_ON : Std.U16 := 65280#u16
 
 /-- [fictionet_proto_modbus::modbus::COIL_OFF]
-    Source: 'protocols/modbus/src/modbus.rs', lines 53:0-53:33
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.COIL_OFF : Std.U16 := 0#u16
 
 /-- [fictionet_proto_modbus::modbus::Error]
-    Source: 'protocols/modbus/src/modbus.rs', lines 60:0-80:1
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Error where
@@ -458,28 +458,28 @@ inductive modbus.Error where
 | Shape : fictionet_codec.error.Flaw → modbus.Error
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Error}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:9-59:14
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Error.Insts.CoreCloneClone.clone
   (self : modbus.Error) : Result modbus.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:9-59:14 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreCloneClone : core.clone.Clone modbus.Error := {
   clone := modbus.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:16-59:20 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreMarkerCopy : core.marker.Copy modbus.Error := {
   cloneInst := modbus.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Error}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:22-59:27
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Error.Insts.CoreFmtDebug.fmt
   (self : modbus.Error) (f : core.fmt.Formatter) :
@@ -499,21 +499,21 @@ def modbus.Error.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:22-59:27 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreFmtDebug : core.fmt.Debug modbus.Error := {
   fmt := modbus.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:29-59:38 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Error := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Error}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:29-59:38
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Error.Insts.CoreCmpPartialEqError.eq
   (self : modbus.Error) (other : modbus.Error) : Result Bool := do
@@ -542,7 +542,7 @@ def modbus.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:29-59:38 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   modbus.Error modbus.Error := {
@@ -552,14 +552,14 @@ impl_def modbus.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Error}::assert_fields_are_eq]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:40-59:42
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Error.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Error) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 59:40-59:42 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreCmpEq : core.cmp.Eq modbus.Error := {
   partialEqInst := modbus.Error.Insts.CoreCmpPartialEqError
@@ -567,7 +567,7 @@ def modbus.Error.Insts.CoreCmpEq : core.cmp.Eq modbus.Error := {
 }
 
 /-- [fictionet_proto_modbus::modbus::Exception]
-    Source: 'protocols/modbus/src/modbus.rs', lines 125:0-146:1
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Exception where
@@ -582,7 +582,7 @@ inductive modbus.Exception where
 | Other : Std.U8 → modbus.Exception
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Error}::exception]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 88:4-96:5
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Error.exception
   (self : modbus.Error) : Result (Option modbus.Exception) := do
@@ -596,14 +596,14 @@ def modbus.Error.exception
   | modbus.Error.Shape _ => ok (some modbus.Exception.IllegalDataValue)
 
 /-- [fictionet_proto_modbus::modbus::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Error}::from]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 100:4-102:5
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Error.Insts.CoreConvertFromFlaw.from
   (flaw : fictionet_codec.error.Flaw) : Result modbus.Error := do
   ok (modbus.Error.Shape flaw)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 99:0-103:1 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreConvertFromFlaw : core.convert.From modbus.Error
   fictionet_codec.error.Flaw := {
@@ -611,7 +611,7 @@ def modbus.Error.Insts.CoreConvertFromFlaw : core.convert.From modbus.Error
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Error}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 106:4-116:5
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Error.Insts.CoreFmtDisplay.fmt
   (self : modbus.Error) (f : core.fmt.Formatter) :
@@ -638,14 +638,14 @@ def modbus.Error.Insts.CoreFmtDisplay.fmt
     fictionet_codec.error.Flaw.Insts.CoreFmtDisplay.fmt flaw f
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 105:0-117:1 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreFmtDisplay : core.fmt.Display modbus.Error := {
   fmt := modbus.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::error::Error for fictionet_proto_modbus::modbus::Error}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 119:0-119:36 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Error.Insts.CoreErrorError : core.error.Error modbus.Error := {
   fmtDebugInst := modbus.Error.Insts.CoreFmtDebug
@@ -653,14 +653,14 @@ def modbus.Error.Insts.CoreErrorError : core.error.Error modbus.Error := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Exception}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 124:9-124:14
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Exception.Insts.CoreCloneClone.clone
   (self : modbus.Exception) : Result modbus.Exception := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 124:9-124:14 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Exception.Insts.CoreCloneClone : core.clone.Clone modbus.Exception
   := {
@@ -668,7 +668,7 @@ def modbus.Exception.Insts.CoreCloneClone : core.clone.Clone modbus.Exception
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 124:16-124:20 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Exception.Insts.CoreMarkerCopy : core.marker.Copy modbus.Exception
   := {
@@ -676,7 +676,7 @@ def modbus.Exception.Insts.CoreMarkerCopy : core.marker.Copy modbus.Exception
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Exception}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 124:22-124:27
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Exception.Insts.CoreFmtDebug.fmt
   (self : modbus.Exception) (f : core.fmt.Formatter) :
@@ -704,14 +704,14 @@ def modbus.Exception.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Other") __self_01
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 124:22-124:27 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Exception.Insts.CoreFmtDebug : core.fmt.Debug modbus.Exception := {
   fmt := modbus.Exception.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Exception}::code]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 150:4-162:5
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Exception.code (self : modbus.Exception) : Result Std.U8 := do
   match self with
@@ -726,7 +726,7 @@ def modbus.Exception.code (self : modbus.Exception) : Result Std.U8 := do
   | modbus.Exception.Other c => ok c
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Exception> for fictionet_proto_modbus::modbus::Exception}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 181:4-183:5
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Exception.Insts.CoreCmpPartialEqException.eq
   (self : modbus.Exception) (other : modbus.Exception) : Result Bool := do
@@ -735,7 +735,7 @@ def modbus.Exception.Insts.CoreCmpPartialEqException.eq
   ok (i = i1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Exception> for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 180:0-184:1 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Exception.Insts.CoreCmpPartialEqException : core.cmp.PartialEq
   modbus.Exception modbus.Exception := {
@@ -745,14 +745,14 @@ impl_def modbus.Exception.Insts.CoreCmpPartialEqException : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Exception}::assert_fields_are_eq]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 124:29-124:31
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Exception.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Exception) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 124:29-124:31 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Exception.Insts.CoreCmpEq : core.cmp.Eq modbus.Exception := {
   partialEqInst := modbus.Exception.Insts.CoreCmpPartialEqException
@@ -760,7 +760,7 @@ def modbus.Exception.Insts.CoreCmpEq : core.cmp.Eq modbus.Exception := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Exception}::from_code]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 165:4-177:5
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Exception.from_code (c : Std.U8) : Result modbus.Exception := do
   match c with
@@ -775,7 +775,7 @@ def modbus.Exception.from_code (c : Std.U8) : Result modbus.Exception := do
   | _ => ok (modbus.Exception.Other c)
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Exception}::fmt]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 187:4-201:5
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Exception.Insts.CoreFmtDisplay.fmt
   (self : modbus.Exception) (f : core.fmt.Formatter) :
@@ -812,7 +812,7 @@ def modbus.Exception.Insts.CoreFmtDisplay.fmt
     core.fmt.Formatter.write_fmt f a1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Display for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 186:0-202:1 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Exception.Insts.CoreFmtDisplay : core.fmt.Display modbus.Exception
   := {
@@ -820,7 +820,7 @@ def modbus.Exception.Insts.CoreFmtDisplay : core.fmt.Display modbus.Exception
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::error::Error for fictionet_proto_modbus::modbus::Exception}]
-    Source: 'protocols/modbus/src/modbus.rs', lines 204:0-204:40 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Exception.Insts.CoreErrorError : core.error.Error modbus.Exception
   := {
@@ -829,7 +829,7 @@ def modbus.Exception.Insts.CoreErrorError : core.error.Error modbus.Exception
 }
 
 /-- [fictionet_proto_modbus::modbus::in_range]:
-    Source: 'protocols/modbus/src/modbus.rs', lines 208:0-210:1 -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 def modbus.in_range
   (address : Std.U16) (quantity : Std.U16) : Result Bool := do
   let i ← lift (UScalar.cast .U32 address)
@@ -838,7 +838,7 @@ def modbus.in_range
   ok (i2 <= 65536#u32)
 
 /-- [fictionet_proto_modbus::modbus::Frame]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Frame where
   transaction : Std.U16
@@ -847,7 +847,7 @@ structure modbus.Frame where
   pdu : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.Frame.CODEC.At where
 | transaction : modbus.Frame.CODEC.At
@@ -857,7 +857,7 @@ inductive modbus.Frame.CODEC.At where
 | pdu : modbus.Frame.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Frame.CODEC.Seen where
   transaction : Std.U16
@@ -867,7 +867,7 @@ structure modbus.Frame.CODEC.Seen where
   pdu : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.Frame.CODEC.Parts :=
@@ -878,28 +878,28 @@ def modbus.Frame.CODEC.Parts :=
   (fictionet_codec.layout.Tail × Unit)))))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Frame}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.Insts.CoreCloneClone.clone
   (self : modbus.Frame) : Result modbus.Frame := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.Insts.CoreCloneClone : core.clone.Clone modbus.Frame := {
   clone := modbus.Frame.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.Insts.CoreMarkerCopy : core.marker.Copy modbus.Frame := {
   cloneInst := modbus.Frame.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Frame}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.Insts.CoreFmtDebug.fmt
   (self : modbus.Frame) (f : core.fmt.Formatter) :
@@ -916,21 +916,21 @@ def modbus.Frame.Insts.CoreFmtDebug.fmt
     "pdu") dyn3
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.Insts.CoreFmtDebug : core.fmt.Debug modbus.Frame := {
   fmt := modbus.Frame.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Frame := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Frame> for fictionet_proto_modbus::modbus::Frame}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.Insts.CoreCmpPartialEqFrame.eq
   (self : modbus.Frame) (other : modbus.Frame) : Result Bool := do
@@ -947,7 +947,7 @@ def modbus.Frame.Insts.CoreCmpPartialEqFrame.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Frame> for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Frame.Insts.CoreCmpPartialEqFrame : core.cmp.PartialEq
   modbus.Frame modbus.Frame := {
@@ -957,14 +957,14 @@ impl_def modbus.Frame.Insts.CoreCmpPartialEqFrame : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Frame}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Frame) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.Insts.CoreCmpEq : core.cmp.Eq modbus.Frame := {
   partialEqInst := modbus.Frame.Insts.CoreCmpPartialEqFrame
@@ -972,14 +972,14 @@ def modbus.Frame.Insts.CoreCmpEq : core.cmp.Eq modbus.Frame := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.Frame.CODEC.Seen) : Result modbus.Frame.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.Frame.CODEC.Seen := {
@@ -987,7 +987,7 @@ def modbus.Frame.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Frame.CODEC.Seen := {
@@ -995,7 +995,7 @@ def modbus.Frame.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.Frame.CODEC.Parts) : Result modbus.Frame.CODEC.Parts := do
@@ -1043,7 +1043,7 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.Frame.CODEC.Parts) («at» : Std.Usize) (bytes : Slice Std.U8)
@@ -1095,7 +1095,7 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.Frame.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -1146,7 +1146,7 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.Frame.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -1192,7 +1192,7 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)))) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.Frame.CODEC.Parts := {
@@ -1203,7 +1203,7 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts> for fictionet_proto_modbus::modbus::Frame}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -1225,7 +1225,7 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts> for fictionet_proto_modbus::modbus::Frame}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -1247,7 +1247,7 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i11 ||| i13)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts> for fictionet_proto_modbus::modbus::Frame}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -1261,7 +1261,7 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts> for fictionet_proto_modbus::modbus::Frame}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.Frame.CODEC.Seen) : Result modbus.Frame := do
@@ -1274,7 +1274,7 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts> for fictionet_proto_modbus::modbus::Frame}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
   (this : fictionet_codec.layout.Record modbus.Frame modbus.Error
@@ -1506,7 +1506,7 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
           else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts> for fictionet_proto_modbus::modbus::Frame}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.Frame.CODEC.Parts := do
@@ -1520,7 +1520,7 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, (u, (u1, (t, ())))))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts> for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.Frame modbus.Error
@@ -1540,7 +1540,7 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ()))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts, (u16, (u16, (u16, (u8, (fictionet_codec::parse::Span, ())))))> for fictionet_proto_modbus::modbus::Frame}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1553,7 +1553,7 @@ def
       ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ()))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts, (u16, (u16, (u16, (u8, (fictionet_codec::parse::Span, ())))))> for fictionet_proto_modbus::modbus::Frame}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1562,7 +1562,7 @@ def
   toStr "Frame"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ()))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts, (u16, (u16, (u16, (u8, (fictionet_codec::parse::Span, ())))))> for fictionet_proto_modbus::modbus::Frame}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1585,7 +1585,7 @@ def
   ok (i11 ||| i13)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ()))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts, (u16, (u16, (u16, (u8, (fictionet_codec::parse::Span, ())))))> for fictionet_proto_modbus::modbus::Frame}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Frame.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8PairToEndTupleErrorSeenPartsPairU16PairU16PairU16PairU8PairSpanTuple.values
@@ -1599,7 +1599,7 @@ def
     (value.pdu, ())))))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ()))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts, (u16, (u16, (u16, (u8, (fictionet_codec::parse::Span, ())))))> for fictionet_proto_modbus::modbus::Frame}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Frame.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8PairToEndTupleErrorSeenPartsPairU16PairU16PairU16PairU8PairSpanTuple.from_values
@@ -1611,7 +1611,7 @@ def
   ok { transaction, protocol, unit, pdu }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ()))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts, (u16, (u16, (u16, (u8, (fictionet_codec::parse::Span, ())))))> for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Frame.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8PairToEndTupleErrorSeenPartsPairU16PairU16PairU16PairU8PairSpanTuple
@@ -1650,7 +1650,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1670,7 +1670,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorRecordFrameErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.show
@@ -1684,7 +1684,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorRecordFrameErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.shifted
@@ -1696,7 +1696,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorRecordFrameErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.size
@@ -1706,7 +1706,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorRecordFrameErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.emitter
@@ -1787,7 +1787,7 @@ def
     ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorRecordFrameErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.parser
@@ -1799,7 +1799,7 @@ def
     modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorRecordFrameErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError
@@ -1853,32 +1853,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 212:0-231:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Frame.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::ReadBits]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.ReadBits where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.ReadBits.CODEC.At where
 | address : modbus.ReadBits.CODEC.At
 | quantity : modbus.ReadBits.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.ReadBits.CODEC.Seen where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.ReadBits.CODEC.Parts :=
@@ -1887,14 +1887,14 @@ def modbus.ReadBits.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadBits}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.Insts.CoreCloneClone.clone
   (self : modbus.ReadBits) : Result modbus.ReadBits := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.Insts.CoreCloneClone : core.clone.Clone modbus.ReadBits
   := {
@@ -1902,7 +1902,7 @@ def modbus.ReadBits.Insts.CoreCloneClone : core.clone.Clone modbus.ReadBits
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.Insts.CoreMarkerCopy : core.marker.Copy modbus.ReadBits
   := {
@@ -1910,7 +1910,7 @@ def modbus.ReadBits.Insts.CoreMarkerCopy : core.marker.Copy modbus.ReadBits
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadBits}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.Insts.CoreFmtDebug.fmt
   (self : modbus.ReadBits) (f : core.fmt.Formatter) :
@@ -1922,21 +1922,21 @@ def modbus.ReadBits.Insts.CoreFmtDebug.fmt
     "address") dyn (toStr "quantity") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.Insts.CoreFmtDebug : core.fmt.Debug modbus.ReadBits := {
   fmt := modbus.ReadBits.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.ReadBits := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadBits> for fictionet_proto_modbus::modbus::ReadBits}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.Insts.CoreCmpPartialEqReadBits.eq
   (self : modbus.ReadBits) (other : modbus.ReadBits) : Result Bool := do
@@ -1945,7 +1945,7 @@ def modbus.ReadBits.Insts.CoreCmpPartialEqReadBits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadBits> for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.ReadBits.Insts.CoreCmpPartialEqReadBits : core.cmp.PartialEq
   modbus.ReadBits modbus.ReadBits := {
@@ -1955,14 +1955,14 @@ impl_def modbus.ReadBits.Insts.CoreCmpPartialEqReadBits : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadBits}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.ReadBits) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadBits := {
   partialEqInst := modbus.ReadBits.Insts.CoreCmpPartialEqReadBits
@@ -1970,14 +1970,14 @@ def modbus.ReadBits.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadBits := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.ReadBits.CODEC.Seen) : Result modbus.ReadBits.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.ReadBits.CODEC.Seen := {
@@ -1985,7 +1985,7 @@ def modbus.ReadBits.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadBits.CODEC.Seen := {
@@ -1993,7 +1993,7 @@ def modbus.ReadBits.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.ReadBits.CODEC.Parts) :
@@ -2022,7 +2022,7 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.ReadBits.CODEC.Parts) («at» : Std.Usize)
@@ -2053,7 +2053,7 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.ReadBits.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -2082,7 +2082,7 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.ReadBits.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -2107,7 +2107,7 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.ReadBits.CODEC.Parts := {
@@ -2120,7 +2120,7 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadBits}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -2135,7 +2135,7 @@ def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadBits}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -2148,7 +2148,7 @@ def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadBits}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -2159,14 +2159,14 @@ def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadBits}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.ReadBits.CODEC.Seen) : Result modbus.ReadBits := do
   ok { address := seen.address, quantity := seen.quantity }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadBits}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -2269,7 +2269,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadBits}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.ReadBits.CODEC.Parts := do
@@ -2279,7 +2279,7 @@ def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.ReadBits modbus.Error
@@ -2301,7 +2301,7 @@ def modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadBits}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2310,7 +2310,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "address", toStr "quantity" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadBits}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2319,7 +2319,7 @@ def
   toStr "ReadBits"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadBits}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2333,7 +2333,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadBits}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.values
@@ -2341,7 +2341,7 @@ def
   ok (value.address, (value.quantity, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadBits}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.from_values
@@ -2350,7 +2350,7 @@ def
   ok { address, quantity }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple
@@ -2379,7 +2379,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2395,7 +2395,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorRecordReadBitsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.show
@@ -2409,7 +2409,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorRecordReadBitsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.shifted
@@ -2421,7 +2421,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorRecordReadBitsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.size
@@ -2431,7 +2431,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorRecordReadBitsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.emitter
@@ -2468,7 +2468,7 @@ def
   else ok (core.result.Result.Err modbus.Error.Quantity)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorRecordReadBitsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.parser
@@ -2480,7 +2480,7 @@ def
     modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadBits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadBits}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorRecordReadBitsErrorSeenPartsSeqPutUintBe2PutUintBe2Error
@@ -2522,32 +2522,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 233:0-241:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.ReadBits.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::ReadRegisters]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.ReadRegisters where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.ReadRegisters.CODEC.At where
 | address : modbus.ReadRegisters.CODEC.At
 | quantity : modbus.ReadRegisters.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.ReadRegisters.CODEC.Seen where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.ReadRegisters.CODEC.Parts :=
@@ -2556,14 +2556,14 @@ def modbus.ReadRegisters.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadRegisters}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.Insts.CoreCloneClone.clone
   (self : modbus.ReadRegisters) : Result modbus.ReadRegisters := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.Insts.CoreCloneClone : core.clone.Clone
   modbus.ReadRegisters := {
@@ -2571,7 +2571,7 @@ def modbus.ReadRegisters.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadRegisters := {
@@ -2579,7 +2579,7 @@ def modbus.ReadRegisters.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadRegisters}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.Insts.CoreFmtDebug.fmt
   (self : modbus.ReadRegisters) (f : core.fmt.Formatter) :
@@ -2591,7 +2591,7 @@ def modbus.ReadRegisters.Insts.CoreFmtDebug.fmt
     (toStr "address") dyn (toStr "quantity") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.Insts.CoreFmtDebug : core.fmt.Debug
   modbus.ReadRegisters := {
@@ -2599,14 +2599,14 @@ def modbus.ReadRegisters.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.ReadRegisters := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadRegisters> for fictionet_proto_modbus::modbus::ReadRegisters}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters.eq
   (self : modbus.ReadRegisters) (other : modbus.ReadRegisters) :
@@ -2617,7 +2617,7 @@ def modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadRegisters> for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters :
   core.cmp.PartialEq modbus.ReadRegisters modbus.ReadRegisters := {
@@ -2627,14 +2627,14 @@ impl_def modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadRegisters}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.ReadRegisters) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadRegisters
   := {
@@ -2644,7 +2644,7 @@ def modbus.ReadRegisters.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadRegisters
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.ReadRegisters.CODEC.Seen) :
@@ -2653,7 +2653,7 @@ def modbus.ReadRegisters.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.ReadRegisters.CODEC.Seen := {
@@ -2661,7 +2661,7 @@ def modbus.ReadRegisters.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadRegisters.CODEC.Seen := {
@@ -2669,7 +2669,7 @@ def modbus.ReadRegisters.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.ReadRegisters.CODEC.Parts) :
@@ -2698,7 +2698,7 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.ReadRegisters.CODEC.Parts) («at» : Std.Usize)
@@ -2729,7 +2729,7 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.ReadRegisters.CODEC.Parts) («at» : Std.Usize)
@@ -2759,7 +2759,7 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.ReadRegisters.CODEC.Parts) («at» : Std.Usize) :
@@ -2786,7 +2786,7 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.ReadRegisters.CODEC.Parts := {
@@ -2801,7 +2801,7 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadRegisters}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2817,7 +2817,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadRegisters}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2831,7 +2831,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadRegisters}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -2842,14 +2842,14 @@ def modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadRegisters}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.ReadRegisters.CODEC.Seen) : Result modbus.ReadRegisters := do
   ok { address := seen.address, quantity := seen.quantity }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadRegisters}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -2953,7 +2953,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadRegisters}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.ReadRegisters.CODEC.Parts := do
@@ -2963,7 +2963,7 @@ def modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.ReadRegisters modbus.Error
@@ -2987,7 +2987,7 @@ def modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadRegisters}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2996,7 +2996,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "address", toStr "quantity" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadRegisters}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3005,7 +3005,7 @@ def
   toStr "ReadRegisters"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadRegisters}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3019,7 +3019,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadRegisters}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.values
@@ -3027,7 +3027,7 @@ def
   ok (value.address, (value.quantity, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadRegisters}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.from_values
@@ -3036,7 +3036,7 @@ def
   ok { address, quantity }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple
@@ -3067,7 +3067,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3083,7 +3083,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorRecordReadRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.show
@@ -3097,7 +3097,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorRecordReadRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.shifted
@@ -3109,7 +3109,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorRecordReadRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.size
@@ -3119,7 +3119,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorRecordReadRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.emitter
@@ -3156,7 +3156,7 @@ def
   else ok (core.result.Result.Err modbus.Error.Quantity)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorRecordReadRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.parser
@@ -3168,7 +3168,7 @@ def
     modbus.ReadRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadRegisters}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.ReadRegisters.Insts.Fictionet_codecLayoutLayoutAReadRegistersErrorRecordReadRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error
@@ -3210,32 +3210,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 243:0-251:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.ReadRegisters.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::WriteCoil]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteCoil where
   address : Std.U16
   value : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.WriteCoil.CODEC.At where
 | address : modbus.WriteCoil.CODEC.At
 | value : modbus.WriteCoil.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteCoil.CODEC.Seen where
   address : Std.U16
   value : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.WriteCoil.CODEC.Parts :=
@@ -3244,14 +3244,14 @@ def modbus.WriteCoil.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteCoil}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.Insts.CoreCloneClone.clone
   (self : modbus.WriteCoil) : Result modbus.WriteCoil := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.Insts.CoreCloneClone : core.clone.Clone modbus.WriteCoil
   := {
@@ -3259,7 +3259,7 @@ def modbus.WriteCoil.Insts.CoreCloneClone : core.clone.Clone modbus.WriteCoil
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.Insts.CoreMarkerCopy : core.marker.Copy modbus.WriteCoil
   := {
@@ -3267,7 +3267,7 @@ def modbus.WriteCoil.Insts.CoreMarkerCopy : core.marker.Copy modbus.WriteCoil
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoil}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.Insts.CoreFmtDebug.fmt
   (self : modbus.WriteCoil) (f : core.fmt.Formatter) :
@@ -3279,21 +3279,21 @@ def modbus.WriteCoil.Insts.CoreFmtDebug.fmt
     "address") dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.Insts.CoreFmtDebug : core.fmt.Debug modbus.WriteCoil := {
   fmt := modbus.WriteCoil.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.WriteCoil := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteCoil> for fictionet_proto_modbus::modbus::WriteCoil}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil.eq
   (self : modbus.WriteCoil) (other : modbus.WriteCoil) : Result Bool := do
@@ -3302,7 +3302,7 @@ def modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteCoil> for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil : core.cmp.PartialEq
   modbus.WriteCoil modbus.WriteCoil := {
@@ -3312,14 +3312,14 @@ impl_def modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteCoil}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.WriteCoil) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteCoil := {
   partialEqInst := modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil
@@ -3327,7 +3327,7 @@ def modbus.WriteCoil.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteCoil := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.WriteCoil.CODEC.Seen) :
@@ -3336,7 +3336,7 @@ def modbus.WriteCoil.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.WriteCoil.CODEC.Seen := {
@@ -3344,7 +3344,7 @@ def modbus.WriteCoil.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WriteCoil.CODEC.Seen := {
@@ -3352,7 +3352,7 @@ def modbus.WriteCoil.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.WriteCoil.CODEC.Parts) :
@@ -3381,7 +3381,7 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.WriteCoil.CODEC.Parts) («at» : Std.Usize)
@@ -3412,7 +3412,7 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.WriteCoil.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -3441,7 +3441,7 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.WriteCoil.CODEC.Parts) («at» : Std.Usize) :
@@ -3468,7 +3468,7 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.WriteCoil.CODEC.Parts := {
@@ -3482,7 +3482,7 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoil}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -3497,7 +3497,7 @@ def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoil}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -3510,7 +3510,7 @@ def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoil}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -3521,14 +3521,14 @@ def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoil}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.WriteCoil.CODEC.Seen) : Result modbus.WriteCoil := do
   ok { address := seen.address, value := seen.value }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoil}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -3616,7 +3616,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoil}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.WriteCoil.CODEC.Parts := do
@@ -3626,7 +3626,7 @@ def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.WriteCoil modbus.Error
@@ -3648,7 +3648,7 @@ def modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteCoil}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3657,7 +3657,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "address", toStr "value" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteCoil}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3666,7 +3666,7 @@ def
   toStr "WriteCoil"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteCoil}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3680,7 +3680,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteCoil}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.values
@@ -3688,7 +3688,7 @@ def
   ok (value.address, (value.value, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteCoil}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.from_values
@@ -3697,7 +3697,7 @@ def
   ok { address, value }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple
@@ -3727,7 +3727,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3743,7 +3743,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorRecordWriteCoilErrorSeenPartsSeqPutUintBe2PutUintBe2Error.show
@@ -3757,7 +3757,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorRecordWriteCoilErrorSeenPartsSeqPutUintBe2PutUintBe2Error.shifted
@@ -3769,7 +3769,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorRecordWriteCoilErrorSeenPartsSeqPutUintBe2PutUintBe2Error.size
@@ -3779,7 +3779,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorRecordWriteCoilErrorSeenPartsSeqPutUintBe2PutUintBe2Error.emitter
@@ -3811,7 +3811,7 @@ def
   else ok (core.result.Result.Err modbus.Error.Value)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorRecordWriteCoilErrorSeenPartsSeqPutUintBe2PutUintBe2Error.parser
@@ -3823,7 +3823,7 @@ def
     modbus.WriteCoil.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoil, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoil}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteCoil.Insts.Fictionet_codecLayoutLayoutAWriteCoilErrorRecordWriteCoilErrorSeenPartsSeqPutUintBe2PutUintBe2Error
@@ -3865,32 +3865,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 253:0-260:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.WriteCoil.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::WriteRegister]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteRegister where
   address : Std.U16
   value : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.WriteRegister.CODEC.At where
 | address : modbus.WriteRegister.CODEC.At
 | value : modbus.WriteRegister.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteRegister.CODEC.Seen where
   address : Std.U16
   value : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.WriteRegister.CODEC.Parts :=
@@ -3899,14 +3899,14 @@ def modbus.WriteRegister.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteRegister}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.Insts.CoreCloneClone.clone
   (self : modbus.WriteRegister) : Result modbus.WriteRegister := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.Insts.CoreCloneClone : core.clone.Clone
   modbus.WriteRegister := {
@@ -3914,7 +3914,7 @@ def modbus.WriteRegister.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WriteRegister := {
@@ -3922,7 +3922,7 @@ def modbus.WriteRegister.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegister}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.Insts.CoreFmtDebug.fmt
   (self : modbus.WriteRegister) (f : core.fmt.Formatter) :
@@ -3934,7 +3934,7 @@ def modbus.WriteRegister.Insts.CoreFmtDebug.fmt
     (toStr "address") dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.Insts.CoreFmtDebug : core.fmt.Debug
   modbus.WriteRegister := {
@@ -3942,14 +3942,14 @@ def modbus.WriteRegister.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.WriteRegister := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteRegister> for fictionet_proto_modbus::modbus::WriteRegister}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister.eq
   (self : modbus.WriteRegister) (other : modbus.WriteRegister) :
@@ -3960,7 +3960,7 @@ def modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteRegister> for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister :
   core.cmp.PartialEq modbus.WriteRegister modbus.WriteRegister := {
@@ -3970,14 +3970,14 @@ impl_def modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteRegister}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.WriteRegister) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteRegister
   := {
@@ -3987,7 +3987,7 @@ def modbus.WriteRegister.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteRegister
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.WriteRegister.CODEC.Seen) :
@@ -3996,7 +3996,7 @@ def modbus.WriteRegister.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.WriteRegister.CODEC.Seen := {
@@ -4004,7 +4004,7 @@ def modbus.WriteRegister.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WriteRegister.CODEC.Seen := {
@@ -4012,7 +4012,7 @@ def modbus.WriteRegister.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.WriteRegister.CODEC.Parts) :
@@ -4041,7 +4041,7 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.WriteRegister.CODEC.Parts) («at» : Std.Usize)
@@ -4072,7 +4072,7 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.WriteRegister.CODEC.Parts) («at» : Std.Usize)
@@ -4102,7 +4102,7 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.WriteRegister.CODEC.Parts) («at» : Std.Usize) :
@@ -4129,7 +4129,7 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.WriteRegister.CODEC.Parts := {
@@ -4144,7 +4144,7 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegister}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
@@ -4159,7 +4159,7 @@ def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegister}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
@@ -4172,7 +4172,7 @@ def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegister}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
@@ -4183,14 +4183,14 @@ def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegister}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
   (seen : modbus.WriteRegister.CODEC.Seen) : Result modbus.WriteRegister := do
   ok { address := seen.address, value := seen.value }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegister}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
@@ -4265,7 +4265,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegister}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   : Result modbus.WriteRegister.CODEC.Parts := do
@@ -4275,7 +4275,7 @@ def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   ok (u, (u, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
   fictionet_codec.layout.Fields modbus.WriteRegister fictionet_codec.error.Flaw
@@ -4300,7 +4300,7 @@ def modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteRegister}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4309,7 +4309,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "address", toStr "value" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteRegister}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4318,7 +4318,7 @@ def
   toStr "WriteRegister"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteRegister}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4332,7 +4332,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteRegister}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.values
@@ -4340,7 +4340,7 @@ def
   ok (value.address, (value.value, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteRegister}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values
@@ -4349,7 +4349,7 @@ def
   ok { address, value }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple
@@ -4380,7 +4380,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4396,7 +4396,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawRecordWriteRegisterFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.show
@@ -4410,7 +4410,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawRecordWriteRegisterFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.shifted
@@ -4422,7 +4422,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawRecordWriteRegisterFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.size
@@ -4432,7 +4432,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawRecordWriteRegisterFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.emitter
@@ -4456,7 +4456,7 @@ def
     (value1, ())) bytes
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawRecordWriteRegisterFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.parser
@@ -4469,7 +4469,7 @@ def
     modbus.WriteRegister.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegister, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::WriteRegister}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteRegister.Insts.Fictionet_codecLayoutLayoutAWriteRegisterFlawRecordWriteRegisterFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
@@ -4513,11 +4513,11 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 262:0-269:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.WriteRegister.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::WriteCoils]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteCoils where
   address : Std.U16
@@ -4525,7 +4525,7 @@ structure modbus.WriteCoils where
   values : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.WriteCoils.CODEC.At where
 | address : modbus.WriteCoils.CODEC.At
@@ -4534,7 +4534,7 @@ inductive modbus.WriteCoils.CODEC.At where
 | values : modbus.WriteCoils.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteCoils.CODEC.Seen where
   address : Std.U16
@@ -4543,7 +4543,7 @@ structure modbus.WriteCoils.CODEC.Seen where
   values : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.WriteCoils.CODEC.Parts :=
@@ -4553,14 +4553,14 @@ def modbus.WriteCoils.CODEC.Parts :=
   (fictionet_codec.layout.Tail × Unit))))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteCoils}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.Insts.CoreCloneClone.clone
   (self : modbus.WriteCoils) : Result modbus.WriteCoils := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.Insts.CoreCloneClone : core.clone.Clone modbus.WriteCoils
   := {
@@ -4568,7 +4568,7 @@ def modbus.WriteCoils.Insts.CoreCloneClone : core.clone.Clone modbus.WriteCoils
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.Insts.CoreMarkerCopy : core.marker.Copy modbus.WriteCoils
   := {
@@ -4576,7 +4576,7 @@ def modbus.WriteCoils.Insts.CoreMarkerCopy : core.marker.Copy modbus.WriteCoils
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoils}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.Insts.CoreFmtDebug.fmt
   (self : modbus.WriteCoils) (f : core.fmt.Formatter) :
@@ -4591,7 +4591,7 @@ def modbus.WriteCoils.Insts.CoreFmtDebug.fmt
     "address") dyn (toStr "quantity") dyn1 (toStr "values") dyn2
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.Insts.CoreFmtDebug : core.fmt.Debug modbus.WriteCoils
   := {
@@ -4599,14 +4599,14 @@ def modbus.WriteCoils.Insts.CoreFmtDebug : core.fmt.Debug modbus.WriteCoils
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.WriteCoils := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteCoils> for fictionet_proto_modbus::modbus::WriteCoils}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils.eq
   (self : modbus.WriteCoils) (other : modbus.WriteCoils) : Result Bool := do
@@ -4620,7 +4620,7 @@ def modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteCoils> for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils :
   core.cmp.PartialEq modbus.WriteCoils modbus.WriteCoils := {
@@ -4630,14 +4630,14 @@ impl_def modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteCoils}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.WriteCoils) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteCoils := {
   partialEqInst := modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils
@@ -4646,7 +4646,7 @@ def modbus.WriteCoils.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteCoils := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.WriteCoils.CODEC.Seen) :
@@ -4655,7 +4655,7 @@ def modbus.WriteCoils.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.WriteCoils.CODEC.Seen := {
@@ -4663,7 +4663,7 @@ def modbus.WriteCoils.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WriteCoils.CODEC.Seen := {
@@ -4671,7 +4671,7 @@ def modbus.WriteCoils.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.WriteCoils.CODEC.Parts) :
@@ -4712,7 +4712,7 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.WriteCoils.CODEC.Parts) («at» : Std.Usize)
@@ -4755,7 +4755,7 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.WriteCoils.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -4797,7 +4797,7 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.WriteCoils.CODEC.Parts) («at» : Std.Usize) :
@@ -4836,7 +4836,7 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.WriteCoils.CODEC.Parts := {
@@ -4850,7 +4850,7 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoils}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -4869,7 +4869,7 @@ def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoils}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -4888,7 +4888,7 @@ def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i8 ||| i10)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoils}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -4901,7 +4901,7 @@ def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoils}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.WriteCoils.CODEC.Seen) : Result modbus.WriteCoils := do
@@ -4910,7 +4910,7 @@ def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoils}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -5119,7 +5119,7 @@ def
         else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoils}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.WriteCoils.CODEC.Parts := do
@@ -5133,7 +5133,7 @@ def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, (u1, (t, ()))))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.WriteCoils modbus.Error
@@ -5156,7 +5156,7 @@ def modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::parse::Span, ()))))> for fictionet_proto_modbus::modbus::WriteCoils}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -5168,7 +5168,7 @@ def
       ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::parse::Span, ()))))> for fictionet_proto_modbus::modbus::WriteCoils}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -5177,7 +5177,7 @@ def
   toStr "WriteCoils"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::parse::Span, ()))))> for fictionet_proto_modbus::modbus::WriteCoils}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -5197,7 +5197,7 @@ def
   ok (i8 ||| i10)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::parse::Span, ()))))> for fictionet_proto_modbus::modbus::WriteCoils}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairToEndTupleErrorSeenPartsPairU16PairU16PairU8PairSpanTuple.values
@@ -5210,7 +5210,7 @@ def
     (value.values, ()))))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::parse::Span, ()))))> for fictionet_proto_modbus::modbus::WriteCoils}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairToEndTupleErrorSeenPartsPairU16PairU16PairU8PairSpanTuple.from_values
@@ -5222,7 +5222,7 @@ def
   ok { address, quantity, values := values1 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ToEnd, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::parse::Span, ()))))> for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairToEndTupleErrorSeenPartsPairU16PairU16PairU8PairSpanTuple
@@ -5258,7 +5258,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -5276,7 +5276,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorRecordWriteCoilsErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.show
@@ -5290,7 +5290,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorRecordWriteCoilsErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.shifted
@@ -5302,7 +5302,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorRecordWriteCoilsErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.size
@@ -5312,7 +5312,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorRecordWriteCoilsErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.emitter
@@ -5387,7 +5387,7 @@ def
     ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorRecordWriteCoilsErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.parser
@@ -5399,7 +5399,7 @@ def
     modbus.WriteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteCoils.Insts.Fictionet_codecLayoutLayoutAWriteCoilsErrorRecordWriteCoilsErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError
@@ -5449,11 +5449,11 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 271:0-283:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.WriteCoils.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::WriteRegisters]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteRegisters where
   address : Std.U16
@@ -5462,7 +5462,7 @@ structure modbus.WriteRegisters where
     fictionet_codec.parse.Be)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.WriteRegisters.CODEC.At where
 | address : modbus.WriteRegisters.CODEC.At
@@ -5471,7 +5471,7 @@ inductive modbus.WriteRegisters.CODEC.At where
 | values : modbus.WriteRegisters.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WriteRegisters.CODEC.Seen where
   address : Std.U16
@@ -5481,7 +5481,7 @@ structure modbus.WriteRegisters.CODEC.Seen where
     fictionet_codec.parse.Be)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.WriteRegisters.CODEC.Parts :=
@@ -5494,14 +5494,14 @@ def modbus.WriteRegisters.CODEC.Parts :=
   Unit))))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteRegisters}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.Insts.CoreCloneClone.clone
   (self : modbus.WriteRegisters) : Result modbus.WriteRegisters := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.Insts.CoreCloneClone : core.clone.Clone
   modbus.WriteRegisters := {
@@ -5509,7 +5509,7 @@ def modbus.WriteRegisters.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WriteRegisters := {
@@ -5517,7 +5517,7 @@ def modbus.WriteRegisters.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegisters}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.Insts.CoreFmtDebug.fmt
   (self : modbus.WriteRegisters) (f : core.fmt.Formatter) :
@@ -5534,7 +5534,7 @@ def modbus.WriteRegisters.Insts.CoreFmtDebug.fmt
     (toStr "address") dyn (toStr "quantity") dyn1 (toStr "values") dyn2
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.Insts.CoreFmtDebug : core.fmt.Debug
   modbus.WriteRegisters := {
@@ -5542,14 +5542,14 @@ def modbus.WriteRegisters.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.WriteRegisters := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteRegisters> for fictionet_proto_modbus::modbus::WriteRegisters}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters.eq
   (self : modbus.WriteRegisters) (other : modbus.WriteRegisters) :
@@ -5565,7 +5565,7 @@ def modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteRegisters> for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters :
   core.cmp.PartialEq modbus.WriteRegisters modbus.WriteRegisters := {
@@ -5575,14 +5575,14 @@ impl_def modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteRegisters}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.WriteRegisters) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteRegisters
   := {
@@ -5592,7 +5592,7 @@ def modbus.WriteRegisters.Insts.CoreCmpEq : core.cmp.Eq modbus.WriteRegisters
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.WriteRegisters.CODEC.Seen) :
@@ -5601,7 +5601,7 @@ def modbus.WriteRegisters.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.WriteRegisters.CODEC.Seen := {
@@ -5609,7 +5609,7 @@ def modbus.WriteRegisters.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WriteRegisters.CODEC.Seen := {
@@ -5617,7 +5617,7 @@ def modbus.WriteRegisters.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.WriteRegisters.CODEC.Parts) :
@@ -5662,7 +5662,7 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.WriteRegisters.CODEC.Parts) («at» : Std.Usize)
@@ -5709,7 +5709,7 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.WriteRegisters.CODEC.Parts) («at» : Std.Usize)
@@ -5756,7 +5756,7 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.WriteRegisters.CODEC.Parts) («at» : Std.Usize) :
@@ -5799,7 +5799,7 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.WriteRegisters.CODEC.Parts := {
@@ -5814,7 +5814,7 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -5838,7 +5838,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -5858,7 +5858,7 @@ def
   ok (i8 ||| i10)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -5871,7 +5871,7 @@ def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.WriteRegisters.CODEC.Seen) :
@@ -5882,7 +5882,7 @@ def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -6112,7 +6112,7 @@ def
         else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.WriteRegisters.CODEC.Parts := do
@@ -6128,7 +6128,7 @@ def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, (u1, (l, ()))))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.WriteRegisters modbus.Error
@@ -6152,7 +6152,7 @@ def modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))))> for fictionet_proto_modbus::modbus::WriteRegisters}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -6164,7 +6164,7 @@ def
       ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))))> for fictionet_proto_modbus::modbus::WriteRegisters}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -6173,7 +6173,7 @@ def
   toStr "WriteRegisters"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))))> for fictionet_proto_modbus::modbus::WriteRegisters}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -6193,7 +6193,7 @@ def
   ok (i8 ||| i10)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))))> for fictionet_proto_modbus::modbus::WriteRegisters}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairListOfIntU16BeTupleErrorSeenPartsPairU16PairU16PairU8PairListIntU16BeTuple.values
@@ -6206,7 +6206,7 @@ def
     (value.values, ()))))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))))> for fictionet_proto_modbus::modbus::WriteRegisters}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairListOfIntU16BeTupleErrorSeenPartsPairU16PairU16PairU8PairListIntU16BeTuple.from_values
@@ -6218,7 +6218,7 @@ def
   ok { address, quantity, values := values1 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts, (u16, (u16, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))))> for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairListOfIntU16BeTupleErrorSeenPartsPairU16PairU16PairU8PairListIntU16BeTuple
@@ -6259,7 +6259,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -6281,7 +6281,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorRecordWriteRegistersErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.show
@@ -6295,7 +6295,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorRecordWriteRegistersErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.shifted
@@ -6307,7 +6307,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorRecordWriteRegistersErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.size
@@ -6317,7 +6317,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorRecordWriteRegistersErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.emitter
@@ -6412,7 +6412,7 @@ def
     ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorRecordWriteRegistersErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError.parser
@@ -6424,7 +6424,7 @@ def
     modbus.WriteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WriteRegisters.Insts.Fictionet_codecLayoutLayoutAWriteRegistersErrorRecordWriteRegistersErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1PutBytesError
@@ -6474,32 +6474,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 285:0-295:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.WriteRegisters.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::ReadDeviceId]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.ReadDeviceId where
   code : Std.U8
   object : Std.U8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.ReadDeviceId.CODEC.At where
 | code : modbus.ReadDeviceId.CODEC.At
 | object : modbus.ReadDeviceId.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.ReadDeviceId.CODEC.Seen where
   code : Std.U8
   object : Std.U8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.ReadDeviceId.CODEC.Parts :=
@@ -6508,14 +6508,14 @@ def modbus.ReadDeviceId.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadDeviceId}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.Insts.CoreCloneClone.clone
   (self : modbus.ReadDeviceId) : Result modbus.ReadDeviceId := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.Insts.CoreCloneClone : core.clone.Clone
   modbus.ReadDeviceId := {
@@ -6523,7 +6523,7 @@ def modbus.ReadDeviceId.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadDeviceId := {
@@ -6531,7 +6531,7 @@ def modbus.ReadDeviceId.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadDeviceId}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.Insts.CoreFmtDebug.fmt
   (self : modbus.ReadDeviceId) (f : core.fmt.Formatter) :
@@ -6543,7 +6543,7 @@ def modbus.ReadDeviceId.Insts.CoreFmtDebug.fmt
     "code") dyn (toStr "object") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.Insts.CoreFmtDebug : core.fmt.Debug modbus.ReadDeviceId
   := {
@@ -6551,14 +6551,14 @@ def modbus.ReadDeviceId.Insts.CoreFmtDebug : core.fmt.Debug modbus.ReadDeviceId
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.ReadDeviceId := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadDeviceId> for fictionet_proto_modbus::modbus::ReadDeviceId}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId.eq
   (self : modbus.ReadDeviceId) (other : modbus.ReadDeviceId) :
@@ -6569,7 +6569,7 @@ def modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadDeviceId> for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId :
   core.cmp.PartialEq modbus.ReadDeviceId modbus.ReadDeviceId := {
@@ -6579,14 +6579,14 @@ impl_def modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadDeviceId}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.ReadDeviceId) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadDeviceId := {
   partialEqInst := modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId
@@ -6595,7 +6595,7 @@ def modbus.ReadDeviceId.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadDeviceId := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.ReadDeviceId.CODEC.Seen) :
@@ -6604,7 +6604,7 @@ def modbus.ReadDeviceId.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.ReadDeviceId.CODEC.Seen := {
@@ -6612,7 +6612,7 @@ def modbus.ReadDeviceId.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadDeviceId.CODEC.Seen := {
@@ -6620,7 +6620,7 @@ def modbus.ReadDeviceId.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.ReadDeviceId.CODEC.Parts) :
@@ -6649,7 +6649,7 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.ReadDeviceId.CODEC.Parts) («at» : Std.Usize)
@@ -6680,7 +6680,7 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.ReadDeviceId.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8)
@@ -6710,7 +6710,7 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.ReadDeviceId.CODEC.Parts) («at» : Std.Usize) :
@@ -6737,7 +6737,7 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.ReadDeviceId.CODEC.Parts := {
@@ -6752,7 +6752,7 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadDeviceId}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -6765,7 +6765,7 @@ def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadDeviceId}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -6778,7 +6778,7 @@ def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadDeviceId}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -6789,14 +6789,14 @@ def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadDeviceId}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.ReadDeviceId.CODEC.Seen) : Result modbus.ReadDeviceId := do
   ok { code := seen.code, object := seen.object }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadDeviceId}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -6886,7 +6886,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadDeviceId}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.ReadDeviceId.CODEC.Parts := do
@@ -6895,7 +6895,7 @@ def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts> for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.ReadDeviceId modbus.Error
@@ -6918,7 +6918,7 @@ def modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ReadDeviceId}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -6927,7 +6927,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "code", toStr "object" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ReadDeviceId}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -6936,7 +6936,7 @@ def
   toStr "ReadDeviceId"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ReadDeviceId}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -6950,7 +6950,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ReadDeviceId}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleErrorSeenPartsPairU8PairU8Tuple.values
@@ -6958,7 +6958,7 @@ def
   ok (value.code, (value.object, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ReadDeviceId}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleErrorSeenPartsPairU8PairU8Tuple.from_values
@@ -6967,7 +6967,7 @@ def
   ok { code, object }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleErrorSeenPartsPairU8PairU8Tuple
@@ -6994,7 +6994,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -7008,7 +7008,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorRecordReadDeviceIdErrorSeenPartsSeqPutUintBe1PutUintBe1Error.show
@@ -7022,7 +7022,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorRecordReadDeviceIdErrorSeenPartsSeqPutUintBe1PutUintBe1Error.shifted
@@ -7034,7 +7034,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorRecordReadDeviceIdErrorSeenPartsSeqPutUintBe1PutUintBe1Error.size
@@ -7044,7 +7044,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorRecordReadDeviceIdErrorSeenPartsSeqPutUintBe1PutUintBe1Error.emitter
@@ -7075,7 +7075,7 @@ def
   else ok (core.result.Result.Err modbus.Error.Value)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorRecordReadDeviceIdErrorSeenPartsSeqPutUintBe1PutUintBe1Error.parser
@@ -7087,7 +7087,7 @@ def
     modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ReadDeviceId, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::ReadDeviceId}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorRecordReadDeviceIdErrorSeenPartsSeqPutUintBe1PutUintBe1Error
@@ -7129,11 +7129,11 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 297:0-305:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.ReadDeviceId.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::Encapsulated]
-    Source: 'codec/src/layout.rs', lines 2143:8-2160:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Encapsulated where
@@ -7141,7 +7141,7 @@ inductive modbus.Encapsulated where
 | Other : Std.U8 → fictionet_codec.parse.Span → modbus.Encapsulated
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 2174:12-2174:67; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.Encapsulated.CODEC.At where
 | Tag : modbus.Encapsulated.CODEC.At
@@ -7149,14 +7149,14 @@ inductive modbus.Encapsulated.CODEC.At where
 | Other : modbus.Encapsulated.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 2178:12-2182:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 structure modbus.Encapsulated.CODEC.Parts where
   DeviceIdentification : fictionet_codec.layout.Record modbus.ReadDeviceId
     modbus.Error modbus.ReadDeviceId.CODEC.Seen modbus.ReadDeviceId.CODEC.Parts
   Other : fictionet_codec.layout.Tail
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 2184:12-2191:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Encapsulated.CODEC.Parser where
   «at» : Option modbus.Encapsulated.CODEC.At
@@ -7168,7 +7168,7 @@ structure modbus.Encapsulated.CODEC.Parser where
     modbus.Encapsulated) modbus.Error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter]
-    Source: 'codec/src/layout.rs', lines 2352:12-2356:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Encapsulated.CODEC.Emitter where
@@ -7184,14 +7184,14 @@ inductive modbus.Encapsulated.CODEC.Emitter where
   modbus.Encapsulated.CODEC.Emitter
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Encapsulated}::clone]:
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.Insts.CoreCloneClone.clone
   (self : modbus.Encapsulated) : Result modbus.Encapsulated := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.Insts.CoreCloneClone : core.clone.Clone
   modbus.Encapsulated := {
@@ -7199,7 +7199,7 @@ def modbus.Encapsulated.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs', lines 2142:24-2142:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Encapsulated := {
@@ -7207,7 +7207,7 @@ def modbus.Encapsulated.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Encapsulated}::fmt]:
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.Insts.CoreFmtDebug.fmt
   (self : modbus.Encapsulated) (f : core.fmt.Formatter) :
@@ -7229,7 +7229,7 @@ def modbus.Encapsulated.Insts.CoreFmtDebug.fmt
       __self_11
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.Insts.CoreFmtDebug : core.fmt.Debug modbus.Encapsulated
   := {
@@ -7237,14 +7237,14 @@ def modbus.Encapsulated.Insts.CoreFmtDebug : core.fmt.Debug modbus.Encapsulated
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Encapsulated := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Encapsulated> for fictionet_proto_modbus::modbus::Encapsulated}::eq]:
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated.eq
   (self : modbus.Encapsulated) (other : modbus.Encapsulated) :
@@ -7274,7 +7274,7 @@ def modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Encapsulated> for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated :
   core.cmp.PartialEq modbus.Encapsulated modbus.Encapsulated := {
@@ -7284,14 +7284,14 @@ impl_def modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Encapsulated}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Encapsulated) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.Insts.CoreCmpEq : core.cmp.Eq modbus.Encapsulated := {
   partialEqInst := modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated
@@ -7300,7 +7300,7 @@ def modbus.Encapsulated.Insts.CoreCmpEq : core.cmp.Eq modbus.Encapsulated := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}::clone]:
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.CODEC.At.Insts.CoreCloneClone.clone
   (self : modbus.Encapsulated.CODEC.At) :
@@ -7309,7 +7309,7 @@ def modbus.Encapsulated.CODEC.At.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
   modbus.Encapsulated.CODEC.At := {
@@ -7317,7 +7317,7 @@ def modbus.Encapsulated.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:28-2173:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Encapsulated.CODEC.At := {
@@ -7325,14 +7325,14 @@ def modbus.Encapsulated.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.CODEC.At.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Encapsulated.CODEC.At := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}::eq]:
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   (self : modbus.Encapsulated.CODEC.At) (other : modbus.Encapsulated.CODEC.At)
@@ -7344,7 +7344,7 @@ def modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt :
   core.cmp.PartialEq modbus.Encapsulated.CODEC.At modbus.Encapsulated.CODEC.At
@@ -7355,7 +7355,7 @@ impl_def modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt :
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:45-2173:47; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Encapsulated.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
   modbus.Encapsulated.CODEC.At := {
@@ -7365,7 +7365,7 @@ impl_def modbus.Encapsulated.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 2281:16-2290:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : modbus.Encapsulated.CODEC.Parser) : Result Bool := do
@@ -7390,7 +7390,7 @@ def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
           self.parts.Other
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::place]:
-    Source: 'codec/src/layout.rs', lines 2195:16-2210:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Encapsulated.CODEC.Parser.place
   (self : modbus.Encapsulated.CODEC.Parser) (tag : Std.U8) :
   Result ((core.result.Result modbus.Encapsulated.CODEC.At modbus.Error) ×
@@ -7405,7 +7405,7 @@ def modbus.Encapsulated.CODEC.Parser.place
       { self with tag })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::settle_tag]:
-    Source: 'codec/src/layout.rs', lines 2219:16-2229:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Encapsulated.CODEC.Parser.settle_tag
   (self : modbus.Encapsulated.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -7448,7 +7448,7 @@ def modbus.Encapsulated.CODEC.Parser.settle_tag
   else ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::give]:
-    Source: 'codec/src/layout.rs', lines 2212:16-2217:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Encapsulated.CODEC.Parser.give
   (self : modbus.Encapsulated.CODEC.Parser)
   (found : Option modbus.Encapsulated) :
@@ -7470,7 +7470,7 @@ def modbus.Encapsulated.CODEC.Parser.give
       }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 2231:16-2262:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Encapsulated.CODEC.Parser.settle
   (self : modbus.Encapsulated.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -7550,7 +7550,7 @@ def modbus.Encapsulated.CODEC.Parser.settle
       ok (r1, self1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 2300:16-2315:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
   (self : modbus.Encapsulated.CODEC.Parser) (bytes : Slice Std.U8) :
@@ -7601,7 +7601,7 @@ def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
     else ok (count, { self with «at» := o, parts := p })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 2263:16-2278:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Encapsulated.CODEC.Parser.advance_byte
   (self : modbus.Encapsulated.CODEC.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -7656,7 +7656,7 @@ def modbus.Encapsulated.CODEC.Parser.advance_byte
       { self with «at» := o, parts := p } false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 2292:16-2298:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : modbus.Encapsulated.CODEC.Parser) (byte : Std.U8) :
@@ -7680,7 +7680,7 @@ def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2280:12-2316:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise modbus.Encapsulated.CODEC.Parser := {
@@ -7693,7 +7693,7 @@ def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 2319:16-2323:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -7707,7 +7707,7 @@ def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2318:12-2324:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_coreSMU8 :
   fictionet_core.SM modbus.Encapsulated.CODEC.Parser Std.U8 := {
@@ -7717,7 +7717,7 @@ def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_coreSMU8 :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::Encapsulated>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 2326:16-2334:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_coreSourceResultFedEncapsulatedError.next
@@ -7745,7 +7745,7 @@ def
   ok (o, { self1 with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::Encapsulated>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2325:12-2335:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_coreSourceResultFedEncapsulatedError
@@ -7760,7 +7760,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 2469:12-2493:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Encapsulated.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : modbus.Encapsulated) («name» : fictionet_codec.view.Name)
@@ -7784,7 +7784,7 @@ def modbus.Encapsulated.CODEC.show_fields
       bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 2347:16-2349:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedError.show
@@ -7798,7 +7798,7 @@ def
     (fictionet_codec.view.Name.Is (toStr "Encapsulated")) place.fed s output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 2340:16-2346:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedError.reset
@@ -7830,7 +7830,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 2339:16-2339:77; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedError.end
@@ -7841,7 +7841,7 @@ def
   modbus.Encapsulated.CODEC.Parser.settle self true
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2336:12-2350:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedError
@@ -7862,7 +7862,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'_0>}::emit]:
-    Source: 'codec/src/layout.rs', lines 2360:16-2366:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Encapsulated.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
   (self : modbus.Encapsulated.CODEC.Emitter) (out : Slice Std.U8) :
@@ -7891,7 +7891,7 @@ def modbus.Encapsulated.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
     ok (p, modbus.Encapsulated.CODEC.Emitter.Other s1, out1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'_0>}]
-    Source: 'codec/src/layout.rs', lines 2358:12-2367:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Encapsulated.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit modbus.Encapsulated.CODEC.Emitter := {
@@ -7899,7 +7899,7 @@ def modbus.Encapsulated.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 2374:16-2374:87; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -7909,7 +7909,7 @@ def
     modbus.ReadDeviceId.Insts.Fictionet_codecLayoutLayoutAReadDeviceIdErrorRecordReadDeviceIdErrorSeenPartsSeqPutUintBe1PutUintBe1Error.EMPTY
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}::show]:
-    Source: 'codec/src/layout.rs', lines 2452:16-2454:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.show
@@ -7922,7 +7922,7 @@ def
     «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}::shifted]:
-    Source: 'codec/src/layout.rs', lines 2435:16-2450:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.shifted
@@ -7949,7 +7949,7 @@ def
     | core.result.Result.Err flaw => ok (core.result.Result.Err flaw)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}::size]:
-    Source: 'codec/src/layout.rs', lines 2426:16-2433:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.size
@@ -7968,19 +7968,19 @@ def
   ok (core.num.Usize.saturating_add i choice)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::FLAG]
-    Source: 'codec/src/layout.rs', lines 2459:12-2459:45; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible]
 def modbus.Encapsulated.CODEC.FLAG : Std.U8 := 0#u8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::named]:
-    Source: 'codec/src/layout.rs', lines 2463:12-2465:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Encapsulated.CODEC.named (tag : Std.U8) : Result Bool := do
   match tag with
   | 14#uscalar => ok true
   | _ => ok false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}::emitter]:
-    Source: 'codec/src/layout.rs', lines 2394:16-2424:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.emitter
@@ -8032,7 +8032,7 @@ def
         | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}::parser]:
-    Source: 'codec/src/layout.rs', lines 2376:16-2389:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError.parser
@@ -8055,7 +8055,7 @@ def
     }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Encapsulated, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Encapsulated}]
-    Source: 'codec/src/layout.rs', lines 2369:12-2455:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Encapsulated.Insts.Fictionet_codecLayoutLayoutAEncapsulatedErrorParserEmitterError
@@ -8089,11 +8089,11 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC]
-    Source: 'codec/src/layout.rs', lines 2163:21-2494:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 307:0-314:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Encapsulated.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::Request]
-    Source: 'codec/src/layout.rs', lines 2143:8-2160:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Request where
@@ -8109,7 +8109,7 @@ inductive modbus.Request where
 | Other : Std.U8 → fictionet_codec.parse.Span → modbus.Request
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 2174:12-2174:67; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.Request.CODEC.At where
 | Tag : modbus.Request.CODEC.At
@@ -8125,7 +8125,7 @@ inductive modbus.Request.CODEC.At where
 | Other : modbus.Request.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 2178:12-2182:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 structure modbus.Request.CODEC.Parts where
   ReadCoils : fictionet_codec.layout.Record modbus.ReadBits modbus.Error
     modbus.ReadBits.CODEC.Seen modbus.ReadBits.CODEC.Parts
@@ -8151,7 +8151,7 @@ structure modbus.Request.CODEC.Parts where
   Other : fictionet_codec.layout.Tail
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 2184:12-2191:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Request.CODEC.Parser where
   «at» : Option modbus.Request.CODEC.At
@@ -8163,7 +8163,7 @@ structure modbus.Request.CODEC.Parser where
     modbus.Error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter]
-    Source: 'codec/src/layout.rs', lines 2352:12-2356:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Request.CODEC.Emitter where
@@ -8231,28 +8231,28 @@ inductive modbus.Request.CODEC.Emitter where
   modbus.Request.CODEC.Emitter
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Request}::clone]:
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.Insts.CoreCloneClone.clone
   (self : modbus.Request) : Result modbus.Request := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.Insts.CoreCloneClone : core.clone.Clone modbus.Request := {
   clone := modbus.Request.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs', lines 2142:24-2142:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.Insts.CoreMarkerCopy : core.marker.Copy modbus.Request := {
   cloneInst := modbus.Request.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Request}::fmt]:
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.Insts.CoreFmtDebug.fmt
   (self : modbus.Request) (f : core.fmt.Formatter) :
@@ -8322,21 +8322,21 @@ def modbus.Request.Insts.CoreFmtDebug.fmt
       __self_11
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.Insts.CoreFmtDebug : core.fmt.Debug modbus.Request := {
   fmt := modbus.Request.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Request := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Request> for fictionet_proto_modbus::modbus::Request}::eq]:
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.Insts.CoreCmpPartialEqRequest.eq
   (self : modbus.Request) (other : modbus.Request) : Result Bool := do
@@ -8488,7 +8488,7 @@ def modbus.Request.Insts.CoreCmpPartialEqRequest.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Request> for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Request.Insts.CoreCmpPartialEqRequest : core.cmp.PartialEq
   modbus.Request modbus.Request := {
@@ -8498,14 +8498,14 @@ impl_def modbus.Request.Insts.CoreCmpPartialEqRequest : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Request}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Request) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.Insts.CoreCmpEq : core.cmp.Eq modbus.Request := {
   partialEqInst := modbus.Request.Insts.CoreCmpPartialEqRequest
@@ -8513,14 +8513,14 @@ def modbus.Request.Insts.CoreCmpEq : core.cmp.Eq modbus.Request := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}::clone]:
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.At.Insts.CoreCloneClone.clone
   (self : modbus.Request.CODEC.At) : Result modbus.Request.CODEC.At := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
   modbus.Request.CODEC.At := {
@@ -8528,7 +8528,7 @@ def modbus.Request.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:28-2173:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Request.CODEC.At := {
@@ -8536,14 +8536,14 @@ def modbus.Request.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.At.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Request.CODEC.At := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}::eq]:
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   (self : modbus.Request.CODEC.At) (other : modbus.Request.CODEC.At) :
@@ -8554,7 +8554,7 @@ def modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
   modbus.Request.CODEC.At modbus.Request.CODEC.At := {
@@ -8564,7 +8564,7 @@ impl_def modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:45-2173:47; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Request.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
   modbus.Request.CODEC.At := {
@@ -8574,7 +8574,7 @@ impl_def modbus.Request.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 2281:16-2290:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : modbus.Request.CODEC.Parser) : Result Bool := do
@@ -8630,7 +8630,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
           self.parts.Other
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::place]:
-    Source: 'codec/src/layout.rs', lines 2195:16-2210:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Request.CODEC.Parser.place
   (self : modbus.Request.CODEC.Parser) (tag : Std.U8) :
   Result ((core.result.Result modbus.Request.CODEC.At modbus.Error) ×
@@ -8668,7 +8668,7 @@ def modbus.Request.CODEC.Parser.place
     ok (core.result.Result.Ok modbus.Request.CODEC.At.Other, { self with tag })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::settle_tag]:
-    Source: 'codec/src/layout.rs', lines 2219:16-2229:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Request.CODEC.Parser.settle_tag
   (self : modbus.Request.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -8711,7 +8711,7 @@ def modbus.Request.CODEC.Parser.settle_tag
   else ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::give]:
-    Source: 'codec/src/layout.rs', lines 2212:16-2217:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Request.CODEC.Parser.give
   (self : modbus.Request.CODEC.Parser) (found : Option modbus.Request) :
   Result modbus.Request.CODEC.Parser
@@ -8732,7 +8732,7 @@ def modbus.Request.CODEC.Parser.give
       }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 2231:16-2262:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Request.CODEC.Parser.settle
   (self : modbus.Request.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -9025,7 +9025,7 @@ def modbus.Request.CODEC.Parser.settle
       ok (r1, self1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 2300:16-2315:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
   (self : modbus.Request.CODEC.Parser) (bytes : Slice Std.U8) :
@@ -9130,7 +9130,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
     else ok (count, { self with «at» := o, parts := p })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 2263:16-2278:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Request.CODEC.Parser.advance_byte
   (self : modbus.Request.CODEC.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -9240,7 +9240,7 @@ def modbus.Request.CODEC.Parser.advance_byte
       false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 2292:16-2298:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : modbus.Request.CODEC.Parser) (byte : Std.U8) :
@@ -9263,7 +9263,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2280:12-2316:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise modbus.Request.CODEC.Parser := {
@@ -9273,7 +9273,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 2319:16-2323:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -9286,7 +9286,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2318:12-2324:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   modbus.Request.CODEC.Parser Std.U8 := {
@@ -9296,7 +9296,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::Request>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 2326:16-2334:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.CODEC.Parser.Insts.Fictionet_coreSourceResultFedRequestError.next
@@ -9324,7 +9324,7 @@ def
   ok (o, { self1 with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::Request>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2325:12-2335:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.Parser.Insts.Fictionet_coreSourceResultFedRequestError
   : fictionet_core.Source modbus.Request.CODEC.Parser (core.result.Result
@@ -9338,7 +9338,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_coreSourceResultFedRequestError
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 2469:12-2493:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Request.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : modbus.Request) («name» : fictionet_codec.view.Name)
@@ -9418,7 +9418,7 @@ def modbus.Request.CODEC.show_fields
       bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 2347:16-2349:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseParseRequestError.show
@@ -9432,7 +9432,7 @@ def
     (fictionet_codec.view.Name.Is (toStr "Request")) place.fed s output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 2340:16-2346:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseParseRequestError.reset
@@ -9507,7 +9507,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 2339:16-2339:77; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseParseRequestError.end
   (self : modbus.Request.CODEC.Parser) :
@@ -9517,7 +9517,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseParseRequestError.end
   modbus.Request.CODEC.Parser.settle self true
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2336:12-2350:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseParseRequestError :
   fictionet_codec.parse.Parse modbus.Request.CODEC.Parser modbus.Request
@@ -9537,7 +9537,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseParseRequestError :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'_0>}::emit]:
-    Source: 'codec/src/layout.rs', lines 2360:16-2366:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Request.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
   (self : modbus.Request.CODEC.Emitter) (out : Slice Std.U8) :
@@ -9659,7 +9659,7 @@ def modbus.Request.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
     ok (p, modbus.Request.CODEC.Emitter.Other s1, out1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'_0>}]
-    Source: 'codec/src/layout.rs', lines 2358:12-2367:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Request.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit modbus.Request.CODEC.Emitter := {
@@ -9667,7 +9667,7 @@ def modbus.Request.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 2374:16-2374:87; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -9677,7 +9677,7 @@ def
     modbus.ReadBits.Insts.Fictionet_codecLayoutLayoutAReadBitsErrorRecordReadBitsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.EMPTY
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}::show]:
-    Source: 'codec/src/layout.rs', lines 2452:16-2454:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.show
@@ -9690,7 +9690,7 @@ def
     «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}::shifted]:
-    Source: 'codec/src/layout.rs', lines 2435:16-2450:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.shifted
@@ -9780,7 +9780,7 @@ def
     | core.result.Result.Err flaw => ok (core.result.Result.Err flaw)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}::size]:
-    Source: 'codec/src/layout.rs', lines 2426:16-2433:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.size
@@ -9823,11 +9823,11 @@ def
   ok (core.num.Usize.saturating_add i choice)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::FLAG]
-    Source: 'codec/src/layout.rs', lines 2459:12-2459:45; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Request.CODEC.FLAG : Std.U8 := 0#u8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::named]:
-    Source: 'codec/src/layout.rs', lines 2463:12-2465:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Request.CODEC.named (tag : Std.U8) : Result Bool := do
   match tag with
   | 1#uscalar => ok true
@@ -9842,7 +9842,7 @@ def modbus.Request.CODEC.named (tag : Std.U8) : Result Bool := do
   | _ => ok false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}::emitter]:
-    Source: 'codec/src/layout.rs', lines 2394:16-2424:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.emitter
@@ -9987,7 +9987,7 @@ def
         | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}::parser]:
-    Source: 'codec/src/layout.rs', lines 2376:16-2389:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError.parser
@@ -10034,7 +10034,7 @@ def
     }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Request, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Request}]
-    Source: 'codec/src/layout.rs', lines 2369:12-2455:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserEmitterError
@@ -10066,31 +10066,31 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC]
-    Source: 'codec/src/layout.rs', lines 2163:21-2494:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 316:0-334:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Request.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::Bits]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Bits where
   status : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.Bits.CODEC.At where
 | count : modbus.Bits.CODEC.At
 | status : modbus.Bits.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Bits.CODEC.Seen where
   count : Std.U8
   status : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.Bits.CODEC.Parts :=
@@ -10098,28 +10098,28 @@ def modbus.Bits.CODEC.Parts :=
   (fictionet_codec.layout.Tail × Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Bits}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.Insts.CoreCloneClone.clone
   (self : modbus.Bits) : Result modbus.Bits := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.Insts.CoreCloneClone : core.clone.Clone modbus.Bits := {
   clone := modbus.Bits.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.Insts.CoreMarkerCopy : core.marker.Copy modbus.Bits := {
   cloneInst := modbus.Bits.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Bits}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.Insts.CoreFmtDebug.fmt
   (self : modbus.Bits) (f : core.fmt.Formatter) :
@@ -10132,21 +10132,21 @@ def modbus.Bits.Insts.CoreFmtDebug.fmt
     "status") dyn
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.Insts.CoreFmtDebug : core.fmt.Debug modbus.Bits := {
   fmt := modbus.Bits.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Bits := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Bits> for fictionet_proto_modbus::modbus::Bits}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.Insts.CoreCmpPartialEqBits.eq
   (self : modbus.Bits) (other : modbus.Bits) : Result Bool := do
@@ -10154,7 +10154,7 @@ def modbus.Bits.Insts.CoreCmpPartialEqBits.eq
     other.status
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Bits> for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Bits.Insts.CoreCmpPartialEqBits : core.cmp.PartialEq
   modbus.Bits modbus.Bits := {
@@ -10164,14 +10164,14 @@ impl_def modbus.Bits.Insts.CoreCmpPartialEqBits : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Bits}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Bits) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.Insts.CoreCmpEq : core.cmp.Eq modbus.Bits := {
   partialEqInst := modbus.Bits.Insts.CoreCmpPartialEqBits
@@ -10179,14 +10179,14 @@ def modbus.Bits.Insts.CoreCmpEq : core.cmp.Eq modbus.Bits := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.Bits.CODEC.Seen) : Result modbus.Bits.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.Bits.CODEC.Seen := {
@@ -10194,7 +10194,7 @@ def modbus.Bits.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Bits.CODEC.Seen := {
@@ -10202,7 +10202,7 @@ def modbus.Bits.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.Bits.CODEC.Parts) : Result modbus.Bits.CODEC.Parts := do
@@ -10223,7 +10223,7 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.Bits.CODEC.Parts) («at» : Std.Usize) (bytes : Slice Std.U8)
@@ -10248,7 +10248,7 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.Bits.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -10271,7 +10271,7 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.Bits.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -10290,7 +10290,7 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.Bits.CODEC.Parts := {
@@ -10301,7 +10301,7 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts> for fictionet_proto_modbus::modbus::Bits}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -10314,7 +10314,7 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts> for fictionet_proto_modbus::modbus::Bits}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -10327,7 +10327,7 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts> for fictionet_proto_modbus::modbus::Bits}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -10338,14 +10338,14 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts> for fictionet_proto_modbus::modbus::Bits}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.Bits.CODEC.Seen) : Result modbus.Bits := do
   ok { status := seen.status }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts> for fictionet_proto_modbus::modbus::Bits}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
   (this : fictionet_codec.layout.Record modbus.Bits modbus.Error
@@ -10462,7 +10462,7 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts> for fictionet_proto_modbus::modbus::Bits}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.Bits.CODEC.Parts := do
@@ -10473,7 +10473,7 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (t, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts> for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.Bits modbus.Error modbus.Bits.CODEC.Seen
@@ -10493,7 +10493,7 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ToEnd, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Bits}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -10502,7 +10502,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "count", toStr "status" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ToEnd, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Bits}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -10511,7 +10511,7 @@ def
   toStr "Bits"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ToEnd, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Bits}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -10525,7 +10525,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ToEnd, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Bits}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Bits.Insts.Fictionet_codecLayoutWritesPairU8PairToEndTupleErrorSeenPartsPairU8PairSpanTuple.values
@@ -10537,7 +10537,7 @@ def
     (value.status, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ToEnd, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Bits}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Bits.Insts.Fictionet_codecLayoutWritesPairU8PairToEndTupleErrorSeenPartsPairU8PairSpanTuple.from_values
@@ -10548,7 +10548,7 @@ def
   ok { status }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ToEnd, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Bits.Insts.Fictionet_codecLayoutWritesPairU8PairToEndTupleErrorSeenPartsPairU8PairSpanTuple
@@ -10574,7 +10574,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -10586,7 +10586,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorRecordBitsErrorSeenPartsSeqPutUintBe1PutBytesError.show
@@ -10600,7 +10600,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorRecordBitsErrorSeenPartsSeqPutUintBe1PutBytesError.shifted
@@ -10612,7 +10612,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorRecordBitsErrorSeenPartsSeqPutUintBe1PutBytesError.size
@@ -10622,7 +10622,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorRecordBitsErrorSeenPartsSeqPutUintBe1PutBytesError.emitter
@@ -10670,7 +10670,7 @@ def
     ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorRecordBitsErrorSeenPartsSeqPutUintBe1PutBytesError.parser
@@ -10682,7 +10682,7 @@ def
     modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorRecordBitsErrorSeenPartsSeqPutUintBe1PutBytesError
@@ -10722,25 +10722,25 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 336:0-346:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Bits.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::Registers]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Registers where
   values : fictionet_codec.layout.List (fictionet_codec.layout.Int Std.U16
     fictionet_codec.parse.Be)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.Registers.CODEC.At where
 | count : modbus.Registers.CODEC.At
 | values : modbus.Registers.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Registers.CODEC.Seen where
   count : Std.U8
@@ -10748,7 +10748,7 @@ structure modbus.Registers.CODEC.Seen where
     fictionet_codec.parse.Be)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.Registers.CODEC.Parts :=
@@ -10759,14 +10759,14 @@ def modbus.Registers.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Registers}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.Insts.CoreCloneClone.clone
   (self : modbus.Registers) : Result modbus.Registers := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.Insts.CoreCloneClone : core.clone.Clone modbus.Registers
   := {
@@ -10774,7 +10774,7 @@ def modbus.Registers.Insts.CoreCloneClone : core.clone.Clone modbus.Registers
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.Insts.CoreMarkerCopy : core.marker.Copy modbus.Registers
   := {
@@ -10782,7 +10782,7 @@ def modbus.Registers.Insts.CoreMarkerCopy : core.marker.Copy modbus.Registers
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Registers}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.Insts.CoreFmtDebug.fmt
   (self : modbus.Registers) (f : core.fmt.Formatter) :
@@ -10797,21 +10797,21 @@ def modbus.Registers.Insts.CoreFmtDebug.fmt
     "values") dyn
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.Insts.CoreFmtDebug : core.fmt.Debug modbus.Registers := {
   fmt := modbus.Registers.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Registers := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Registers> for fictionet_proto_modbus::modbus::Registers}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.Insts.CoreCmpPartialEqRegisters.eq
   (self : modbus.Registers) (other : modbus.Registers) : Result Bool := do
@@ -10819,7 +10819,7 @@ def modbus.Registers.Insts.CoreCmpPartialEqRegisters.eq
     other.values
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Registers> for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Registers.Insts.CoreCmpPartialEqRegisters : core.cmp.PartialEq
   modbus.Registers modbus.Registers := {
@@ -10829,14 +10829,14 @@ impl_def modbus.Registers.Insts.CoreCmpPartialEqRegisters : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Registers}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Registers) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.Insts.CoreCmpEq : core.cmp.Eq modbus.Registers := {
   partialEqInst := modbus.Registers.Insts.CoreCmpPartialEqRegisters
@@ -10844,7 +10844,7 @@ def modbus.Registers.Insts.CoreCmpEq : core.cmp.Eq modbus.Registers := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.Registers.CODEC.Seen) :
@@ -10853,7 +10853,7 @@ def modbus.Registers.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.Registers.CODEC.Seen := {
@@ -10861,7 +10861,7 @@ def modbus.Registers.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Registers.CODEC.Seen := {
@@ -10869,7 +10869,7 @@ def modbus.Registers.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.Registers.CODEC.Parts) :
@@ -10896,7 +10896,7 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.Registers.CODEC.Parts) («at» : Std.Usize)
@@ -10925,7 +10925,7 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.Registers.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -10952,7 +10952,7 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.Registers.CODEC.Parts) («at» : Std.Usize) :
@@ -10977,7 +10977,7 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.Registers.CODEC.Parts := {
@@ -10991,7 +10991,7 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts> for fictionet_proto_modbus::modbus::Registers}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -11008,7 +11008,7 @@ def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts> for fictionet_proto_modbus::modbus::Registers}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -11021,7 +11021,7 @@ def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts> for fictionet_proto_modbus::modbus::Registers}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -11032,14 +11032,14 @@ def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts> for fictionet_proto_modbus::modbus::Registers}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.Registers.CODEC.Seen) : Result modbus.Registers := do
   ok { values := seen.values }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts> for fictionet_proto_modbus::modbus::Registers}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -11170,7 +11170,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts> for fictionet_proto_modbus::modbus::Registers}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.Registers.CODEC.Parts := do
@@ -11183,7 +11183,7 @@ def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (l, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts> for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.Registers modbus.Error
@@ -11205,7 +11205,7 @@ def modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))> for fictionet_proto_modbus::modbus::Registers}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -11214,7 +11214,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "count", toStr "values" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))> for fictionet_proto_modbus::modbus::Registers}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -11223,7 +11223,7 @@ def
   toStr "Registers"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))> for fictionet_proto_modbus::modbus::Registers}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -11237,7 +11237,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))> for fictionet_proto_modbus::modbus::Registers}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutWritesPairU8PairListOfIntU16BeTupleErrorSeenPartsPairU8PairListIntU16BeTuple.values
@@ -11250,7 +11250,7 @@ def
     (value.values, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))> for fictionet_proto_modbus::modbus::Registers}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutWritesPairU8PairListOfIntU16BeTupleErrorSeenPartsPairU8PairListIntU16BeTuple.from_values
@@ -11262,7 +11262,7 @@ def
   ok { values := values1 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::ListOf<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts, (u8, (fictionet_codec::layout::List<fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>>, ()))> for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Registers.Insts.Fictionet_codecLayoutWritesPairU8PairListOfIntU16BeTupleErrorSeenPartsPairU8PairListIntU16BeTuple
@@ -11293,7 +11293,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -11306,7 +11306,7 @@ def
   ok { values := l }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorRecordRegistersErrorSeenPartsSeqPutUintBe1PutBytesError.show
@@ -11320,7 +11320,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorRecordRegistersErrorSeenPartsSeqPutUintBe1PutBytesError.shifted
@@ -11332,7 +11332,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorRecordRegistersErrorSeenPartsSeqPutUintBe1PutBytesError.size
@@ -11342,7 +11342,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorRecordRegistersErrorSeenPartsSeqPutUintBe1PutBytesError.emitter
@@ -11398,7 +11398,7 @@ def
     ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorRecordRegistersErrorSeenPartsSeqPutUintBe1PutBytesError.parser
@@ -11410,7 +11410,7 @@ def
     modbus.Registers.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Registers.Insts.Fictionet_codecLayoutLayoutARegistersErrorRecordRegistersErrorSeenPartsSeqPutUintBe1PutBytesError
@@ -11451,32 +11451,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 348:0-357:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Registers.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::WroteCoils]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WroteCoils where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.WroteCoils.CODEC.At where
 | address : modbus.WroteCoils.CODEC.At
 | quantity : modbus.WroteCoils.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WroteCoils.CODEC.Seen where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.WroteCoils.CODEC.Parts :=
@@ -11485,14 +11485,14 @@ def modbus.WroteCoils.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WroteCoils}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.Insts.CoreCloneClone.clone
   (self : modbus.WroteCoils) : Result modbus.WroteCoils := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.Insts.CoreCloneClone : core.clone.Clone modbus.WroteCoils
   := {
@@ -11500,7 +11500,7 @@ def modbus.WroteCoils.Insts.CoreCloneClone : core.clone.Clone modbus.WroteCoils
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.Insts.CoreMarkerCopy : core.marker.Copy modbus.WroteCoils
   := {
@@ -11508,7 +11508,7 @@ def modbus.WroteCoils.Insts.CoreMarkerCopy : core.marker.Copy modbus.WroteCoils
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteCoils}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.Insts.CoreFmtDebug.fmt
   (self : modbus.WroteCoils) (f : core.fmt.Formatter) :
@@ -11520,7 +11520,7 @@ def modbus.WroteCoils.Insts.CoreFmtDebug.fmt
     "address") dyn (toStr "quantity") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.Insts.CoreFmtDebug : core.fmt.Debug modbus.WroteCoils
   := {
@@ -11528,14 +11528,14 @@ def modbus.WroteCoils.Insts.CoreFmtDebug : core.fmt.Debug modbus.WroteCoils
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.WroteCoils := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WroteCoils> for fictionet_proto_modbus::modbus::WroteCoils}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils.eq
   (self : modbus.WroteCoils) (other : modbus.WroteCoils) : Result Bool := do
@@ -11544,7 +11544,7 @@ def modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WroteCoils> for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils :
   core.cmp.PartialEq modbus.WroteCoils modbus.WroteCoils := {
@@ -11554,14 +11554,14 @@ impl_def modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WroteCoils}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.WroteCoils) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.Insts.CoreCmpEq : core.cmp.Eq modbus.WroteCoils := {
   partialEqInst := modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils
@@ -11570,7 +11570,7 @@ def modbus.WroteCoils.Insts.CoreCmpEq : core.cmp.Eq modbus.WroteCoils := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.WroteCoils.CODEC.Seen) :
@@ -11579,7 +11579,7 @@ def modbus.WroteCoils.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.WroteCoils.CODEC.Seen := {
@@ -11587,7 +11587,7 @@ def modbus.WroteCoils.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WroteCoils.CODEC.Seen := {
@@ -11595,7 +11595,7 @@ def modbus.WroteCoils.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.WroteCoils.CODEC.Parts) :
@@ -11624,7 +11624,7 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.WroteCoils.CODEC.Parts) («at» : Std.Usize)
@@ -11655,7 +11655,7 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.WroteCoils.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -11684,7 +11684,7 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.WroteCoils.CODEC.Parts) («at» : Std.Usize) :
@@ -11711,7 +11711,7 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.WroteCoils.CODEC.Parts := {
@@ -11725,7 +11725,7 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteCoils}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -11740,7 +11740,7 @@ def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteCoils}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -11753,7 +11753,7 @@ def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteCoils}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -11764,14 +11764,14 @@ def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteCoils}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.WroteCoils.CODEC.Seen) : Result modbus.WroteCoils := do
   ok { address := seen.address, quantity := seen.quantity }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteCoils}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -11874,7 +11874,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteCoils}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.WroteCoils.CODEC.Parts := do
@@ -11884,7 +11884,7 @@ def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.WroteCoils modbus.Error
@@ -11907,7 +11907,7 @@ def modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteCoils}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -11916,7 +11916,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "address", toStr "quantity" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteCoils}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -11925,7 +11925,7 @@ def
   toStr "WroteCoils"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteCoils}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -11939,7 +11939,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteCoils}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.values
@@ -11947,7 +11947,7 @@ def
   ok (value.address, (value.quantity, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteCoils}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.from_values
@@ -11956,7 +11956,7 @@ def
   ok { address, quantity }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple
@@ -11987,7 +11987,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -12003,7 +12003,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorRecordWroteCoilsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.show
@@ -12017,7 +12017,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorRecordWroteCoilsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.shifted
@@ -12029,7 +12029,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorRecordWroteCoilsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.size
@@ -12039,7 +12039,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorRecordWroteCoilsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.emitter
@@ -12076,7 +12076,7 @@ def
   else ok (core.result.Result.Err modbus.Error.Quantity)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorRecordWroteCoilsErrorSeenPartsSeqPutUintBe2PutUintBe2Error.parser
@@ -12088,7 +12088,7 @@ def
     modbus.WroteCoils.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteCoils}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WroteCoils.Insts.Fictionet_codecLayoutLayoutAWroteCoilsErrorRecordWroteCoilsErrorSeenPartsSeqPutUintBe2PutUintBe2Error
@@ -12130,32 +12130,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 359:0-367:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.WroteCoils.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::WroteRegisters]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WroteRegisters where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.WroteRegisters.CODEC.At where
 | address : modbus.WroteRegisters.CODEC.At
 | quantity : modbus.WroteRegisters.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.WroteRegisters.CODEC.Seen where
   address : Std.U16
   quantity : Std.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.WroteRegisters.CODEC.Parts :=
@@ -12164,14 +12164,14 @@ def modbus.WroteRegisters.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WroteRegisters}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.Insts.CoreCloneClone.clone
   (self : modbus.WroteRegisters) : Result modbus.WroteRegisters := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.Insts.CoreCloneClone : core.clone.Clone
   modbus.WroteRegisters := {
@@ -12179,7 +12179,7 @@ def modbus.WroteRegisters.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WroteRegisters := {
@@ -12187,7 +12187,7 @@ def modbus.WroteRegisters.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteRegisters}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.Insts.CoreFmtDebug.fmt
   (self : modbus.WroteRegisters) (f : core.fmt.Formatter) :
@@ -12199,7 +12199,7 @@ def modbus.WroteRegisters.Insts.CoreFmtDebug.fmt
     (toStr "address") dyn (toStr "quantity") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.Insts.CoreFmtDebug : core.fmt.Debug
   modbus.WroteRegisters := {
@@ -12207,14 +12207,14 @@ def modbus.WroteRegisters.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.WroteRegisters := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WroteRegisters> for fictionet_proto_modbus::modbus::WroteRegisters}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters.eq
   (self : modbus.WroteRegisters) (other : modbus.WroteRegisters) :
@@ -12225,7 +12225,7 @@ def modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WroteRegisters> for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters :
   core.cmp.PartialEq modbus.WroteRegisters modbus.WroteRegisters := {
@@ -12235,14 +12235,14 @@ impl_def modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WroteRegisters}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.WroteRegisters) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.Insts.CoreCmpEq : core.cmp.Eq modbus.WroteRegisters
   := {
@@ -12252,7 +12252,7 @@ def modbus.WroteRegisters.Insts.CoreCmpEq : core.cmp.Eq modbus.WroteRegisters
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.WroteRegisters.CODEC.Seen) :
@@ -12261,7 +12261,7 @@ def modbus.WroteRegisters.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.WroteRegisters.CODEC.Seen := {
@@ -12269,7 +12269,7 @@ def modbus.WroteRegisters.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.WroteRegisters.CODEC.Seen := {
@@ -12277,7 +12277,7 @@ def modbus.WroteRegisters.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.WroteRegisters.CODEC.Parts) :
@@ -12306,7 +12306,7 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.WroteRegisters.CODEC.Parts) («at» : Std.Usize)
@@ -12337,7 +12337,7 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.WroteRegisters.CODEC.Parts) («at» : Std.Usize)
@@ -12367,7 +12367,7 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.WroteRegisters.CODEC.Parts) («at» : Std.Usize) :
@@ -12394,7 +12394,7 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.WroteRegisters.CODEC.Parts := {
@@ -12409,7 +12409,7 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteRegisters}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -12425,7 +12425,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteRegisters}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -12439,7 +12439,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteRegisters}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -12450,7 +12450,7 @@ def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteRegisters}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : modbus.WroteRegisters.CODEC.Seen) :
@@ -12459,7 +12459,7 @@ def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   ok { address := seen.address, quantity := seen.quantity }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteRegisters}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -12563,7 +12563,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteRegisters}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result modbus.WroteRegisters.CODEC.Parts := do
@@ -12573,7 +12573,7 @@ def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields modbus.WroteRegisters modbus.Error
@@ -12597,7 +12597,7 @@ def modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteRegisters}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -12606,7 +12606,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "address", toStr "quantity" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteRegisters}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -12615,7 +12615,7 @@ def
   toStr "WroteRegisters"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteRegisters}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -12629,7 +12629,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteRegisters}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.values
@@ -12637,7 +12637,7 @@ def
   ok (value.address, (value.quantity, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteRegisters}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple.from_values
@@ -12648,7 +12648,7 @@ def
   ok { address, quantity }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple
@@ -12679,7 +12679,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -12695,7 +12695,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorRecordWroteRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.show
@@ -12709,7 +12709,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorRecordWroteRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.shifted
@@ -12721,7 +12721,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorRecordWroteRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.size
@@ -12731,7 +12731,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorRecordWroteRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.emitter
@@ -12768,7 +12768,7 @@ def
   else ok (core.result.Result.Err modbus.Error.Quantity)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorRecordWroteRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error.parser
@@ -12780,7 +12780,7 @@ def
     modbus.WroteRegisters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WroteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WroteRegisters}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.WroteRegisters.Insts.Fictionet_codecLayoutLayoutAWroteRegistersErrorRecordWroteRegistersErrorSeenPartsSeqPutUintBe2PutUintBe2Error
@@ -12823,32 +12823,32 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 369:0-377:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.WroteRegisters.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::Object]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Object where
   id : Std.U8
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.Object.CODEC.At where
 | id : modbus.Object.CODEC.At
 | value : modbus.Object.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Object.CODEC.Seen where
   id : Std.U8
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.Object.CODEC.Parts :=
@@ -12857,28 +12857,28 @@ def modbus.Object.CODEC.Parts :=
   fictionet_codec.parse.Be Std.U8 1#usize)) × Unit))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Object}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.Insts.CoreCloneClone.clone
   (self : modbus.Object) : Result modbus.Object := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.Insts.CoreCloneClone : core.clone.Clone modbus.Object := {
   clone := modbus.Object.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.Insts.CoreMarkerCopy : core.marker.Copy modbus.Object := {
   cloneInst := modbus.Object.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Object}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.Insts.CoreFmtDebug.fmt
   (self : modbus.Object) (f : core.fmt.Formatter) :
@@ -12892,21 +12892,21 @@ def modbus.Object.Insts.CoreFmtDebug.fmt
     dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.Insts.CoreFmtDebug : core.fmt.Debug modbus.Object := {
   fmt := modbus.Object.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Object := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Object> for fictionet_proto_modbus::modbus::Object}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.Insts.CoreCmpPartialEqObject.eq
   (self : modbus.Object) (other : modbus.Object) : Result Bool := do
@@ -12917,7 +12917,7 @@ def modbus.Object.Insts.CoreCmpPartialEqObject.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Object> for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Object.Insts.CoreCmpPartialEqObject : core.cmp.PartialEq
   modbus.Object modbus.Object := {
@@ -12927,14 +12927,14 @@ impl_def modbus.Object.Insts.CoreCmpPartialEqObject : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Object}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Object) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.Insts.CoreCmpEq : core.cmp.Eq modbus.Object := {
   partialEqInst := modbus.Object.Insts.CoreCmpPartialEqObject
@@ -12942,14 +12942,14 @@ def modbus.Object.Insts.CoreCmpEq : core.cmp.Eq modbus.Object := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.Object.CODEC.Seen) : Result modbus.Object.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   modbus.Object.CODEC.Seen := {
@@ -12957,7 +12957,7 @@ def modbus.Object.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Object.CODEC.Seen := {
@@ -12965,7 +12965,7 @@ def modbus.Object.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : modbus.Object.CODEC.Parts) : Result modbus.Object.CODEC.Parts := do
@@ -13006,7 +13006,7 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : modbus.Object.CODEC.Parts) («at» : Std.Usize)
@@ -13051,7 +13051,7 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : modbus.Object.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -13094,7 +13094,7 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : modbus.Object.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -13133,7 +13133,7 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.Object.CODEC.Parts := {
@@ -13144,7 +13144,7 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
@@ -13161,7 +13161,7 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
@@ -13174,7 +13174,7 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
@@ -13185,14 +13185,14 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
   (seen : modbus.Object.CODEC.Seen) : Result modbus.Object := do
   ok { id := seen.id, value := seen.value }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
   (this : fictionet_codec.layout.Record modbus.Object
@@ -13266,7 +13266,7 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   : Result modbus.Object.CODEC.Parts := do
@@ -13280,7 +13280,7 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   ok (u, (c, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
   fictionet_codec.layout.Fields modbus.Object fictionet_codec.error.Flaw
@@ -13301,7 +13301,7 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Object}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -13310,7 +13310,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "id", toStr "value" ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Object}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -13319,7 +13319,7 @@ def
   toStr "Object"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Object}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -13333,7 +13333,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Object}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Object.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.values
@@ -13343,7 +13343,7 @@ def
   ok (value.id, (value.value, ()))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Object}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Object.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.from_values
@@ -13354,7 +13354,7 @@ def
   ok { id, value }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Object.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple
@@ -13384,7 +13384,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -13402,7 +13402,7 @@ def
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.show
@@ -13416,7 +13416,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.shifted
@@ -13428,7 +13428,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.size
@@ -13438,7 +13438,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.emitter
@@ -13463,7 +13463,7 @@ def
     U8.Insts.CoreConvertTryFromU64TryFromIntError)) (id, (value1, ())) bytes
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.parser
@@ -13476,7 +13476,7 @@ def
     modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw
@@ -13523,11 +13523,11 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 379:0-388:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Object.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::DeviceIdentification]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.DeviceIdentification where
   code : Std.U8
@@ -13538,7 +13538,7 @@ structure modbus.DeviceIdentification where
   objects : fictionet_codec.layout.List modbus.Object
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.DeviceIdentification.CODEC.At where
 | code : modbus.DeviceIdentification.CODEC.At
@@ -13549,7 +13549,7 @@ inductive modbus.DeviceIdentification.CODEC.At where
 | objects : modbus.DeviceIdentification.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.DeviceIdentification.CODEC.Seen where
   code : Std.U8
@@ -13560,7 +13560,7 @@ structure modbus.DeviceIdentification.CODEC.Seen where
   objects : fictionet_codec.layout.List modbus.Object
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[reducible]
 def modbus.DeviceIdentification.CODEC.Parts :=
@@ -13574,7 +13574,7 @@ def modbus.DeviceIdentification.CODEC.Parts :=
   modbus.Object.CODEC.Parts) fictionet_codec.error.Flaw) × Unit))))))
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DeviceIdentification}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DeviceIdentification.Insts.CoreCloneClone.clone
   (self : modbus.DeviceIdentification) :
@@ -13583,7 +13583,7 @@ def modbus.DeviceIdentification.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.Insts.CoreCloneClone : core.clone.Clone
   modbus.DeviceIdentification := {
@@ -13591,7 +13591,7 @@ def modbus.DeviceIdentification.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.DeviceIdentification := {
@@ -13599,7 +13599,7 @@ def modbus.DeviceIdentification.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::DeviceIdentification}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DeviceIdentification.Insts.CoreFmtDebug.fmt
   (self : modbus.DeviceIdentification) (f : core.fmt.Formatter) :
@@ -13626,7 +13626,7 @@ def modbus.DeviceIdentification.Insts.CoreFmtDebug.fmt
     "DeviceIdentification") s values
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.Insts.CoreFmtDebug : core.fmt.Debug
   modbus.DeviceIdentification := {
@@ -13634,14 +13634,14 @@ def modbus.DeviceIdentification.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.DeviceIdentification := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::DeviceIdentification> for fictionet_proto_modbus::modbus::DeviceIdentification}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification.eq
   (self : modbus.DeviceIdentification) (other : modbus.DeviceIdentification) :
@@ -13666,7 +13666,7 @@ def modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::DeviceIdentification> for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification
   : core.cmp.PartialEq modbus.DeviceIdentification modbus.DeviceIdentification
@@ -13678,14 +13678,14 @@ impl_def modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::DeviceIdentification}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DeviceIdentification.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.DeviceIdentification) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.Insts.CoreCmpEq : core.cmp.Eq
   modbus.DeviceIdentification := {
@@ -13696,7 +13696,7 @@ def modbus.DeviceIdentification.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DeviceIdentification.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : modbus.DeviceIdentification.CODEC.Seen) :
@@ -13705,7 +13705,7 @@ def modbus.DeviceIdentification.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.CODEC.Seen.Insts.CoreCloneClone :
   core.clone.Clone modbus.DeviceIdentification.CODEC.Seen := {
@@ -13713,7 +13713,7 @@ def modbus.DeviceIdentification.CODEC.Seen.Insts.CoreCloneClone :
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.CODEC.Seen.Insts.CoreMarkerCopy :
   core.marker.Copy modbus.DeviceIdentification.CODEC.Seen := {
@@ -13721,7 +13721,7 @@ def modbus.DeviceIdentification.CODEC.Seen.Insts.CoreMarkerCopy :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
@@ -13783,7 +13783,7 @@ def
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
@@ -13847,7 +13847,7 @@ def
   ok (i, p)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
@@ -13911,7 +13911,7 @@ def
   ok p
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
@@ -13971,7 +13971,7 @@ def
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))))) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts modbus.DeviceIdentification.CODEC.Parts := {
@@ -13986,7 +13986,7 @@ def modbus.DeviceIdentification.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -14011,7 +14011,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -14037,7 +14037,7 @@ def
   ok (i14 ||| i16)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -14054,7 +14054,7 @@ def
   ok (Slice.len s)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
@@ -14072,7 +14072,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
@@ -14382,7 +14382,7 @@ def
             else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
@@ -14395,7 +14395,7 @@ def
   ok (u, (u, (u, (u, (u, (l, ()))))))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.DeviceIdentification.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
   : fictionet_codec.layout.Fields modbus.DeviceIdentification modbus.Error
@@ -14421,7 +14421,7 @@ def modbus.DeviceIdentification.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::ListOf<fictionet_proto_modbus::modbus::Object>, ())))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts, (u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::List<fictionet_proto_modbus::modbus::Object>, ()))))))> for fictionet_proto_modbus::modbus::DeviceIdentification}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -14434,7 +14434,7 @@ def
       ])
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::ListOf<fictionet_proto_modbus::modbus::Object>, ())))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts, (u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::List<fictionet_proto_modbus::modbus::Object>, ()))))))> for fictionet_proto_modbus::modbus::DeviceIdentification}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -14443,7 +14443,7 @@ def
   toStr "DeviceIdentification"
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::ListOf<fictionet_proto_modbus::modbus::Object>, ())))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts, (u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::List<fictionet_proto_modbus::modbus::Object>, ()))))))> for fictionet_proto_modbus::modbus::DeviceIdentification}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -14469,7 +14469,7 @@ def
   ok (i14 ||| i16)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::ListOf<fictionet_proto_modbus::modbus::Object>, ())))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts, (u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::List<fictionet_proto_modbus::modbus::Object>, ()))))))> for fictionet_proto_modbus::modbus::DeviceIdentification}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairU8PairU8PairU8PairListOfObjectTupleErrorSeenPartsPairU8PairU8PairU8PairU8PairU8PairListObjectTuple.values
@@ -14481,7 +14481,7 @@ def
     (value.count, (value.objects, ()))))))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::ListOf<fictionet_proto_modbus::modbus::Object>, ())))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts, (u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::List<fictionet_proto_modbus::modbus::Object>, ()))))))> for fictionet_proto_modbus::modbus::DeviceIdentification}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairU8PairU8PairU8PairListOfObjectTupleErrorSeenPartsPairU8PairU8PairU8PairU8PairU8PairListObjectTuple.from_values
@@ -14495,7 +14495,7 @@ def
   ok { code, conformity, more_follows, next_object, count, objects }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::ListOf<fictionet_proto_modbus::modbus::Object>, ())))))), fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts, (u8, (u8, (u8, (u8, (u8, (fictionet_codec::layout::List<fictionet_proto_modbus::modbus::Object>, ()))))))> for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairU8PairU8PairU8PairListOfObjectTupleErrorSeenPartsPairU8PairU8PairU8PairU8PairU8PairListObjectTuple
@@ -14535,7 +14535,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -14560,7 +14560,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorRecordDeviceIdentificationErrorSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.show
@@ -14574,7 +14574,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorRecordDeviceIdentificationErrorSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.shifted
@@ -14587,7 +14587,7 @@ def
     value «by»
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorRecordDeviceIdentificationErrorSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.size
@@ -14597,7 +14597,7 @@ def
     value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorRecordDeviceIdentificationErrorSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.emitter
@@ -14718,7 +14718,7 @@ def
     else ok (core.result.Result.Err modbus.Error.Value)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorRecordDeviceIdentificationErrorSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError.parser
@@ -14731,7 +14731,7 @@ def
     modbus.DeviceIdentification.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.DeviceIdentification.Insts.Fictionet_codecLayoutLayoutADeviceIdentificationErrorRecordDeviceIdentificationErrorSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1SeqPutUintBe1PutBytesError
@@ -14791,11 +14791,11 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 390:0-409:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.DeviceIdentification.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::EncapsulatedReply]
-    Source: 'codec/src/layout.rs', lines 2143:8-2160:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.EncapsulatedReply where
@@ -14805,7 +14805,7 @@ inductive modbus.EncapsulatedReply where
 | Other : Std.U8 → fictionet_codec.parse.Span → modbus.EncapsulatedReply
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 2174:12-2174:67; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.EncapsulatedReply.CODEC.At where
 | Tag : modbus.EncapsulatedReply.CODEC.At
@@ -14813,7 +14813,7 @@ inductive modbus.EncapsulatedReply.CODEC.At where
 | Other : modbus.EncapsulatedReply.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 2178:12-2182:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 structure modbus.EncapsulatedReply.CODEC.Parts where
   DeviceIdentification : fictionet_codec.layout.Record
     modbus.DeviceIdentification modbus.Error
@@ -14822,7 +14822,7 @@ structure modbus.EncapsulatedReply.CODEC.Parts where
   Other : fictionet_codec.layout.Tail
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 2184:12-2191:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.EncapsulatedReply.CODEC.Parser where
   «at» : Option modbus.EncapsulatedReply.CODEC.At
@@ -14834,7 +14834,7 @@ structure modbus.EncapsulatedReply.CODEC.Parser where
     modbus.EncapsulatedReply) modbus.Error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter]
-    Source: 'codec/src/layout.rs', lines 2352:12-2356:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.EncapsulatedReply.CODEC.Emitter where
@@ -14856,14 +14856,14 @@ inductive modbus.EncapsulatedReply.CODEC.Emitter where
   modbus.EncapsulatedReply.CODEC.Emitter
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EncapsulatedReply}::clone]:
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.Insts.CoreCloneClone.clone
   (self : modbus.EncapsulatedReply) : Result modbus.EncapsulatedReply := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.Insts.CoreCloneClone : core.clone.Clone
   modbus.EncapsulatedReply := {
@@ -14871,7 +14871,7 @@ def modbus.EncapsulatedReply.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs', lines 2142:24-2142:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.EncapsulatedReply := {
@@ -14879,7 +14879,7 @@ def modbus.EncapsulatedReply.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::EncapsulatedReply}::fmt]:
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.Insts.CoreFmtDebug.fmt
   (self : modbus.EncapsulatedReply) (f : core.fmt.Formatter) :
@@ -14901,7 +14901,7 @@ def modbus.EncapsulatedReply.Insts.CoreFmtDebug.fmt
       __self_11
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.Insts.CoreFmtDebug : core.fmt.Debug
   modbus.EncapsulatedReply := {
@@ -14909,14 +14909,14 @@ def modbus.EncapsulatedReply.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.EncapsulatedReply := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::EncapsulatedReply> for fictionet_proto_modbus::modbus::EncapsulatedReply}::eq]:
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply.eq
   (self : modbus.EncapsulatedReply) (other : modbus.EncapsulatedReply) :
@@ -14946,7 +14946,7 @@ def modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::EncapsulatedReply> for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply :
   core.cmp.PartialEq modbus.EncapsulatedReply modbus.EncapsulatedReply := {
@@ -14956,14 +14956,14 @@ impl_def modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply :
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::EncapsulatedReply}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.EncapsulatedReply) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.Insts.CoreCmpEq : core.cmp.Eq
   modbus.EncapsulatedReply := {
@@ -14974,7 +14974,7 @@ def modbus.EncapsulatedReply.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}::clone]:
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCloneClone.clone
   (self : modbus.EncapsulatedReply.CODEC.At) :
@@ -14983,7 +14983,7 @@ def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
   modbus.EncapsulatedReply.CODEC.At := {
@@ -14991,7 +14991,7 @@ def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:28-2173:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.EncapsulatedReply.CODEC.At := {
@@ -14999,14 +14999,14 @@ def modbus.EncapsulatedReply.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.CODEC.At.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.EncapsulatedReply.CODEC.At := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}::eq]:
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   (self : modbus.EncapsulatedReply.CODEC.At)
@@ -15018,7 +15018,7 @@ def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt :
   core.cmp.PartialEq modbus.EncapsulatedReply.CODEC.At
@@ -15029,7 +15029,7 @@ impl_def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt :
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:45-2173:47; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
   modbus.EncapsulatedReply.CODEC.At := {
@@ -15039,7 +15039,7 @@ impl_def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 2281:16-2290:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
@@ -15065,7 +15065,7 @@ def
           self.parts.Other
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::place]:
-    Source: 'codec/src/layout.rs', lines 2195:16-2210:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.EncapsulatedReply.CODEC.Parser.place
   (self : modbus.EncapsulatedReply.CODEC.Parser) (tag : Std.U8) :
   Result ((core.result.Result modbus.EncapsulatedReply.CODEC.At modbus.Error)
@@ -15081,7 +15081,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.place
       { self with tag })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::settle_tag]:
-    Source: 'codec/src/layout.rs', lines 2219:16-2229:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.EncapsulatedReply.CODEC.Parser.settle_tag
   (self : modbus.EncapsulatedReply.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -15125,7 +15125,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.settle_tag
   else ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::give]:
-    Source: 'codec/src/layout.rs', lines 2212:16-2217:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.EncapsulatedReply.CODEC.Parser.give
   (self : modbus.EncapsulatedReply.CODEC.Parser)
   (found : Option modbus.EncapsulatedReply) :
@@ -15147,7 +15147,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.give
       }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 2231:16-2262:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.EncapsulatedReply.CODEC.Parser.settle
   (self : modbus.EncapsulatedReply.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -15229,7 +15229,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.settle
       ok (r1, self1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 2300:16-2315:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
@@ -15281,7 +15281,7 @@ def
     else ok (count, { self with «at» := o, parts := p })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 2263:16-2278:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.EncapsulatedReply.CODEC.Parser.advance_byte
   (self : modbus.EncapsulatedReply.CODEC.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -15336,7 +15336,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.advance_byte
       { self with «at» := o, parts := p } false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 2292:16-2298:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
@@ -15362,7 +15362,7 @@ def
         }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2280:12-2316:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise modbus.EncapsulatedReply.CODEC.Parser := {
@@ -15375,7 +15375,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 2319:16-2323:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -15389,7 +15389,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2318:12-2324:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_coreSMU8 :
   fictionet_core.SM modbus.EncapsulatedReply.CODEC.Parser Std.U8 := {
@@ -15400,7 +15400,7 @@ def modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_coreSMU8 :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::EncapsulatedReply>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 2326:16-2334:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_coreSourceResultFedEncapsulatedReplyError.next
@@ -15430,7 +15430,7 @@ def
   ok (o, { self1 with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::EncapsulatedReply>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2325:12-2335:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_coreSourceResultFedEncapsulatedReplyError
@@ -15446,7 +15446,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 2469:12-2493:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.EncapsulatedReply.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : modbus.EncapsulatedReply) («name» : fictionet_codec.view.Name)
@@ -15470,7 +15470,7 @@ def modbus.EncapsulatedReply.CODEC.show_fields
       bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 2347:16-2349:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedReplyError.show
@@ -15486,7 +15486,7 @@ def
     output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 2340:16-2346:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedReplyError.reset
@@ -15518,7 +15518,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 2339:16-2339:77; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedReplyError.end
@@ -15529,7 +15529,7 @@ def
   modbus.EncapsulatedReply.CODEC.Parser.settle self true
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2336:12-2350:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.EncapsulatedReply.CODEC.Parser.Insts.Fictionet_codecParseParseEncapsulatedReplyError
@@ -15550,7 +15550,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'_0>}::emit]:
-    Source: 'codec/src/layout.rs', lines 2360:16-2366:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EncapsulatedReply.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
   (self : modbus.EncapsulatedReply.CODEC.Emitter) (out : Slice Std.U8) :
@@ -15590,7 +15590,7 @@ def modbus.EncapsulatedReply.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
     ok (p, modbus.EncapsulatedReply.CODEC.Emitter.Other s1, out1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'_0>}]
-    Source: 'codec/src/layout.rs', lines 2358:12-2367:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.EncapsulatedReply.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit modbus.EncapsulatedReply.CODEC.Emitter := {
@@ -15599,7 +15599,7 @@ def modbus.EncapsulatedReply.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 2374:16-2374:87; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -15610,7 +15610,7 @@ def
   ok (modbus.EncapsulatedReply.DeviceIdentification di)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}::show]:
-    Source: 'codec/src/layout.rs', lines 2452:16-2454:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.show
@@ -15623,7 +15623,7 @@ def
     «name» «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}::shifted]:
-    Source: 'codec/src/layout.rs', lines 2435:16-2450:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.shifted
@@ -15651,7 +15651,7 @@ def
     | core.result.Result.Err flaw => ok (core.result.Result.Err flaw)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}::size]:
-    Source: 'codec/src/layout.rs', lines 2426:16-2433:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.size
@@ -15670,19 +15670,19 @@ def
   ok (core.num.Usize.saturating_add i choice)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::FLAG]
-    Source: 'codec/src/layout.rs', lines 2459:12-2459:45; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible]
 def modbus.EncapsulatedReply.CODEC.FLAG : Std.U8 := 0#u8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::named]:
-    Source: 'codec/src/layout.rs', lines 2463:12-2465:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.EncapsulatedReply.CODEC.named (tag : Std.U8) : Result Bool := do
   match tag with
   | 14#uscalar => ok true
   | _ => ok false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}::emitter]:
-    Source: 'codec/src/layout.rs', lines 2394:16-2424:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.emitter
@@ -15735,7 +15735,7 @@ def
         | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}::parser]:
-    Source: 'codec/src/layout.rs', lines 2376:16-2389:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError.parser
@@ -15758,7 +15758,7 @@ def
     }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::EncapsulatedReply, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::EncapsulatedReply}]
-    Source: 'codec/src/layout.rs', lines 2369:12-2455:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.EncapsulatedReply.Insts.Fictionet_codecLayoutLayoutAEncapsulatedReplyErrorParserEmitterError
@@ -15792,11 +15792,11 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC]
-    Source: 'codec/src/layout.rs', lines 2163:21-2494:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 411:0-418:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.EncapsulatedReply.CODEC : Unit := ()
 
 /-- [fictionet_proto_modbus::modbus::Response]
-    Source: 'codec/src/layout.rs', lines 2143:8-2160:9; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Response where
@@ -15813,7 +15813,7 @@ inductive modbus.Response where
 | Other : Std.U8 → fictionet_codec.parse.Span → modbus.Response
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 2174:12-2174:67; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
 inductive modbus.Response.CODEC.At where
 | Tag : modbus.Response.CODEC.At
@@ -15830,7 +15830,7 @@ inductive modbus.Response.CODEC.At where
 | Other : modbus.Response.CODEC.At
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 2178:12-2182:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 structure modbus.Response.CODEC.Parts where
   ReadCoils : fictionet_codec.layout.Record modbus.Bits modbus.Error
     modbus.Bits.CODEC.Seen modbus.Bits.CODEC.Parts
@@ -15856,7 +15856,7 @@ structure modbus.Response.CODEC.Parts where
   Other : fictionet_codec.layout.Tail
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 2184:12-2191:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Response.CODEC.Parser where
   «at» : Option modbus.Response.CODEC.At
@@ -15868,7 +15868,7 @@ structure modbus.Response.CODEC.Parser where
     modbus.Error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter]
-    Source: 'codec/src/layout.rs', lines 2352:12-2356:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.Response.CODEC.Emitter where
@@ -15936,14 +15936,14 @@ inductive modbus.Response.CODEC.Emitter where
   modbus.Response.CODEC.Emitter
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Response}::clone]:
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.Insts.CoreCloneClone.clone
   (self : modbus.Response) : Result modbus.Response := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs', lines 2142:17-2142:22; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.Insts.CoreCloneClone : core.clone.Clone modbus.Response
   := {
@@ -15951,7 +15951,7 @@ def modbus.Response.Insts.CoreCloneClone : core.clone.Clone modbus.Response
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs', lines 2142:24-2142:28; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.Insts.CoreMarkerCopy : core.marker.Copy modbus.Response
   := {
@@ -15959,7 +15959,7 @@ def modbus.Response.Insts.CoreMarkerCopy : core.marker.Copy modbus.Response
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Response}::fmt]:
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.Insts.CoreFmtDebug.fmt
   (self : modbus.Response) (f : core.fmt.Formatter) :
@@ -16032,21 +16032,21 @@ def modbus.Response.Insts.CoreFmtDebug.fmt
       __self_11
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::fmt::Debug for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs', lines 2142:30-2142:35; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.Insts.CoreFmtDebug : core.fmt.Debug modbus.Response := {
   fmt := modbus.Response.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Response := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Response> for fictionet_proto_modbus::modbus::Response}::eq]:
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.Insts.CoreCmpPartialEqResponse.eq
   (self : modbus.Response) (other : modbus.Response) : Result Bool := do
@@ -16223,7 +16223,7 @@ def modbus.Response.Insts.CoreCmpPartialEqResponse.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Response> for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs', lines 2142:37-2142:46; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Response.Insts.CoreCmpPartialEqResponse : core.cmp.PartialEq
   modbus.Response modbus.Response := {
@@ -16233,14 +16233,14 @@ impl_def modbus.Response.Insts.CoreCmpPartialEqResponse : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Response}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.Response) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs', lines 2142:48-2142:50; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.Insts.CoreCmpEq : core.cmp.Eq modbus.Response := {
   partialEqInst := modbus.Response.Insts.CoreCmpPartialEqResponse
@@ -16248,14 +16248,14 @@ def modbus.Response.Insts.CoreCmpEq : core.cmp.Eq modbus.Response := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}::clone]:
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.CODEC.At.Insts.CoreCloneClone.clone
   (self : modbus.Response.CODEC.At) : Result modbus.Response.CODEC.At := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:21-2173:26; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
   modbus.Response.CODEC.At := {
@@ -16263,7 +16263,7 @@ def modbus.Response.CODEC.At.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:28-2173:32; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.Response.CODEC.At := {
@@ -16271,14 +16271,14 @@ def modbus.Response.CODEC.At.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.CODEC.At.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.Response.CODEC.At := {
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}::eq]:
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   (self : modbus.Response.CODEC.At) (other : modbus.Response.CODEC.At) :
@@ -16289,7 +16289,7 @@ def modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:34-2173:43; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
   modbus.Response.CODEC.At modbus.Response.CODEC.At := {
@@ -16299,7 +16299,7 @@ impl_def modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}]
-    Source: 'codec/src/layout.rs', lines 2173:45-2173:47; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.Response.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
   modbus.Response.CODEC.At := {
@@ -16309,7 +16309,7 @@ impl_def modbus.Response.CODEC.At.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 2281:16-2290:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : modbus.Response.CODEC.Parser) : Result Bool := do
@@ -16369,7 +16369,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
           self.parts.Other
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::place]:
-    Source: 'codec/src/layout.rs', lines 2195:16-2210:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Response.CODEC.Parser.place
   (self : modbus.Response.CODEC.Parser) (tag : Std.U8) :
   Result ((core.result.Result modbus.Response.CODEC.At modbus.Error) ×
@@ -16416,7 +16416,7 @@ def modbus.Response.CODEC.Parser.place
         { self with tag })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::settle_tag]:
-    Source: 'codec/src/layout.rs', lines 2219:16-2229:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Response.CODEC.Parser.settle_tag
   (self : modbus.Response.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -16459,7 +16459,7 @@ def modbus.Response.CODEC.Parser.settle_tag
   else ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::give]:
-    Source: 'codec/src/layout.rs', lines 2212:16-2217:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Response.CODEC.Parser.give
   (self : modbus.Response.CODEC.Parser) (found : Option modbus.Response) :
   Result modbus.Response.CODEC.Parser
@@ -16480,7 +16480,7 @@ def modbus.Response.CODEC.Parser.give
       }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 2231:16-2262:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Response.CODEC.Parser.settle
   (self : modbus.Response.CODEC.Parser) (ending : Bool) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -16795,7 +16795,7 @@ def modbus.Response.CODEC.Parser.settle
       ok (r1, self1)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 2300:16-2315:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
   (self : modbus.Response.CODEC.Parser) (bytes : Slice Std.U8) :
@@ -16906,7 +16906,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
     else ok (count, { self with «at» := o, parts := p })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 2263:16-2278:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Response.CODEC.Parser.advance_byte
   (self : modbus.Response.CODEC.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit modbus.Error) ×
@@ -17024,7 +17024,7 @@ def modbus.Response.CODEC.Parser.advance_byte
       false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 2292:16-2298:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : modbus.Response.CODEC.Parser) (byte : Std.U8) :
@@ -17047,7 +17047,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2280:12-2316:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise modbus.Response.CODEC.Parser := {
@@ -17057,7 +17057,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 2319:16-2323:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -17070,7 +17070,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2318:12-2324:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   modbus.Response.CODEC.Parser Std.U8 := {
@@ -17080,7 +17080,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::Response>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 2326:16-2334:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.CODEC.Parser.Insts.Fictionet_coreSourceResultFedResponseError.next
@@ -17108,7 +17108,7 @@ def
   ok (o, { self1 with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_modbus::modbus::Response>, fictionet_proto_modbus::modbus::Error>> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2325:12-2335:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Response.CODEC.Parser.Insts.Fictionet_coreSourceResultFedResponseError
@@ -17123,7 +17123,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 2469:12-2493:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Response.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : modbus.Response) («name» : fictionet_codec.view.Name)
@@ -17211,7 +17211,7 @@ def modbus.Response.CODEC.show_fields
       bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 2347:16-2349:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseParseResponseError.show
@@ -17225,7 +17225,7 @@ def
     (fictionet_codec.view.Name.Is (toStr "Response")) place.fed s output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 2340:16-2346:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseParseResponseError.reset
@@ -17307,7 +17307,7 @@ def
     }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 2339:16-2339:77; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseParseResponseError.end
@@ -17318,7 +17318,7 @@ def
   modbus.Response.CODEC.Parser.settle self true
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2336:12-2350:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseParseResponseError :
   fictionet_codec.parse.Parse modbus.Response.CODEC.Parser modbus.Response
@@ -17338,7 +17338,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseParseResponseError :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'_0>}::emit]:
-    Source: 'codec/src/layout.rs', lines 2360:16-2366:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Response.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
   (self : modbus.Response.CODEC.Emitter) (out : Slice Std.U8) :
@@ -17455,7 +17455,7 @@ def modbus.Response.CODEC.Emitter.Insts.Fictionet_codecEmitEmit.emit
     ok (p, modbus.Response.CODEC.Emitter.Other s1, out1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::emit::Emit for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'_0>}]
-    Source: 'codec/src/layout.rs', lines 2358:12-2367:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.Response.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit modbus.Response.CODEC.Emitter := {
@@ -17463,7 +17463,7 @@ def modbus.Response.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 2374:16-2374:87; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -17473,7 +17473,7 @@ def
     modbus.Bits.Insts.Fictionet_codecLayoutLayoutABitsErrorRecordBitsErrorSeenPartsSeqPutUintBe1PutBytesError.EMPTY
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}::show]:
-    Source: 'codec/src/layout.rs', lines 2452:16-2454:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.show
@@ -17486,7 +17486,7 @@ def
     «at» bytes output
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}::shifted]:
-    Source: 'codec/src/layout.rs', lines 2435:16-2450:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.shifted
@@ -17585,7 +17585,7 @@ def
     | core.result.Result.Err flaw => ok (core.result.Result.Err flaw)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}::size]:
-    Source: 'codec/src/layout.rs', lines 2426:16-2433:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.size
@@ -17631,12 +17631,12 @@ def
   ok (core.num.Usize.saturating_add i choice)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::FLAG]
-    Source: 'codec/src/layout.rs', lines 2459:12-2459:45; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible]
 def modbus.Response.CODEC.FLAG : Std.U8 := 0#u8 ||| 128#u8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::named]:
-    Source: 'codec/src/layout.rs', lines 2463:12-2465:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 def modbus.Response.CODEC.named (tag : Std.U8) : Result Bool := do
   match tag with
   | 1#uscalar => ok true
@@ -17651,7 +17651,7 @@ def modbus.Response.CODEC.named (tag : Std.U8) : Result Bool := do
   | _ => ok false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}::emitter]:
-    Source: 'codec/src/layout.rs', lines 2394:16-2424:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.emitter
@@ -17817,7 +17817,7 @@ def
         | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}::parser]:
-    Source: 'codec/src/layout.rs', lines 2376:16-2389:17; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError.parser
@@ -17865,7 +17865,7 @@ def
     }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Response, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Emitter<'a>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Response}]
-    Source: 'codec/src/layout.rs', lines 2369:12-2455:13; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def
   modbus.Response.Insts.Fictionet_codecLayoutLayoutAResponseErrorParserEmitterError
@@ -17897,7 +17897,7 @@ def
 }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC]
-    Source: 'codec/src/layout.rs', lines 2163:21-2494:10; this code is generated from a macro invocation at: 'protocols/modbus/src/modbus.rs', lines 420:0-437:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible] def modbus.Response.CODEC : Unit := ()
 
 end fictionet_proto_modbus

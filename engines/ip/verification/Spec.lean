@@ -1,97 +1,80 @@
 import Std
 
 /-!
-# IP: RFC 791, RFC 8200, RFC 1122 and RFC 815 written as a Lean relation
+# Host IP, ICMP and path MTU discovery
 
-This file states what a correct host IP engine must do. It covers both
-families: IPv4 (RFC 791 as updated by RFC 1122 sections 3.2.1, 3.3.1-3.3.4 and
-3.4, reassembled as in RFC 815, with the Identification rules of RFC 6864 and
-the Source Quench rule of RFC 6633) and IPv6 (RFC 8200 sections 3, 4, 4.1-4.5,
-4.7 and 5, with next-hop choice as in RFC 4861 5.2). Each datagram sent leaves
-with the next hop chosen from the route cache and the default gateways (RFC
-1122 3.3.1), and the transport interface of RFC 1122 3.4 (SEND with DF, RECV
-with SpecDest, GET_SRCADDR, GET_MAXSIZES, ADVISE_DELIVPROB) is part of the
-relation. The engine is a host, not a gateway (RFC 1122 3.1: the gateway
-function "MUST default to the non-gateway mode").
+This relation specifies an IPv4 and IPv6 endpoint: RFC 791 sections 3.1-3.2,
+RFC 1122 sections 3.2.1-3.2.2, 3.3.1-3.3.4 and 3.4, RFC 815 reassembly,
+RFC 6864 section 4 Identification, RFC 6633 Source Quench deprecation,
+RFC 8200 sections 3-5 and 8.1, RFC 792, RFC 4443 sections 2-4, RFC 1191
+and RFC 8201. Routing uses RFC 4861 section 5.2; Neighbor Discovery acceptance
+also applies RFC 4861 and RFC 6980. Each legal execution starts in `Initial`,
+which requires `Config.Valid`, and follows `Transition`.
 
-Conventions.
-* A MUST or MUST NOT is a premise or a fixed result of a transition.
-* A SHOULD is treated as required, since a stock host follows it.
-* A MAY, and anything the RFCs leave open, is an allowed choice: several
-  transitions, or a set of permitted outputs, cover it.
-* Time is a natural number of milliseconds. The world advances it with
-  `Message.tick`.
-* Outputs to the consumer (`Machine.received`) and to the link
-  (`Machine.transmitted`) are queues. They never block an input.
-* Each ICMP error the RFCs ask for appears as an `Output.error` report,
-  emitted only when the rules on originating errors allow one (RFC 1122
-  3.2.2; RFC 4443 2.4(e)). The ICMP layer turns the report into a message and
-  rate-limits it (RFC 4443 2.4(f)).
+## INTERFACE
 
-Outside this spec, with the reason:
-* Forwarding: Hop Limit / TTL decrement, Routing headers with Segments Left
-  greater than zero as an intermediate node, ICMP Redirect sending. A host
-  does not forward (RFC 1122 3.1).
-* Local fragmentation on send. It is optional (RFC 1122 3.3.3 "MAY"; RFC 8200
-  4.5 "may divide the packet"). A send larger than EMTU_S is refused.
-* Acting on IPv4 options beyond what a host's IP layer must do. This engine
-  checks the option list's structure (RFC 1122 3.2.2.5), refuses an incomplete
-  source route it does not forward (RFC 1122 3.3.5), and refuses to send more
-  than one Source Route option (RFC 1122 3.2.1.8(c)). Reversing a source route,
-  updating Record Route and Timestamp in an Echo Reply (RFC 1122 3.2.2.6) and
-  choosing options on send belong to the ICMP layer and the transport: the
-  received header with its options goes up in `Delivery.header` and
-  `Control.header`, as RFC 1122 3.2.1.8 requires, and a send carries the
-  options it is given.
-* IPv6 extension headers on send, the Authentication and Encapsulating
-  Security Payload headers (RFC 4302, RFC 4303), Mobile IPv6 Routing types and
-  jumbograms (RFC 2675). AH and ESP are Next Header values the engine does not
-  recognise, so RFC 8200 4 applies to them.
-* What ICMP messages mean: the Echo server, reading Redirect messages and
-  their own checks (RFC 1122 3.2.2.2; RFC 4861 8.1, apart from the first-hop
-  check, which needs the route cache and is made here by `Message.redirect`),
-  Address Mask handling, building ICMP messages from reports, and rate
-  limiting. These belong to the ICMP layer, which receives `Output.icmp` and
-  `Output.error`. RFC 1122 3.2.2.2 says a Network Redirect SHOULD be treated
-  as a Host Redirect; the ICMP layer does that when it calls
-  `Message.redirect`.
-* Probing a gateway (RFC 1122 3.3.1.4: pinging "when absolutely required",
-  the reroute timer of its suggested algorithm) and Neighbor Unreachability
-  Detection (RFC 4861 7.3). This is how a host keeps the rule that "A
-  particular gateway SHOULD NOT be used indefinitely in the absence of
-  positive indications that it is functioning" (3.3.1.4). Probes are ICMP Echo and Neighbor Solicitation
-  messages, sent by the ICMP and Neighbor Discovery layers. RFC 1122 3.3.1.4
-  says advice "is expected to come primarily from the transport and link
-  layers", and those layers report what they learn with ADVISE_DELIVPROB
-  (`Message.advise`). This engine acts on the advice: negative advice marks
-  the gateway failed and moves its routes (RFC 1122 3.3.1.5). It sends no
-  probes of its own, so it never pings a gateway continuously (3.3.1.4 MUST
-  NOT).
-* Static routes (RFC 1122 3.3.1.2, "MAY implement"), and when a route cache
-  entry is replaced to bound its size (3.3.1.3 IMPLEMENTATION, a local
-  choice).
-* The preference order among a node's own IPv6 addresses (RFC 6724). It needs
-  each address's state (preferred, deprecated; RFC 4862 5.5.4) and a policy
-  table, which autoconfiguration owns. GET_SRCADDR here returns any of the
-  node's usable addresses, as RFC 1122 3.3.4.3 only suggests rules for IPv4.
-* Learning the IPv6 Default Router List (RFC 4861 6.3.4) and router
-  preferences (RFC 4191). Neighbor Discovery keeps the list; it enters as the
-  configuration's `gateways6`.
-* The Path MTU Discovery procedure (RFC 1191, RFC 8201): reading
-  Fragmentation Needed and Packet Too Big messages, refusing to raise an
-  estimate because of one, and probing for increases. It runs in the ICMP
-  layer. Its estimate for a path enters this engine with
-  `Message.pathMtu`, and from then on it bounds what the host sends on that
-  path and the MMS_S it reports (RFC 1122 3.3.3; RFC 8200 5).
-* Learning which IPv6 prefixes are on-link (RFC 4861 6.3.4). Neighbor
-  Discovery decides it; the result is the configuration's `onLink6`.
-* Multicast membership (IGMP, MLD), ARP resolution and replies (RFC 826), the
-  neighbor cache (RFC 4861 7.3) and autoconfiguration (RFC 4862). ARP and
-  Neighbor Discovery messages are checked here and handed up. MLD messages
-  (RFC 2710 3, RFC 3810 4: types 130, 131, 132 and 143) are known ICMPv6
-  types and go up to the ICMP layer, where the MLD layer makes its own checks.
-* Link-layer framing, and the meaning of Type of Service, Traffic Class and
-  Flow Label. Received values go up in `Delivery.header`.
+Inputs are received IPv4/IPv6 packets and their link broadcast/multicast
+metadata, an upper-layer send or Port Unreachable indication, milliseconds
+advanced by `Message.tick`, transport delivery advice, source/size queries,
+configuration operations and the codec driver operations described below.
+For `packet6`, `linkMulticast` means the logical OR of link multicast and link
+broadcast, since RFC 4443 section 2.4(e.4-e.5) treats both identically.
+
+`Icmp4Message` and `Icmp6Message` match the constructors and field types of
+`FictionetSpec.Ip.Icmp4Message` and `FictionetSpec.Ip.Icmp6Message` in
+`protocols/ip/verification/spec/Spec.lean`. `IcmpOutgoing` supplies these
+messages and their IP metadata to those protocol encoders. `header4`,
+`payload4`, `control4` and `delivery4` project the protocol's `Ipv4Header` and
+`Ipv4Datagram`; `control6`, `delivery6` and the header-chain walk project its
+`Ipv6Header` and `Ipv6Packet`. Original headers and error quotations remain
+octets so every quoted octet can be delivered unchanged. The existing IP
+acceptance projections remain local until the protocol-type import step;
+ICMP generation uses semantic messages rather than another serializer.
+
+Outputs are FIFO queues: `received` for datagrams, complete transport error
+reports, diagnostic replies and protocol service messages; `icmpTransmitted`
+for semantic ICMP messages awaiting the protocol encoder; and `transmitted`
+for link frames with their chosen next hop. The codec driver must drain the
+semantic queue with the constrained encoding operation, then the link drains
+frames. The encoding operation preserves the semantic message and checksum,
+uses the engine's route cache, and obeys the Identification and fragmentation
+rules. No external ICMP layer decides whether to reply, suppress an error,
+consume rate credit, notify a transport, or change PMTU: this relation does.
+
+The interface configuration comes from address configuration, IGMP/MLD and
+Neighbor Discovery: local addresses, known anycast addresses, joined groups,
+IPv4 masks, link MTUs, on-link IPv6 prefixes and default routers. RFC 4861
+neighbor resolution/unreachability and RFC 826 ARP operate below this engine;
+their results arrive as delivery advice. RFC 6724 source address ranking and
+RFC 4862 address lifetimes belong to address configuration, which supplies
+usable addresses. Protocol handlers own the interpretation of options and
+extension protocols they register. ND/MLD receive their checked messages;
+transport engines identify their own connection from `TransportError` and
+report receiver-size assurance or successful PMTU probes when available.
+Each upper-layer delivery also carries its invoking packet and fixed ICMP
+suppression verdict. The transport completes that context with Port Unreachable
+or `releaseDelivery`; the engine matches and consumes an outstanding delivery
+instead of trusting caller-supplied replacement link metadata. Reassembly retains
+the offset-zero fragment's link metadata for this purpose.
+
+## Conventions and endpoint boundary
+
+A MUST or MUST NOT is a premise or fixed result. SHOULD requirements are
+required. MAY behavior and unspecified choices have permitted alternatives.
+Time is milliseconds, moved only by tick; output queues never block packet
+receipt. An input drains all resulting internal ICMP work before it completes.
+ICMPv6 error suppression and the configurable rate limit take precedence over
+all requirements to originate errors (RFC 4443 section 2.4). IPv4 error
+suppression has the same precedence (RFC 1122 section 3.2.2).
+
+Forwarding, decrementing transit TTL/Hop Limit, acting as an intermediate
+source-route hop, and originating Redirects are outside the endpoint role:
+RFC 1122 section 3.1 selects non-gateway operation, section 3.3.5 distinguishes
+forwarding source-route hosts, and RFC 4861 section 8.3 prohibits hosts from
+sending IPv6 Redirects. A received packet with a low TTL/Hop Limit is still
+locally delivered; it does not trigger a router's Time Exceeded response.
+Router-only Packet Too Big generation (RFC 4443 section 3.2) is consequently
+outside this role; receiving it and acting on it are included.
 -/
 
 namespace IpSpec
@@ -127,7 +110,93 @@ def lengthOctets (n : Nat) : List UInt8 :=
   [UInt8.ofNat (n / 16777216), UInt8.ofNat (n / 65536),
    UInt8.ofNat (n / 256), UInt8.ofNat n]
 
+/-! ## Protocol message interface
+
+These constructors and their field types correspond exactly to
+`FictionetSpec.Ip.Icmp4Message` and `FictionetSpec.Ip.Icmp6Message` in
+`protocols/ip/verification/spec/Spec.lean`. The protocol codec owns checksum
+generation and encoding; an outgoing message below is a semantic value, not
+another implementation of that codec. Received error quotations remain octets
+because every quoted octet must reach the originating transport.
+-/
+
+inductive Icmp4Message where
+  | echoReply (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
+  | destinationUnreachable (code : BitVec 8) (nextHopMtu : Option (BitVec 16)) (original : List UInt8)
+  | sourceQuench (code : BitVec 8) (original : List UInt8)
+  | redirect (code : BitVec 8) (gateway : BitVec 32) (original : List UInt8)
+  | echo (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
+  | timeExceeded (code : BitVec 8) (original : List UInt8)
+  | parameterProblem (code : BitVec 8) (pointer : BitVec 8) (original : List UInt8)
+  | timestamp (code : BitVec 8) (identifier sequence : BitVec 16)
+      (originate receive transmit : BitVec 32)
+  | timestampReply (code : BitVec 8) (identifier sequence : BitVec 16)
+      (originate receive transmit : BitVec 32)
+  | informationRequest (code : BitVec 8) (identifier sequence : BitVec 16)
+  | informationReply (code : BitVec 8) (identifier sequence : BitVec 16)
+  | unknown (type code : BitVec 8) (body : List UInt8)
+  deriving DecidableEq
+
+inductive Icmp6Message where
+  | destinationUnreachable (code : BitVec 8) (invoking : List UInt8)
+  | packetTooBig (mtu : BitVec 32) (invoking : List UInt8)
+  | timeExceeded (code : BitVec 8) (invoking : List UInt8)
+  | parameterProblem (code : BitVec 8) (pointer : BitVec 32) (invoking : List UInt8)
+  | echoRequest (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
+  | echoReply (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
+  | otherError (type code : BitVec 8) (body : List UInt8)
+  | otherInformational (type code : BitVec 8) (body : List UInt8)
+  deriving DecidableEq
+
+/-- The semantic result of the protocol decoder at the existing octet receive
+boundary. Validation remains `ValidIcmp`; this total interpretation cannot be
+configured to refuse all messages. Code and unused fields are carried or ignored
+as the protocol message types specify. -/
+def icmp4Message (b : List UInt8) : Icmp4Message :=
+  let c := BitVec.ofNat 8 (octet b 1)
+  let id := BitVec.ofNat 16 (field16 b 4)
+  let sq := BitVec.ofNat 16 (field16 b 6)
+  match octet b 0 with
+  | 0 => .echoReply c id sq (b.drop 8)
+  | 3 => .destinationUnreachable c
+      (if octet b 1 = 4 then some (BitVec.ofNat 16 (field16 b 6)) else none) (b.drop 8)
+  | 4 => .sourceQuench c (b.drop 8)
+  | 5 => .redirect c (BitVec.ofNat 32 (field32 b 4)) (b.drop 8)
+  | 8 => .echo c id sq (b.drop 8)
+  | 11 => .timeExceeded c (b.drop 8)
+  | 12 => .parameterProblem c (BitVec.ofNat 8 (octet b 4)) (b.drop 8)
+  | 13 => .timestamp c id sq (BitVec.ofNat 32 (field32 b 8))
+      (BitVec.ofNat 32 (field32 b 12)) (BitVec.ofNat 32 (field32 b 16))
+  | 14 => .timestampReply c id sq (BitVec.ofNat 32 (field32 b 8))
+      (BitVec.ofNat 32 (field32 b 12)) (BitVec.ofNat 32 (field32 b 16))
+  | 15 => .informationRequest c id sq
+  | 16 => .informationReply c id sq
+  | k => .unknown (BitVec.ofNat 8 k) c (b.drop 4)
+
+def icmp6Message (b : List UInt8) : Icmp6Message :=
+  let c := BitVec.ofNat 8 (octet b 1)
+  let id := BitVec.ofNat 16 (field16 b 4)
+  let sq := BitVec.ofNat 16 (field16 b 6)
+  match octet b 0 with
+  | 1 => .destinationUnreachable c (b.drop 8)
+  | 2 => .packetTooBig (BitVec.ofNat 32 (field32 b 4)) (b.drop 8)
+  | 3 => .timeExceeded c (b.drop 8)
+  | 4 => .parameterProblem c (BitVec.ofNat 32 (field32 b 4)) (b.drop 8)
+  | 128 => .echoRequest c id sq (b.drop 8)
+  | 129 => .echoReply c id sq (b.drop 8)
+  | k => if k < 128 then .otherError (BitVec.ofNat 8 k) c (b.drop 4)
+      else .otherInformational (BitVec.ofNat 8 k) c (b.drop 4)
+
 /-! ## Host configuration -/
+
+/-- RFC 1191 5 and Table 7-1: the recommended old-router search. The BSD
+correction subtracts the returned header length when Total Length is not below
+the current estimate; the next estimate is the greatest smaller plateau.
+These are protocol constants, not a list of permitted network interfaces. -/
+def legacyMtu (current total headerOctets : Nat) : Nat :=
+  let corrected := if current ≤ total then total - headerOctets else total
+  ([65535, 32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296, 68].find?
+    (fun n => n < min current corrected)).getD 68
 
 /-- The host's addresses, protocols and limits. Address sets are `Bool`
 functions so that transitions can branch on them. -/
@@ -144,6 +213,9 @@ structure Config where
   groups4 : List UInt8 → Bool
   /-- The host's own IPv6 unicast addresses. -/
   own6 : List UInt8 → Bool
+  /-- Addresses known to be anycast, including this node's own anycast
+  addresses (RFC 4443 2.2, 2.4(e.6), 4.2). -/
+  anycast6 : List UInt8 → Bool
   /-- IPv6 multicast groups joined. -/
   groups6 : List UInt8 → Bool
   /-- Transport protocols present above IPv4, besides ICMP (1). -/
@@ -155,10 +227,9 @@ structure Config where
   upperHeader : Nat → Nat
   /-- IPv6 option types recognised besides Pad1 and PadN (RFC 8200 4.2). -/
   knownOption6 : Nat → Bool
-  /-- RFC 1122 3.3.1.1: the address mask of each of the host's IPv4
-  addresses, as a prefix length. A destination whose masked bits equal the
-  masked source bits is on that connected network. -/
-  prefix4 : List UInt8 → Nat
+  /-- RFC 1122 3.2.1.3 and 3.3.1.1: the configured address mask of each local
+  IPv4 address. Masks need not have contiguous one bits. -/
+  mask4 : List UInt8 → BitVec 32
   /-- IPv6 destinations Neighbor Discovery has found on-link (RFC 4861 5.2,
   6.3.4). Link-local destinations are on-link without it (`onLinkTo6`). -/
   onLink6 : List UInt8 → Bool
@@ -187,6 +258,23 @@ structure Config where
   /-- TTL and Hop Limit used when a send names none (RFC 1122 3.2.1.7). -/
   defaultTtl : Nat
   defaultHopLimit : Nat
+  /-- RFC 4443 2.4(f): configurable token bucket, in errors per second and
+  whole error messages. Credits below are thousandths of a token. -/
+  errorRate : Nat
+  errorBurst : Nat
+  /-- Successful upper-layer delivery is required before an upward probe is
+  accepted. This is an advisory input from the originating transport. -/
+  probeInterval : Nat
+  /-- RFC 4443 3.1: sending Destination Unreachable can be disabled. -/
+  unreachable6 : Bool
+  /-- RFC 1191 and RFC 8201 discovery can be disabled independently; the
+  conservative RFC 1122 and RFC 8200 limits then apply. -/
+  discover4 : Bool
+  discover6 : Bool
+  /-- RFC 1191 3 requires support for routers reporting zero MTU. Section 5
+  leaves the convergent search strategy open; its recommended plateau search
+  is the default. Validity requires every alternative to converge at 68. -/
+  oldMtu : Nat → Nat → Nat → Nat := legacyMtu
 
 /-- The limits the RFCs place on the configuration. -/
 structure Config.Valid (cfg : Config) : Prop where
@@ -194,8 +282,6 @@ structure Config.Valid (cfg : Config) : Prop where
   mtu4 : 68 ≤ cfg.mtu4
   /-- RFC 8200 5: every link has an MTU of at least 1280. -/
   mtu6 : 1280 ≤ cfg.mtu6
-  /-- An IPv4 address mask has at most 32 bits. -/
-  prefix4 : ∀ a, cfg.prefix4 a ≤ 32
   /-- RFC 1122 3.3.2: "EMTU_R MUST be greater than or equal to 576" and
   "SHOULD be greater than or equal to the MTU of the connected network". -/
   emtu4 : 576 ≤ cfg.emtu4 ∧ cfg.mtu4 ≤ cfg.emtu4
@@ -211,13 +297,40 @@ structure Config.Valid (cfg : Config) : Prop where
   slots : 0 < cfg.slots
   /-- RFC 6864 1: the MDL "is typically interpreted as two minutes", and RFC
   6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
-  reassembly timeout as a lower bound". So the MDL is at least two minutes and
-  at least this host's reassembly timeout. -/
-  mdl : 120000 ≤ cfg.mdl ∧ cfg.timeout4 ≤ cfg.mdl
+  reassembly timeout as a lower bound". The configured positive MDL is at
+  least this host's reassembly timeout, without fixing a two-minute minimum. -/
+  mdl : 0 < cfg.mdl ∧ cfg.timeout4 ≤ cfg.mdl
   /-- RFC 1122 3.2.1.7: "A host MUST NOT send a datagram with a Time-to-Live
   (TTL) value of zero." TTL and Hop Limit are 8-bit fields. -/
   ttl : 0 < cfg.defaultTtl ∧ cfg.defaultTtl ≤ 255
   hopLimit : cfg.defaultHopLimit ≤ 255
+  errorRate : 0 < cfg.errorRate
+  errorBurst : 0 < cfg.errorBurst
+  probeInterval : 60000 ≤ cfg.probeInterval
+  icmpHeader : cfg.upperHeader 58 = 8
+  /-- RFC 8200 4.5, RFC 768 and RFC 9293 3.1: first fragments carry the
+  complete upper-layer header; TCP's actual Data Offset is checked below. -/
+  udpHeader : cfg.upperHeader 17 = 8
+  tcpHeader : cfg.upperHeader 6 = 20
+  /-- Configured addresses name real interface addresses. IPv6 requires a
+  usable unicast source whenever the interface can receive IPv6 (RFC 4291
+  2.8; RFC 4443 2.2 and 4.2). Anycast cannot satisfy that source obligation. -/
+  local4 : ∀ a, cfg.local4 a = true → a.length = 4 ∧
+    octet a 0 ≠ 0 ∧ octet a 0 ≠ 127 ∧ octet a 0 < 224 ∧ cfg.broadcast4 a = false
+  own6 : ∀ a, cfg.own6 a = true → a.length = 16 ∧ octet a 0 ≠ 255 ∧
+    a.all (· == 0) = false
+  source6 : ∃ a, a.length = 16 ∧ cfg.own6 a = true ∧ octet a 0 ≠ 255 ∧
+      cfg.anycast6 a = false ∧ a.all (· == 0) = false ∧ a ≠ List.replicate 15 0 ++ [1]
+  oldMtu : ∀ current total headerOctets, 68 ≤ current →
+    68 ≤ cfg.oldMtu current total headerOctets ∧
+    cfg.oldMtu current total headerOctets ≤ current ∧
+    (68 < current → cfg.oldMtu current total headerOctets < current)
+  /-- RFC 4291 2.8: every host recognizes all-nodes multicast and the
+  solicited-node group for each of its unicast or anycast addresses. -/
+  allNodes6 : cfg.groups6 ([255, 1] ++ List.replicate 13 0 ++ [1]) = true ∧
+    cfg.groups6 ([255, 2] ++ List.replicate 13 0 ++ [1]) = true
+  solicitedNodes6 : ∀ a, cfg.own6 a = true → a.length = 16 →
+    cfg.groups6 ([255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ a.drop 13) = true
 
 /-! ## IPv4 addresses (RFC 1122 3.2.1.3) -/
 
@@ -249,12 +362,13 @@ address", loopback addresses "MUST NOT appear outside a host", and a source
 is never multicast. `{0, 0}` stays valid: it is the source used while a host
 learns its address. -/
 def validSource4 (cfg : Config) (a : List UInt8) : Bool :=
-  !limited4 a && !cfg.broadcast4 a && !multicast4 a && !loopback4 a
+  !limited4 a && !cfg.broadcast4 a && !multicast4 a && !loopback4 a && !classE4 a
 
 /-- RFC 1122 3.2.2: a source that defines a single host (not zero, loopback,
 broadcast, multicast or Class E). -/
 def singleHost4 (cfg : Config) (a : List UInt8) : Bool :=
-  !zero4 a && !loopback4 a && !limited4 a && !cfg.broadcast4 a && !multicast4 a && !classE4 a
+  octet a 0 != 0 && !loopback4 a && !limited4 a && !cfg.broadcast4 a &&
+    !multicast4 a && !classE4 a
 
 /-! ## IPv4 header (RFC 791 3.1) -/
 
@@ -308,7 +422,10 @@ End of Option List ends the list. The options with a pointer have a smallest
 legal pointer: Loose and Strict Source Route (131, 137) and Record Route (7)
 "the smallest legal value for the pointer is 4"; Timestamp (68) "The smallest
 legal value is 5". The result is the offset of the first option that does not
-fit or has an illegal pointer, if any. -/
+fit or has an illegal pointer, if any. Timestamp areas with insufficient room
+for a complete entry, or a full area whose overflow count would overflow,
+are errors under RFC 791 section 3.1, Timestamp; the pointer identifies the
+pointer field or overflow field respectively. -/
 def minPointer (kind : Nat) : Nat :=
   if kind = 7 ∨ kind = 131 ∨ kind = 137 then 4 else if kind = 68 then 5 else 0
 
@@ -324,7 +441,17 @@ def optionFault : Nat → List UInt8 → Nat → Option Nat
             if 2 ≤ length.toNat ∧ length.toNat - 2 ≤ data.length ∧
                 (0 < minPointer kind.toNat →
                   minPointer kind.toNat - 1 ≤ length.toNat ∧ minPointer kind.toNat ≤ octet data 0) then
-              optionFault fuel (data.drop (length.toNat - 2)) (position + length.toNat)
+              if kind.toNat = 68 ∧ ¬ (octet data 1 % 16 = 0 ∨
+                  octet data 1 % 16 = 1 ∨ octet data 1 % 16 = 3) then
+                some (position + 3)
+              else if kind.toNat = 68 ∧ length.toNat < octet data 0 ∧ octet data 1 / 16 = 15 then
+                some (position + 3)
+              else if kind.toNat = 68 ∧ octet data 0 ≤ length.toNat ∧
+                  ((octet data 1 % 16 = 0 ∧ length.toNat < octet data 0 + 3) ∨
+                   ((octet data 1 % 16 = 1 ∨ octet data 1 % 16 = 3) ∧
+                    length.toNat < octet data 0 + 7)) then
+                some (position + 2)
+              else optionFault fuel (data.drop (length.toNat - 2)) (position + length.toNat)
             else some position
 
 def optionsFault4 (p : List UInt8) : Option Nat :=
@@ -386,12 +513,13 @@ def loopback6 (a : List UInt8) : Bool := a == List.replicate 15 0 ++ [1]
 
 /-- The packet is for this node (RFC 8200 3, Destination Address), and its
 source is not multicast (RFC 4291 2.7: "Multicast addresses must not be used as
-source addresses in IPv6 packets"). RFC 4291 2.5.3: "A packet received on an
-interface with a destination address of loopback must be dropped." -/
+source addresses in IPv6 packets"). RFC 4291 2.5.3 forbids a loopback source
+outside the node and requires dropping loopback destinations arriving from
+the network. Mandatory multicast groups are enforced by `Config.Valid`. -/
 def Addressed6 (cfg : Config) (p : List UInt8) : Prop :=
   loopback6 (destination6 p) = false ∧
   (cfg.own6 (destination6 p) || (multicast6 (destination6 p) && cfg.groups6 (destination6 p))) = true ∧
-  multicast6 (source6 p) = false
+  multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false
 
 /-! ## IPv6 extension headers (RFC 8200 4, 4.2-4.5, 4.7) -/
 
@@ -578,6 +706,9 @@ structure Zero where
   nextHeader : Nat
   invoking : List UInt8
   reportable : Bool
+  /-- Link broadcast or multicast of the offset-zero fragment, retained for
+  errors after reassembly (RFC 1122 3.2.2; RFC 4443 2.4(e)). -/
+  linkGroup : Bool
 
 /-- One datagram in reassembly. `first` is when its first fragment arrived; the
 deadline is `first + timeout`. `abandoned` marks an IPv6 packet given up after an
@@ -664,7 +795,7 @@ def ValidChecksum (c : Control) : Prop := Sums c.checksumBytes
 def icmpError4 (kind : Nat) : Bool :=
   kind == 3 || kind == 4 || kind == 5 || kind == 11 || kind == 12
 
-/-- ICMP messages handed to the ICMP layer.
+/-- ICMP messages accepted for the engine's internal ICMP processing.
 IPv4 (RFC 1122 3.2.2): "If an ICMP message of unknown type is received, it MUST
 be silently discarded." Source Quench (4) is discarded too: RFC 6633 3 updates
 RFC 1122 3.2.2.3 ("the IP layer MAY silently discard it"), and RFC 6633 8 makes
@@ -688,10 +819,10 @@ def ValidIcmp (c : Control) : Prop :=
   ValidChecksum c ∧ 8 ≤ c.bytes.length ∧
   let kind := octet c.bytes 0
   if c.ipv6 then
-    (kind < 128 ∧ 48 ≤ c.bytes.length) ∨ kind = 128 ∨ kind = 129 ∨
+    kind < 128 ∨ kind = 128 ∨ kind = 129 ∨
     kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143
   else
-    (icmpError4 kind = true ∧ kind ≠ 4 ∧ 28 ≤ c.bytes.length) ∨ kind = 0 ∨ kind = 8 ∨
+    (icmpError4 kind = true ∧ kind ≠ 4) ∨ kind = 0 ∨ kind = 8 ∨
     ((kind = 13 ∨ kind = 14) ∧ 20 ≤ c.bytes.length) ∨
     ((kind = 17 ∨ kind = 18) ∧ 12 ≤ c.bytes.length)
 
@@ -762,14 +893,33 @@ def icmpErrorAt (p : List UInt8) : Walk → Bool
   | .upper protocol position => protocol == 58 && (octet p position < 128 || octet p position == 137)
   | _ => false
 
+/-- A structural header-chain walk. This deliberately does not apply option or
+routing-header receive checks: an earlier bad option does not permit an error
+in response to an ICMPv6 error hidden later in the same header chain. The
+result is also used on truncated quotations (RFC 4443 2.4(d)). AH can be
+skipped by its length; ESP cannot be inspected without the IPsec handler. -/
+def quotedUpper : Nat → List UInt8 → Nat → Nat → Option (Nat × Nat)
+  | 0, _, _, _ => none
+  | fuel + 1, p, nh, pos =>
+      if nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 51 then
+        if pos + 2 ≤ p.length then
+          let n := if nh = 51 then 4 * (octet p (pos + 1) + 2)
+            else 8 * (octet p (pos + 1) + 1)
+          if pos + n ≤ p.length then quotedUpper fuel p (octet p pos) (pos + n) else none
+        else none
+      else if nh = 44 then
+        if pos + 8 ≤ p.length ∧ field16 p (pos + 2) / 8 = 0 then
+          quotedUpper fuel p (octet p pos) (pos + 8)
+        else none
+      else if nh = 50 ∨ nh = 59 then none
+      else some (nh, pos)
+
 /-- The packet is an ICMPv6 error or Redirect, seen through its extension
 headers and, for a first fragment, into the fragment. -/
-def icmpErrorPacket (cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
-  match walkFrom cfg p limit (octet p 6) 40 6 true with
-  | .fragment position _ =>
-      fragOffset p position == 0 &&
-        icmpErrorAt p (walkFrom cfg p limit (fragNext p position) (position + 8) position false)
-  | w => icmpErrorAt p w
+def icmpErrorPacket (_cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
+  match quotedUpper limit (p.take limit) (octet p 6) 40 with
+  | some (nh, pos) => nh == 58 && pos < limit && (octet p pos < 128 || octet p pos == 137)
+  | none => false
 
 /-- RFC 4443 2.4(e): no error about an ICMPv6 error or a Redirect (e.1, e.2), a
 packet to a multicast address or sent as link-layer multicast or broadcast
@@ -778,7 +928,7 @@ source does not identify a single node (e.6). -/
 def mayReport6 (cfg : Config) (p : List UInt8) (limit : Nat) (linkMulticast exempt : Bool) : Bool :=
   !icmpErrorPacket cfg p limit &&
   (exempt || (!multicast6 (destination6 p) && !linkMulticast)) &&
-  !unspecified6 (source6 p) && !multicast6 (source6 p)
+  !unspecified6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
 
 def problem4 (d : List UInt8) (pointer : Nat) : Report :=
   { ipv6 := false, kind := 12, code := 0, pointer := pointer, invoking := d }
@@ -821,14 +971,21 @@ structure Delivery where
   passed" (`SpecDest`). -/
   specDest : Option (List UInt8)
   payload : List UInt8
+  /-- The actual invoking datagram and its fixed error-suppression verdict.
+  The transport returns this context unchanged for SEND_ICMP (RFC 1122 3.4),
+  or releases it when no error is needed. -/
+  invoking : List UInt8
+  reportable : Bool
+  deriving DecidableEq
 
 /-- A datagram to send. RFC 1122 3.4: SEND(src, dst, prot, TOS, TTL, BufPTR,
 len, Id, DF, opt), and the interface "MUST provide full access to all the
 mechanisms of the IP layer, including options, Type-of-Service, and
 Time-to-Live" (3.2.1.6, 3.2.1.7, 3.2.1.8). "Passing an Id parameter is
 optional", so the IP layer picks the Identification (`FreshId`). `dontFragment`
-is DF; IPv6 has no such flag and a source never fragments here, so an IPv6
-send ignores it. The source is required: a transport without one asks
+is DF; IPv6 has no such flag and ignores it. IPv4 permits source fragmentation
+when DF is clear; IPv6 source fragmentation is a separate permitted choice.
+The source is required: a transport without one asks
 GET_SRCADDR first (`Message.sourceFor`, RFC 1122 3.3.4.3). -/
 structure Send where
   ipv6 : Bool
@@ -840,6 +997,46 @@ structure Send where
   dontFragment : Bool
   options : List UInt8
   payload : List UInt8
+  /-- The upper layer supplies receiver assurance for a larger datagram
+  (RFC 1191 3.1; RFC 8200 5). `none` gives the mandatory conservative bound.
+  An application or transport cannot manufacture assurance: this is its
+  peer's negotiated receive limit, or its own fragmentation capability. -/
+  receiverLimit : Option Nat := none
+  /-- RFC 1122 3.2.1.3 permits a zero-network source only while learning an
+  address. RFC 4862 5.4 permits unspecified IPv6 source for DAD, whose
+  Neighbor Solicitation is checked by the Neighbor Discovery codec. -/
+  initializing : Bool := false
+
+inductive IcmpMessage where
+  | v4 (message : Icmp4Message)
+  | v6 (message : Icmp6Message)
+  deriving DecidableEq
+
+/-- A concrete semantic message for the protocol encoders. `source`,
+`destination`, `tos`, `hopLimit` and `options` map to Ipv4Header/Ipv6Header;
+`message` maps to Icmp4Message/Icmp6Message exactly. The adapter applies
+`Icmp4Encodes`/`Icmp6Encodes` and the IP encoder contract, then
+uses `NextHop`. `fragment` requires the protocol fragmenter when the full
+IPv6 Echo Reply exceeds the path MTU (RFC 4443 4.2; RFC 8200 4.5).
+There is no ICMP serialization function in this engine relation. -/
+structure IcmpOutgoing where
+  source : List UInt8
+  destination : List UInt8
+  tos : Nat
+  hopLimit : Nat
+  options : List UInt8
+  message : IcmpMessage
+  fragment : Bool
+
+/-- The whole received error, including every quoted octet, for RECV_ICMP
+(RFC 1122 3.4; RFC 4443 2.4(d)). The protocol selects the receiving transport;
+the transport identifies its own connection or endpoint from the quotation. -/
+structure TransportError where
+  control : Control
+  protocol : Nat
+  originalHeader : List UInt8
+  quoted : List UInt8
+  message : IcmpMessage
 
 /-- Why a received packet was silently discarded. RFC 1122 3.1: a host "SHOULD
 record the event in a statistics counter". -/
@@ -856,9 +1053,11 @@ structure Discard where
 inductive Output where
   | deliver (d : Delivery)
   | icmp (c : Control)
+  | icmpUser (c : Control) (message : IcmpMessage)
   | neighbor (c : Control)
   | arp (p : Arp)
   | error (r : Report)
+  | transportError (error : TransportError)
   | refused (request : Send)
   | refusedSetting (value : Nat)
   /-- RFC 1122 3.4: GET_MAXSIZES(local, remote, TOS) -> MMS_R, MMS_S. -/
@@ -879,6 +1078,17 @@ structure PathMtu where
   destination : List UInt8
   tos : Nat
   mtu : Nat
+  lastError : Option Nat := none
+  lastIncrease : Option Nat := none
+  lastProbe : Option Nat := none
+  probeMtu : Option Nat := none
+
+/-- An actual emitted packet is retained for validating subsequent PMTU
+errors (RFC 8201 5.2). Identification alone is insufficient; addresses and
+quoted transport octets are checked as well. -/
+structure SentPacket where
+  ipv6 : Bool
+  bytes : List UInt8
 
 /-- A route cache entry (RFC 1122 3.3.1.2, 3.3.1.3): the next-hop gateway for a
 destination host. "Field (3), the TOS, SHOULD be included", and the cache is
@@ -904,15 +1114,30 @@ structure Machine where
   /-- Reassemblies by key. `put` keeps at most one entry per key. -/
   slots : List (Key × Reassembly)
   received : List Output
+  /-- Outstanding transport deliveries. A Port Unreachable callback consumes
+  one matching context, so it cannot fabricate different link metadata. -/
+  delivered : List Delivery
   transmitted : List Frame
+  /-- Internal work is drained on the same transition that receives it. -/
+  controls : List Control
+  errors : List Report
+  /-- Semantic output queue consumed by the protocol encoder and IP link
+  adapter. Taking an entry consumes an already generated concrete message. -/
+  icmpTransmitted : List IcmpOutgoing
+  sent : List SentPacket
+  /-- Thousandths of an error token, replenished on monotonic ticks. -/
+  errorCredit : Nat
+  /-- The link adapter has its own bucket so delayed queue draining cannot
+  turn messages originated at different times into an unlimited wire burst. -/
+  errorSendCredit : Nat
   discards : List Discard
   ttl : Nat
   hopLimit : Nat
   /-- IPv4 identities sent with Don't Fragment clear, with the time each may
   not be repeated (RFC 6864 4.3: one MDL). -/
   recent : List (Key × Nat)
-  /-- The Path MTU estimates the ICMP layer has given, at most one per path
-  (`setPathMtu` replaces the earlier one). -/
+  /-- The engine's Path MTU estimates, at most one per path, updated by
+  validated errors or confirmed upward probes (RFC 1191; RFC 8201). -/
   pathMtu : List PathMtu
   /-- The route cache, at most one entry per family, destination and TOS. -/
   routes : List Route
@@ -929,11 +1154,19 @@ def Machine.put (s : Machine) (k : Key) (v : Option Reassembly) : Machine :=
 def Machine.emit (s : Machine) (o : Output) : Machine :=
   { s with received := s.received ++ [o] }
 
+/-- RFC 1122 3.4 and RFC 4443 3.1: retain the exact context until the receiving
+transport either reports an absent listener or releases the delivery. -/
+def Machine.deliver (s : Machine) (d : Delivery) : Machine :=
+  { s with received := s.received ++ [.deliver d], delivered := s.delivered ++ [d] }
+
+def Machine.forgetDelivery (s : Machine) (d : Delivery) : Machine :=
+  { s with delivered := s.delivered.erase d }
+
 def Machine.drop (s : Machine) (reason : Reason) (packet : List UInt8) : Machine :=
   { s with discards := s.discards ++ [⟨reason, packet⟩] }
 
 def Machine.report (s : Machine) (allowed : Bool) (r : Report) : Machine :=
-  if allowed then s.emit (.error r) else s
+  if allowed then { s with errors := s.errors ++ [r] } else s
 
 /-- A new reassembly needs a free slot. When none is free the fragment is
 dropped: RFC 1122 3.2.2.3 names "a shortage of reassembly buffers" as a reason a
@@ -942,9 +1175,12 @@ def Available (cfg : Config) (s : Machine) (k : Key) : Prop :=
   s.lookup k ≠ none ∨ s.slots.length < cfg.slots
 
 def Initial (cfg : Config) (s : Machine) : Prop :=
-  s.slots = [] ∧ s.received = [] ∧ s.transmitted = [] ∧ s.discards = [] ∧
+  cfg.Valid ∧ s.slots = [] ∧ s.received = [] ∧ s.transmitted = [] ∧ s.discards = [] ∧
   s.ttl = cfg.defaultTtl ∧ s.hopLimit = cfg.defaultHopLimit ∧ s.recent = [] ∧
   s.pathMtu = [] ∧ s.routes = [] ∧ s.failed = []
+  ∧ s.controls = [] ∧ s.errors = [] ∧ s.icmpTransmitted = [] ∧ s.sent = []
+  ∧ s.errorCredit = cfg.errorBurst * 1000
+  ∧ s.errorSendCredit = cfg.errorBurst * 1000 ∧ s.delivered = []
 
 /-- The specific-destination address of a received datagram (RFC 1122
 3.2.1.3): "defined to be the destination address in the IP header unless the
@@ -969,9 +1205,11 @@ def control4 (h payload : List UInt8) (fragmented : Bool) (spec : Option (List U
   { ipv6 := false, source := source4 h, destination := destination4 h, hopLimit := ttl4 h,
     fragmentHeader := fragmented, header := h, specDest := spec, bytes := payload }
 
-def delivery4 (h payload : List UInt8) (spec : Option (List UInt8)) : Delivery :=
+def delivery4 (h payload invoking : List UInt8) (reportable : Bool)
+    (spec : Option (List UInt8)) : Delivery :=
   { ipv6 := false, source := source4 h, destination := destination4 h,
-    protocol := protocol4 h, header := h, specDest := spec, payload := payload }
+    protocol := protocol4 h, header := h, specDest := spec, payload := payload,
+    invoking := invoking, reportable := reportable }
 
 /-- A whole or reassembled IPv4 datagram goes to its protocol. `h` is the header
 (of the offset-zero fragment, for a reassembled one). -/
@@ -980,7 +1218,7 @@ inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportab
   | icmp (s spec) (protocol : protocol4 h = 1) (specific : SpecDest cfg false (destination4 h) spec)
       (valid : ValidIcmp (control4 h payload fragmented spec)) :
       Dispatch4 cfg h payload fragmented reportable invoking s
-        (s.emit (.icmp (control4 h payload fragmented spec)))
+        { s with controls := s.controls ++ [control4 h payload fragmented spec] }
   /-- RFC 1122 3.2.2.6: "An ICMP Echo Request destined to an IP broadcast or IP
   multicast address MAY be silently discarded." -/
   | echoBroadcast (s) (protocol : protocol4 h = 1) (echo : octet payload 0 = 8)
@@ -993,7 +1231,7 @@ inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportab
   | upper (s spec) (protocol : protocol4 h ≠ 1) (known : cfg.upper4 (protocol4 h) = true)
       (specific : SpecDest cfg false (destination4 h) spec) :
       Dispatch4 cfg h payload fragmented reportable invoking s
-        (s.emit (.deliver (delivery4 h payload spec)))
+        (s.deliver (delivery4 h payload invoking reportable spec))
   | unknown (s) (protocol : protocol4 h ≠ 1) (unknown : cfg.upper4 (protocol4 h) = false) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         ((s.report reportable (unreachable4 invoking)).drop .protocol (h ++ payload))
@@ -1006,7 +1244,8 @@ def piece4 (p : List UInt8) : Fragment :=
 
 def zero4of (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Zero :=
   { header := header4 p, nextHeaderField := 9, nextHeader := protocol4 p,
-    invoking := datagram4 p, reportable := mayReport4 cfg (datagram4 p) linkBroadcast }
+    invoking := datagram4 p, reportable := mayReport4 cfg (datagram4 p) linkBroadcast,
+    linkGroup := linkBroadcast }
 
 def zeroIf4 (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) (g : Fragment) : Option Zero :=
   if g.start = 0 then some (zero4of cfg p linkBroadcast) else none
@@ -1023,21 +1262,16 @@ def truncate8 (f : Fragment) : Fragment :=
 octet boundaries"). -/
 def Shaped4 (f g : Fragment) : Prop := g = f ∨ (¬ Aligned f ∧ g = truncate8 f)
 
-/-- What RFC 791, RFC 815 and RFC 1122 leave to the implementation: an unaligned
-fragment, one too large to reassemble, or one that overlaps held data or
-disagrees on the end. RFC 1122 3.3.2 says "fragments may overlap if successive
-retransmissions use different packetizing", and RFC 791's example merges them
-("will use the more recently arrived copy"). No RFC requires merging, so dropping
-the fragment or abandoning the datagram is also allowed. A fragment is too large
-only when even a 20-octet header with its data passes `limit4`: the reassembled
-datagram takes the first fragment's header (RFC 791 3.2 step (11)), and other
-fragments carry only the copied options, so their own header length says nothing
-about the result. The whole size is checked when the datagram is complete
-(`finishOversize`). -/
+/-- RFC 791 3.2 and RFC 1122 3.3.2 leave the treatment of malformed alignment,
+an impossible end, or a size exceeding the receive limit to the implementation.
+Overlap alone is not a reason to discard IPv4 fragments: RFC 6864 4.2 preserves
+the requirement to support overlapping fragments. `Reassembles` leaves the
+choice of overlapping data open. Size is checked using the smallest possible
+header here, and the offset-zero header once complete (`finishOversize`), since
+nonzero fragments need not carry all the original options (RFC 815 6). -/
 def Irregular4 (cfg : Config) (s : Machine) (p : List UInt8) : Prop :=
   ¬ Aligned (piece4 p) ∨ limit4 cfg < 20 + (piece4 p).finish ∨
-  ∃ r, s.lookup (key4 p) = some r ∧
-    ((∃ old ∈ r.fragments, Overlap old (piece4 p)) ∨ ¬ EndFits r.fragments r.last (piece4 p))
+  ∃ r, s.lookup (key4 p) = some r ∧ ¬ EndFits r.fragments r.last (piece4 p)
 
 /-- One received IPv4 datagram (`b` says whether it came as a link-layer
 broadcast). -/
@@ -1064,11 +1298,12 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
       (sound : optionsFault4 p = none) (unfinished : routeOpen4 p = true) :
       Receive4 cfg s p b
         ((s.report (mayReport4 cfg (datagram4 p) b) (routeFailed4 (datagram4 p))).drop .sourceRoute p)
-  /-- A whole datagram. RFC 791's example releases any reassembly with the same
-  identity; nothing requires it, so keeping it is allowed too. -/
+  /-- RFC 791 3.2 permits releasing a reassembly when a whole non-atomic
+  datagram with the same identity arrives. RFC 6864 4.1 requires ignoring the
+  ID of an atomic datagram, so it cannot clear another datagram's fragments. -/
   | whole (s s1 s' p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (unfragmented : moreFragments p = false ∧ fragmentOffset p = 0)
-      (flush : s1 = s ∨ s1 = s.put (key4 p) none)
+      (flush : s1 = s ∨ (dontFragment p = false ∧ s1 = s.put (key4 p) none))
       (dispatch : Dispatch4 cfg (header4 p) (payload4 p) false
         (mayReport4 cfg (datagram4 p) b) (datagram4 p) s1 s') :
       Receive4 cfg s p b s'
@@ -1119,39 +1354,41 @@ def control6 (p : List UInt8) (limit position : Nat) (fragmented : Bool)
     fragmentHeader := fragmented, header := p.take position, specDest := spec,
     bytes := slice p position limit }
 
-def delivery6 (p : List UInt8) (limit protocol position : Nat) (spec : Option (List UInt8)) :
+def delivery6 (cfg : Config) (p : List UInt8) (limit protocol position : Nat)
+    (linkGroup : Bool) (spec : Option (List UInt8)) :
     Delivery :=
   { ipv6 := true, source := source6 p, destination := destination6 p, protocol := protocol,
-    header := p.take position, specDest := spec, payload := slice p position limit }
+    header := p.take position, specDest := spec, payload := slice p position limit,
+    invoking := p.take limit, reportable := mayReport6 cfg p limit linkGroup false }
 
 /-- An upper-layer header reached by the walk. -/
 inductive Dispatch6 (cfg : Config) (p : List UInt8) (limit protocol position : Nat)
-    (fragmented : Bool) : Machine → Machine → Prop where
+    (fragmented linkGroup : Bool) : Machine → Machine → Prop where
   | neighbor (s spec) (icmp : protocol = 58)
       (kind : 133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137)
       (specific : SpecDest cfg true (destination6 p) spec)
       (valid : ValidNeighbor (control6 p limit position fragmented spec)) :
-      Dispatch6 cfg p limit protocol position fragmented s
+      Dispatch6 cfg p limit protocol position fragmented linkGroup s
         (s.emit (.neighbor (control6 p limit position fragmented spec)))
   | neighborBad (s spec) (icmp : protocol = 58)
       (kind : 133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137)
       (specific : SpecDest cfg true (destination6 p) spec)
       (bad : ¬ ValidNeighbor (control6 p limit position fragmented spec)) :
-      Dispatch6 cfg p limit protocol position fragmented s (s.drop .neighbor (p.take limit))
+      Dispatch6 cfg p limit protocol position fragmented linkGroup s (s.drop .neighbor (p.take limit))
   | icmp (s spec) (icmp : protocol = 58)
       (kind : ¬ (133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137))
       (specific : SpecDest cfg true (destination6 p) spec)
       (valid : ValidIcmp (control6 p limit position fragmented spec)) :
-      Dispatch6 cfg p limit protocol position fragmented s
-        (s.emit (.icmp (control6 p limit position fragmented spec)))
+      Dispatch6 cfg p limit protocol position fragmented linkGroup s
+        { s with controls := s.controls ++ [control6 p limit position fragmented spec] }
   | icmpBad (s spec) (icmp : protocol = 58)
       (kind : ¬ (133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137))
       (specific : SpecDest cfg true (destination6 p) spec)
       (bad : ¬ ValidIcmp (control6 p limit position fragmented spec)) :
-      Dispatch6 cfg p limit protocol position fragmented s (s.drop .icmp (p.take limit))
+      Dispatch6 cfg p limit protocol position fragmented linkGroup s (s.drop .icmp (p.take limit))
   | upper (s spec) (other : protocol ≠ 58) (specific : SpecDest cfg true (destination6 p) spec) :
-      Dispatch6 cfg p limit protocol position fragmented s
-        (s.emit (.deliver (delivery6 p limit protocol position spec)))
+      Dispatch6 cfg p limit protocol position fragmented linkGroup s
+        (s.deliver (delivery6 cfg p limit protocol position linkGroup spec))
 
 def key6 (p : List UInt8) (position : Nat) : Key :=
   .v6 (source6 p) (destination6 p) (fragId p position)
@@ -1168,14 +1405,19 @@ def piece6 (p : List UInt8) (limit position : Nat) : Fragment :=
 an Upper-Layer header". -/
 def headersIncluded (cfg : Config) (p : List UInt8) (limit position : Nat) : Bool :=
   match walkFrom cfg p limit (fragNext p position) (position + 8) position false with
-  | .upper protocol fp => decide (fp + cfg.upperHeader protocol ≤ limit)
+  | .upper protocol fp =>
+      let size := if protocol = 6 then
+        max (cfg.upperHeader protocol) (4 * (octet p (fp + 12) / 16))
+        else cfg.upperHeader protocol
+      decide (fp + size ≤ limit)
   | .truncated => false
   | _ => true
 
 def zero6of (cfg : Config) (p : List UInt8) (limit position field : Nat) (linkMulticast : Bool) : Zero :=
   { header := (p.take position).set field (UInt8.ofNat (fragNext p position)),
     nextHeaderField := field, nextHeader := fragNext p position,
-    invoking := p.take limit, reportable := mayReport6 cfg p limit linkMulticast false }
+    invoking := p.take limit, reportable := mayReport6 cfg p limit linkMulticast false,
+    linkGroup := linkMulticast }
 
 def zeroIf6 (cfg : Config) (p : List UInt8) (limit position field : Nat) (linkMulticast : Bool)
     (g : Fragment) : Option Zero :=
@@ -1217,7 +1459,7 @@ inductive Receive6 (cfg : Config) :
     Machine → List UInt8 → Nat → Nat → Nat → Nat → Bool → Bool → Bool → Machine → Prop where
   | upper (s s' p limit nh position field first lm fragmented protocol fp)
       (walked : walkFrom cfg p limit nh position field first = .upper protocol fp)
-      (dispatch : Dispatch6 cfg p limit protocol fp fragmented s s') :
+      (dispatch : Dispatch6 cfg p limit protocol fp fragmented lm s s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   | noNext (s p limit nh position field first lm fragmented)
       (walked : walkFrom cfg p limit nh position field first = .noNext) :
@@ -1354,7 +1596,7 @@ inductive Receive6 (cfg : Config) :
       (reassembled : Reassembles (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments n out)
       (rest : Receive6 cfg (s.put (key6 p fp) none) (rebuild z out) (z.header.length + n)
-        z.nextHeader z.header.length z.nextHeaderField false lm true s') :
+        z.nextHeader z.header.length z.nextHeaderField false z.linkGroup true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   /-- Complete, but the first fragment's headers push the Payload Length past
   65,535, or the packet past EMTU_R. -/
@@ -1382,10 +1624,10 @@ fragment zero has been received)." RFC 8200 4.5: "If the first fragment ... has
 been received, an ICMP Time Exceeded -- Fragment Reassembly Time Exceeded message
 should be sent to the source of that fragment." An abandoned IPv6 packet gets no
 error: "no ICMP error messages should be sent". -/
-def expiryReport (e : Key × Reassembly) : Option Output :=
+def expiryReport (e : Key × Reassembly) : Option Report :=
   if e.2.abandoned then none
   else match e.2.zero with
-    | some z => if z.reportable then some (.error (timeExceeded e.1 z)) else none
+    | some z => if z.reportable then some (timeExceeded e.1 z) else none
     | none => none
 
 /-- The clock moves to `now`. Every reassembly whose deadline has come is
@@ -1393,7 +1635,11 @@ removed at once. -/
 def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
   { s with now := now,
            slots := s.slots.filter (fun e => !due cfg now e),
-           received := s.received ++ (s.slots.filter (due cfg now)).filterMap expiryReport,
+           errors := s.errors ++ (s.slots.filter (due cfg now)).filterMap expiryReport,
+           errorCredit := min (cfg.errorBurst * 1000)
+             (s.errorCredit + (now - s.now) * cfg.errorRate),
+           errorSendCredit := min (cfg.errorBurst * 1000)
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate),
            discards := s.discards ++ (s.slots.filter (due cfg now)).map (fun _ => ⟨.expired, []⟩) }
 
 /-! ## Sending -/
@@ -1407,8 +1653,7 @@ def thisNetwork4 (a : List UInt8) : Bool := octet a 0 == 0
 selects "the network number and subnet number fields", and `b` is on that
 network when its bits under the mask match. -/
 def sameNet4 (cfg : Config) (a b : List UInt8) : Bool :=
-  let shift := 2 ^ (32 - cfg.prefix4 a)
-  field32 b 0 / shift == field32 a 0 / shift
+  Nat.land (field32 b 0) (cfg.mask4 a).toNat == Nat.land (field32 a 0) (cfg.mask4 a).toNat
 
 /-- RFC 1122 3.3.1.1 (b): "If the IP destination address bits extracted by the
 address mask match the IP source address bits extracted by the same mask, then
@@ -1447,24 +1692,28 @@ def Machine.knownMtu (s : Machine) (ipv6 : Bool) (source destination : List UInt
 /-- EMTU_S for IPv4 (RFC 1122 3.3.3). With a Path MTU estimate, that estimate:
 it is "actual knowledge of the minimum MTU along the path". Without one: "the
 IP layer SHOULD use EMTU_S <= 576 whenever the destination address is not on a
-connected network, and otherwise use the connected network's MTU". -/
+connected network, and otherwise use the connected network's MTU". Active
+RFC 1191 discovery instead begins at the first-hop MTU; the transport supplies
+receiver assurance before sending a datagram larger than 576 (section 3.1). -/
 def emtuS4 (cfg : Config) (s : Machine) (source destination : List UInt8) (tos : Nat) : Nat :=
   match s.knownMtu false source destination tos with
   | some v => v
-  | none => if connected4 cfg source destination then cfg.mtu4 else min 576 cfg.mtu4
+  | none => if cfg.discover4 || connected4 cfg source destination then cfg.mtu4
+      else min 576 cfg.mtu4
 
 /-- The largest IPv6 packet the host may send to a destination (RFC 8200 5).
 "It is strongly recommended that IPv6 nodes implement Path MTU Discovery
 [RFC8201] ... However, a minimal IPv6 implementation ... may simply restrict
 itself to sending packets no larger than 1280 octets". So with a Path MTU
 estimate the bound is the estimate (RFC 8201 5.4: "it should not send segments
-that would result in packets larger than the PMTU"); with none it is 1280,
-except on the link, where the path is the first hop and "the PMTU value for a
-path is assumed to be the (known) MTU of the first-hop link" (RFC 8201 5.2). -/
+that would result in packets larger than the PMTU"). Active discovery starts
+at the first-hop MTU for every destination (RFC 8201 3, 5.2), including
+destinations apparently on-link through a proxy. With discovery disabled the
+off-link limit is 1280 and the on-link limit is the link MTU (RFC 8200 5). -/
 def emtuS6 (cfg : Config) (s : Machine) (source destination : List UInt8) : Nat :=
   match s.knownMtu true source destination 0 with
   | some v => v
-  | none => if onLinkTo6 cfg destination then cfg.mtu6 else 1280
+  | none => if cfg.discover6 || onLinkTo6 cfg destination then cfg.mtu6 else 1280
 
 /-- RFC 1191 3: "a host MUST never reduce its estimate of the Path MTU below 68
 octets", and no path MTU exceeds the first-hop MTU. RFC 8201 4: "A node must not
@@ -1477,7 +1726,7 @@ def PathMtuValid (cfg : Config) (ipv6 : Bool) (mtu : Nat) : Prop :=
 def Machine.setPathMtu (s : Machine) (ipv6 : Bool) (source destination : List UInt8)
     (tos mtu : Nat) : Machine :=
   { s with pathMtu := s.pathMtu.filter (fun e => !e.on ipv6 source destination tos)
-      ++ [⟨ipv6, source, destination, routeTos ipv6 tos, mtu⟩] }
+      ++ [⟨ipv6, source, destination, routeTos ipv6 tos, mtu, none, none, none, none⟩] }
 
 /-- RFC 1122 3.3.3 and 3.4: MMS_R = EMTU_R - <IP header size> and
 MMS_S = EMTU_S - <IP header size>, for the {source, destination, TOS} triplet
@@ -1594,8 +1843,10 @@ next-hop gateway in the appropriate route cache entry". RFC 4861 8.3: "A host
 receiving a valid redirect SHOULD update its Destination Cache accordingly". -/
 def Machine.redirect (s : Machine) (ipv6 : Bool) (sender destination : List UInt8)
     (tos : Option Nat) (gateway : List UInt8) : Machine :=
-  { s with routes := s.routes.map (fun r =>
-      if r.redirected ipv6 sender destination tos then { r with gateway := gateway } else r) }
+  { s with
+    routes := s.routes.map (fun r =>
+      if r.redirected ipv6 sender destination tos then { r with gateway := gateway } else r),
+    failed := s.failed.filter (· != (ipv6, sender)) }
 
 /-- The gateway is judged failed (RFC 1122 3.3.1.4). -/
 def Machine.markFailed (s : Machine) (ipv6 : Bool) (g : List UInt8) : Machine :=
@@ -1646,15 +1897,20 @@ datagram is at most EMTU_S for its destination (`emtuS4`). A next hop must
 exist (`Routable`). -/
 def Sendable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
-  (cfg.local4 req.source || thisNetwork4 req.source) = true ∧
+  (cfg.local4 req.source || (req.initializing && thisNetwork4 req.source)) = true ∧
   validSource4 cfg req.source = true ∧
+  (req.protocol = 1 → icmpError4 (octet req.payload 0) = false) ∧
   thisNetwork4 req.destination = false ∧ loopback4 req.destination = false ∧
   (∀ v, req.hopLimit = some v → 0 < v ∧ v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options.length ≤ 40 ∧ optionFault 40 req.options 20 = none ∧
   ((optionList 40 req.options).filter sourceRoute).length ≤ 1 ∧
+  ((optionList 40 req.options).any (fun o => octet o 0 == 137) = true →
+    connected4 cfg req.source req.destination = true) ∧
   (optionList 40 req.options).all (fun o => octet o 0 != 136) = true ∧
   20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤
     min (emtuS4 cfg s req.source req.destination req.tos) 65535 ∧
+  (cfg.discover4 = true →
+    20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤ req.receiverLimit.getD 576) ∧
   Routable cfg s false req.source req.destination req.tos
 
 /-- RFC 8200 3 and 5: a packet no larger than the path allows (`emtuS6`). The source is the
@@ -1665,8 +1921,10 @@ node" (RFC 4291 2.5.3), as source or destination. A next hop must exist
 (`Routable`). -/
 def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
-  (cfg.own6 req.source || unspecified6 req.source) = true ∧ multicast6 req.source = false ∧
+  (cfg.own6 req.source || (req.initializing && unspecified6 req.source &&
+    req.protocol == 58 && octet req.payload 0 == 135)) = true ∧ multicast6 req.source = false ∧
   loopback6 req.source = false ∧ loopback6 req.destination = false ∧
+  (req.protocol = 58 → 128 ≤ octet req.payload 0) ∧
   unspecified6 req.destination = false ∧
   (∀ v, req.hopLimit = some v → v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options = [] ∧ req.payload.length ≤ 65535 ∧
@@ -1722,6 +1980,455 @@ def Emits6 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   octet bytes 7 = req.hopLimit.getD s.hopLimit ∧ source6 bytes = req.source ∧
   destination6 bytes = req.destination ∧ bytes.drop 40 = req.payload
 
+/-! ## ICMP state transitions
+
+The ordinary IP receiver has already checked the enclosing packet and the
+ICMP checksum. It queues `Control` values, which are drained before the
+external input transition completes. Generated reports are drained in the same
+way. Neither queue can be consumed through the public receive interface.
+-/
+
+def replace (b : List UInt8) (position : Nat) (data : List UInt8) : List UInt8 :=
+  b.take position ++ data ++ b.drop (position + data.length)
+
+def routeAddresses (o : List UInt8) : List (List UInt8) :=
+  (List.range ((o.length - 3) / 4)).map (fun i => slice o (3 + 4 * i) (7 + 4 * i))
+
+/-- RFC 1122 3.2.1.8(c): remove a recorded initial source host before
+reversing. The first return gateway becomes the IP destination; the remaining
+gateways followed by the original source form the option with pointer four. -/
+def returnRoute4 (c : Control) : List UInt8 × List (List UInt8) :=
+  match (options4 c.header).find? sourceRoute with
+  | none => (c.source, [])
+  | some o =>
+      let recorded := routeAddresses o
+      let gateways := if recorded.head? = some c.source then recorded.drop 1 else recorded
+      match gateways.reverse with
+      | [] => (c.source, [[UInt8.ofNat (octet o 0), 3, 4]])
+      | first :: rest =>
+          let data := (rest ++ [c.source]).flatten
+          (first, [[UInt8.ofNat (octet o 0), UInt8.ofNat (3 + data.length), 4] ++ data])
+
+/-- RFC 791 3.1: update one Record Route or Timestamp option at the host.
+The monotonic clock is not UTC, so the permitted nonstandard timestamp has
+its high bit set. Pre-specified timestamp addresses are updated only on a
+match; full timestamp areas increment the overflow field. -/
+def reflectOption4 (now : Nat) (source o : List UInt8) : List UInt8 :=
+  let ptr := octet o 2
+  let len := octet o 1
+  if octet o 0 = 7 then
+    if ptr + 3 ≤ len then
+      replace (replace o (ptr - 1) source) 2 [UInt8.ofNat (ptr + 4)]
+    else o
+  else if octet o 0 = 68 then
+    let flag := octet o 3 % 16
+    let overflow := octet o 3 / 16
+    let stamp := lengthOctets (2 ^ 31 + now % 2 ^ 31)
+    if len < ptr then
+      if overflow < 15 then replace o 3 [UInt8.ofNat ((overflow + 1) * 16 + flag)] else o
+    else if flag = 0 ∧ ptr + 3 ≤ len then
+      replace (replace o (ptr - 1) stamp) 2 [UInt8.ofNat (ptr + 4)]
+    else if flag = 1 ∧ ptr + 7 ≤ len then
+      replace (replace o (ptr - 1) (source ++ stamp)) 2 [UInt8.ofNat (ptr + 8)]
+    else if flag = 3 ∧ ptr + 7 ≤ len ∧ slice o (ptr - 1) (ptr + 3) = source then
+      replace (replace o (ptr + 3) stamp) 2 [UInt8.ofNat (ptr + 8)]
+    else o
+  else o
+
+/-- RFC 1122 3.2.2.6: reflected Record Route and Timestamp options retain
+their entire allocated area. No source route is copied without reversal. -/
+def echoOptions4 (s : Machine) (c : Control) (source : List UInt8) : List UInt8 :=
+  ((returnRoute4 c).2 ++
+    ((options4 c.header).filter (fun o => octet o 0 == 7 || octet o 0 == 68)).map
+      (reflectOption4 s.now source)).flatten
+
+def errorQuote (c : Control) : List UInt8 := c.bytes.drop 8
+
+def quotedProtocol4 (q : List UInt8) : Option (Nat × Nat) :=
+  if 20 ≤ q.length ∧ octet q 0 / 16 = 4 ∧ 5 ≤ ihl q ∧ ihl q * 4 ≤ q.length then
+    some (protocol4 q, ihl q * 4)
+  else none
+
+def quotedProtocol6 (q : List UInt8) : Option (Nat × Nat) :=
+  if 40 ≤ q.length ∧ octet q 0 / 16 = 6 then quotedUpper q.length q (octet q 6) 40 else none
+
+/-- RFC 8201 4: validation uses immutable fields and quoted transport data.
+TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
+are deliberately not compared. A truncated quote can still validate and
+update IPv6 PMTU even when its upper-layer protocol cannot be recovered. -/
+def quoteMatches (ipv6 : Bool) (q : List UInt8) (sent : SentPacket) : Bool :=
+  sent.ipv6 == ipv6 &&
+  if ipv6 then
+    40 ≤ q.length && source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
+      payloadLength6 q == payloadLength6 sent.bytes && octet q 6 == octet sent.bytes 6 &&
+      (match quotedProtocol6 q, quotedProtocol6 sent.bytes with
+       | some (p, pos), some (original, start) =>
+           p == original && q.drop pos == (sent.bytes.drop start).take (q.length - pos)
+       | _, _ => true)
+  else
+    20 ≤ q.length && 5 ≤ ihl q && ihl q * 4 ≤ q.length &&
+      source4 q == source4 sent.bytes &&
+      (destination4 q == destination4 sent.bytes ||
+        ((options4 sent.bytes).filter sourceRoute).any (fun o =>
+          (routeAddresses o).contains (destination4 q))) &&
+      protocol4 q == protocol4 sent.bytes &&
+      (dontFragment sent.bytes || identification q == identification sent.bytes) &&
+      q.drop (ihl q * 4) == (payload4 sent.bytes).take (q.length - ihl q * 4)
+
+def Machine.pathEntry (s : Machine) (ipv6 : Bool) (src dst : List UInt8) (tos initial : Nat) : PathMtu :=
+  (s.pathMtu.find? (·.on ipv6 src dst tos)).getD
+    ⟨ipv6, src, dst, routeTos ipv6 tos, initial, none, none, none, none⟩
+
+def Machine.putPath (s : Machine) (e : PathMtu) : List PathMtu :=
+  s.pathMtu.filter (fun p => !p.on e.ipv6 e.source e.destination e.tos) ++ [e]
+
+/-- RFC 1191 3 and RFC 8201 4: no error increases an estimate. An old
+IPv4 router's zero MTU invokes the configured convergent search, with the
+RFC 1191 5 plateau strategy as default. A below-minimum IPv6 report is
+discarded, never clamped. -/
+def receivedPmtu (cfg : Config) (s : Machine) (c : Control) : List PathMtu :=
+  let q := errorQuote c
+  let sent := s.sent.find? (quoteMatches c.ipv6 q)
+  let active := if c.ipv6 then cfg.discover6 else cfg.discover4
+  let tooBig := if c.ipv6 then octet c.bytes 0 == 2
+    else octet c.bytes 0 == 3 && octet c.bytes 1 == 4
+  if active && tooBig && sent.isSome then
+    let src := if c.ipv6 then source6 q else source4 q
+    let dst := if c.ipv6 then destination6 q
+      else (sent.map (fun p => destination4 p.bytes)).getD (destination4 q)
+    let tos := if c.ipv6 then 0 else (sent.map (fun p => octet p.bytes 1)).getD (octet q 1)
+    let first := if c.ipv6 then cfg.mtu6 else cfg.mtu4
+    let e := s.pathEntry c.ipv6 src dst tos first
+    let reported := if c.ipv6 then field32 c.bytes 4 else field16 c.bytes 6
+    if c.ipv6 && reported < 1280 then s.pathMtu
+    else
+      let reduced := if reported = 0 then cfg.oldMtu e.mtu (totalLength q) (ihl q * 4)
+        else max (if c.ipv6 then 1280 else 68) (min e.mtu reported)
+      s.putPath { e with mtu := reduced, lastError := some s.now, probeMtu := none }
+  else s.pathMtu
+
+/-- An ICMP input can change only the fields below. In particular it cannot
+alter the clock or reassembly state while processing a quote. -/
+structure IcmpEffect where
+  output : List Output := []
+  outgoing : List IcmpOutgoing := []
+  paths : Option (List PathMtu) := none
+  routes : Option (List Route) := none
+  failed : Option (List (Bool × List UInt8)) := none
+  credit : Option Nat := none
+  discards : List Discard := []
+
+def IcmpEffect.apply (e : IcmpEffect) (s : Machine) : Machine :=
+  { s with
+    received := s.received ++ e.output,
+    icmpTransmitted := s.icmpTransmitted ++ e.outgoing,
+    pathMtu := e.paths.getD s.pathMtu, routes := e.routes.getD s.routes,
+    failed := e.failed.getD s.failed, errorCredit := e.credit.getD s.errorCredit,
+    discards := s.discards ++ e.discards }
+
+def reportReceived (cfg : Config) (s : Machine) (c : Control) : IcmpEffect :=
+  let q := errorQuote c
+  let parsed := if c.ipv6 then quotedProtocol6 q else quotedProtocol4 q
+  if c.ipv6 && cfg.discover6 && octet c.bytes 0 == 2 &&
+      (field32 c.bytes 4 < 1280 || !s.sent.any (quoteMatches true q)) then {}
+  else {
+    paths := some (receivedPmtu cfg s c)
+    output := match parsed with
+      | none => []
+      | some (p, position) =>
+          [.transportError ⟨c, p, q.take position, q.drop position,
+            if c.ipv6 then .v6 (icmp6Message c.bytes) else .v4 (icmp4Message c.bytes)⟩] }
+
+def EchoSource6 (cfg : Config) (c : Control) (source : List UInt8) : Prop :=
+  if multicast6 c.destination || cfg.anycast6 c.destination then
+    source.length = 16 ∧ cfg.own6 source = true ∧ multicast6 source = false ∧
+      cfg.anycast6 source = false ∧ unspecified6 source = false ∧ loopback6 source = false
+  else source = c.destination
+
+/-- RFC 792 and RFC 1122 3.2.2.6: identifier and sequence are preserved,
+code is zero, and IPv4 data is truncated only to the actual available MTU
+after retaining the complete reflected options. IPv6 data is always intact. -/
+def echoReply4 (cfg : Config) (s : Machine) (c : Control) (source : List UInt8)
+    (id sq : BitVec 16) (data : List UInt8) : IcmpOutgoing :=
+  let opts := echoOptions4 s c source
+  let dst := (returnRoute4 c).1
+  let room := min 65535 (emtuS4 cfg s source dst 0) - (20 + 4 * ((opts.length + 3) / 4) + 8)
+  ⟨source, dst, 0, s.ttl, opts, .v4 (.echoReply 0 id sq (data.take room)), false⟩
+
+def echoReply6 (s : Machine) (c : Control) (source : List UInt8)
+    (id sq : BitVec 16) (data : List UInt8) : IcmpOutgoing :=
+  ⟨source, c.source, 0, s.hopLimit, [], .v6 (.echoReply 0 id sq data), true⟩
+
+/-- Every accepted ICMP error is delivered independently of whether PMTU
+processing changes an estimate. Unknown IPv6 error types take this same path.
+Echo Replies go to the user interface; ND/MLD processing remains a separate
+protocol service receiving the complete control. Address masks use static
+configuration, the mandatory method of RFC 1122 3.2.2.9: this host does not
+originate Address Mask Requests or Replies and silently ignores received mask
+messages. Timestamp service is an RFC 1122 3.2.2.8 MAY and is not enabled here. -/
+inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect → Prop where
+  | echo4 (code id sq data source) (family : c.ipv6 = false)
+      (message : icmp4Message c.bytes = .echo code id sq data)
+      (specific : c.specDest = some source) (replyable : singleHost4 cfg c.source = true) :
+      IcmpAction cfg s c { outgoing := [echoReply4 cfg s c source id sq data] }
+  | echo4Group (code id sq data) (family : c.ipv6 = false)
+      (message : icmp4Message c.bytes = .echo code id sq data)
+      (group : (broadcastTo4 cfg c.destination || multicast4 c.destination) = true) :
+      IcmpAction cfg s c { discards := [⟨.broadcastEcho, c.header ++ c.bytes⟩] }
+  | echo6 (code id sq data source) (family : c.ipv6 = true)
+      (message : icmp6Message c.bytes = .echoRequest code id sq data)
+      (sourceValid : EchoSource6 cfg c source)
+      (replyable : unspecified6 c.source = false ∧ loopback6 c.source = false) :
+      IcmpAction cfg s c { outgoing := [echoReply6 s c source id sq data] }
+  | echo4NoDestination (code id sq data) (family : c.ipv6 = false)
+      (message : icmp4Message c.bytes = .echo code id sq data)
+      (invalid : singleHost4 cfg c.source = false) :
+      IcmpAction cfg s c { discards := [⟨.address, c.header ++ c.bytes⟩] }
+  | echo6NoDestination (code id sq data) (family : c.ipv6 = true)
+      (message : icmp6Message c.bytes = .echoRequest code id sq data)
+      (invalid : unspecified6 c.source = true ∨ loopback6 c.source = true) :
+      IcmpAction cfg s c { discards := [⟨.address, c.header ++ c.bytes⟩] }
+  | error4 (family : c.ipv6 = false)
+      (kind : octet c.bytes 0 = 3 ∨ octet c.bytes 0 = 11 ∨ octet c.bytes 0 = 12) :
+      IcmpAction cfg s c (reportReceived cfg s c)
+  | error6 (family : c.ipv6 = true) (kind : octet c.bytes 0 < 128) :
+      IcmpAction cfg s c (reportReceived cfg s c)
+  | redirect4 (code gateway q) (family : c.ipv6 = false)
+      (message : icmp4Message c.bytes = .redirect code gateway q)
+      (known : code.toNat ≤ 3) (complete : quotedProtocol4 q ≠ none)
+      (valid : RedirectValid cfg s false c.source (destination4 q)
+        (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)) :
+      IcmpAction cfg s c
+        { routes := some (s.redirect false c.source (destination4 q)
+            (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)).routes
+          failed := some (s.failed.filter (· != (false, c.source))) }
+  | redirect4Bad (code gateway q) (family : c.ipv6 = false)
+      (message : icmp4Message c.bytes = .redirect code gateway q)
+      (bad : 3 < code.toNat ∨ quotedProtocol4 q = none ∨
+        ¬ RedirectValid cfg s false c.source (destination4 q)
+          (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)) :
+      IcmpAction cfg s c { discards := [⟨.redirect, c.header ++ c.bytes⟩] }
+  | user4 (family : c.ipv6 = false) (kind : octet c.bytes 0 = 0 ∨ octet c.bytes 0 = 14) :
+      IcmpAction cfg s c { output := [.icmpUser c (.v4 (icmp4Message c.bytes))] }
+  | user6 (family : c.ipv6 = true) (kind : octet c.bytes 0 = 129) :
+      IcmpAction cfg s c { output := [.icmpUser c (.v6 (icmp6Message c.bytes))] }
+  | service4 (family : c.ipv6 = false) (kind : octet c.bytes 0 = 17 ∨ octet c.bytes 0 = 18) :
+      IcmpAction cfg s c {}
+  | service6 (family : c.ipv6 = true)
+      (kind : octet c.bytes 0 = 130 ∨ octet c.bytes 0 = 131 ∨
+        octet c.bytes 0 = 132 ∨ octet c.bytes 0 = 143) :
+      IcmpAction cfg s c { output := [.icmp c] }
+  | timestampDisabled (family : c.ipv6 = false) (kind : octet c.bytes 0 = 13) :
+      IcmpAction cfg s c {}
+
+def ErrorSource (cfg : Config) (r : Report) (source : List UInt8) : Prop :=
+  if r.ipv6 then
+    source.length = 16 ∧ cfg.own6 source = true ∧ multicast6 source = false ∧
+      cfg.anycast6 source = false ∧ unspecified6 source = false ∧ loopback6 source = false ∧
+      (cfg.own6 (destination6 r.invoking) = true ∧
+        cfg.anycast6 (destination6 r.invoking) = false → source = destination6 r.invoking)
+  else source.length = 4 ∧ cfg.local4 source = true ∧ singleHost4 cfg source = true
+
+/-- The only error reports admitted here are produced by an IP cause or by
+the transport Port Unreachable command below. IPv4 quotes the complete header
+and at least the first eight available data octets; every choice of additional
+available octets is permitted. IPv6 uses every octet fitting the minimum MTU.
+Unused fields are not semantic fields and are zeroed by the protocol encoder. -/
+def errorMessage (r : Report) (quote : List UInt8) : IcmpMessage :=
+  if r.ipv6 then
+    .v6 (match r.kind with
+      | 1 => .destinationUnreachable (BitVec.ofNat 8 r.code) quote
+      | 2 => .packetTooBig (BitVec.ofNat 32 r.pointer) quote
+      | 3 => .timeExceeded (BitVec.ofNat 8 r.code) quote
+      | _ => .parameterProblem (BitVec.ofNat 8 r.code) (BitVec.ofNat 32 r.pointer) quote)
+  else
+    .v4 (match r.kind with
+      | 3 => .destinationUnreachable (BitVec.ofNat 8 r.code)
+          (if r.code = 4 then some (BitVec.ofNat 16 r.pointer) else none) quote
+      | 11 => .timeExceeded (BitVec.ofNat 8 r.code) quote
+      | _ => .parameterProblem (BitVec.ofNat 8 r.code) (BitVec.ofNat 8 r.pointer) quote)
+
+inductive ErrorAction (cfg : Config) (s : Machine) (r : Report) : IcmpEffect → Prop where
+  | send (source quote) (sourceValid : ErrorSource cfg r source)
+      (enabled : r.ipv6 = true ∧ r.kind = 1 → cfg.unreachable6 = true)
+      (credit : r.ipv6 = true → 1000 ≤ s.errorCredit)
+      (quoted : if r.ipv6 then quote = r.invoking.take 1232 else
+        quote <+: r.invoking ∧ min r.invoking.length (ihl r.invoking * 4 + 8) ≤ quote.length)
+      (bounded : if r.ipv6 then True else 20 + 8 + quote.length ≤ 65535) :
+      ErrorAction cfg s r
+        { outgoing := [⟨source, if r.ipv6 then source6 r.invoking else source4 r.invoking,
+            0, if r.ipv6 then s.hopLimit else s.ttl, [], errorMessage r quote, !r.ipv6⟩]
+          credit := if r.ipv6 then some (s.errorCredit - 1000) else none }
+  | limited (family : r.ipv6 = true) (credit : s.errorCredit < 1000) :
+      ErrorAction cfg s r {}
+  | disabled (family : r.ipv6 = true) (kind : r.kind = 1) (disabled : cfg.unreachable6 = false) :
+      ErrorAction cfg s r {}
+  | noSource (absent : ∀ source, ¬ ErrorSource cfg r source) :
+      ErrorAction cfg s r {}
+
+inductive IcmpDrain (cfg : Config) : Machine → Machine → Prop where
+  | done (s) (controls : s.controls = []) (errors : s.errors = []) : IcmpDrain cfg s s
+  | control (s after c rest effect) (head : s.controls = c :: rest)
+      (action : IcmpAction cfg s c effect)
+      (drain : IcmpDrain cfg (effect.apply { s with controls := rest }) after) :
+      IcmpDrain cfg s after
+  | error (s after r rest effect) (head : s.errors = r :: rest)
+      (action : ErrorAction cfg s r effect)
+      (drain : IcmpDrain cfg (effect.apply { s with errors := rest }) after) :
+      IcmpDrain cfg s after
+
+/-! ## Protocol encoder adapter
+
+`IcmpEncoded` is the semantic adapter contract at the retained octet boundary,
+not a serializer. It uses the protocol message interpretations above, preserves
+the complete semantic body, and fixes the checksum and sender-only reserved
+fields as the protocol encoder contracts do. `emitIcmp` below consumes exactly
+the head message and chooses a next hop through the ordinary route relation.
+The driver must service this queue; it cannot turn successful origination into
+a dropped report. A missing route produces an explicit delivery failure.
+-/
+
+def IcmpOutgoing.ipv6 (o : IcmpOutgoing) : Bool :=
+  match o.message with | .v4 _ => false | .v6 _ => true
+
+def IcmpOutgoing.error6 (o : IcmpOutgoing) : Bool :=
+  match o.message with
+  | .v6 (.destinationUnreachable ..) | .v6 (.packetTooBig ..) | .v6 (.timeExceeded ..)
+  | .v6 (.parameterProblem ..) | .v6 (.otherError ..) => true
+  | _ => false
+
+/-- RFC 791 3.1: the first hop of a Strict Source Route is directly
+reachable. Ordinary default routing cannot silently turn it into a loose
+route. The recorded return route is subject to the same rule. -/
+def IcmpRoute (cfg : Config) (s : Machine) (o : IcmpOutgoing)
+    (hop : List UInt8) (routes : List Route) : Prop :=
+  NextHop cfg s o.ipv6 o.source o.destination o.tos hop routes ∧
+  (o.ipv6 = false ∧ (optionList 40 o.options).any (fun p => octet p 0 == 137) = true →
+    connected4 cfg o.source o.destination = true)
+
+def IcmpOutgoing.request (o : IcmpOutgoing) (payload : List UInt8) : Send :=
+  { ipv6 := o.ipv6, source := o.source, destination := o.destination
+    protocol := if o.ipv6 then 58 else 1
+    tos := o.tos, hopLimit := some o.hopLimit, dontFragment := false
+    options := o.options, payload := payload, receiverLimit := some 65535 }
+
+def IcmpEncoded (o : IcmpOutgoing) (payload : List UInt8) : Prop :=
+  8 ≤ payload.length ∧
+  (match o.message with
+   | .v4 message => icmp4Message payload = message
+   | .v6 message => icmp6Message payload = message) ∧
+  let c : Control := ⟨o.ipv6, o.source, o.destination, o.hopLimit, false, [], none, payload⟩
+  let zero : Control := { c with bytes := replace payload 2 [0, 0] }
+  let sum := words zero.checksumBytes
+  field16 payload 2 = 65535 - (if sum = 0 then 0 else (sum - 1) % 65535 + 1) ∧
+  (if o.ipv6 then
+    (octet payload 0 = 2 → octet payload 1 = 0) ∧
+    (octet payload 0 = 1 ∨ octet payload 0 = 3 → field32 payload 4 = 0)
+   else
+    (octet payload 0 = 3 →
+      if octet payload 1 = 4 then field16 payload 4 = 0 else field32 payload 4 = 0) ∧
+    (octet payload 0 = 11 → field32 payload 4 = 0) ∧
+    (octet payload 0 = 12 → slice payload 5 8 = [0, 0, 0]))
+
+/-- RFC 791 3.1 and 3.2 source fragmentation: one fresh Identification,
+Don't Fragment clear, eight-octet offsets, identical data, and only copied
+options in noninitial fragments. This permits all valid partitions and
+includes the case where a mandatory ICMP quote is larger than the path MTU. -/
+def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
+    (packets : List (List UInt8)) : Prop :=
+  id < 65536 ∧ packets ≠ [] ∧
+  (∀ e ∈ s.recent, e.1 = Key.v4 req.source req.destination req.protocol id → e.2 ≤ s.now) ∧
+  (∀ p ∈ packets,
+    WellFormed4 p ∧ p.length = totalLength p ∧
+    p.length ≤ emtuS4 cfg s req.source req.destination req.tos ∧
+    source4 p = req.source ∧ destination4 p = req.destination ∧
+    protocol4 p = req.protocol ∧ octet p 1 = req.tos ∧
+    ttl4 p = req.hopLimit.getD s.ttl ∧ identification p = id ∧
+    dontFragment p = false ∧ octet p 6 / 128 = 0 ∧
+    (let original := optionList 40 req.options
+     options4 p = if fragmentOffset p = 0 then original
+       else original.filter (fun o => octet o 0 / 128 == 1)) ∧
+    let f := piece4 p
+    f.finish ≤ req.payload.length ∧ (f.more = true ↔ f.finish < req.payload.length) ∧
+    (f.more = true → f.bytes.length % 8 = 0) ∧ 0 < f.bytes.length) ∧
+  packets.Pairwise (fun a b => (piece4 a).finish ≤ (piece4 b).start ∨
+    (piece4 b).finish ≤ (piece4 a).start) ∧
+  Reassembles (packets.map piece4) req.payload.length req.payload
+
+/-- The source fragmenter's semantic contract specialized to a packet without
+extension headers before its upper-layer message. The fragment bytes use the
+existing IP projections; offsets cover the complete original payload without
+overlap, all but the last have a multiple of eight octets, and the first holds
+the complete ICMP header. The same 32-bit identification cannot be reused for
+the same source and destination during the configured maximum lifetime
+(RFC 8200 4.5). This relation permits every legal choice of fragment sizes. -/
+def Fragments6 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
+    (packets : List (List UInt8)) : Prop :=
+  id < 2 ^ 32 ∧ packets ≠ [] ∧
+  (∀ e ∈ s.recent, e.1 = Key.v6 req.source req.destination id → e.2 ≤ s.now) ∧
+  (∀ p ∈ packets,
+    48 ≤ p.length ∧ p.length ≤ emtuS6 cfg s req.source req.destination ∧
+    octet p 0 / 16 = 6 ∧ octet p 0 % 16 * 16 + octet p 1 / 16 = req.tos ∧
+    source6 p = req.source ∧ destination6 p = req.destination ∧
+    octet p 6 = 44 ∧ octet p 7 = req.hopLimit.getD s.hopLimit ∧
+    payloadLength6 p = p.length - 40 ∧ fragNext p 40 = req.protocol ∧
+    octet p 41 = 0 ∧ field16 p 42 % 8 / 2 = 0 ∧ fragId p 40 = id ∧
+    let f := piece6 p p.length 40
+    f.finish ≤ req.payload.length ∧ (f.more = true ↔ f.finish < req.payload.length) ∧
+    (f.more = true → f.bytes.length % 8 = 0) ∧ 0 < f.bytes.length ∧
+    (f.start = 0 →
+      (if req.protocol = 6 then max (cfg.upperHeader 6) (4 * (octet req.payload 12 / 16))
+       else cfg.upperHeader req.protocol) ≤ f.bytes.length)) ∧
+  packets.Pairwise (fun a b =>
+    (piece6 a a.length 40).finish ≤ (piece6 b b.length 40).start ∨
+    (piece6 b b.length 40).finish ≤ (piece6 a a.length 40).start) ∧
+  Reassembles (packets.map (fun p => piece6 p p.length 40)) req.payload.length req.payload
+
+/-- PMTU probes are permitted choices. The mandatory lower bound is per
+destination for IPv4 and per path for IPv6. The additional configured interval
+keeps all attempts infrequent, including unsuccessful ones (RFC 1191 3;
+RFC 8201 4). A confirmed success, not an arbitrary setting command, raises the
+estimate. -/
+def ProbeAllowed (cfg : Config) (s : Machine) (ipv6 : Bool) (src dst : List UInt8)
+    (tos : Nat) : Prop :=
+  (if ipv6 then cfg.discover6 else cfg.discover4) = true ∧
+  ∀ e ∈ s.pathMtu,
+    (if ipv6 then e.on true src dst tos = true else e.ipv6 = false ∧ e.destination = dst) →
+    (∀ t, e.lastError = some t → t + 300000 ≤ s.now) ∧
+    (∀ t, e.lastProbe = some t → t + cfg.probeInterval ≤ s.now) ∧
+    (ipv6 = false → ∀ t, e.lastIncrease = some t → t + 60000 ≤ s.now)
+
+def probeEntry (cfg : Config) (s : Machine) (req : Send) (mtu : Nat) : PathMtu :=
+  let e := s.pathEntry req.ipv6 req.source req.destination req.tos
+    (if req.ipv6 then cfg.mtu6 else cfg.mtu4)
+  { e with lastProbe := some s.now, probeMtu := some mtu }
+
+def ProbeSendable (cfg : Config) (s : Machine) (req : Send) (mtu : Nat) : Prop :=
+  ProbeAllowed cfg s req.ipv6 req.source req.destination req.tos ∧
+  mtu ≤ (if req.ipv6 then cfg.mtu6 else cfg.mtu4) ∧
+  (s.pathEntry req.ipv6 req.source req.destination req.tos
+    (if req.ipv6 then cfg.mtu6 else cfg.mtu4)).mtu < mtu ∧
+  (if req.ipv6 then
+    Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos mtu) req ∧
+      mtu = 40 + req.payload.length
+   else
+    Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos mtu) req ∧
+      req.dontFragment = true ∧ mtu = 20 + 4 * ((req.options.length + 3) / 4) + req.payload.length)
+
+def ProbeSucceeded (cfg : Config) (s : Machine) (ipv6 : Bool) (src dst : List UInt8)
+    (tos mtu : Nat) : Prop :=
+  PathMtuValid cfg ipv6 mtu ∧
+  ∃ e ∈ s.pathMtu, e.on ipv6 src dst tos = true ∧ e.probeMtu = some mtu ∧
+    e.mtu < mtu ∧ ProbeAllowed cfg { s with pathMtu := s.pathMtu.map (fun p =>
+      if p.on ipv6 src dst tos then { p with lastProbe := none } else p) }
+      ipv6 src dst tos
+
+def Machine.probeSucceeded (s : Machine) (ipv6 : Bool) (src dst : List UInt8)
+    (tos mtu : Nat) : Machine :=
+  { s with pathMtu := s.pathMtu.map (fun e =>
+      if e.on ipv6 src dst tos then
+        { e with mtu := mtu, lastIncrease := some s.now, probeMtu := none } else e) }
+
 /-! ## The engine -/
 
 inductive Message where
@@ -1730,17 +2437,26 @@ inductive Message where
   | arp (packet : Arp)
   | tick (now : Nat)
   | send (request : Send)
+  | emitIcmp (payload : List UInt8) (packets : List (List UInt8))
+  | probe (request : Send) (mtu : Nat)
+  /-- The transport reports a port with no listener. The packet and link
+  metadata are the original receive event, never a newly manufactured quote. -/
+  | portUnreachable4 (packet : List UInt8) (linkBroadcast : Bool)
+  | portUnreachable6 (packet : List UInt8) (linkGroup : Bool)
+  /-- The transport consumed this delivery without an ICMP error. -/
+  | releaseDelivery (delivery : Delivery)
   | setTtl (value : Nat)
   | setHopLimit (value : Nat)
   /-- RFC 1122 3.4: GET_MAXSIZES(local, remote, TOS), for either family. -/
   | maxSizes (source destination : List UInt8) (tos : Nat) (ipv6 : Bool)
-  /-- A Path MTU estimate for a path, from the ICMP layer's Path MTU Discovery
-  (RFC 1191; RFC 8201). -/
-  | pathMtu (ipv6 : Bool) (source destination : List UInt8) (tos mtu : Nat)
+  /-- Confirmed delivery of a previously emitted PMTU probe. The transport
+  supplies positive delivery evidence; a Packet Too Big is never such evidence. -/
+  | probeSucceeded (ipv6 : Bool) (source destination : List UInt8) (tos mtu : Nat)
   /-- RFC 1122 3.4: GET_SRCADDR(remote, TOS). -/
   | sourceFor (remote : List UInt8) (tos : Nat) (ipv6 : Bool)
-  /-- A Redirect the ICMP layer has read and checked (RFC 1122 3.2.2.2; RFC 4861
-  8.1): from `sender`, about `destination`, naming `gateway`. -/
+  /-- A Redirect from a trusted protocol service, after that service's
+  message validity checks (RFC 1122 3.2.2.2; RFC 4861 8.1). IPv4 ICMP receipt
+  also processes Redirects directly through `IcmpAction.redirect4`. -/
   | redirect (ipv6 : Bool) (sender destination : List UInt8) (tos : Option Nat)
       (gateway : List UInt8)
   /-- RFC 1122 3.4: ADVISE_DELIVPROB(sense, local, remote, TOS), positive or
@@ -1750,32 +2466,138 @@ inductive Message where
   | takeTransmitted
 
 inductive Transition (cfg : Config) : Machine → Message → Machine → Prop where
-  | packet4 (s s' p b) (receive : Receive4 cfg s p b s') :
+  | packet4 (s middle s' p b) (receive : Receive4 cfg s p b middle)
+      (handled : IcmpDrain cfg middle s') :
       Transition cfg s (.packet4 p b) s'
   | malformed6 (s p lm) (bad : ¬ WellFormed6 p) :
       Transition cfg s (.packet6 p lm) (s.drop .header p)
   | misaddressed6 (s p lm) (ok : WellFormed6 p) (bad : ¬ Addressed6 cfg p) :
       Transition cfg s (.packet6 p lm) (s.drop .address p)
-  | packet6 (s s' p lm) (ok : WellFormed6 p) (addressed : Addressed6 cfg p)
-      (receive : Receive6 cfg s p (40 + payloadLength6 p) (octet p 6) 40 6 true lm false s') :
+  | packet6 (s middle s' p lm) (ok : WellFormed6 p) (addressed : Addressed6 cfg p)
+      (receive : Receive6 cfg s p (40 + payloadLength6 p) (octet p 6) 40 6 true lm false middle)
+      (handled : IcmpDrain cfg middle s') :
       Transition cfg s (.packet6 p lm) s'
   | arp (s p) (valid : ValidArp p) :
       Transition cfg s (.arp p) (s.emit (.arp p))
   | arpBad (s p) (bad : ¬ ValidArp p) :
       Transition cfg s (.arp p) (s.drop .arp [])
   /-- Time never runs backwards. -/
-  | tick (s now) (later : s.now ≤ now) :
-      Transition cfg s (.tick now) (s.tick cfg now)
+  | tick (s after now) (later : s.now ≤ now) (handled : IcmpDrain cfg (s.tick cfg now) after) :
+      Transition cfg s (.tick now) after
+  | portUnreachable4 (s after p b d) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
+      (context : d ∈ s.delivered ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
+      (handled : IcmpDrain cfg
+        ((s.forgetDelivery d).report d.reportable ⟨false, 3, 3, 0, d.invoking⟩) after) :
+      Transition cfg s (.portUnreachable4 p b) after
+  | portUnreachable6 (s after p lm d) (valid : WellFormed6 p ∧ Addressed6 cfg p)
+      (context : d ∈ s.delivered ∧ d.ipv6 = true ∧ d.invoking = p.take (40 + payloadLength6 p))
+      (handled : IcmpDrain cfg
+        ((s.forgetDelivery d).report d.reportable ⟨true, 1, 4, 0, d.invoking⟩) after) :
+      Transition cfg s (.portUnreachable6 p lm) after
+  | releaseDelivery (s d) (context : d ∈ s.delivered) :
+      Transition cfg s (.releaseDelivery d) (s.forgetDelivery d)
   | send4 (s req bytes hop routes) (ok : Sendable4 cfg s req) (emits : Emits4 s req bytes)
       (fresh : FreshId s req bytes)
       (route : NextHop cfg s false req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
         { s with transmitted := s.transmitted ++ [⟨hop, bytes⟩], recent := remember cfg s req bytes,
-                 routes := routes }
+                 routes := routes, sent := s.sent ++ [⟨false, bytes⟩] }
   | send6 (s req bytes hop routes) (ok : Sendable6 cfg s req) (emits : Emits6 s req bytes)
       (route : NextHop cfg s true req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
-        { s with transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes }
+        { s with
+          transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes,
+          sent := s.sent ++ [⟨true, bytes⟩] }
+  | emitIcmp4 (s o rest payload bytes hop routes)
+      (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+      (encoded : IcmpEncoded o payload) (emits : Emits4 s (o.request payload) bytes)
+      (fits : bytes.length ≤ emtuS4 cfg s o.source o.destination o.tos)
+      (fresh : FreshId s (o.request payload) bytes)
+      (route : IcmpRoute cfg s o hop routes) :
+      Transition cfg s (.emitIcmp payload [bytes])
+        { s with
+          transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
+          recent := remember cfg s (o.request payload) bytes, routes := routes
+          sent := s.sent ++ [⟨false, bytes⟩] }
+  | emitIcmp4Fragments (s o rest payload packets id hop routes)
+      (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+      (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
+      (fragments : Fragments4 cfg s (o.request payload) id packets)
+      (route : IcmpRoute cfg s o hop routes) :
+      Transition cfg s (.emitIcmp payload packets)
+        { s with
+          transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
+          icmpTransmitted := rest, routes := routes
+          recent := s.recent ++ [(Key.v4 o.source o.destination 1 id, s.now + cfg.mdl)]
+          sent := s.sent ++ packets.map (fun p => ⟨false, p⟩) }
+  | emitIcmp6 (s o rest payload bytes hop routes)
+      (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = true)
+      (encoded : IcmpEncoded o payload) (emits : Emits6 s (o.request payload) bytes)
+      (fits : bytes.length ≤ emtuS6 cfg s o.source o.destination)
+      (credit : o.error6 = true → 1000 ≤ s.errorSendCredit)
+      (route : IcmpRoute cfg s o hop routes) :
+      Transition cfg s (.emitIcmp payload [bytes])
+        { s with
+          transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
+          routes := routes, sent := s.sent ++ [⟨true, bytes⟩]
+          errorSendCredit := if o.error6 then s.errorSendCredit - 1000 else s.errorSendCredit }
+  | emitIcmp6Fragments (s o rest payload packets id hop routes)
+      (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = true)
+      (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
+      (large : emtuS6 cfg s o.source o.destination < 40 + payload.length)
+      (fragments : Fragments6 cfg s (o.request payload) id packets)
+      (route : IcmpRoute cfg s o hop routes) :
+      Transition cfg s (.emitIcmp payload packets)
+        { s with
+          transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
+          icmpTransmitted := rest, routes := routes
+          recent := s.recent ++ [(Key.v6 o.source o.destination id, s.now + max cfg.mdl 60000)]
+          sent := s.sent ++ packets.map (fun p => ⟨true, p⟩) }
+  | emitIcmpNoRoute (s o rest payload packets)
+      (head : s.icmpTransmitted = o :: rest)
+      (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
+      Transition cfg s (.emitIcmp payload packets)
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
+  | probe4 (s req mtu bytes hop routes) (family : req.ipv6 = false)
+      (allowed : ProbeSendable cfg s req mtu) (emits : Emits4 s req bytes)
+      (fresh : FreshId s req bytes)
+      (route : NextHop cfg s false req.source req.destination req.tos hop routes) :
+      Transition cfg s (.probe req mtu)
+        { s with
+          transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes
+          recent := remember cfg s req bytes, sent := s.sent ++ [⟨false, bytes⟩]
+          pathMtu := s.putPath (probeEntry cfg s req mtu) }
+  | probe6 (s req mtu bytes hop routes) (family : req.ipv6 = true)
+      (allowed : ProbeSendable cfg s req mtu) (emits : Emits6 s req bytes)
+      (route : NextHop cfg s true req.source req.destination req.tos hop routes) :
+      Transition cfg s (.probe req mtu)
+        { s with
+          transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes
+          sent := s.sent ++ [⟨true, bytes⟩], pathMtu := s.putPath (probeEntry cfg s req mtu) }
+  | probeRefused (s req mtu) (bad : ¬ ProbeSendable cfg s req mtu) :
+      Transition cfg s (.probe req mtu) (s.emit (.refused req))
+  | sendFragments4 (s req id packets hop routes) (family : req.ipv6 = false)
+      (enabled : req.dontFragment = false)
+      (valid : Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req)
+      (fragments : Fragments4 cfg s req id packets)
+      (route : NextHop cfg s false req.source req.destination req.tos hop routes) :
+      Transition cfg s (.send req)
+        { s with
+          transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
+          recent := s.recent ++ [(Key.v4 req.source req.destination req.protocol id, s.now + cfg.mdl)]
+          sent := s.sent ++ packets.map (fun p => ⟨false, p⟩) }
+  | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
+      (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
+      (nd : req.protocol = 58 → ¬ (133 ≤ octet req.payload 0 ∧ octet req.payload 0 ≤ 137))
+      (assured : 1500 < 40 + req.payload.length →
+        40 + req.payload.length ≤ req.receiverLimit.getD 1500)
+      (fragments : Fragments6 cfg s req id packets)
+      (route : NextHop cfg s true req.source req.destination req.tos hop routes) :
+      Transition cfg s (.send req)
+        { s with
+          transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
+          recent := s.recent ++ [(Key.v6 req.source req.destination id, s.now + max cfg.mdl 60000)]
+          sent := s.sent ++ packets.map (fun p => ⟨true, p⟩) }
   | refuse (s req) (bad : ¬ Sendable4 cfg s req ∧ ¬ Sendable6 cfg s req) :
       Transition cfg s (.send req) (s.emit (.refused req))
   /-- RFC 1122 3.2.1.7: the TTL "MUST be configurable" and never zero. -/
@@ -1791,14 +2613,10 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   layer to learn MMS_S ... for a given {source, destination, TOS} triplet". -/
   | maxSizes (s l r t v) :
       Transition cfg s (.maxSizes l r t v) (s.emit (maxSizes cfg s l r t v))
-  /-- The estimate replaces the path's earlier one. It may rise as well as
-  fall: after about ten minutes "the PMTU estimate should be set to the
-  first-hop data-link MTU" (RFC 1191 6.3), and RFC 8201 4 probes for
-  increases. That a Packet Too Big never raises it is the ICMP layer's rule. -/
-  | pathMtu (s v src d t m) (ok : PathMtuValid cfg v m) :
-      Transition cfg s (.pathMtu v src d t m) (s.setPathMtu v src d t m)
-  | pathMtuRefused (s v src d t m) (bad : ¬ PathMtuValid cfg v m) :
-      Transition cfg s (.pathMtu v src d t m) (s.emit (.refusedSetting m))
+  | probeSucceeded (s v src d t m) (ok : ProbeSucceeded cfg s v src d t m) :
+      Transition cfg s (.probeSucceeded v src d t m) (s.probeSucceeded v src d t m)
+  | probeSucceededRefused (s v src d t m) (bad : ¬ ProbeSucceeded cfg s v src d t m) :
+      Transition cfg s (.probeSucceeded v src d t m) (s.emit (.refusedSetting m))
   /-- RFC 1122 3.3.4.2 (3) and 3.4: GET_SRCADDR. -/
   | sourceFor (s r t v o) (ok : SourceChoice cfg v o) :
       Transition cfg s (.sourceFor r t v) (s.emit (.source o))
@@ -1834,14 +2652,16 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
 
 /-! ## Obligations for an implementation -/
 
-/-- Every step the implementation takes is a step of the spec, and it answers
-every input the spec can answer. The second half rules out an implementation
-that does nothing. -/
+/-- An implementation has a legal initial state, its reachable states are
+closed under its steps, each step follows this relation, and it answers every
+enabled input. The initial-state and closure requirements prevent an empty
+reachability predicate from making the contract vacuous. -/
 def RequiredRefinement {RustState : Type} (cfg : Config)
     (rustStep : RustState → Message → Option RustState)
     (interpret : RustState → Machine) (reachable : RustState → Prop) : Prop :=
+  cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
-    Transition cfg (interpret s) message (interpret after)) ∧
+    reachable after ∧ Transition cfg (interpret s) message (interpret after)) ∧
   (∀ s message, reachable s → (∃ next, Transition cfg (interpret s) message next) →
     rustStep s message ≠ none)
 
@@ -1887,6 +2707,15 @@ theorem keeps_trans {a b c : Machine} (hab : Keeps a b) (hbc : Keeps b c) : Keep
 theorem keeps_of_slots {s s' : Machine} (hn : s'.now = s.now) (hs : s'.slots = s.slots) :
     Keeps s s' :=
   ⟨hn, fun e he => Or.inl ⟨e, hs ▸ he, rfl, rfl⟩⟩
+
+/-- ICMP processing cannot restart a fragment timer (RFC 1122 3.3.2;
+RFC 8200 4.5). -/
+theorem icmpDrain_keeps {cfg : Config} {s s' : Machine}
+    (h : IcmpDrain cfg s s') : Keeps s s' := by
+  induction h with
+  | done => exact keeps_refl _
+  | control => rename_i ih; exact keeps_trans (keeps_of_slots rfl rfl) ih
+  | error => rename_i ih; exact keeps_trans (keeps_of_slots rfl rfl) ih
 
 @[simp] theorem emit_slots (s : Machine) (o : Output) : (s.emit o).slots = s.slots := rfl
 @[simp] theorem emit_now (s : Machine) (o : Output) : (s.emit o).now = s.now := rfl
@@ -1971,8 +2800,8 @@ theorem dispatch4_keeps {cfg h payload fr rp inv} {s s' : Machine}
   | upper => exact keeps_of_slots rfl rfl
   | unknown => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
 
-theorem dispatch6_keeps {cfg p limit protocol position fragmented} {s s' : Machine}
-    (d : Dispatch6 cfg p limit protocol position fragmented s s') : Keeps s s' := by
+theorem dispatch6_keeps {cfg p limit protocol position fragmented linkGroup} {s s' : Machine}
+    (d : Dispatch6 cfg p limit protocol position fragmented linkGroup s s') : Keeps s s' := by
   cases d <;> exact keeps_of_slots rfl rfl
 
 theorem receive4_keeps {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
@@ -1983,7 +2812,7 @@ theorem receive4_keeps {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Boo
   | badOption => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
   | sourceRouteFailed => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
   | whole =>
-      rcases ‹_ = _ ∨ _ = _› with h1 | h1
+      rcases ‹_ = _ ∨ (_ ∧ _ = _)› with h1 | ⟨_, h1⟩
       · subst h1; exact dispatch4_keeps (by assumption)
       · subst h1; exact keeps_trans (keeps_put_none _ _) (dispatch4_keeps (by assumption))
   | full => exact keeps_of_slots rfl rfl
@@ -2050,18 +2879,50 @@ theorem fresh_tick {cfg : Config} {s : Machine} {now : Nat} (fresh : Fresh cfg s
 theorem transition_now {cfg : Config} {s s' : Machine} {m : Message}
     (h : Transition cfg s m s') : s.now ≤ s'.now := by
   cases h with
-  | packet4 => rename_i r; exact Nat.le_of_eq (receive4_keeps r).1.symm
-  | packet6 => rename_i r; exact Nat.le_of_eq (receive6_keeps r).1.symm
-  | tick => rename_i later; exact later
+  | packet4 =>
+      rename_i r handled
+      exact Nat.le_of_eq (keeps_trans (receive4_keeps r) (icmpDrain_keeps handled)).1.symm
+  | packet6 =>
+      rename_i r handled
+      exact Nat.le_of_eq (keeps_trans (receive6_keeps r) (icmpDrain_keeps handled)).1.symm
+  | tick =>
+      rename_i later handled
+      simpa only [(icmpDrain_keeps handled).1, Machine.tick] using later
+  | portUnreachable4 =>
+      rename_i handled
+      simpa only [(icmpDrain_keeps handled).1, report_now, Machine.forgetDelivery] using Nat.le_refl s.now
+  | portUnreachable6 =>
+      rename_i handled
+      simpa only [(icmpDrain_keeps handled).1, report_now, Machine.forgetDelivery] using Nat.le_refl s.now
   | _ => exact Nat.le_refl _
 
 /-- Every step keeps every reassembly within its deadline. -/
 theorem transition_fresh {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {m : Message}
     (h : Transition cfg s m s') (fresh : Fresh cfg s) : Fresh cfg s' := by
   cases h with
-  | packet4 => rename_i r; exact fresh_of_keeps valid fresh (receive4_keeps r)
-  | packet6 => rename_i r; exact fresh_of_keeps valid fresh (receive6_keeps r)
-  | tick => rename_i later; exact fresh_tick fresh later
+  | packet4 =>
+      rename_i r handled
+      exact fresh_of_keeps valid fresh (keeps_trans (receive4_keeps r) (icmpDrain_keeps handled))
+  | packet6 =>
+      rename_i r handled
+      exact fresh_of_keeps valid fresh (keeps_trans (receive6_keeps r) (icmpDrain_keeps handled))
+  | tick =>
+      rename_i later handled
+      exact fresh_of_keeps valid (fresh_tick fresh later) (icmpDrain_keeps handled)
+  | portUnreachable4 =>
+      rename_i p b d validity context handled
+      have base : Keeps s ((s.forgetDelivery d).report d.reportable
+          ⟨false, 3, 3, 0, d.invoking⟩) :=
+        keeps_of_slots (by simp [Machine.forgetDelivery]) (by simp [Machine.forgetDelivery])
+      exact fresh_of_keeps valid fresh
+        (keeps_trans base (icmpDrain_keeps handled))
+  | portUnreachable6 =>
+      rename_i p lm d validity context handled
+      have base : Keeps s ((s.forgetDelivery d).report d.reportable
+          ⟨true, 1, 4, 0, d.invoking⟩) :=
+        keeps_of_slots (by simp [Machine.forgetDelivery]) (by simp [Machine.forgetDelivery])
+      exact fresh_of_keeps valid fresh
+        (keeps_trans base (icmpDrain_keeps handled))
   | _ => exact fresh_of_keeps valid fresh (keeps_of_slots rfl rfl)
 
 /-- RFC 1122 3.3.2 ("MUST be discarded") and RFC 8200 4.5 ("must be abandoned"):
