@@ -1,8 +1,65 @@
-import HostDefaults
+import DhcpProtoSpec
 
 namespace DhcpEngineSpec
 
 /-! # DHCP engine behavior
+
+## MUST and MUST NOT coverage
+
+Wire validation and serialization use imported `DhcpProtoSpec`; its table
+covers the cookie, option lengths, overload and ordered concatenation.
+The table here names the semantic and state obligations. Subnet-wide
+identifier uniqueness is an external population obligation, stated by
+`Dhcp.ClientIdentifiersMust`, rather than a local client check.
+
+| RFC section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 2131 §2, 2132 §9.14 | Unique client identifiers within each subnet | `Dhcp.ClientIdentifiersMust` |
+| 2131 §2, §3.1 step 6, §3.2 step 1, §4.2, §4.3.2 | Client retains the configured identifier across messages and release | `ClientConfig.clientId`, `clientMessage` |
+| 2131 §2 | Reserved wire flags are zero on client sends and ignored by server behavior | `Dhcp.ClientSendMust`, `Dhcp.ServerImplOk` in the protocol layer; `Message` omits reserved bits |
+| 2131 §3.1 step 3 | Selecting REQUEST uses offered server and address, original secs and destination | `chooseOffer`, `clientMessage`, `clientDestination` |
+| 2131 §3.1 step 5, §3.2 step 3, §4.4.1 | Conflict sends DECLINE and restarts | `ClientOperation.conflict`, `declineClient` |
+| 2131 §3.2 step 1 | Reboot REQUEST leaves ciaddr zero | `clientMessage` |
+| 2131 §3.2 step 3, §4.3.2 | Direct NAK broadcasts; relayed NAK goes to relay | `serverDestination`, `ReplyRoute` |
+| 2131 §3.4 | INFORM does not check existing leases | `ServerReceive.inform`, `InformReply`, `selectParameters` |
+| 2131 §3.5, §4.3.2, §4.4.1 | Subsequent permitted messages retain the configured request list | `ClientConfig.prl`, `clientMessage` |
+| 2131 §4.1 | Accept all own server identifiers | `selectedOther`, `mayAcknowledge`, `ServerReceive.decline`, `ServerReceive.release` |
+| 2131 §4.1 | Select a known-reachable own server identifier | `ServerConfig.Sound`, `serverIdentifiers`, `LeaseReply`, `InformReply` |
+| 2131 §4.1 | Unicast client requests target the server identifier | `clientDestination`, `beginRenewal` |
+| 2131 §4.1 | Randomized exponential retransmission backoff | `BackoffSound`, `scheduleRetry`, `ClientTimer.retry` |
+| 2131 §4.1 | Choose transaction identifiers to minimize collisions | `Entropy`, `ClientConfig.Sound`, `newTransaction` |
+| 2131 §4.2 | Prefer opaque client identifier, otherwise hardware address | `clientKey` |
+| 2131 §4.3.1 Table 3 | Replies exclude requested address, request list and maximum message size | `replyBase`, `LeaseReply`, `InformReply`, `nakMessage` |
+| 2131 §4.3.1 Table 3 | OFFER and request ACK include lease time and server identifier | `LeaseReply` |
+| 2131 §4.3.1 Table 3 | NAK includes server identifier and excludes lease time and other parameters | `nakMessage`; overload exclusion is `Dhcp.serverOptionRule` at serialization |
+| 2131 §4.3.1 | Select parameters in the stated priority order | `firstParameters`, `selectParameters` |
+| 2131 §4.3.1 | Return selected address and lease expiration | `offerAddresses`, `offerDuration`, `AckDuration`, `LeaseReply` |
+| 2131 §4.3.1 | Requested parameters use explicit defaults, else recognized Host Requirements defaults, else are omitted | `ServerConfig.hostDefaults`, `selectParameters` |
+| 2131 §4.3.1 | Supply as many requested parameters as fit and omit unavailable ones | `Packed`, `Subselection`, `Fits` |
+| 2131 §4.3.1 | Requested parameters occur once as semantic values | `firstParameters`, `Packed`; wire portions use `Dhcp.collect` |
+| 2131 §4.3.1 | Return existing-binding, client, class and subnet parameters under ordered selection | `selectParameters`, `Packed` |
+| 2131 §4.3.1 | Vendor class selection uses exact matching | `lookupParameters`, `selectParameters` |
+| 2131 §4.3.2, Table 4 | SELECTING: zero ciaddr, offered requested address, selected server identifier | `clientMessage`, `requestKind` |
+| 2131 §4.3.2, Table 4, §4.4.2 | INIT-REBOOT: zero ciaddr, remembered requested address, no server identifier | `clientMessage`, `requestKind` |
+| 2131 §4.3.2 | Unknown INIT-REBOOT client on correct subnet receives silence | `mayAcknowledge`, `shouldNak`, `ServerReceive.requestSilent` |
+| 2131 §4.3.2 | Relayed INIT-REBOOT NAK sets broadcast flag | `nakMessage` |
+| 2131 §4.3.2, Table 4, §4.4.5 | RENEWING and REBINDING use current ciaddr, no requested address or server identifier | `clientMessage`, `requestKind` |
+| 2131 §4.3.2 | REBINDING REQUEST broadcasts to the limited address | `clientDestination`, `beginRenewal` |
+| 2131 §4.3.3 | DECLINE marks the address unavailable | `ServerReceive.decline`, `quarantine` |
+| 2131 §4.3.5 | INFORM ACK excludes lease expiration | `InformReply` |
+| 2131 §4.4.1, Table 5 | Client supplies hardware address for reply delivery | `clientMessage` |
+| 2131 Table 5 | INFORM excludes requested address and lease time | `clientMessage` |
+| 2131 Table 5 | DECLINE includes requested address; RELEASE excludes it; both identify server | `clientMessage` |
+| 2131 Table 5 | DISCOVER and INFORM exclude server identifier | `clientMessage` |
+| 2131 Table 5 | DECLINE and RELEASE exclude lease time, vendor class, request list, maximum size, site-specific and other parameters | `clientMessage` |
+| 2131 §4.4.3 | INFORM targets server UDP port | `clientDestination` |
+| 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `before`, `leaseFrom`, `serverTimers` |
+| 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient` |
+| 2132 §3.3 | Subnet mask precedes router | `optionOrder` in `Packed`; byte obligation is `Dhcp.ServerBytesMust` |
+| 2132 §8.4, §9.13 | Ignore unrecognized vendor data and class information | `selectParameters`, `configured`, `vendorNotices` |
+| 2132 §9.8 | Try requested option order | `optionOrder`, `Packed` |
+| 6842 §3 | Echo supplied identifier unchanged in every reply; omit when absent | `replyBase`, `LeaseReply`, `InformReply`, `nakMessage` |
+| 6842 §3 | Compare reply identifier to configured value and silently discard mismatch | `replyMatches`, `actionable`, `ClientInputStep.discard` |
 
 RFC 2131 sections 2 through 4, RFC 2132 sections 2 through 9, and the
 client-identifier correction in RFC 6842 section 3.
@@ -1663,5 +1720,164 @@ def ServerCorrect (c : ServerConfig) (now : Nat) (committed : List Binding)
     ServerRun c entropy now committed unavailable actions observations s →
     (∃ o t, ServerTransition c entropy s a o t) →
     ServerTransition c entropy s a (step entropy s a).1 (step entropy s a).2
+
+/-! ## RFC examples and rejected executions
+
+The retry values instantiate RFC 2131 section 4.1's Ethernet example in
+milliseconds. The conflict execution instantiates sections 3.1 and 4.3.3:
+an address reported in use is quarantined, its mark is persisted, and the
+notice follows durable completion. The rejected execution tries to emit
+that notice without receiving any conflict or completing any write.
+-/
+
+namespace Examples
+
+example : ([0, 1, 2, 3, 4, 5] : List Nat).map
+    (fun k => recommendedBackoff k ⟨1000, by decide⟩) =
+    [4000, 8000, 16000, 32000, 64000, 64000] := by decide
+example : recommendedBackoff 0 ⟨0, by decide⟩ = 3000 ∧
+    recommendedBackoff 0 ⟨2000, by decide⟩ = 5000 := by decide
+example : recommendedBackoff 1 ⟨0, by decide⟩ = 7000 ∧
+    recommendedBackoff 1 ⟨2000, by decide⟩ = 9000 := by decide
+
+private def server : ServerConfig := {
+  addresses := [0xc0000201]
+  pools := [{
+    network := 0xc0000200
+    mask := 0xffffff00
+    addresses := [0xc000020a]
+    defaultLease := .seconds 3600
+    maximumLease := .seconds 7200 }]
+  interfacePools := [(0xc0000201, 0)]
+  relayPools := []
+  reachableIdentifiers := [(0, [0xc0000201])]
+  registeredClients := none
+  addressOverrides := []
+  probesDisabled := []
+  renewalAuthority := [0]
+  offerMilliseconds := 60000
+  explicitDefaults := []
+  recognizesHostParameter := fun _ => true
+  clientParameters := []
+  classParameters := []
+  subnetParameters := [] }
+
+private def entropy : Entropy := {
+  word := fun _ => 0x12345678
+  bounded := fun _ n => ⟨0, Nat.zero_lt_succ n⟩ }
+
+private def decline : Received := {
+  message := {
+    msgType := .decline
+    htype := 1
+    hwAddr := [2, 0, 0, 0, 0, 1]
+    xid := 0x12345678
+    serverId := some 0xc0000201
+    requestedIp := some 0xc000020a }
+  interfaceAddress := 0xc0000201 }
+
+private theorem serverSound : server.Sound := by
+  simp [ServerConfig.Sound, server, Duration.le, onSubnet]
+
+private def conflictActions : List ServerAction :=
+  [.receive decline, .drain, .stored, .drain]
+
+private def conflictObservations : List ServerObservation :=
+  [.consumed, .output (some (.persist [] [0xc000020a])),
+   .consumed, .output (some (.conflict 0xc000020a))]
+
+private def quarantined : ServerState := quarantine {} 0xc000020a
+
+private def waiting : ServerState := { quarantined with outputs := [], storage := .waiting }
+
+private def completed : ServerState :=
+  { waiting with
+    outputs := waiting.outputs ++ waiting.afterStored
+    storage := .ready
+    afterStored := [] }
+
+-- A complete nonempty run includes the packet, storage handshake and FIFO drain.
+example : ServerRun server entropy 0 [] [] conflictActions conflictObservations
+    { completed with outputs := [] } := by
+  have initial : ServerRun server entropy 0 [] [] [] [] {} :=
+    .nil serverSound (by simp [DatabaseSound])
+  have received : ServerTransition server entropy {} (.receive decline) .consumed quarantined := by
+    apply ServerTransition.receive
+    · exact ServerReceive.decline {} decline 0xc000020a 0xc0000201 rfl rfl (by decide) rfl
+    · rfl
+  have drained : ServerTransition server entropy quarantined .drain
+      (.output (some (.persist [] [0xc000020a]))) waiting :=
+    .drainStore quarantined [] [0xc000020a] [] rfl rfl
+  have stored : ServerTransition server entropy waiting .stored .consumed completed :=
+    .stored waiting rfl
+  have notice : ServerTransition server entropy completed .drain
+      (.output (some (.conflict 0xc000020a))) { completed with outputs := [] } :=
+    .drain completed (.conflict 0xc000020a) [] rfl (by intro bs unavailable h; cases h)
+  exact .append (.append (.append (.append initial received) drained) stored) notice
+
+private def prematureActions : List ServerAction := [.drain]
+private def prematureObservations : List ServerObservation :=
+  [.output (some (.conflict 0xc000020a))]
+
+private theorem emptyRun {actions observations state}
+    (run : ServerRun server entropy 0 [] [] actions observations state) :
+    actions = [] → observations = [] ∧ state = {} := by
+  cases run with
+  | nil => intro; exact ⟨rfl, rfl⟩
+  | append => simp
+
+example : ¬ ServerRun server entropy 0 [] [] prematureActions prematureObservations {} := by
+  intro run
+  generalize ha : prematureActions = actions at run
+  generalize ho : prematureObservations = observations at run
+  cases run with
+  | nil => simp [prematureActions] at ha
+  | append before transition =>
+    have shape := List.append_eq_singleton_iff.mp ha.symm
+    rcases shape with ⟨left, right⟩ | ⟨_, right⟩
+    · obtain ⟨empty, initial⟩ := emptyRun before left
+      simp only [List.singleton_inj] at right
+      subst_vars
+      cases transition <;> simp_all [prematureObservations]
+    · cases right
+
+-- RFC 2131 section 4.3.2: relayed reboot NAK must set the broadcast bit.
+example : (nakMessage server
+    { decline.message with
+      msgType := .request
+      serverId := none
+      giaddr := 0xc00002fe
+      broadcast := false } 0xc0000201).broadcast = true := by decide
+
+-- RFC 6842 section 3: NAK echoes a supplied identifier, including with no hardware address.
+example : (nakMessage server
+    { decline.message with msgType := .request, hwAddr := [], clientId := some [0, 102, 111, 111] }
+    0xc0000201).clientId = some [0, 102, 111, 111] := by decide
+example : (nakMessage server decline.message 0xc0000201).clientId = none := by decide
+
+-- RFC 6842 section 3: a mismatching identifier is silently discarded even
+-- when the transaction identifier matches and no hardware address is available.
+example (c : ClientConfig) :
+    ClientInputStep { c with clientId := some [0, 1] } entropy
+      { phase := .selecting, xid := 0x12345678 }
+      { decline.message with msgType := .offer, hwAddr := [], clientId := some [0, 2] }
+      { phase := .selecting, xid := 0x12345678 } := by
+  apply ClientInputStep.discard
+  rfl
+
+-- RFC 2131 section 4.1: random initial identifier followed by sequential identifiers.
+example (c : ClientConfig) :
+    (newTransaction { c with transactionIdentifiers := .sequential } entropy {}).xid =
+      0x12345678 := by rfl
+example (c : ClientConfig) :
+    (newTransaction { c with transactionIdentifiers := .sequential } entropy
+      { lastXid := some 0x12345678 }).xid = 0x12345679 := by rfl
+
+-- RFC 2131 section 4.4.5: lease ordering cannot collapse or run backwards.
+example : before (some 4000) (some 7000) = true := by decide
+example : before (some 7000) (some 7000) = false := by decide
+example : before (some 8000) (some 7000) = false := by decide
+
+end Examples
 
 end DhcpEngineSpec
