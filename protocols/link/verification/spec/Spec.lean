@@ -103,15 +103,19 @@ byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
   state, such as copying an MTU value into LinkMTU): these relate messages to a
   node's state over time, which is the job of the ND engine's spec. This
   file states every rule decidable on one message, its IP fields, and the
-  facts the checks name (the node's role, the interface's assigned
-  addresses and those under Duplicate Address Detection, the host's first
-  hop for a destination, the solicitation being answered, the packet that
+  facts the checks name (the node's role, the interface's valid and
+  tentative addresses and those under Duplicate Address Detection, the
+  host's first hop for a destination, the solicitation being answered, the
+  Router Solicitation a Router Advertisement answers, the packet that
   triggered a Redirect, the better first hop it names and the target's
   link-layer address, the addresses a node proxies for, and a manually
   configured MTU). That includes section 6.3.4's rule that a host ignores
   an on-link Prefix Information option for the link-local prefix, and the
   range an MTU option's value must be in to be used (section 6.3.4 and RFC
-  2464 section 2).
+  2464 section 2). Section 6.2.6's random delay and rate limit for Router
+  Advertisements and section 7.2.4's anycast delay are timer rules and
+  belong there too; the destinations 6.2.6 allows for a solicited Router
+  Advertisement are stated here.
 * Options defined in other RFCs (RDNSS, route information, nonce, SEND
   options): not in RFC 4861. They decode as unrecognized options and are
   ignored, as section 9 requires.
@@ -942,6 +946,12 @@ inductive Error where
   stated for hosts only ("A host MUST silently discard ..."), so a router
   acts on no Redirect and applies none of them. -/
   | routerReceivedRedirect
+  /-- NS whose Target Address is none of: a valid unicast or anycast address
+  assigned to the receiving interface, an address the node proxies for, or
+  a tentative address under Duplicate Address Detection (7.2.3: "A valid
+  Neighbor Solicitation that does not meet any of the following
+  requirements MUST be silently discarded"). -/
+  | nsTargetNotOurs
 deriving DecidableEq, Repr
 
 /-- The node's role (6.1.1 treats hosts and routers differently). -/
@@ -951,11 +961,23 @@ inductive Role where
 deriving DecidableEq, Repr
 
 /-- The receiving node's view needed by the checks: its role, for a
-host its current first-hop router for each destination (8.1), and the
-interface's MTU limit (RFC 2464 section 2). -/
+host its current first-hop router for each destination (8.1), the
+interface's addresses that 7.2.3 names, and the interface's MTU limit (RFC
+2464 section 2). -/
 structure Receiver where
   role : Role
   firstHop : Ip6 → Option Ip6
+  /-- The "valid" unicast and anycast addresses assigned to the receiving
+  interface (7.2.3, [ADDRCONF] RFC 4862 section 2). -/
+  valid : Ip6 → Bool
+  /-- The unicast and anycast addresses for which the node is offering proxy
+  service (7.2.3, 7.2.8). -/
+  proxied : Ip6 → Bool
+  /-- The "tentative" addresses of the receiving interface on which
+  Duplicate Address Detection is being performed (7.2.3). A Neighbor
+  Solicitation for one of them "should be processed as described in
+  [ADDRCONF]", which the ND engine's spec states. -/
+  tentative : Ip6 → Bool
   /-- The manually configured MTU of the receiving Ethernet interface, if
   one is set (RFC 2464 section 2: an MTU option "larger than a manually
   configured value ... must be otherwise ignored"). -/
@@ -1023,6 +1045,10 @@ def broken (rx : Receiver) (k : Kind) (ip : IpFields) (icmp : Bytes) : List Erro
   ++ (if icmp.length < k.fixedLen then [] else
       match bodyOf k icmp with
       | .redirect _ dest => brokenIf (rx.firstHop dest != some ip.src) .notFirstHop
+      -- 7.2.3 applies to every node, host or router.
+      | .ns target =>
+        brokenIf (!(rx.valid target || rx.proxied target || rx.tentative target))
+          .nsTargetNotOurs
       | _ => [])
 
 /-- The decoded message, read from bytes that pass the length and option
@@ -1179,8 +1205,10 @@ deriving DecidableEq, Repr
 
 /-- Why a message is sent; some rules depend on it. -/
 inductive Cause where
-  /-- RS, RA and NS, and unsolicited NA. -/
+  /-- RS, unsolicited RA, NS, and unsolicited NA. -/
   | none
+  /-- An RA answering a Router Solicitation with this IP source (6.2.6). -/
+  | answersRs (rsSrc : Ip6)
   /-- An NA answering a Neighbor Solicitation with these IP source,
   IP destination and Target Address. -/
   | answers (nsSrc nsDst nsTarget : Ip6)
@@ -1288,6 +1316,21 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       ∧ (lifetime = 0 ∨ (s.maxRtrAdvInterval ≤ lifetime ∧ lifetime ≤ 9000))
       -- AdvReachableTime "MUST be no greater than 3,600,000" (6.2.1).
       ∧ (∀ r, reachable = some r → r ≤ 3600000)
+      -- Destination (4.2: "Typically the Source Address of an invoking
+      -- Router Solicitation or the all-nodes multicast address").
+      ∧ match cause with
+        -- An answer to a solicitation: "A router MAY choose to unicast the
+        -- response directly to the soliciting host's address (if the
+        -- solicitation's source address is not the unspecified address),
+        -- but the usual case is to multicast the response to the all-nodes
+        -- group" (6.2.6).
+        | .answersRs rsSrc => ip.dst = allNodes ∨ (isUnspecified rsSrc = false ∧ ip.dst = rsSrc)
+        -- Unsolicited advertisements are multicast advertisements (6.2.4:
+        -- "Whenever a multicast advertisement is sent from an interface,
+        -- the timer is reset"; 6.2.5: "final multicast Router
+        -- Advertisements"), sent to all-nodes (4.2).
+        | .none => ip.dst = allNodes
+        | _ => False
     | .ns target =>
       -- Source: an assigned address, or "(if Duplicate Address Detection is
       -- in progress [ADDRCONF]) the unspecified address" (4.3). A DAD
@@ -1327,13 +1370,22 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
           -- node MUST set the Solicited flag to one" (7.2.4).
           ∧ solicited = !isUnspecified nsSrc
           ∧ target = nsTarget
+          -- "A node sends a Neighbor Advertisement in response to a valid
+          -- Neighbor Solicitation targeting one of the node's assigned
+          -- addresses" (7.2.4), or an address it proxies for (7.2.8). By
+          -- 7.2.3 the target is a valid address of the interface, unicast
+          -- or anycast, or a proxied one; a solicitation for a tentative
+          -- address goes to Duplicate Address Detection ([ADDRCONF]) and is
+          -- not answered with an NA.
+          ∧ (s.assigned nsTarget ∨ s.proxied nsTarget)
+          ∧ ¬ s.dadInProgress nsTarget
           -- TLLA "MUST be included on link layers that have addresses when
           -- responding to multicast solicitations" (4.4).
           ∧ (isMulticast nsDst → has optTargetLinkAddr)
           -- "All solicited proxy Neighbor Advertisement messages MUST have
           -- the Override flag set to zero" (7.2.8).
           ∧ (s.proxied target → override = false)
-        | _ =>
+        | .none =>
           -- Unsolicited: S "MUST be set to zero" (7.2.6). "The Target
           -- Address field in the unsolicited advertisement is set to an IP
           -- address of the interface, and the Target Link-Layer Address
@@ -1344,6 +1396,7 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
           solicited = false
           ∧ (s.assigned target ∨ s.proxied target)
           ∧ has optTargetLinkAddr
+        | _ => False
     | .redirect target dest =>
       -- "A host MUST NOT send Redirect messages" (8.3).
       s.role = .router

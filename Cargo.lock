@@ -776,6 +776,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
+name = "fictionet"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-crypto",
+ "fictionet-engines",
+ "fictionet-proto-asn1",
+ "fictionet-proto-dhcp",
+ "fictionet-proto-dns",
+ "fictionet-proto-hpack",
+ "fictionet-proto-http1",
+ "fictionet-proto-http2",
+ "fictionet-proto-http3",
+ "fictionet-proto-huffman",
+ "fictionet-proto-ip",
+ "fictionet-proto-keys",
+ "fictionet-proto-link",
+ "fictionet-proto-modbus",
+ "fictionet-proto-mptcp",
+ "fictionet-proto-prefix-int",
+ "fictionet-proto-qpack",
+ "fictionet-proto-quic",
+ "fictionet-proto-ssh",
+ "fictionet-proto-tcp",
+ "fictionet-proto-tls",
+ "fictionet-proto-udp",
+ "fictionet-proto-x509",
+]
+
+[[package]]
 name = "fictionet-codec"
 version = "0.1.0"
 dependencies = [
@@ -818,7 +849,6 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "fictionet-crypto",
- "fictionet-quic",
  "hickory-proto",
  "rcgen",
  "rmodbus",
@@ -1041,13 +1071,6 @@ dependencies = [
  "fictionet-proto-asn1",
  "octets",
  "x509-parser",
-]
-
-[[package]]
-name = "fictionet-quic"
-version = "0.1.0"
-dependencies = [
- "fictionet-core",
 ]
 
 [[package]]
