@@ -282,8 +282,8 @@ fn field_valid(
     {
         return Err(code::MESSAGE_ERROR);
     }
-    if matches!(field.value.first(), Some(b' ' | b'\t'))
-        || matches!(field.value.last(), Some(b' ' | b'\t'))
+    if matches!(field.value.first().copied(), Some(b' ' | b'\t'))
+        || matches!(field.value.last().copied(), Some(b' ' | b'\t'))
     {
         return Err(code::MESSAGE_ERROR);
     }
