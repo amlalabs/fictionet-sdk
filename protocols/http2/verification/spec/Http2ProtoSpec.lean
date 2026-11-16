@@ -34,6 +34,7 @@ module `Http2EngineSpec.Framing`; their `Http2` names are preserved.
 | §4.3.1 | After acknowledging a capacity reduction, the encoder starts the next block with a conforming size update. | `reducedBound`, `SendCompressionValid`, `sizeUpdatePrefixOk` |
 | §4.3.1 | Reject omission of that update after an acknowledged reduction with connection COMPRESSION_ERROR. | `fieldSectionViolations`, `compressionViolations` |
 | §5.1 idle | Reject frames other than HEADERS or PRIORITY with connection PROTOCOL_ERROR; reject a promise referring to a non-idle stream. | `stateViolations`, `pushViolations` |
+| §5.1 idle | Reject HEADERS on an idle server-initiated stream with connection PROTOCOL_ERROR. | `stateViolations` (the `idleHeaders` branch) |
 | §5.1 reserved local | Send only HEADERS, RST_STREAM or PRIORITY. | `stateAllowsSend`, `sendViolations` |
 | §5.1 reserved local | Reject frames other than RST_STREAM, PRIORITY or WINDOW_UPDATE with connection PROTOCOL_ERROR. | `stateViolations` |
 | §5.1 reserved remote | Send only RST_STREAM, WINDOW_UPDATE or PRIORITY. | `stateAllowsSend`, `sendViolations` |
