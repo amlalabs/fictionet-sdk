@@ -5,9 +5,9 @@
 #[path = "quic-endpoint/front.rs"]
 mod front;
 #[cfg(test)]
-use fictionet_codec::{Fed, Parse};
+use fictionet_codec::Fed;
 #[cfg(test)]
-use fictionet_protocols::quic::{Packet, ReadPacket, route::ReadRoute};
+use fictionet_protocols::quic::route::ReadRoute;
 #[cfg(test)]
 use front::{decode, put};
 
