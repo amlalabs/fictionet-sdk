@@ -141,6 +141,35 @@ theorem reach_of_feed {s0 s s1 : P} {l rest : Bytes} (hr : m.Reach s0 s)
   rw [h] at this
   exact this
 
+/-- A parser whose verdicts never give `more`, full at the state some bytes
+leave it from its start, gives a value or a refusal next. -/
+theorem next_of_full {s0 σ : P} {D : Bytes → Verdict α ε} (h : ∀ l, m.MeetsAt s0 l (D l))
+    (hD : ∀ l v n rest, D l ≠ .more v n rest) (p : Bytes) (hp : m.feed s0 p = (σ, []))
+    (hf : m.full σ = true) :
+    (∃ v t, m.next σ = ok (some (.Ok (.Last v)), t)) ∨
+      ∃ e t, m.next σ = ok (some (.Err e), t) := by
+  have hm := h p
+  cases hDp : D p with
+  | last v n =>
+    rw [hDp] at hm
+    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
+    rw [hp] at hfeed
+    rw [(Prod.mk.inj hfeed).1]
+    exact Or.inl ⟨v, s2, hnext⟩
+  | more v n rest => exact absurd hDp (hD p v n rest)
+  | refuse e n =>
+    rw [hDp] at hm
+    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
+    rw [hp] at hfeed
+    rw [(Prod.mk.inj hfeed).1]
+    exact Or.inr ⟨e, s2, hnext⟩
+  | short e =>
+    rw [hDp] at hm
+    obtain ⟨s1, hfeed, hfull, _⟩ := hm
+    rw [hp] at hfeed
+    rw [← (Prod.mk.inj hfeed).1, hf] at hfull
+    cases hfull
+
 /-- A first piece taken whole leaves the rest to the state it left. -/
 theorem feed_append_eq {s s1 : P} (a b : Bytes) (h : m.feed s a = (s1, [])) :
     m.feed s (a ++ b) = m.feed s1 b :=

@@ -21,9 +21,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_udp
 
 /-- [core::marker::PhantomData]
@@ -32,51 +29,6 @@ namespace fictionet_engine_udp
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
-
-/-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq"]
-axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
-  {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
-  Option T → Option T → Result Bool
-
-/-- Trait implementation: [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
-  (cmpPartialEqInst : core.cmp.PartialEq T T) : core.cmp.PartialEq (Option T)
-  (Option T) := {
-  eq := core.option.Option.Insts.CoreCmpPartialEqOption.eq cmpPartialEqInst
-}
-
-/-- [core::result::{impl core::cmp::PartialEq<core::result::Result<T, E>> for core::result::Result<T, E>}::eq]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>}::eq"]
-axiom core.result.Result.Insts.CoreCmpPartialEqResult.eq
-  {T : Type _} {E : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T)
-  (cmpPartialEqInst1 : core.cmp.PartialEq E E) :
-  core.result.Result T E → core.result.Result T E → Result Bool
-
-/-- Trait implementation: [core::result::{impl core::cmp::PartialEq<core::result::Result<T, E>> for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreCmpPartialEqResult {T : Type _} {E : Type _}
-  (cmpPartialEqInst : core.cmp.PartialEq T T) (cmpPartialEqInst1 :
-  core.cmp.PartialEq E E) : core.cmp.PartialEq (core.result.Result T E)
-  (core.result.Result T E) := {
-  eq := core.result.Result.Insts.CoreCmpPartialEqResult.eq cmpPartialEqInst
-    cmpPartialEqInst1
-}
 
 /-- [fictionet_engine_udp::Address]
     Source: 'engines/udp/src/lib.rs'
@@ -227,47 +179,6 @@ def Binding.Insts.CoreMarkerCopy : core.marker.Copy Binding := {
   cloneInst := Binding.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Binding}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Binding.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Binding := {
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}::eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Binding.Insts.CoreCmpPartialEqBinding.eq
-  (self : Binding) (other : Binding) : Result Bool := do
-  if self.port = other.port
-  then
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      Address.Insts.CoreCmpPartialEqAddress self.address other.address
-  else ok false
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq Binding Binding
-  := {
-  eq := Binding.Insts.CoreCmpPartialEqBinding.eq
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Binding}::assert_fields_are_eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Binding.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : Binding) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Binding}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Binding.Insts.CoreCmpEq : core.cmp.Eq Binding := {
-  partialEqInst := Binding.Insts.CoreCmpPartialEqBinding
-  assert_fields_are_eq := Binding.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Binding}::same]:
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
@@ -297,6 +208,30 @@ def Binding.overlaps (self : Binding) (other : Binding) : Result Bool := do
       match other.address with
       | none => ok true
       | some b => Address.same a b
+
+/-- [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}::eq]:
+    Source: 'engines/udp/src/lib.rs'
+    Visibility: public -/
+def Binding.Insts.CoreCmpPartialEqBinding.eq
+  (self : Binding) (other : Binding) : Result Bool := do
+  Binding.same self other
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Binding> for fictionet_engine_udp::Binding}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq Binding Binding
+  := {
+  eq := Binding.Insts.CoreCmpPartialEqBinding.eq
+}
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Binding}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+impl_def Binding.Insts.CoreCmpEq : core.cmp.Eq Binding := {
+  partialEqInst := Binding.Insts.CoreCmpPartialEqBinding
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    Binding.Insts.CoreCmpEq
+}
 
 /-- [fictionet_engine_udp::Datagram]
     Source: 'engines/udp/src/lib.rs'
@@ -608,127 +543,6 @@ def Answer.Insts.CoreCloneClone : core.clone.Clone Answer := {
 @[reducible]
 def Answer.Insts.CoreMarkerCopy : core.marker.Copy Answer := {
   cloneInst := Answer.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Answer}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Answer.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Answer := {
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Answer> for fictionet_engine_udp::Answer}::eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Answer.Insts.CoreCmpPartialEqAnswer.eq
-  (self : Answer) (other : Answer) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | Answer.Bound __self_0 __self_1 __self_2 =>
-      match other with
-      | Answer.Bound __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← lift (core.cmp.impls.PartialEqU16.eq __self_1 __arg1_1)
-        if b
-        then
-          let b1 ←
-            core.option.Option.Insts.CoreCmpPartialEqOption.eq
-              Address.Insts.CoreCmpPartialEqAddress __self_0 __arg1_0
-          if b1
-          then
-            core.result.Result.Insts.CoreCmpPartialEqResult.eq
-              Binding.Insts.CoreCmpPartialEqBinding
-              BindError.Insts.CoreCmpPartialEqBindError __self_2 __arg1_2
-          else ok false
-        else ok false
-      | Answer.Sent _ => fail panic
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised _ => fail panic
-    | Answer.Sent __self_0 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent __arg1_0 =>
-        core.result.Result.Insts.CoreCmpPartialEqResult.eq
-          Address.Insts.CoreCmpPartialEqAddress
-          SendError.Insts.CoreCmpPartialEqSendError __self_0 __arg1_0
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised _ => fail panic
-    | Answer.Source __self_0 __self_1 __self_2 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent _ => fail panic
-      | Answer.Source __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_1 __arg1_1)
-        if b
-        then
-          let b1 ← Address.Insts.CoreCmpPartialEqAddress.eq __self_0 __arg1_0
-          if b1
-          then
-            core.option.Option.Insts.CoreCmpPartialEqOption.eq
-              Address.Insts.CoreCmpPartialEqAddress __self_2 __arg1_2
-          else ok false
-        else ok false
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised _ => fail panic
-    | Answer.MaxSizes __self_0 __self_1 __self_2 __self_3 __self_4 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent _ => fail panic
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes __arg1_0 __arg1_1 __arg1_2 __arg1_3 __arg1_4 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_2 __arg1_2)
-        if b
-        then
-          let b1 ← Address.Insts.CoreCmpPartialEqAddress.eq __self_0 __arg1_0
-          if b1
-          then
-            let b2 ←
-              Address.Insts.CoreCmpPartialEqAddress.eq __self_1 __arg1_1
-            if b2
-            then
-              let b3 ←
-                lift (core.cmp.impls.PartialEqUsize.eq __self_3 __arg1_3)
-              if b3
-              then lift (core.cmp.impls.PartialEqUsize.eq __self_4 __arg1_4)
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      | Answer.Advised _ => fail panic
-    | Answer.Advised __self_0 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent _ => fail panic
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised __arg1_0 =>
-        Advice.Insts.CoreCmpPartialEqAdvice.eq __self_0 __arg1_0
-  else ok false
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Answer> for fictionet_engine_udp::Answer}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Answer.Insts.CoreCmpPartialEqAnswer : core.cmp.PartialEq Answer Answer := {
-  eq := Answer.Insts.CoreCmpPartialEqAnswer.eq
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Answer}::assert_fields_are_eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Answer.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : Answer) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Answer}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Answer.Insts.CoreCmpEq : core.cmp.Eq Answer := {
-  partialEqInst := Answer.Insts.CoreCmpPartialEqAnswer
-  assert_fields_are_eq := Answer.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 /-- [fictionet_engine_udp::Received]
