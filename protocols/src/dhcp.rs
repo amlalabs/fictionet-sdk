@@ -4,6 +4,7 @@
 //! so overloaded options can be interpreted by their owner in wire order.
 
 use fictionet_codec::emit::{PutArray, PutBytes};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse, layout};
@@ -255,7 +256,7 @@ pub struct ReadMessage {
 }
 
 impl ReadMessage {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.have >= MAX_MESSAGE {
             return Err(Error::Length);
         }
@@ -333,21 +334,57 @@ impl ReadMessage {
     }
 }
 
+impl Bytewise for ReadMessage {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+            return;
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let available = if (44..236).contains(&self.have) {
+            236usize.saturating_sub(self.have)
+        } else if self.have >= MIN_MESSAGE
+            && !self.options.ended
+            && !self.options.length_next
+            && self.options.code != opt::MESSAGE_TYPE
+        {
+            usize::from(self.options.left)
+        } else {
+            return 0;
+        };
+        let count = bytes
+            .len()
+            .min(available)
+            .min(MAX_MESSAGE.saturating_sub(self.have));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.have = self.have.saturating_add(skipped);
+        if self.have >= MIN_MESSAGE {
+            self.options.left = self.options.left.saturating_sub(skipped as u8);
+        }
+        self.byte(*last);
+        count
+    }
+}
 impl SM<u8> for ReadMessage {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 

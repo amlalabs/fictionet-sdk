@@ -98,7 +98,7 @@ impl ReadRoute {
         Ok(())
     }
 
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.route.end = self.route.end.checked_add(1).ok_or(Error::Length)?;
         if self.route.end > MAX_DATAGRAM {
             return Err(Error::Length);
@@ -191,24 +191,25 @@ impl ReadRoute {
     }
 }
 
+impl fictionet_codec::parse::Bytewise for ReadRoute {
+    fn full(&self) -> bool {
+        matches!(self.at, At::Done) || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.out = Some(Err(error));
+            self.at = At::Done;
+        }
+    }
+}
+
 impl SM<u8> for ReadRoute {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        let mut running = !matches!(self.at, At::Done);
-        while running {
-            match inputs.next() {
-                None => running = false,
-                Some(byte) => {
-                    did = true;
-                    if let Err(error) = self.byte(byte) {
-                        self.out = Some(Err(error));
-                        self.at = At::Done;
-                    }
-                    running = !matches!(self.at, At::Done);
-                }
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 

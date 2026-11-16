@@ -13,6 +13,7 @@
 use crate::ssh::{Boolean, Error, Language, MAX_PAYLOAD, Octets, ServiceName, Utf8};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::layout::{Layout, ToEnd, span_at};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
@@ -63,42 +64,46 @@ pub struct ReadSignalName {
     done: bool,
     out: Option<Result<Fed<Span>, Error>>,
 }
-impl SM<u8> for ReadSignalName {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            did = true;
-            if let Some(offset) = self.used.checked_sub(4) {
-                self.extension |= byte == b'@';
-                for (index, name) in SIGNALS.iter().enumerate() {
-                    if name.get(offset).copied() != Some(byte) {
-                        self.candidates &= !1u64.checked_shl(index as u32).map_or(0, |bit| bit);
-                    }
+impl Bytewise for ReadSignalName {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Some(offset) = self.used.checked_sub(4) {
+            self.extension |= byte == b'@';
+            for (index, name) in SIGNALS.iter().enumerate() {
+                if name.get(offset).copied() != Some(byte) {
+                    self.candidates &= !1u64.checked_shl(index as u32).map_or(0, |bit| bit);
                 }
             }
-            self.used = self.used.saturating_add(1);
-            self.name.step(now, &mut Piece::new([byte]));
-            if let Some(found) = self.name.next() {
-                self.done = true;
-                self.out = Some(found.and_then(|found| {
-                    let span = found.found();
-                    let standard = SIGNALS.iter().enumerate().any(|(index, name)| {
-                        name.len() == span.len()
-                            && self.candidates & 1u64.checked_shl(index as u32).map_or(0, |bit| bit)
-                                != 0
-                    });
-                    if self.extension || standard {
-                        Ok(Fed::Last(span))
-                    } else {
-                        Err(Error::Name)
-                    }
-                }));
-            }
         }
-        if did { Some(now) } else { None }
+        self.used = self.used.saturating_add(1);
+        self.name.byte(byte);
+        if let Some(found) = self.name.next() {
+            self.done = true;
+            self.out = Some(found.and_then(|found| {
+                let span = found.found();
+                let standard = SIGNALS.iter().enumerate().any(|(index, name)| {
+                    name.len() == span.len()
+                        && self.candidates & 1u64.checked_shl(index as u32).map_or(0, |bit| bit)
+                            != 0
+                });
+                if self.extension || standard {
+                    Ok(Fed::Last(span))
+                } else {
+                    Err(Error::Name)
+                }
+            }));
+        }
+    }
+}
+impl SM<u8> for ReadSignalName {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Span>, Error>> for ReadSignalName {
@@ -185,31 +190,35 @@ impl ReadModes {
     }
 }
 
+impl Bytewise for ReadModes {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if self.used >= 4 {
+            self.check(byte);
+        }
+        self.used = self.used.saturating_add(1);
+        self.octets.byte(byte);
+        if let Some(found) = self.octets.next() {
+            self.done = true;
+            self.out = Some(found.and_then(|found| {
+                if self.stopped {
+                    Ok(found)
+                } else {
+                    Err(Flaw::Cut.into())
+                }
+            }));
+        }
+    }
+}
 impl SM<u8> for ReadModes {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            did = true;
-            if self.used >= 4 {
-                self.check(byte);
-            }
-            self.used = self.used.saturating_add(1);
-            self.octets.step(now, &mut Piece::new([byte]));
-            if let Some(found) = self.octets.next() {
-                self.done = true;
-                self.out = Some(found.and_then(|found| {
-                    if self.stopped {
-                        Ok(found)
-                    } else {
-                        Err(Flaw::Cut.into())
-                    }
-                }));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Span>, Error>> for ReadModes {
@@ -434,7 +443,7 @@ macro_rules! named {
                     } else if ending { return Err(Flaw::Cut.into()); }
                     Ok(())
                 }
-                fn byte(&mut self, byte: u8) -> Result<(), Error> {
+                fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
                     if !self.named {
                         if let Some(offset) = self.used.checked_sub(4) {
                             let mut bit = 1u64;
@@ -446,13 +455,13 @@ macro_rules! named {
                             )+
                             let _ = bit;
                         }
-                        self.name.step(Time(0), &mut Piece::new([byte]));
+                        self.name.byte(byte);
                     } else if self.value.is_none() {
-                        self.head.step(Time(0), &mut Piece::new([byte]));
+                        self.head.byte(byte);
                     } else {
                         match self.body.as_mut().ok_or(Flaw::Cut)? {
-                            $( ReadBody::$variant(reader) => { reader.step(Time(0), &mut Piece::new([byte])); }, )+
-                            ReadBody::Other(reader) => { reader.step(Time(0), &mut Piece::new([byte])); }
+                            $( ReadBody::$variant(reader) => { reader.byte(byte); }, )+
+                            ReadBody::Other(reader) => { reader.byte(byte); }
                         }
                     }
                     self.used = self.used.checked_add(1).ok_or(Error::Length)?;
@@ -460,20 +469,23 @@ macro_rules! named {
                     self.settle(false)
                 }
             }
-            impl SM<u8> for Reader {
-                fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-                    let mut did = false;
-                    while !self.done {
-                        let Some(byte) = inputs.next() else { break; };
-                        did = true;
-                        if let Err(error) = self.byte(byte) {
+            impl Bytewise for Reader {
+    fn full(&self) -> bool { self.done || self.out.is_some() }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() { return; }
+if let Err(error) = self.advance_byte(byte) {
                             self.done = true;
                             self.out = Some(Err(error));
                         }
-                    }
-                    if did { Some(now) } else { None }
-                }
-            }
+
+    }
+}
+impl SM<u8> for Reader {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
+    }
+}
             impl Source<Result<Fed<$message>, Error>> for Reader {
                 fn next(&mut self) -> Option<Result<Fed<$message>, Error>> { self.out.take() }
             }

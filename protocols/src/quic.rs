@@ -5,10 +5,13 @@
 
 use fictionet_codec::emit::{PutArray, PutBytes, PutUint};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{FromIter, SM, Source, Time};
+#[cfg(test)]
+use fictionet_core::FromIter;
+use fictionet_core::{SM, Source, Time};
 
 pub const PORT: u16 = 443;
 pub const VERSION_1: u32 = 0x0000_0001;
@@ -82,13 +85,10 @@ pub mod error_code {
 
 pub use self::varint::{Integer, PutInteger, VarInt, varint_len};
 
-fn read_byte<P: Parse>(parser: &mut P, byte: u8) -> Result<Option<P::Out>, P::Error> {
-    parser.step(Time(0), &mut FromIter(core::iter::once(byte)));
-    parser.next().transpose().map(|found| found.map(Fed::found))
-}
 mod varint {
     use super::MAX_VARINT;
     use fictionet_codec::layout::{Layout, span_at};
+    use fictionet_codec::parse::Bytewise;
     use fictionet_codec::view::{Name, Place, Value, View};
     use fictionet_codec::{Emit, Fed, Flaw, Parse};
     use fictionet_core::{SM, Source, Time};
@@ -184,34 +184,37 @@ mod varint {
             })
         }
 
-        fn byte(&mut self, byte: u8) -> Result<Option<VarInt>, Flaw> {
+        fn advance_byte(&mut self, byte: u8) -> Result<Option<VarInt>, Flaw> {
             Ok(self.take(byte))
         }
     }
 
-    impl SM<u8> for Integer {
-        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-            if self.given {
-                return None;
-            }
-            let mut did = false;
-            while let Some(byte) = inputs.next() {
-                did = true;
-                match self.byte(byte) {
-                    Ok(None) => {}
-                    Ok(Some(value)) => {
-                        self.given = true;
-                        self.out = Some(Ok(Fed::Last(value)));
-                        break;
-                    }
-                    Err(error) => {
-                        self.given = true;
-                        self.out = Some(Err(error));
-                        break;
-                    }
+    impl Bytewise for Integer {
+        fn full(&self) -> bool {
+            (self.given) || self.out.is_some()
+        }
+
+        fn byte(&mut self, byte: u8) {
+            if self.full() {}
+
+            match self.advance_byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.given = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    return;
+                }
+                Err(error) => {
+                    self.given = true;
+                    self.out = Some(Err(error));
+                    return;
                 }
             }
-            if did { Some(now) } else { None }
+        }
+    }
+    impl SM<u8> for Integer {
+        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+            fictionet_codec::parse::pull(self, now, inputs)
         }
     }
     impl Source<Result<Fed<VarInt>, Flaw>> for Integer {
@@ -347,10 +350,14 @@ pub struct ReadOctets {
     out: Option<Result<Fed<Octets>, Flaw>>,
 }
 impl ReadOctets {
-    fn byte(&mut self, byte: u8) -> Result<Option<Octets>, Flaw> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Octets>, Flaw> {
         self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
         if self.length.is_none() {
-            if let Some(length) = read_byte(&mut self.integer, byte)? {
+            if let Some(length) = {
+                let parser = &mut self.integer;
+                parser.byte(byte);
+                parser.next().transpose()?.map(Fed::found)
+            } {
                 self.left = usize::try_from(length)?;
                 self.used.checked_add(self.left).ok_or(Flaw::Long)?;
                 self.length = Some(length);
@@ -373,29 +380,50 @@ impl ReadOctets {
     }
 }
 
-impl SM<u8> for ReadOctets {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for ReadOctets {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.length.is_none() {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
+    }
+}
+impl SM<u8> for ReadOctets {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Octets>, Flaw>> for ReadOctets {
@@ -528,10 +556,14 @@ fn range_low(low: u64, range: AckRange) -> Result<u64, Error> {
 }
 
 impl ReadAck {
-    fn byte(&mut self, byte: u8) -> Result<Option<Ack>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Ack>, Error> {
         self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
         if self.head.is_none() {
-            if let Some(head) = read_byte(&mut self.header, byte)? {
+            if let Some(head) = {
+                let parser = &mut self.header;
+                parser.byte(byte);
+                parser.next().transpose()?.map(Fed::found)
+            } {
                 self.start = self.used;
                 self.low = head
                     .largest
@@ -540,7 +572,11 @@ impl ReadAck {
                     .ok_or(Error::Range)?;
                 self.head = Some(head);
             }
-        } else if let Some(range) = read_byte(&mut self.range, byte)? {
+        } else if let Some(range) = {
+            let parser = &mut self.range;
+            parser.byte(byte);
+            parser.next().transpose()?.map(Fed::found)
+        } {
             self.low = range_low(self.low, range)?;
             self.count = self.count.checked_add(1).ok_or(Flaw::Long)?;
             self.range.reset();
@@ -564,29 +600,32 @@ impl ReadAck {
     }
 }
 
-impl SM<u8> for ReadAck {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for ReadAck {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for ReadAck {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Ack>, Error>> for ReadAck {
@@ -807,7 +846,7 @@ pub struct ReadPacketNumber {
     out: Option<Result<Fed<PacketNumber>, Error>>,
 }
 impl ReadPacketNumber {
-    fn byte(&mut self, byte: u8) -> Result<Option<PacketNumber>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<PacketNumber>, Error> {
         self.value = (self.value << 8) | u32::from(byte);
         self.have = self.have.saturating_add(1);
         Ok(if self.have == self.len {
@@ -821,29 +860,32 @@ impl ReadPacketNumber {
     }
 }
 
-impl SM<u8> for ReadPacketNumber {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.have == self.len {
-            return None;
+impl Bytewise for ReadPacketNumber {
+    fn full(&self) -> bool {
+        (self.have == self.len) || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.have = self.len;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.have = self.len;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.have = self.len;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.have = self.len;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for ReadPacketNumber {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<PacketNumber>, Error>> for ReadPacketNumber {
@@ -1114,7 +1156,7 @@ impl ReadPacket {
 }
 
 impl ReadPacket {
-    fn byte(&mut self, byte: u8) -> Result<Option<Packet>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Packet>, Error> {
         self.spend(1)?;
         match self.at {
             PacketAt::First => {
@@ -1136,7 +1178,11 @@ impl ReadPacket {
                 }
             }
             PacketAt::Header => {
-                if let Some(header) = read_byte(&mut self.header_parser, byte)? {
+                if let Some(header) = {
+                    let parser = &mut self.header_parser;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     self.header = LongFields::shifted(header, 1)?;
                     self.kind = long_kind(header.version, self.first);
                     if !matches!(self.kind, PacketKind::Other | PacketKind::Negotiation)
@@ -1165,13 +1211,21 @@ impl ReadPacket {
                 self.destination()?;
             }
             PacketAt::Token => {
-                if let Some(token) = read_byte(&mut self.token_parser, byte)? {
+                if let Some(token) = {
+                    let parser = &mut self.token_parser;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     self.token = Octets::shifted(token, self.start)?;
                     self.at = PacketAt::Length;
                 }
             }
             PacketAt::Length => {
-                if let Some(length) = read_byte(&mut self.integer, byte)? {
+                if let Some(length) = {
+                    let parser = &mut self.integer;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     self.length = length;
                     let number_len = (self.first & 3).saturating_add(1);
                     let length = usize::try_from(length)?;
@@ -1191,7 +1245,11 @@ impl ReadPacket {
             }
             PacketAt::Number => {
                 let parser = self.number_parser.as_mut().ok_or(Error::PacketNumber)?;
-                if let Some(number) = read_byte(parser, byte)? {
+                if let Some(number) = {
+                    let parser = parser;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     self.number = number;
                     self.body_start = self.used;
                     self.at = PacketAt::Body;
@@ -1231,29 +1289,70 @@ impl ReadPacket {
     }
 }
 
-impl SM<u8> for ReadPacket {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.at == PacketAt::Done {
-            return None;
+impl Bytewise for ReadPacket {
+    fn full(&self) -> bool {
+        self.at == PacketAt::Done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.at = PacketAt::Done;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.at = PacketAt::Done;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.at = PacketAt::Done;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.at = PacketAt::Done;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if self.at == PacketAt::Token {
+            let available = bytes
+                .len()
+                .min(self.token_parser.left.saturating_sub(1))
+                .min(MAX_DATAGRAM.saturating_sub(self.used));
+            let Some(bytes) = bytes.get(..available) else {
+                return 0;
+            };
+            let count = self.token_parser.run(bytes);
+            self.used = self.used.saturating_add(count);
+            return count;
+        }
+        let available = match self.at {
+            PacketAt::Destination => self.left,
+            PacketAt::Body if self.bounded() => self.left,
+            PacketAt::Body => bytes.len(),
+            _ => return 0,
+        };
+        let count = bytes
+            .len()
+            .min(available)
+            .min(MAX_DATAGRAM.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        if self.at == PacketAt::Destination || self.bounded() {
+            self.left = self.left.saturating_sub(skipped);
+        }
+        self.byte(*last);
+        count
+    }
+}
+impl SM<u8> for ReadPacket {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Packet>, Error>> for ReadPacket {
@@ -1521,7 +1620,7 @@ pub struct ReadPreferredAddress {
     out: Option<Result<Fed<PreferredAddress>, Error>>,
 }
 impl ReadPreferredAddress {
-    fn byte(&mut self, byte: u8) -> Result<Option<PreferredAddress>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<PreferredAddress>, Error> {
         match self.have {
             0..=3 => *self.value.ipv4.get_mut(self.have).ok_or(Flaw::Long)? = byte,
             4..=5 => self.value.ipv4_port = (self.value.ipv4_port << 8) | u16::from(byte),
@@ -1565,29 +1664,32 @@ impl ReadPreferredAddress {
     }
 }
 
-impl SM<u8> for ReadPreferredAddress {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for ReadPreferredAddress {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for ReadPreferredAddress {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<PreferredAddress>, Error>> for ReadPreferredAddress {
@@ -1803,10 +1905,14 @@ impl ReadTransportParameter {
             value,
         })
     }
-    fn byte(&mut self, byte: u8) -> Result<Option<TransportParameter>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<TransportParameter>, Error> {
         self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
         if self.id.is_none() {
-            if let Some(id) = read_byte(&mut self.integer, byte)? {
+            if let Some(id) = {
+                let parser = &mut self.integer;
+                parser.byte(byte);
+                parser.next().transpose()?.map(Fed::found)
+            } {
                 self.id = Some(id);
                 self.body = match id.value {
                     0x01 | 0x03..=0x0b | 0x0e => ParameterBody::Number(Integer::default()),
@@ -1816,7 +1922,11 @@ impl ReadTransportParameter {
                 self.integer.reset();
             }
         } else if self.length.is_none() {
-            if let Some(length) = read_byte(&mut self.integer, byte)? {
+            if let Some(length) = {
+                let parser = &mut self.integer;
+                parser.byte(byte);
+                parser.next().transpose()?.map(Fed::found)
+            } {
                 self.left = usize::try_from(length)?;
                 self.used.checked_add(self.left).ok_or(Flaw::Long)?;
                 self.start = self.used;
@@ -1828,8 +1938,18 @@ impl ReadTransportParameter {
         } else {
             self.left = self.left.checked_sub(1).ok_or(Flaw::Short)?;
             let found = match &mut self.body {
-                ParameterBody::Number(p) => read_byte(p, byte)?.map(ParameterValue::Number),
-                ParameterBody::Preferred(p) => read_byte(p, byte)?.map(ParameterValue::Preferred),
+                ParameterBody::Number(p) => {
+                    let parser = p;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                }
+                .map(ParameterValue::Number),
+                ParameterBody::Preferred(p) => {
+                    let parser = p;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                }
+                .map(ParameterValue::Preferred),
                 ParameterBody::Bytes => None,
             };
             if let Some(found) = found {
@@ -1846,29 +1966,50 @@ impl ReadTransportParameter {
     }
 }
 
-impl SM<u8> for ReadTransportParameter {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for ReadTransportParameter {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.length.is_none() || !matches!(self.body, ParameterBody::Bytes) {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
+    }
+}
+impl SM<u8> for ReadTransportParameter {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<TransportParameter>, Error>> for ReadTransportParameter {

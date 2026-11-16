@@ -39,6 +39,47 @@ pub trait Parse: SM<u8> + Source<Result<Fed<Self::Out>, Self::Error>> {
     fn show<V: View>(&self, found: &Self::Out, place: Place<'_>, output: &mut V);
 }
 
+/// A parser's byte meaning and its equivalent bulk transition.
+pub trait Bytewise {
+    /// Whether an output waits or the parser is finished.
+    fn full(&self) -> bool;
+    /// Takes one byte when the parser has room.
+    fn byte(&mut self, byte: u8);
+    /// Takes a prefix, leaving the state reached by taking each byte.
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let _ = bytes;
+        0
+    }
+}
+
+/// Takes visible runs and individual bytes until full or out of input.
+#[inline]
+pub fn pull<P: Bytewise, I: Source<u8>>(parser: &mut P, now: Time, inputs: &mut I) -> Option<Time> {
+    let mut did = false;
+    let mut going = !parser.full();
+    while going {
+        let ready = inputs.ready();
+        if !ready.is_empty() {
+            let taken = parser.run(ready);
+            inputs.skip(taken);
+            did = did || taken != 0;
+        }
+        if parser.full() {
+            going = false;
+        } else {
+            match inputs.next() {
+                Some(byte) => {
+                    parser.byte(byte);
+                    did = true;
+                    going = !parser.full();
+                }
+                None => going = false,
+            }
+        }
+    }
+    if did { Some(now) } else { None }
+}
+
 /// Positions counted from the first byte of a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -158,36 +199,38 @@ impl<const N: usize, E, T> Default for Uint<N, E, T> {
     }
 }
 
+impl<const N: usize, E: Endian, T: TryFrom<u64>> Bytewise for Uint<N, E, T> {
+    fn full(&self) -> bool {
+        self.given || N == 0 || N > 8
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.so_far = E::push(self.so_far, self.have as u32, byte);
+        self.have = self.have.saturating_add(1);
+        if self.have >= N {
+            self.out = Some(
+                T::try_from(self.so_far)
+                    .map(Fed::Last)
+                    .map_err(|_| UintError::Large),
+            );
+            self.given = true;
+        }
+    }
+}
 impl<const N: usize, E: Endian, T: TryFrom<u64>> SM<u8> for Uint<N, E, T> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
-        }
-        if N == 0 || N > 8 {
-            self.out = Some(Err(UintError::Large));
-            self.given = true;
-            return Some(now);
-        }
-        let mut did = false;
-        while self.have < N {
-            let Some(byte) = inputs.next() else {
-                return if did { Some(now) } else { None };
-            };
-            self.so_far = E::push(self.so_far, self.have as u32, byte);
-            self.have = self.have.saturating_add(1);
-            did = true;
-        }
-        self.out = Some(
-            T::try_from(self.so_far)
-                .map(Fed::Last)
-                .map_err(|_| UintError::Large),
-        );
-        self.given = true;
-        Some(now)
+        pull(self, now, inputs)
     }
 }
 impl<const N: usize, E, T> Source<Result<Fed<T>, UintError>> for Uint<N, E, T> {
     fn next(&mut self) -> Option<Result<Fed<T>, UintError>> {
+        if !self.given && (N == 0 || N > 8) {
+            self.given = true;
+            return Some(Err(UintError::Large));
+        }
         self.out.take()
     }
 }
@@ -240,32 +283,42 @@ impl<const N: usize> Default for Array<N> {
         Self::new()
     }
 }
-impl<const N: usize> SM<u8> for Array<N> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
+impl<const N: usize> Bytewise for Array<N> {
+    fn full(&self) -> bool {
+        self.given || self.have >= N
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while self.have < N {
-            let Some(byte) = inputs.next() else {
-                return if did { Some(now) } else { None };
-            };
-            let Some(slot) = self.held.get_mut(self.have) else {
+        match self.held.get_mut(self.have) {
+            Some(slot) => {
+                *slot = byte;
+                self.have = self.have.saturating_add(1);
+                if self.have >= N {
+                    self.out = Some(Ok(Fed::Last(self.held)));
+                    self.given = true;
+                }
+            }
+            None => {
                 self.out = Some(Err(Cut));
                 self.given = true;
-                return Some(now);
-            };
-            *slot = byte;
-            self.have = self.have.saturating_add(1);
-            did = true;
+            }
         }
-        self.out = Some(Ok(Fed::Last(self.held)));
-        self.given = true;
-        Some(now)
+    }
+}
+impl<const N: usize> SM<u8> for Array<N> {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        pull(self, now, inputs)
     }
 }
 impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for Array<N> {
     fn next(&mut self) -> Option<Result<Fed<[u8; N]>, Cut>> {
+        if !self.given && N == 0 {
+            self.given = true;
+            return Some(Ok(Fed::Last(self.held)));
+        }
         self.out.take()
     }
 }
@@ -315,32 +368,53 @@ impl<const DELIM: u8> Default for Until<DELIM> {
         Self::new()
     }
 }
-impl<const DELIM: u8> SM<u8> for Until<DELIM> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
+struct Before<const DELIM: u8>;
+
+impl<const DELIM: u8> crate::ascii::Class for Before<DELIM> {
+    fn has(byte: u8) -> bool {
+        byte != DELIM
+    }
+}
+
+impl<const DELIM: u8> Bytewise for Until<DELIM> {
+    fn full(&self) -> bool {
+        self.given
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if byte == DELIM {
-                self.out = Some(Ok(Fed::Last(Span {
-                    start: 0,
-                    end: self.len,
-                })));
-                self.given = true;
-                break;
-            }
+        if byte == DELIM {
+            self.out = Some(Ok(Fed::Last(Span {
+                start: 0,
+                end: self.len,
+            })));
+            self.given = true;
+        } else {
             match self.len.checked_add(1) {
                 Some(len) => self.len = len,
                 None => {
                     self.out = Some(Err(LineError::Long));
                     self.given = true;
-                    break;
                 }
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let count =
+            crate::ascii::leading::<Before<DELIM>>(bytes).min(usize::MAX.saturating_sub(self.len));
+        self.len = self.len.saturating_add(count);
+        count
+    }
+}
+impl<const DELIM: u8> SM<u8> for Until<DELIM> {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        pull(self, now, inputs)
     }
 }
 impl<const DELIM: u8> Source<Result<Fed<Span>, LineError>> for Until<DELIM> {
@@ -409,15 +483,31 @@ impl<A, B> Seq<A, B> {
         &self.second
     }
 }
-impl<A: Parse, B: Parse> SM<u8> for Seq<A, B> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given || self.ended {
-            None
-        } else if self.on_second {
-            self.second.step(now, inputs)
-        } else {
-            self.first.step(now, inputs)
+impl<A: Parse + Bytewise, B: Parse + Bytewise> Bytewise for Seq<A, B> {
+    fn full(&self) -> bool {
+        self.given
+            || self.ended
+            || if self.on_second {
+                self.second.full()
+            } else {
+                self.first.full()
+            }
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
+        if self.on_second {
+            self.second.byte(byte);
+        } else {
+            self.first.byte(byte);
+        }
+    }
+}
+impl<A: Parse + Bytewise, B: Parse + Bytewise> SM<u8> for Seq<A, B> {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        pull(self, now, inputs)
     }
 }
 impl<A: Parse, B: Parse> Source<Result<Fed<Part<A::Out, B::Out>>, SeqError<A::Error, B::Error>>>
@@ -466,7 +556,7 @@ impl<A: Parse, B: Parse> Source<Result<Fed<Part<A::Out, B::Out>>, SeqError<A::Er
         }
     }
 }
-impl<A: Parse, B: Parse> Parse for Seq<A, B> {
+impl<A: Parse + Bytewise, B: Parse + Bytewise> Parse for Seq<A, B> {
     type Out = Part<A::Out, B::Out>;
     type Error = SeqError<A::Error, B::Error>;
     fn end(&mut self) -> Result<(), Self::Error> {
@@ -515,7 +605,6 @@ pub struct Repeat<P> {
     count: usize,
     done: usize,
     given: bool,
-    end_ready: bool,
 }
 impl<P> Repeat<P> {
     pub const fn new(part: P, count: usize) -> Self {
@@ -524,24 +613,26 @@ impl<P> Repeat<P> {
             count,
             done: 0,
             given: false,
-            end_ready: false,
         }
     }
     pub const fn part(&self) -> &P {
         &self.part
     }
 }
-impl<P: Parse> SM<u8> for Repeat<P> {
+impl<P: Parse + Bytewise> Bytewise for Repeat<P> {
+    fn full(&self) -> bool {
+        self.given || self.done >= self.count || self.part.full()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if !self.full() {
+            self.part.byte(byte);
+        }
+    }
+}
+impl<P: Parse + Bytewise> SM<u8> for Repeat<P> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given || self.end_ready {
-            return None;
-        }
-        if self.done >= self.count {
-            self.end_ready = true;
-            Some(now)
-        } else {
-            self.part.step(now, inputs)
-        }
+        pull(self, now, inputs)
     }
 }
 impl<P: Parse> Source<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> for Repeat<P> {
@@ -549,7 +640,7 @@ impl<P: Parse> Source<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> for Repe
         if self.given {
             return None;
         }
-        if self.end_ready {
+        if self.done >= self.count {
             self.given = true;
             return Some(Ok(Fed::Last(Item::End)));
         }
@@ -569,7 +660,7 @@ impl<P: Parse> Source<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> for Repe
         }
     }
 }
-impl<P: Parse> Parse for Repeat<P> {
+impl<P: Parse + Bytewise> Parse for Repeat<P> {
     type Out = Item<P::Out>;
     type Error = RepeatError<P::Error>;
     fn end(&mut self) -> Result<(), Self::Error> {
@@ -577,7 +668,6 @@ impl<P: Parse> Parse for Repeat<P> {
             return Ok(());
         }
         if self.done >= self.count {
-            self.end_ready = true;
             return Ok(());
         }
         self.part.end().map_err(RepeatError::Item)?;
@@ -591,7 +681,6 @@ impl<P: Parse> Parse for Repeat<P> {
         self.part.reset();
         self.done = 0;
         self.given = false;
-        self.end_ready = false;
     }
     fn show<V: View>(&self, found: &Self::Out, mut place: Place<'_>, output: &mut V) {
         if let Item::Nth(nth, found) = found {

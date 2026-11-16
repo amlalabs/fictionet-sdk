@@ -5,9 +5,10 @@ use crate::huffman::{self, Decode, Encode};
 use crate::prefix_int::{self, Integer, PutInteger};
 use fictionet_codec::Emit;
 use fictionet_codec::emit::PutBytes;
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 extern crate alloc;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
@@ -237,11 +238,6 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-fn read_byte<P: Parse>(parser: &mut P, byte: u8) -> Result<Option<P::Out>, P::Error> {
-    parser.step(Time(0), &mut FromIter(core::iter::once(byte)));
-    parser.next().transpose().map(|found| found.map(Fed::found))
-}
-
 #[derive(Clone, Copy, Debug)]
 struct Words {
     length: Integer,
@@ -270,7 +266,7 @@ impl Words {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<Option<Literal>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Literal>, Error> {
         self.used = self.used.checked_add(1).ok_or(Error::TooLong)?;
         if !self.body {
             if self.used == 1 {
@@ -278,7 +274,11 @@ impl Words {
                     .checked_shl(u32::from(self.prefix))
                     .is_some_and(|flag| byte & flag != 0);
             }
-            if let Some(length) = read_byte(&mut self.length, byte)? {
+            if let Some(length) = {
+                let parser = &mut self.length;
+                parser.byte(byte);
+                parser.next().transpose()?.map(Fed::found)
+            } {
                 self.left = length;
                 self.start = self.used;
                 self.body = true;
@@ -288,17 +288,9 @@ impl Words {
             }
         } else {
             if self.coded {
-                let mut source = FromIter(core::iter::once(byte));
-                let mut error = None;
-                let mut running = true;
-                while running && error.is_none() {
-                    running = self.decode.step(Time(0), &mut source).is_some();
-                    if let Some(Err(failure)) = self.decode.next() {
-                        error = Some(failure);
-                    }
-                }
-                if let Some(error) = error {
-                    return Err(error.into());
+                self.decode.byte(byte);
+                while let Some(found) = self.decode.next() {
+                    found?;
                 }
             }
             self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
@@ -319,29 +311,53 @@ impl Words {
     }
 }
 
-impl SM<u8> for Words {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for Words {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || !self.body || self.coded {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.left) else {
+            return 0;
+        };
+        let count = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped as u64);
+        self.byte(*last);
+        count
+    }
+}
+impl SM<u8> for Words {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Literal>, Error>> for Words {
@@ -433,7 +449,7 @@ impl EncoderStream {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<Option<EncoderInstruction>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<EncoderInstruction>, Error> {
         let at = self.used;
         self.used = self.used.checked_add(1).ok_or(Error::TooLong)?;
         if self.state == Encoding::Start {
@@ -461,7 +477,11 @@ impl EncoderStream {
         }
         match self.state {
             Encoding::Capacity | Encoding::Duplicate | Encoding::NameIndex => {
-                if let Some(number) = read_byte(&mut self.number, byte)? {
+                if let Some(number) = {
+                    let parser = &mut self.number;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     return match self.state {
                         Encoding::Capacity => Ok(Some(EncoderInstruction::SetCapacity(number))),
                         Encoding::Duplicate => Ok(Some(EncoderInstruction::Duplicate(number))),
@@ -474,7 +494,11 @@ impl EncoderStream {
                 }
             }
             Encoding::Name | Encoding::Value => {
-                if let Some(mut text) = read_byte(&mut self.words, byte)? {
+                if let Some(mut text) = {
+                    let parser = &mut self.words;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     text.value = text.value.shifted(self.word_start).ok_or(Error::TooLong)?;
                     if self.state == Encoding::Name {
                         self.name = Some(text);
@@ -504,29 +528,54 @@ impl Default for EncoderStream {
     }
 }
 
-impl SM<u8> for EncoderStream {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for EncoderStream {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full()
+            || !matches!(self.state, Encoding::Name | Encoding::Value)
+            || self.words.coded
+        {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.words.left.saturating_sub(1)) else {
+            return 0;
+        };
+        let available = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.words.run(bytes);
+        self.used = self.used.saturating_add(count);
+        count
+    }
+}
+impl SM<u8> for EncoderStream {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<EncoderInstruction>, Error>> for EncoderStream {
@@ -607,7 +656,7 @@ impl DecoderStream {
             out: None,
         }
     }
-    fn byte(&mut self, byte: u8) -> Result<Option<DecoderInstruction>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<DecoderInstruction>, Error> {
         let first = match self.first {
             Some(first) => first,
             None => {
@@ -616,7 +665,11 @@ impl DecoderStream {
                 byte
             }
         };
-        let Some(number) = read_byte(&mut self.number, byte)? else {
+        let Some(number) = ({
+            let parser = &mut self.number;
+            parser.byte(byte);
+            parser.next().transpose()?.map(Fed::found)
+        }) else {
             return Ok(None);
         };
         Ok(Some(if first & 128 != 0 {
@@ -636,29 +689,32 @@ impl Default for DecoderStream {
     }
 }
 
-impl SM<u8> for DecoderStream {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for DecoderStream {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for DecoderStream {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<DecoderInstruction>, Error>> for DecoderStream {
@@ -976,7 +1032,7 @@ impl FieldSection {
 }
 
 impl FieldSection {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         let at = self.used;
         self.used = self.used.checked_add(1).ok_or(Error::TooLong)?;
         match self.state {
@@ -1008,7 +1064,11 @@ impl FieldSection {
         }
         match self.state {
             Reading::Count | Reading::Delta | Reading::Index => {
-                if let Some(number) = read_byte(&mut self.number, byte)? {
+                if let Some(number) = {
+                    let parser = &mut self.number;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     match self.state {
                         Reading::Count => {
                             self.insert_count = number;
@@ -1038,7 +1098,11 @@ impl FieldSection {
                 }
             }
             Reading::Name | Reading::Value => {
-                if let Some(mut literal) = read_byte(&mut self.words, byte)? {
+                if let Some(mut literal) = {
+                    let parser = &mut self.words;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     literal.value = literal
                         .value
                         .shifted(self.word_start)
@@ -1062,23 +1126,48 @@ impl Default for FieldSection {
         Self::new()
     }
 }
+impl Bytewise for FieldSection {
+    fn full(&self) -> bool {
+        self.out.is_some() || self.state == Reading::Given
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        if let Err(error) = self.advance_byte(byte) {
+            self.state = Reading::Given;
+            self.out = Some(Err(error));
+        }
+        if self.out.is_some() {
+            return;
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || !matches!(self.state, Reading::Name | Reading::Value) || self.words.coded
+        {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.words.left.saturating_sub(1)) else {
+            return 0;
+        };
+        let available = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.words.run(bytes);
+        self.used = self.used.saturating_add(count);
+        count
+    }
+}
 impl SM<u8> for FieldSection {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.out.is_some() || self.state == Reading::Given {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.state = Reading::Given;
-                self.out = Some(Err(error));
-            }
-            if self.out.is_some() {
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Section>, Error>> for FieldSection {
@@ -1750,8 +1839,11 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
     let mut decoder = Decode::new();
     let mut input = fictionet_core::Piece::new(bytes);
     let mut out = Vec::new();
-    while decoder.step(Time(0), &mut input).is_some() {
-        if let Some(symbol) = decoder.next() {
+    loop {
+        let progress = decoder.step(Time(0), &mut input).is_some();
+        let mut output = false;
+        while let Some(symbol) = decoder.next() {
+            output = true;
             let byte = symbol?;
             let length = out.len().checked_add(1).ok_or(Error::EntryTooLarge)?;
             if u64::try_from(length).map_err(|_| Error::EntryTooLarge)? > capacity {
@@ -1759,6 +1851,9 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
             }
             out.try_reserve(1).map_err(|_| Error::Memory)?;
             out.push(byte);
+        }
+        if !progress && !output {
+            break;
         }
     }
     decoder.end()?;
@@ -1811,10 +1906,13 @@ mod tests {
             wire.get(cut..).ok_or(Error::Cut)?,
         ] {
             let mut piece = Piece::new(bytes);
-            while parser.step(Time(1), &mut piece).is_some() {
+            loop {
+                let progress = parser.step(Time(1), &mut piece).is_some();
                 let left = piece.len();
                 assert!(parser.step(Time(1), &mut piece).is_none() && piece.len() == left);
-                if let Some(output) = parser.next() {
+                let mut emitted = false;
+                while let Some(output) = parser.next() {
+                    emitted = true;
                     let value = output?.found();
                     let mut view = Tree::default();
                     parser.show(
@@ -1828,6 +1926,9 @@ mod tests {
                     );
                     view.closed();
                     found.push(value);
+                }
+                if !progress && !emitted {
+                    break;
                 }
             }
         }

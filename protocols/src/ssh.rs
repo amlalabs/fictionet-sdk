@@ -11,10 +11,13 @@
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::layout::{Layout, span_at};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+#[cfg(test)]
+use fictionet_core::Piece;
+use fictionet_core::{SM, Source, Time};
 
 pub mod authentication;
 pub mod exchange;
@@ -263,7 +266,7 @@ impl ReadOctets {
         }
     }
 
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.header < 4 {
             self.length = (self.length << 8) | u32::from(byte);
             self.header = self.header.saturating_add(1);
@@ -287,20 +290,41 @@ impl ReadOctets {
     }
 }
 
+impl Bytewise for ReadOctets {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.header != 4 || self.state.kind != Content::Binary {
+            return 0;
+        }
+        let Ok(length) = usize::try_from(self.length) else {
+            return 0;
+        };
+        let count = bytes.len().min(length.saturating_sub(self.state.count));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.state.count = self.state.count.saturating_add(skipped);
+        self.byte(*last);
+        count
+    }
+}
 impl SM<u8> for ReadOctets {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Span>, Error>> for ReadOctets {
@@ -583,10 +607,10 @@ impl Packet {
 }
 
 impl ReadPacket {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.used = self.used.checked_add(1).ok_or(Error::Length)?;
         if self.value.is_none() {
-            self.head.step(Time(0), &mut Piece::new([byte]));
+            self.head.byte(byte);
             if let Some(found) = self.head.next() {
                 let head = found?.found();
                 let total = usize::try_from(head.length)
@@ -614,20 +638,41 @@ impl ReadPacket {
         Ok(())
     }
 }
+impl Bytewise for ReadPacket {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let Some(value) = self.value else {
+            return 0;
+        };
+        let count = bytes.len().min(value.padding.end.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.byte(*last);
+        count
+    }
+}
 impl SM<u8> for ReadPacket {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Packet>, Error>> for ReadPacket {
@@ -804,7 +849,7 @@ impl Lines {
 }
 
 impl Lines {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         let at = self.used;
         self.used = self.used.checked_add(1).ok_or(Error::Length)?;
         if self.used > MAX_BANNER_LINE
@@ -893,20 +938,24 @@ impl Lines {
         Ok(())
     }
 }
+impl Bytewise for Lines {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for Lines {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Line>, Error>> for Lines {
