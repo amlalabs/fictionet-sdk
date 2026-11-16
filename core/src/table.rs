@@ -11,29 +11,6 @@ pub(crate) trait Fold<K, V, A> {
     fn row(&self, acc: A, key: &K, value: &V) -> A;
 }
 
-/// The first of `rows` that `wanted` matches.
-pub(crate) fn first_in<K, M: Matches<K>>(rows: &[K], wanted: &M) -> Option<usize> {
-    let mut at = 0;
-    while at < rows.len() {
-        if wanted.matches(&rows[at]) {
-            return Some(at);
-        }
-        at += 1;
-    }
-    None
-}
-
-/// `start` carried through every one of `rows`, first first, in one pass.
-pub(crate) fn fold_in<K, A, F: Fold<K, (), A>>(rows: &[K], step: &F, start: A) -> A {
-    let mut acc = start;
-    let mut at = 0;
-    while at < rows.len() {
-        acc = step.row(acc, &rows[at], &());
-        at += 1;
-    }
-    acc
-}
-
 /// `N` rows, each vacant or holding a key and its value. Nothing grows: an
 /// insert into a full table is refused and hands the entry back. Rows are
 /// named by their position, which stays the same until the row is removed.
