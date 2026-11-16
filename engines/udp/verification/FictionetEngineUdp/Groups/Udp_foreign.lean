@@ -83,7 +83,7 @@ def Udp.bind
     let q ← fictionet_core.queue.Queue.new (Delivery B) M
     let (r1, t) ←
       fictionet_core.table.Table.insert self.bindings b
-        ({ deliveries := q, used := 0#usize } : Inbox B M)
+        ({ deliveries := q, used := 0#usize, reports := 0#usize } : Inbox B M)
     match r1 with
     | core.result.Result.Ok _ =>
       ok

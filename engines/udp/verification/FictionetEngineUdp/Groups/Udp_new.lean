@@ -41,22 +41,29 @@ def Udp.new
     if config.ephemeral_low > config.ephemeral_high
     then ok none
     else
-      let i ← config.receive_buffer / fictionet_proto_udp.udp.HEADER_LEN
-      if i > M
+      if config.report_capacity = 0#usize
       then ok none
       else
-        let t ← fictionet_core.table.Table.new Binding (Inbox B M) N
-        let a := Array.repeat 12#usize 0#u64
-        ok (some
-          {
-            ip,
-            config,
-            bindings := t,
-            answer := none,
-            pending := none,
-            report := none,
-            report_turn := false,
-            drops := a
-          })
+        if config.report_capacity > M
+        then ok none
+        else
+          let i ← config.receive_buffer / fictionet_proto_udp.udp.HEADER_LEN
+          let i1 ← M - config.report_capacity
+          if i > i1
+          then ok none
+          else
+            let t ← fictionet_core.table.Table.new Binding (Inbox B M) N
+            let a := Array.repeat 13#usize 0#u64
+            ok (some
+              {
+                ip,
+                config,
+                bindings := t,
+                answer := none,
+                pending := none,
+                report := none,
+                report_turn := false,
+                drops := a
+              })
 
 end fictionet_engine_udp

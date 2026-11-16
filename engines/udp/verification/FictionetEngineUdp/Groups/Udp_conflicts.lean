@@ -47,11 +47,11 @@ def Udp.conflicts
 def Udp.ephemeral_loop
   {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) 
-  (t : P) (i : Std.Usize) (port : Std.U16) (i1 : Std.U16) (b : Bool)
-  (b1 : Bool) (t1 : fictionet_core.table.Table Binding (Inbox B M) N)
-  (o : Option Answer) (o1 : Option (Request B)) (o2 : Option (Datagram B))
-  (b2 : Bool) (a : Array Std.U64 12#usize) (address : Option Address)
-  (port1 : Std.U16) :
+  (t : P) (i : Std.Usize) (i1 : Std.Usize) (port : Std.U16) (i2 : Std.U16)
+  (b : Bool) (b1 : Bool)
+  (t1 : fictionet_core.table.Table Binding (Inbox B M) N) (o : Option Answer)
+  (o1 : Option (Request B)) (o2 : Option (Datagram B)) (b2 : Bool)
+  (a : Array Std.U64 13#usize) (address : Option Address) (port1 : Std.U16) :
   Result (Option Std.U16)
   := do
   let b3 ←
@@ -61,8 +61,9 @@ def Udp.ephemeral_loop
         config :=
           {
             receive_buffer := i,
+            report_capacity := i1,
             ephemeral_low := port,
-            ephemeral_high := i1,
+            ephemeral_high := i2,
             report_unreachable := b,
             require_checksum := b1
           },
@@ -75,12 +76,12 @@ def Udp.ephemeral_loop
       } { address, port := port1 }
   if b3
   then
-    if port1 >= i1
+    if port1 >= i2
     then ok none
     else
       let port2 ← port1 + 1#u16
-      Udp.ephemeral_loop IpInst coreconvertAsRefBSliceU8Inst t i port i1 b b1
-        t1 o o1 o2 b2 a address port2
+      Udp.ephemeral_loop IpInst coreconvertAsRefBSliceU8Inst t i i1 port i2 b
+        b1 t1 o o1 o2 b2 a address port2
   else ok (some port1)
 partial_fixpoint
 
@@ -94,9 +95,10 @@ def Udp.ephemeral
   Result (Option Std.U16)
   := do
   Udp.ephemeral_loop IpInst coreconvertAsRefBSliceU8Inst self.ip
-    self.config.receive_buffer self.config.ephemeral_low
-    self.config.ephemeral_high self.config.report_unreachable
-    self.config.require_checksum self.bindings self.answer self.pending
-    self.report self.report_turn self.drops address self.config.ephemeral_low
+    self.config.receive_buffer self.config.report_capacity
+    self.config.ephemeral_low self.config.ephemeral_high
+    self.config.report_unreachable self.config.require_checksum self.bindings
+    self.answer self.pending self.report self.report_turn self.drops address
+    self.config.ephemeral_low
 
 end fictionet_engine_udp

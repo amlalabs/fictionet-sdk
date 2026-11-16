@@ -38,49 +38,55 @@ def Udp.receive_icmp
   (self : Udp P B N M) (e : IcmpError B) :
   Result (Udp P B N M)
   := do
-  let quoted ← coreconvertAsRefBSliceU8Inst.as_ref e.quoted
-  let i := Slice.len quoted
-  if i < 4#usize
-  then Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.IcmpShort
+  let b ← IcmpError.is_source_quench e
+  if b
+  then
+    Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.SourceQuench
   else
-    let i1 ← Slice.index_usize quoted 0#usize
-    let i2 ← Slice.index_usize quoted 1#usize
-    let local_port ← word i1 i2
-    let i3 ← Slice.index_usize quoted 2#usize
-    let i4 ← Slice.index_usize quoted 3#usize
-    let remote_port ← word i3 i4
-    let o ←
-      Udp.lookup IpInst coreconvertAsRefBSliceU8Inst self e.local_address
-        local_port
-    match o with
-    | none =>
-      Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.IcmpNoPort
-    | some «at» =>
-      let (o1, get_mut_back) ←
-        fictionet_core.table.Table.get_mut self.bindings «at»
-      match o1 with
-      | none => let t := get_mut_back none
-                ok { self with bindings := t }
-      | some inbox =>
-        let i5 ← self.config.receive_buffer - inbox.used
-        if i5 < fictionet_proto_udp.udp.HEADER_LEN
-        then
-          let t := get_mut_back o1
-          Udp.drop IpInst coreconvertAsRefBSliceU8Inst
-            { self with bindings := t } DropReason.Full
-        else
-          let (r, q) ←
-            fictionet_core.queue.Queue.push inbox.deliveries
-              (Delivery.IcmpError { error := e, local_port, remote_port })
-          match r with
-          | core.result.Result.Ok _ =>
-            let i6 ← inbox.used + fictionet_proto_udp.udp.HEADER_LEN
-            let t := get_mut_back (some { deliveries := q, used := i6 })
-            ok { self with bindings := t }
-          | core.result.Result.Err _ =>
-            let t := get_mut_back (some { inbox with deliveries := q })
+    let quoted ← coreconvertAsRefBSliceU8Inst.as_ref e.quoted
+    let i := Slice.len quoted
+    if i < 4#usize
+    then Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.IcmpShort
+    else
+      let i1 ← Slice.index_usize quoted 0#usize
+      let i2 ← Slice.index_usize quoted 1#usize
+      let local_port ← word i1 i2
+      let i3 ← Slice.index_usize quoted 2#usize
+      let i4 ← Slice.index_usize quoted 3#usize
+      let remote_port ← word i3 i4
+      let o ←
+        Udp.lookup IpInst coreconvertAsRefBSliceU8Inst self e.local_address
+          local_port
+      match o with
+      | none =>
+        Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.IcmpNoPort
+      | some «at» =>
+        let (o1, get_mut_back) ←
+          fictionet_core.table.Table.get_mut self.bindings «at»
+        match o1 with
+        | none => let t := get_mut_back none
+                  ok { self with bindings := t }
+        | some inbox =>
+          if inbox.reports >= self.config.report_capacity
+          then
+            let t := get_mut_back o1
             Udp.drop IpInst coreconvertAsRefBSliceU8Inst
               { self with bindings := t } DropReason.Full
+          else
+            let (r, q) ←
+              fictionet_core.queue.Queue.push inbox.deliveries
+                (Delivery.IcmpError { error := e, local_port, remote_port })
+            match r with
+            | core.result.Result.Ok _ =>
+              let i5 ← inbox.reports + 1#usize
+              let t :=
+                get_mut_back (some
+                  { inbox with deliveries := q, reports := i5 })
+              ok { self with bindings := t }
+            | core.result.Result.Err _ =>
+              let t := get_mut_back (some { inbox with deliveries := q })
+              Udp.drop IpInst coreconvertAsRefBSliceU8Inst
+                { self with bindings := t } DropReason.Full
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::ip_input]:
     Source: 'engines/udp/src/lib.rs' -/

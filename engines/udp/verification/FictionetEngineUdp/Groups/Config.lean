@@ -26,6 +26,7 @@ namespace fictionet_engine_udp
     Visibility: public -/
 structure Config where
   receive_buffer : Std.Usize
+  report_capacity : Std.Usize
   ephemeral_low : Std.U16
   ephemeral_high : Std.U16
   report_unreachable : Bool
@@ -70,7 +71,10 @@ def Config.Insts.CoreCmpPartialEqConfig.eq
       if self.report_unreachable = other.report_unreachable
       then
         if self.require_checksum = other.require_checksum
-        then ok (self.receive_buffer = other.receive_buffer)
+        then
+          if self.receive_buffer = other.receive_buffer
+          then ok (self.report_capacity = other.report_capacity)
+          else ok false
         else ok false
       else ok false
     else ok false

@@ -110,7 +110,8 @@ def Udp.receive
           match r1 with
           | core.result.Result.Ok _ =>
             let i1 ← inbox.used + length
-            let t := get_mut_back (some { deliveries := q, used := i1 })
+            let t :=
+              get_mut_back (some { inbox with deliveries := q, used := i1 })
             ok { self with bindings := t }
           | core.result.Result.Err _ =>
             let t := get_mut_back (some { inbox with deliveries := q })
