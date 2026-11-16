@@ -1129,6 +1129,17 @@ fn global<R: Random>(
     address: &[u8],
     port: u32,
 ) -> Result<(), Error> {
+    global_reply(server, peer, cancel, address, port, true)
+}
+
+fn global_reply<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    cancel: bool,
+    address: &[u8],
+    port: u32,
+    reply: bool,
+) -> Result<(), Error> {
     let forward = channel::Forward {
         address: Span {
             start: 0,
@@ -1145,11 +1156,30 @@ fn global<R: Random>(
         server,
         &channel::Message::GlobalRequest(channel::Global {
             head: channel::GlobalHead {
-                want_reply: wire::Boolean { value: 1 },
+                want_reply: wire::Boolean {
+                    value: u8::from(reply),
+                },
             },
             request,
         }),
         address,
+    )
+}
+
+/// A global request the engine does not know, such as a client keepalive.
+fn unknown_global<R: Random>(server: &mut TestServer<R, 2>, peer: &mut Peer) -> Result<(), Error> {
+    peer.send::<channel::Message, _, 2>(
+        server,
+        &channel::Message::GlobalRequest(channel::Global {
+            head: channel::GlobalHead {
+                want_reply: wire::Boolean { value: 1 },
+            },
+            request: channel::GlobalRequest::Other {
+                name: Span { start: 0, end: 21 },
+                data: Span { start: 21, end: 21 },
+            },
+        }),
+        b"keepalive@openssh.com",
     )
 }
 
@@ -1325,6 +1355,72 @@ fn global_replies_keep_request_order_and_unanswered_requests_fail() -> Result<()
         channel::Message::RequestFailure(_)
     ));
     assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+fn answer_global<R: Random>(
+    server: &mut TestServer<R, 2>,
+    pending: u64,
+    port: u32,
+) -> Result<(), Error> {
+    command(
+        server,
+        Command::GlobalResult {
+            pending,
+            accepted: true,
+            port,
+        },
+    )
+}
+
+#[test]
+fn a_full_decision_table_refuses_global_requests_in_their_turn() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    global(&mut server, &mut peer, false, b"localhost", 2222)?;
+    global(&mut server, &mut peer, false, b"localhost", 3333)?;
+    let Event::Global { pending: first, .. } = event(&mut server)? else {
+        return Err(Error::State);
+    };
+    let Event::Global {
+        pending: second, ..
+    } = event(&mut server)?
+    else {
+        return Err(Error::State);
+    };
+    // Both slots are taken: a keepalive and a third bind find no room.
+    unknown_global(&mut server, &mut peer)?;
+    global(&mut server, &mut peer, false, b"localhost", 4444)?;
+    assert!(matches!(server.state(), State::Connection));
+    assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
+    assert!(Source::<u8>::next(&mut server).is_none());
+    answer_global(&mut server, second, 0)?;
+    assert!(Source::<u8>::next(&mut server).is_none());
+    answer_global(&mut server, first, 0)?;
+    for expected in [true, true, false, false] {
+        let reply = message(&mut server, &mut peer)?.2;
+        assert!(
+            matches!(reply, channel::Message::RequestSuccess(_)) == expected
+                && matches!(
+                    reply,
+                    channel::Message::RequestSuccess(_) | channel::Message::RequestFailure(_)
+                )
+        );
+    }
+    assert!(Source::<u8>::next(&mut server).is_none());
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+#[test]
+fn a_global_request_without_a_reply_holds_back_no_refusal() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    global_reply(&mut server, &mut peer, false, b"localhost", 2222, false)?;
+    assert!(matches!(event(&mut server)?, Event::Global { .. }));
+    unknown_global(&mut server, &mut peer)?;
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::RequestFailure(_)
+    ));
     Ok(())
 }
 
