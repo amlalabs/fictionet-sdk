@@ -754,15 +754,17 @@ fn declining_psk_still_requires_modes_and_the_last_extension_position() -> TestR
     let mut writer = Cursor::new(original.as_mut());
     peer.write_tls(&mut writer)
         .map_err(|_| "ClientHello write")?;
-    let header =
-        read::<wire::HandshakeHeader>(original.as_ref().get(5..9).ok_or("ClientHello envelope")?)
-            .map_err(|_| "ClientHello header")?;
+    let header = read::<wire::HandshakeHeader>(
+        Time(1),
+        original.as_ref().get(5..9).ok_or("ClientHello envelope")?,
+    )
+    .map_err(|_| "ClientHello header")?;
     let end = usize::try_from(header.length)
         .map_err(|_| "ClientHello length")?
         .checked_add(9)
         .ok_or("ClientHello end")?;
     let body = original.as_ref().get(9..end).ok_or("ClientHello body")?;
-    let hello = read::<wire::ClientHello13>(body).map_err(|_| "ClientHello parse")?;
+    let hello = read::<wire::ClientHello13>(Time(1), body).map_err(|_| "ClientHello parse")?;
     let extension_at = hello
         .extensions
         .entries
@@ -827,9 +829,11 @@ fn declining_psk_still_requires_modes_and_the_last_extension_position() -> TestR
                 .map_err(|_| "handshake length")?;
             put(message.as_mut(), &mut 0, &[1]).map_err(|_| "handshake kind")?;
             put(message.as_mut(), &mut 1, &body_length).map_err(|_| "handshake length")?;
-            let result = server
-                .handshake
-                .client_hello(message.as_ref().get(..at).ok_or("handshake message")?, true);
+            let result = server.handshake.client_hello(
+                Time(1),
+                message.as_ref().get(..at).ok_or("handshake message")?,
+                true,
+            );
             assert!(result.is_ok() == (last && modes));
         }
     }

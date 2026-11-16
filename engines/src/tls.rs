@@ -216,7 +216,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         Ok(())
     }
 
-    fn work(&mut self) -> Result<bool, Error> {
+    fn work(&mut self, now: Time) -> Result<bool, Error> {
         let mut did = false;
         if matches!(self.incoming, Some(Input::Buffer(_)))
             && self.transmit.is_none()
@@ -256,13 +256,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
             && self.handshake_command.is_none()
             && !matches!(self.command, Some(Command::Application(_)))
         {
-            did |= self.receive()?;
+            did |= self.receive(now)?;
         }
         Ok(did)
     }
 
-    fn progress(&mut self) -> bool {
-        match self.work() {
+    fn progress(&mut self, now: Time) -> bool {
+        match self.work(now) {
             Ok(more) => more,
             Err(error) => {
                 self.fail(error);
@@ -321,8 +321,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Timed for Tls<B, A, H> {
-    fn tick(&mut self, _now: Time) -> bool {
-        self.progress()
+    fn tick(&mut self, now: Time) -> bool {
+        self.progress(now)
     }
     fn wake(&self) -> Option<Time> {
         None
@@ -334,9 +334,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Input<B>> for Tls<B, 
             && ((!self.closed && self.failure.is_none())
                 || self.transmit.is_none() && (self.closing || self.alert_pending))
     }
-    fn take(&mut self, _now: Time, input: Input<B>) {
+    fn take(&mut self, now: Time, input: Input<B>) {
         self.incoming = Some(input);
-        self.progress();
+        self.progress(now);
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Command<B>> for Tls<B, A, H> {
@@ -346,7 +346,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Command<B>> for Tls<B
             && !self.closed
             && self.failure.is_none()
     }
-    fn take(&mut self, _now: Time, command: Command<B>) {
+    fn take(&mut self, now: Time, command: Command<B>) {
         if matches!(command, Command::Close) {
             self.closed = true;
             self.closing = true;
@@ -354,18 +354,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Command<B>> for Tls<B
         } else {
             self.command = Some(command);
         }
-        self.progress();
+        self.progress(now);
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<HandshakeOutput<B, H>> for Tls<B, A, H> {
     fn room(&self) -> bool {
         self.ready_length.is_none() && self.failure.is_none()
     }
-    fn take(&mut self, _now: Time, output: HandshakeOutput<B, H>) {
+    fn take(&mut self, now: Time, output: HandshakeOutput<B, H>) {
         if let Err(error) = self.handshake(output) {
             self.fail(error);
         }
-        self.progress();
+        self.progress(now);
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Input<B>> for Tls<B, A, H> {
@@ -467,6 +467,7 @@ impl<B, A: Aead, H: Hash> Source<Output<B>> for Tls<B, A, H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet_core::FromIter;
     use fictionet_crypto::{Aes128Gcm, Sha256};
 
     #[test]
@@ -475,7 +476,7 @@ mod tests {
         tls.connected = true;
         tls.application_length = Some(7);
         assert!(Takes::<Command<_>>::room(&tls));
-        Takes::<Command<_>>::take(&mut tls, Time(0), Command::Close);
+        tls.step(Time(1), &mut FromIter([Command::Close].into_iter()));
         assert!(tls.closed && tls.closing && tls.command.is_none());
         assert!(!Takes::<Command<_>>::room(&tls));
         assert!(matches!(
@@ -484,7 +485,10 @@ mod tests {
         ));
         assert!(Source::<Output<_>>::next(&mut tls).is_none());
         assert!(Source::<Network<_>>::next(&mut tls).is_none());
-        Takes::<Input<_>>::take(&mut tls, Time(0), Input::Buffer([0u8; 128]));
+        tls.step(
+            Time(1),
+            &mut FromIter([Input::Buffer([0u8; 128])].into_iter()),
+        );
         assert!(matches!(
             Source::<Network<_>>::next(&mut tls),
             Some(Network::Bytes { .. })

@@ -260,7 +260,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
         self.alert_pending = true;
     }
 
-    fn input(&mut self, input: Input<B>) -> Result<(), Error> {
+    fn input(&mut self, now: Time, input: Input<B>) -> Result<(), Error> {
         match input {
             Input::Buffer(buffer) => self.transmit = Some(buffer),
             Input::Writable { space, more } => {
@@ -296,7 +296,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                 }
                 let end = start.checked_add(length).ok_or(Error::Capacity)?;
                 let result = match bytes.as_ref().get(start..end) {
-                    Some(fragment) => self.fragment(fragment, space, boundary),
+                    Some(fragment) => self.fragment(now, fragment, space, boundary),
                     None => Err(Error::DecodeError),
                 };
                 self.returned = Some(bytes);
@@ -448,7 +448,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
 impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
     Handshake<B, H, K, S, R>
 {
-    fn pending(&mut self) -> bool {
+    fn pending(&mut self, now: Time) -> bool {
         if self.returned.is_some() || self.failure.is_some() {
             return false;
         }
@@ -462,7 +462,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                 false
             }
             Some(input) => {
-                if let Err(error) = self.input(input) {
+                if let Err(error) = self.input(now, input) {
                     self.fail(error);
                 }
                 true
@@ -474,8 +474,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
 impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> Timed
     for Handshake<B, H, K, S, R>
 {
-    fn tick(&mut self, _now: Time) -> bool {
-        self.pending()
+    fn tick(&mut self, now: Time) -> bool {
+        self.pending(now)
     }
     fn wake(&self) -> Option<Time> {
         None
@@ -487,9 +487,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> 
     fn room(&self) -> bool {
         self.returned.is_none() && self.failure.is_none() && self.pending.is_none()
     }
-    fn take(&mut self, _now: Time, input: Input<B>) {
+    fn take(&mut self, now: Time, input: Input<B>) {
         self.pending = Some(input);
-        self.pending();
+        self.pending(now);
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random> SM<Input<B>>
