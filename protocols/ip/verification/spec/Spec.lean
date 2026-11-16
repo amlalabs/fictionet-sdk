@@ -2038,7 +2038,7 @@ def espMeaning (b : Bytes) : Option EspPacket :=
   else none
 
 def EspEncodes (p : EspPacket) (b : Bytes) : Prop :=
-  espMeaning b = some p ∧ p.spi.toNat ≥ 256 ∧
+  espMeaning b = some p ∧ p.spi.toNat ≥ 256 ∧ p.sealed.length ≥ 2 ∧
   b = natBytes 4 p.spi.toNat ++ natBytes 4 p.sequence.toNat ++ p.sealed
 
 structure EspPlaintext where
@@ -2058,12 +2058,14 @@ def espPlaintextMeaning (b : Bytes) : Option EspPlaintext :=
   else none
 
 /-- The encryption transform specifies any algorithm-specific padding. Without
-such a convention RFC 4303 section 2.4 requires 1,2,...,Pad Length. Alignment
-includes the explicit IV and excludes SPI/Sequence (section 2.4). -/
-def EspPlaintextEncodes (ivLength blockSize : Nat) (defaultPadding : Bool)
+such a convention RFC 4303 section 2.4 requires 1,2,...,Pad Length. Block
+alignment excludes IV; ICV alignment includes it (section 2.4). The next-layer
+header is aligned to four/eight octets for IPv4/IPv6 (section 2.3). -/
+def EspPlaintextEncodes (ipv6 : Bool) (ivLength blockSize : Nat) (defaultPadding : Bool)
     (p : EspPlaintext) (b : Bytes) : Prop :=
   espPlaintextMeaning b = some p ∧ p.padding.length ≤ 255 ∧ blockSize > 0 ∧
-  (ivLength + b.length) % blockSize = 0 ∧ (ivLength + b.length) % 4 = 0 ∧
+  b.length % blockSize = 0 ∧ (ivLength + b.length) % 4 = 0 ∧
+  (8 + ivLength) % (if ipv6 then 8 else 4) = 0 ∧
   (defaultPadding = true →
     p.padding = (List.range p.padding.length).map (fun i => UInt8.ofNat (i + 1))) ∧
   b = p.payload ++ p.padding ++ [UInt8.ofNat p.padding.length, UInt8.ofNat p.nextHeader.toNat]
