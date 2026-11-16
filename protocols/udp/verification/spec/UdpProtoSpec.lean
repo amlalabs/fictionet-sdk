@@ -1,3 +1,5 @@
+import WirePrelude
+
 /-
 UDP wire specification, written from the RFC text alone.
 
@@ -11,10 +13,10 @@ table, ICMP and the application interface (RFC 1122 4.1.3.1 to 4.1.3.3,
 
 | RFC section | Mandatory requirement | Definition stating it |
 | --- | --- | --- |
-| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `Header`, `parseHeader`, `be16`, `u16be`, `layout` |
+| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `Header`, `parseHeader`, `be16`, `beBytes`, `layout` |
 | 768 Fields | Length counts header and data and is at least eight; octets past Length are not part of the datagram | `headerLen`, `maxLength`, `LengthOk`, `datagramBytes`, `datagramData`, `RejectAllowed`, `Encodes` |
-| 768 Fields; 9293 3.1 | Checksum: one's complement of the one's complement sum over pseudo-header, header and data padded to 16 bits, with the checksum field taken as zero | `words`, `onesAdd`, `onesSum`, `onesComplement`, `zeroChecksumField`, `computedChecksum` |
-| 768 Fields, Protocol Number; 8200 8.1 | IPv4 pseudo-header: source, destination, zero, protocol 17, UDP Length | `pseudoHeader`, `protocolNumber`, `u16be` |
+| 768 Fields; 9293 3.1 | Checksum: one's complement of the one's complement sum over pseudo-header, header and data padded to 16 bits, with the checksum field taken as zero | `zeroChecksumField`, `computedChecksum`, `Wire.internetChecksum` |
+| 768 Fields, Protocol Number; 8200 8.1 | IPv4 pseudo-header: source, destination, zero, protocol 17, UDP Length | `pseudoHeader`, `protocolNumber`, `beBytes` |
 | 768 Fields; 1122 4.1.3.4; 8200 8.1 | A computed zero checksum is transmitted as all ones | `transmittedChecksum`, `Encodes` |
 | 768 Fields | A zero checksum field means none was generated | `noChecksum`, `AcceptAllowed`, `Delivered.checksummed` |
 | 768 Fields | A zero source port means no reply port | `replyPort`, `Delivered.srcPort` |
@@ -24,7 +26,7 @@ table, ICMP and the application interface (RFC 1122 4.1.3.1 to 4.1.3.3,
 | 1122 4.1.3.4 | Silently discard a datagram whose checksum is nonzero and invalid | `RejectAllowed`, `RecvError.checksumMismatch`, `AcceptAllowed` |
 | 1122 4.1.3.5 | Pass the specific-destination address up | `Delivered.specificDestination`, `RecvCtx.specificDestination`, `SpecificDestinationValid`, `AcceptAllowed` |
 | 1122 4.1.3.6 | Discard a datagram from an invalid source, by UDP or by IP | `RecvCtx.sourceInvalid`, `RecvError.invalidSource`, `RejectAllowed`, `AcceptAllowed` |
-| 8200 8.1 | IPv6 pseudo-header: 128-bit addresses, final destination (last Routing header address at the sender, the header destination at the receiver), 32-bit UDP Length, next header 17 | `pseudoHeader`, `u32be`, `routingAddrs`, `SendCtx.checksumAddrs` |
+| 8200 8.1 | IPv6 pseudo-header: 128-bit addresses, final destination (last Routing header address at the sender, the header destination at the receiver), 32-bit UDP Length, next header 17 | `pseudoHeader`, `beBytes`, `routingAddrs`, `SendCtx.checksumAddrs` |
 | 8200 8.1 | An IPv6 sender computes the checksum (except an enabled tunnel port) | `Encodes`, `MayOmitChecksum` |
 | 8200 8.1 | An IPv6 receiver discards a zero checksum (except an enabled tunnel port) | `ZeroChecksumPermitted`, `RecvError.zeroChecksumIPv6`, `RejectAllowed`, `AcceptAllowed` |
 | 8200 8.1 | Zero-checksum mode follows RFC 6936 | `TunnelMode`, `TunnelEnabled`, `TunnelPorts` |
@@ -116,19 +118,17 @@ namespace Udp
 /-- An octet string on the wire (RFC 768, Format). -/
 abbrev Bytes := List UInt8
 
+/-- The same octets as the shared prelude's `Wire.Bytes`. -/
+def toWire (b : Bytes) : Wire.Bytes := b.map (fun x => ⟨x.toBitVec⟩)
+
 /-- A 16-bit field read in network byte order (most significant octet
 first), the order of the RFC 768 header diagram. -/
-def be16 (hi lo : UInt8) : Nat := hi.toNat * 256 + lo.toNat
+def be16 (hi lo : UInt8) : Nat := Wire.beNat (toWire [hi, lo])
 
-/-- The two octets of a 16-bit value in network byte order (RFC 768,
-Format). Only used on values below 65536. -/
-def u16be (n : Nat) : Bytes := [UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)]
-
-/-- The four octets of a 32-bit value in network byte order (RFC 8200
-8.1: the IPv6 pseudo-header's 32-bit Upper-Layer Packet Length). -/
-def u32be (n : Nat) : Bytes :=
-  [UInt8.ofNat (n / 16777216 % 256), UInt8.ofNat (n / 65536 % 256),
-   UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)]
+/-- The `w` octets of `n` in network byte order: 2 for the header fields
+(RFC 768, Format), 4 for the IPv6 pseudo-header's 32-bit Upper-Layer
+Packet Length (RFC 8200 8.1). -/
+def beBytes (w n : Nat) : Bytes := (Wire.beBytes w n).map (fun x => ⟨x.bv⟩)
 
 /-! ## IP context -/
 
@@ -179,29 +179,10 @@ checksum. `len` is the UDP Length field.
   UDP header ("for such protocols, that is the length used in the
   pseudo-header"). -/
 def pseudoHeader : IpAddrs → Nat → Bytes
-  | .v4 s d _ _, len => s ++ d ++ [0, protocolNumber] ++ u16be len
-  | .v6 s d _ _, len => s ++ d ++ u32be len ++ [0, 0, 0, protocolNumber]
+  | .v4 s d _ _, len => s ++ d ++ [0, protocolNumber] ++ beBytes 2 len
+  | .v6 s d _ _, len => s ++ d ++ beBytes 4 len ++ [0, 0, 0, protocolNumber]
 
 /-! ## The checksum (RFC 768 "Fields", RFC 9293 3.1) -/
-
-/-- The 16-bit words of an octet string, padded with a zero octet at the
-end if necessary "to make a multiple of two octets" (RFC 768). -/
-def words : Bytes → List Nat
-  | [] => []
-  | [a] => [be16 a 0]
-  | a :: b :: rest => be16 a b :: words rest
-
-/-- One's complement addition of two 16-bit values: add, and fold the
-carry out of bit 15 back into bit 0 (RFC 768, Fields). -/
-def onesAdd (a b : Nat) : Nat :=
-  let s := a + b
-  if s ≥ 65536 then s - 65535 else s
-
-/-- The one's complement sum of 16-bit words (RFC 768, Fields). -/
-def onesSum (ws : List Nat) : Nat := ws.foldl onesAdd 0
-
-/-- The 16-bit one's complement of a 16-bit value (RFC 768, Fields). -/
-def onesComplement (x : Nat) : Nat := 65535 - x
 
 /-- Replace the checksum field (octets 6 and 7) with zeros, as done
 while computing the checksum (RFC 9293 3.1, which RFC 768 adopts:
@@ -212,11 +193,12 @@ def zeroChecksumField (dg : Bytes) : Bytes := dg.take 6 ++ [0, 0] ++ dg.drop 8
 octets): "the 16-bit one's complement of the one's complement sum of a
 pseudo header of information from the IP header, the UDP header, and
 the data, padded with zero octets at the end (if necessary)" (RFC 768),
-with the checksum field taken as zero (RFC 9293 3.1). The pseudo-header
+with the checksum field taken as zero (RFC 9293 3.1). That is the
+Internet checksum, `Wire.internetChecksum` (RFC 1071). The pseudo-header
 length is `dg.length`, which equals the Length field of a valid
 datagram. -/
 def computedChecksum (addrs : IpAddrs) (dg : Bytes) : Nat :=
-  onesComplement (onesSum (words (pseudoHeader addrs dg.length ++ zeroChecksumField dg)))
+  Wire.internetChecksum (toWire (pseudoHeader addrs dg.length ++ zeroChecksumField dg))
 
 /-- The value placed in the Checksum field for a computed checksum `c`:
 "If the computed checksum is zero, it is transmitted as all ones"
@@ -586,8 +568,8 @@ def MayOmitChecksum (ctx : SendCtx) (srcPort : Nat) : Prop :=
 
 /-- The header and data with a given Checksum field (RFC 768, Format). -/
 def layout (d : Datagram) (checksum : Nat) : Bytes :=
-  u16be d.srcPort ++ u16be d.dstPort ++ u16be (headerLen + d.data.length) ++
-    u16be checksum ++ d.data
+  beBytes 2 d.srcPort ++ beBytes 2 d.dstPort ++ beBytes 2 (headerLen + d.data.length) ++
+    beBytes 2 checksum ++ d.data
 
 /-- `out` is an allowed encoding of `d`:
 * both ports fit their 16-bit fields (RFC 768 format),
@@ -662,11 +644,11 @@ private def exRecvCtx (refuse : Bool) : RecvCtx :=
   { addrs := exAddrs, sourceInvalid := false, refuseNoChecksum := refuse }
 private def exDatagram : Datagram := { srcPort := 1234, dstPort := 53, data := [97, 98, 99] }
 
-example : computedChecksum exAddrs (layout exDatagram 0) = 0x4A37 := by decide
+example : computedChecksum exAddrs (layout exDatagram 0) = 0x4A37 := by decide +kernel
 
 example : Encodes { addrs := exAddrs, checksumOff := false }
     exDatagram (layout exDatagram 0x4A37) :=
-  ⟨by decide, by decide, by decide, 0x4A37, rfl, Or.inl (by decide)⟩
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, 0x4A37, rfl, Or.inl (by decide +kernel)⟩
 
 /-- The receiver accepts the example datagram with its data, and the
 same octets with one data octet changed are a checksum mismatch. -/
@@ -674,12 +656,12 @@ example : Receive (exRecvCtx false)
     (layout exDatagram 0x4A37)
     (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs true exDst)) :=
   ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inl ⟨by decide, by decide, rfl⟩, rfl, rfl, by decide, rfl, rfl, rfl⟩
+    Or.inl ⟨by decide +kernel, by decide +kernel, rfl⟩, rfl, rfl, by decide +kernel, rfl, rfl, rfl⟩
 
 example : Receive (exRecvCtx false)
     (layout { exDatagram with data := [97, 98, 100] } 0x4A37) (.reject .checksumMismatch false false) :=
   rejectWithoutLogs
-    ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, ⟨by decide, by decide⟩, by decide, by decide⟩
+    ⟨⟨1234, 53, 11, 0x4A37⟩, by decide +kernel, ⟨by decide +kernel, by decide +kernel⟩, by decide +kernel, by decide +kernel⟩
 
 /-- Over IPv4 with the default setting, the same datagram sent without a
 checksum is accepted, unchecked, and discarding it for its missing
@@ -723,7 +705,7 @@ example : Receive (exRecvCtx false)
     (layout exDatagram 0x4A37 ++ [1, 2])
     (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs true exDst)) :=
   ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inl ⟨by decide, by decide, rfl⟩, rfl, rfl, by decide, rfl, rfl, rfl⟩
+    Or.inl ⟨by decide +kernel, by decide +kernel, rfl⟩, rfl, rfl, by decide +kernel, rfl, rfl, rfl⟩
 
 example (e : RecvError) : ¬ RejectAllowed (exRecvCtx false) (layout exDatagram 0x4A37 ++ [1, 2]) e := by
   have hp : parseHeader (layout exDatagram 0x4A37 ++ [1, 2]) = some ⟨1234, 53, 11, 0x4A37⟩ := by
@@ -733,7 +715,7 @@ example (e : RecvError) : ¬ RejectAllowed (exRecvCtx false) (layout exDatagram 
   · simp [RejectAllowed, hp, headerLen]
   · simp [RejectAllowed, hp]; decide
   · rintro ⟨h, hh, _, _, hm⟩
-    rw [hp] at hh; cases hh; exact hm (by decide)
+    rw [hp] at hh; cases hh; exact hm (by decide +kernel)
   · rintro ⟨_, _, _, h6⟩; exact h6 (Or.inl rfl)
   · rintro ⟨_, _, _, _, hr⟩; cases hr
   · intro h; cases h
@@ -764,11 +746,11 @@ example (off : Bool) (port : Nat) :
 /-- An actual zero result is transmitted as all ones, and that received
 field verifies (RFC 768, Fields; RFC 8200 8.1). -/
 example : computedChecksum exAddrs
-    (layout { exDatagram with data := [14, 156] } 0) = 0 := by decide
+    (layout { exDatagram with data := [14, 156] } 0) = 0 := by decide +kernel
 
 example : ChecksumMatches (exRecvCtx false)
     (layout { exDatagram with data := [14, 156] } 65535)
-    ⟨1234, 53, 10, 65535⟩ := by decide
+    ⟨1234, 53, 10, 65535⟩ := by decide +kernel
 
 /-- A two-address route uses its last address, not its first hop or
 the IPv6 header destination (RFC 8200 8.1). -/
@@ -806,14 +788,14 @@ example (mode : TunnelMode) : Receive (exTunnelCtx mode)
 example (mode : TunnelMode) : Receive (exTunnelCtx mode)
     (layout exDatagram 1) (.reject .checksumMismatch false false) :=
   rejectWithoutLogs ⟨⟨1234, 53, 11, 1⟩, by decide, ⟨by decide, by decide⟩, by decide,
-    by unfold ChecksumMatches exTunnelCtx; dsimp; decide⟩
+    by unfold ChecksumMatches exTunnelCtx; dsimp; decide +kernel⟩
 
 example (mode : TunnelMode) : Receive (exTunnelCtx mode)
     (layout exDatagram (transmittedChecksum (computedChecksum exAddrs6 (layout exDatagram 0))))
     (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs6 true exAddrs6.dst)) :=
   ⟨⟨1234, 53, 11, transmittedChecksum (computedChecksum exAddrs6 (layout exDatagram 0))⟩,
-    by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inl ⟨by decide, by unfold ChecksumMatches exTunnelCtx; dsimp; decide, rfl⟩,
+    by decide +kernel, ⟨by decide +kernel, by decide +kernel⟩, rfl,
+    Or.inl ⟨by decide +kernel, by unfold ChecksumMatches exTunnelCtx; dsimp; decide +kernel, rfl⟩,
     rfl, rfl, by decide, rfl, rfl, rfl⟩
 
 /-- A sending tunnel port permits omission, but a per-datagram request
