@@ -1891,6 +1891,22 @@ fn an_exit_signal_name_outside_the_rfc_closes_only_its_channel() -> Result<(), E
     assert!(closed.recipient == 4);
     assert!(server.channel(other).is_some());
     assert!(matches!(server.state(), State::Connection));
+    // The message must be UTF-8.
+    command(
+        &mut server,
+        Command::ExitSignal {
+            channel: other,
+            signal: piece(b"KILL")?,
+            core_dumped: false,
+            message: piece(&[0xff])?,
+            language: piece(b"en")?,
+        },
+    )?;
+    let channel::Message::Close(closed) = message(&mut server, &mut peer)?.2 else {
+        return Err(Error::State);
+    };
+    assert!(closed.recipient == 5);
+    assert!(matches!(server.state(), State::Connection));
     Ok(())
 }
 
