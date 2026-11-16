@@ -254,14 +254,15 @@ inductive Space where
   deriving DecidableEq, Repr
 
 /-- RFC 9002 sections 5.3, 6.1.2 and 6.2.2: initial RTT and clock resolution.
-A remembered same-network RTT or a measured Retry RTT may replace 333 ms. -/
+A remembered same-network RTT or a measured Retry RTT may replace 333 ms.
+An observed RTT can quantize to zero; timer granularity still keeps PTO positive. -/
 structure Config where
   initialRtt : Nat := 333
   granularity : Nat := 1
   deriving DecidableEq, Repr
 
 /-- RFC 9002 sections 6.2.1 and 6.2.2: timers must have positive resolution. -/
-def Config.Valid (cfg : Config) : Prop := 0 < cfg.initialRtt ∧ 0 < cfg.granularity
+def Config.Valid (cfg : Config) : Prop := 0 < cfg.granularity
 
 /-- RFC 9002 sections 5 and 6.2.1: one path's estimates and a shared backoff. -/
 structure State where
@@ -468,6 +469,13 @@ theorem pto_granularity (cfg : Config) (before : State) (space : Space)
     omega
   exact Nat.le_trans floor (Nat.le_mul_of_pos_right _ positive)
 
+/-- RFC 9002 section 6.2.1: a valid clock gives positive PTO even when the
+initial or measured RTT quantizes to zero milliseconds. -/
+theorem pto_positive (cfg : Config) (valid : cfg.Valid) (before : State) (space : Space)
+    (confirmed : Bool) (maxAckDelay : Nat) :
+    0 < pto cfg before space confirmed maxAckDelay :=
+  Nat.lt_of_lt_of_le valid (pto_granularity cfg before space confirmed maxAckDelay)
+
 end Quic
 
 /-! RFC 6298 contains no published numerical estimator vectors. The following
@@ -513,6 +521,13 @@ second PTO; the explicit initial-half rounding here gives 1001 ms. Section
 converted to milliseconds. Other checks below are additional worked cases. -/
 
 example : Quic.Config.Valid {} := by simp [Quic.Config.Valid]
+example : ¬ Quic.Config.Valid { initialRtt := 0, granularity := 0 } := by
+  simp [Quic.Config.Valid]
+example : Quic.Config.Valid { initialRtt := 0 } ∧
+    Quic.pto { initialRtt := 0 } (Quic.initial { initialRtt := 0 }) .initial false 0 = 1 := by
+  constructor
+  · simp [Quic.Config.Valid]
+  · decide
 example : Quic.initial {} = { smoothed := 333, variation := 167 } ∧
     Quic.pto {} (Quic.initial {}) .initial false 25 = 1001 := by decide
 example : Quic.pto {} { smoothed := 1000, variation := 250 } .application true 0 = 2000 ∧
@@ -561,6 +576,7 @@ example : Quic.acknowledgedCount { count := 3 } { ackExample with client := true
 #print axioms Quic.update_minimum
 #print axioms Quic.pto_doubles
 #print axioms Quic.pto_granularity
+#print axioms Quic.pto_positive
 
 /-! Implementation obligations. The adapter supplies only representation
 conversion. Each operation is total on every representable input; malformed
