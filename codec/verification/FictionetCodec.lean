@@ -10147,8 +10147,1198 @@ def layout.take
             failure
         ok (core.result.Result.Err (layout.Stop.Part t), part1)
 
+/-- [fictionet_codec::layout::field]:
+    Source: 'codec/src/layout.rs', lines 946:0-970:1
+    Visibility: public -/
+def layout.field
+  {T : Type _} {E : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertFromInst : core.convert.From E
+  Clause0_Error) (coreconvertFromEFlawInst : core.convert.From E error.Flaw)
+  (part : Clause0_Parser) (ending : Bool) (boundary : Bool) (untouched : Bool)
+  (base : Std.Usize) :
+  Result ((core.result.Result (Option Clause0_Value) E) × Clause0_Parser)
+  := do
+  let (r, part1) ←
+    layout.take
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+      part ending boundary untouched
+  match r with
+  | core.result.Result.Ok found =>
+    match found with
+    | none => ok (core.result.Result.Ok none, part1)
+    | some found1 =>
+      let r1 ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
+          found1 base
+      match r1 with
+      | core.result.Result.Ok found2 =>
+        ok (core.result.Result.Ok (some found2), part1)
+      | core.result.Result.Err flaw =>
+        let t ← coreconvertFromEFlawInst.«from» flaw
+        ok (core.result.Result.Err t, part1)
+  | core.result.Result.Err stop =>
+    match stop with
+    | layout.Stop.Part failure =>
+      let t ← coreconvertFromInst.«from» failure
+      ok (core.result.Result.Err t, part1)
+    | layout.Stop.Flaw flaw =>
+      let t ← coreconvertFromEFlawInst.«from» flaw
+      ok (core.result.Result.Err t, part1)
+
+/-- [fictionet_codec::layout::tagged]:
+    Source: 'codec/src/layout.rs', lines 975:0-988:1
+    Visibility: public -/
+def layout.tagged
+  {G : Type _} {T : Type _} {E : Type _} {Clause0_Value : Type _}
+  {Clause0_Error : Type _} {Clause0_Parser : Type _} {Clause0_Emitter : Type _}
+  {Clause0_Clause2_Error : Type _} {Clause1_Value : Type _} {Clause1_Error :
+  Type _} {Clause1_Parser : Type _} {Clause1_Emitter : Type _}
+  {Clause1_Clause2_Error : Type _} (LayoutInst : layout.Layout G Clause0_Value
+  Clause0_Error Clause0_Parser Clause0_Emitter Clause0_Clause2_Error)
+  (LayoutInst1 : layout.Layout T Clause1_Value Clause1_Error Clause1_Parser
+  Clause1_Emitter Clause1_Clause2_Error) (coreconvertFromInst :
+  core.convert.From E Clause0_Error) (coreconvertFromInst1 : core.convert.From
+  E Clause1_Error) (tag : Clause0_Value) (value : Clause1_Value)
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result (parse.Seq Clause0_Emitter Clause1_Emitter) E)
+  := do
+  let r ← LayoutInst1.emitter value bytes
+  match r with
+  | core.result.Result.Ok choice =>
+    let r1 ← LayoutInst.emitter tag bytes
+    match r1 with
+    | core.result.Result.Ok tag1 =>
+      let s ← parse.Seq.new tag1 choice
+      ok (core.result.Result.Ok s)
+    | core.result.Result.Err failure =>
+      let t ← coreconvertFromInst.«from» failure
+      ok (core.result.Result.Err t)
+  | core.result.Result.Err failure =>
+    let t ← coreconvertFromInst1.«from» failure
+    ok (core.result.Result.Err t)
+
+/-- Trait declaration: [fictionet_codec::layout::Parts]
+    Source: 'codec/src/layout.rs', lines 994:0-1003:1
+    Visibility: public -/
+structure layout.Parts (Self : Type _) where
+  full_at : Self → Std.Usize → Result Bool
+  byte_at : Self → Std.Usize → Std.U8 → Result Self
+  run_at : Self → Std.Usize → Slice Std.U8 → Std.Usize → Std.Usize →
+    Result (Std.Usize × Self)
+  reset : Self → Result Self
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for ()}::reset]:
+    Source: 'codec/src/layout.rs', lines 1016:4-1016:26
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutParts.reset (_ : Unit) : Result Unit := do
+  ok ()
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for ()}::run_at]:
+    Source: 'codec/src/layout.rs', lines 1012:4-1014:5
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutParts.run_at
+  (_ : Unit) (i : Std.Usize) (s : Slice Std.U8) (i1 : Std.Usize)
+  (i2 : Std.Usize) :
+  Result (Std.Usize × Unit)
+  := do
+  ok (0#usize, ())
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for ()}::byte_at]:
+    Source: 'codec/src/layout.rs', lines 1010:4-1010:45
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutParts.byte_at
+  (_ : Unit) (i : Std.Usize) (i1 : Std.U8) : Result Unit := do
+  ok ()
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for ()}::full_at]:
+    Source: 'codec/src/layout.rs', lines 1006:4-1008:5
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutParts.full_at
+  (_ : Unit) (i : Std.Usize) : Result Bool := do
+  ok false
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for ()}]
+    Source: 'codec/src/layout.rs', lines 1005:0-1017:1 -/
+@[reducible]
+def Tuple.Insts.Fictionet_codecLayoutParts : layout.Parts Unit := {
+  full_at := Tuple.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at := Tuple.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at := Tuple.Insts.Fictionet_codecLayoutParts.run_at
+  reset := Tuple.Insts.Fictionet_codecLayoutParts.reset
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for (A, B)}::reset]:
+    Source: 'codec/src/layout.rs', lines 1041:4-1044:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutParts.reset
+  {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (parseParseInst : parse.Parse A Clause0_Out Clause0_Error) (parseBytewiseInst
+  : parse.Bytewise A) (PartsInst : layout.Parts B) (self : (A × B)) :
+  Result (A × B)
+  := do
+  let (t, t1) := self
+  let t2 ← parseParseInst.reset t
+  let t3 ← PartsInst.reset t1
+  ok (t2, t3)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for (A, B)}::run_at]:
+    Source: 'codec/src/layout.rs', lines 1034:4-1039:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutParts.run_at
+  {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (parseParseInst : parse.Parse A Clause0_Out Clause0_Error) (parseBytewiseInst
+  : parse.Bytewise A) (PartsInst : layout.Parts B) (self : (A × B))
+  («at» : Std.Usize) (bytes : Slice Std.U8) (used : Std.Usize)
+  (limit : Std.Usize) :
+  Result (Std.Usize × (A × B))
+  := do
+  let o ← lift (Usize.checked_sub «at» 1#usize)
+  match o with
+  | none =>
+    let (t, t1) := self
+    let (i, t2) ← layout.run_part parseBytewiseInst t bytes used limit
+    ok (i, (t2, t1))
+  | some at1 =>
+    let (t, t1) := self
+    let (i, t2) ← PartsInst.run_at t1 at1 bytes used limit
+    ok (i, (t, t2))
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for (A, B)}::byte_at]:
+    Source: 'codec/src/layout.rs', lines 1027:4-1032:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutParts.byte_at
+  {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (parseParseInst : parse.Parse A Clause0_Out Clause0_Error) (parseBytewiseInst
+  : parse.Bytewise A) (PartsInst : layout.Parts B) (self : (A × B))
+  («at» : Std.Usize) (byte : Std.U8) :
+  Result (A × B)
+  := do
+  let o ← lift (Usize.checked_sub «at» 1#usize)
+  match o with
+  | none =>
+    let (t, t1) := self
+    let t2 ← parseBytewiseInst.byte t byte
+    ok (t2, t1)
+  | some at1 =>
+    let (t, t1) := self
+    let t2 ← PartsInst.byte_at t1 at1 byte
+    ok (t, t2)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for (A, B)}::full_at]:
+    Source: 'codec/src/layout.rs', lines 1020:4-1025:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutParts.full_at
+  {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
+  (parseParseInst : parse.Parse A Clause0_Out Clause0_Error) (parseBytewiseInst
+  : parse.Bytewise A) (PartsInst : layout.Parts B) (self : (A × B))
+  («at» : Std.Usize) :
+  Result Bool
+  := do
+  let o ← lift (Usize.checked_sub «at» 1#usize)
+  match o with
+  | none => let (t, _) := self
+            parseBytewiseInst.full t
+  | some at1 => let (_, t) := self
+                PartsInst.full_at t at1
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Parts for (A, B)}]
+    Source: 'codec/src/layout.rs', lines 1019:0-1045:1 -/
+@[reducible]
+def Pair.Insts.Fictionet_codecLayoutParts {A : Type _} {B : Type _}
+  {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst : parse.Parse
+  A Clause0_Out Clause0_Error) (parseBytewiseInst : parse.Bytewise A)
+  (PartsInst : layout.Parts B) : layout.Parts (A × B) := {
+  full_at := Pair.Insts.Fictionet_codecLayoutParts.full_at parseParseInst
+    parseBytewiseInst PartsInst
+  byte_at := Pair.Insts.Fictionet_codecLayoutParts.byte_at parseParseInst
+    parseBytewiseInst PartsInst
+  run_at := Pair.Insts.Fictionet_codecLayoutParts.run_at parseParseInst
+    parseBytewiseInst PartsInst
+  reset := Pair.Insts.Fictionet_codecLayoutParts.reset parseParseInst
+    parseBytewiseInst PartsInst
+}
+
+/-- Trait declaration: [fictionet_codec::layout::Wires]
+    Source: 'codec/src/layout.rs', lines 1053:0-1084:1
+    Visibility: public -/
+structure layout.Wires (Self : Type _) (Self_Values : Type _) where
+  EMPTY : Result Self_Values
+  coremarkerCopyInst : core.marker.Copy Self_Values
+  size : Self_Values → Result Std.Usize
+  covered : Self_Values → Std.U64 → Result Std.Usize
+  length : Self_Values → Std.Usize → Std.U64 → Result Std.Usize
+  shifted : Self_Values → Std.Usize → Result (core.result.Result
+    Self_Values error.Flaw)
+  «show» : forall {V : Type} (viewViewInst : view.View V), Self_Values →
+    Slice Str → Std.Usize → Std.U64 → Std.U64 → Std.Usize → Slice
+    Std.U8 → V → Result V
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}::show]:
+    Source: 'codec/src/layout.rs', lines 1106:4-1106:108
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple.show
+  {V : Type _} (viewViewInst : view.View V) (_ : Unit) (s : Slice Str)
+  (i : Std.Usize) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.Usize)
+  (s1 : Slice Std.U8) (t : V) :
+  Result V
+  := do
+  ok t
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}::shifted]:
+    Source: 'codec/src/layout.rs', lines 1102:4-1104:5
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple.shifted
+  (_ : Unit) (i : Std.Usize) :
+  Result (core.result.Result Unit error.Flaw)
+  := do
+  ok (core.result.Result.Ok ())
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}::length]:
+    Source: 'codec/src/layout.rs', lines 1098:4-1100:5
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple.length
+  (_ : Unit) (i : Std.Usize) (i1 : Std.U64) : Result Std.Usize := do
+  ok 0#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}::covered]:
+    Source: 'codec/src/layout.rs', lines 1094:4-1096:5
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple.covered
+  (_ : Unit) (i : Std.U64) : Result Std.Usize := do
+  ok 0#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}::size]:
+    Source: 'codec/src/layout.rs', lines 1090:4-1092:5
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple.size
+  (_ : Unit) : Result Std.Usize := do
+  ok 0#usize
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 1088:4-1088:25
+    Visibility: public -/
+@[global_simps, irreducible]
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple.EMPTY : Unit := ()
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}]
+    Source: 'codec/src/layout.rs', lines 1086:0-1107:1 -/
+@[reducible]
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple : layout.Wires Unit Unit := {
+  EMPTY := ok Tuple.Insts.Fictionet_codecLayoutWiresTuple.EMPTY
+  coremarkerCopyInst := BuiltinCopy Unit
+  size := Tuple.Insts.Fictionet_codecLayoutWiresTuple.size
+  covered := Tuple.Insts.Fictionet_codecLayoutWiresTuple.covered
+  length := Tuple.Insts.Fictionet_codecLayoutWiresTuple.length
+  shifted := Tuple.Insts.Fictionet_codecLayoutWiresTuple.shifted
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    Tuple.Insts.Fictionet_codecLayoutWiresTuple.show viewViewInst
+}
+
+/-- [fictionet_codec::layout::field_name]:
+    Source: 'codec/src/layout.rs', lines 1167:0-1172:1 -/
+def layout.field_name
+  (names : Slice Str) (nth : Std.Usize) : Result view.Name := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Str) names nth
+  match o with
+  | none => ok (view.Name.Nth nth)
+  | some «name» => ok (view.Name.Is «name»)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<(Clause0_Value, Clause1_Values)> for (W, R)}::show]:
+    Source: 'codec/src/layout.rs', lines 1142:4-1163:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutWiresPair.show
+  {W : Type _} {R : Type _} {V : Type _} {Clause0_Value : Type _}
+  {Clause0_Error : Type _} {Clause0_Parser : Type _} {Clause0_Emitter : Type _}
+  {Clause0_Clause2_Error : Type _} {Clause1_Values : Type _}
+  (LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values)
+  (viewViewInst : view.View V) (values : (Clause0_Value × Clause1_Values))
+  (names : Slice Str) (nth : Std.Usize) (opens : Std.U64) (covered : Std.U64)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let «name» ← layout.field_name names nth
+  let (t, t1) := values
+  let size ←
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+      t
+  let next ← lift (core.num.Usize.saturating_add nth 1#usize)
+  let after ← lift (core.num.Usize.saturating_add «at» size)
+  let i ← lift (opens &&& 1#u64)
+  if i != 0#u64
+  then
+    let i1 ← covered >>> 1#i32
+    let length ← WiresInst.covered t1 i1
+    let s ← layout.span_at «at» size
+    let i2 ← lift (UScalar.cast .U128 length)
+    let output1 ← viewViewInst.field output «name» s (view.Value.Number i2)
+    let i3 ← opens >>> 1#i32
+    WiresInst.«show» viewViewInst t1 names next i3 i1 after bytes output1
+  else
+    let output1 ←
+      LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.«show»
+        viewViewInst t «name» «at» bytes output
+    let i1 ← opens >>> 1#i32
+    let i2 ← covered >>> 1#i32
+    WiresInst.«show» viewViewInst t1 names next i1 i2 after bytes output1
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<(Clause0_Value, Clause1_Values)> for (W, R)}::shifted]:
+    Source: 'codec/src/layout.rs', lines 1131:4-1140:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutWiresPair.shifted
+  {W : Type _} {R : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _} {Clause1_Values : Type _}
+  (LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values)
+  (values : (Clause0_Value × Clause1_Values)) («by» : Std.Usize) :
+  Result (core.result.Result (Clause0_Value × Clause1_Values) error.Flaw)
+  := do
+  let (t, t1) := values
+  let r ←
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
+      t «by»
+  match r with
+  | core.result.Result.Ok first =>
+    let r1 ← WiresInst.shifted t1 «by»
+    match r1 with
+    | core.result.Result.Ok rest => ok (core.result.Result.Ok (first, rest))
+    | core.result.Result.Err flaw => ok (core.result.Result.Err flaw)
+  | core.result.Result.Err flaw => ok (core.result.Result.Err flaw)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<(Clause0_Value, Clause1_Values)> for (W, R)}::length]:
+    Source: 'codec/src/layout.rs', lines 1124:4-1129:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutWiresPair.length
+  {W : Type _} {R : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _} {Clause1_Values : Type _}
+  (LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values)
+  (values : (Clause0_Value × Clause1_Values)) («at» : Std.Usize)
+  (covered : Std.U64) :
+  Result Std.Usize
+  := do
+  let o ← lift (Usize.checked_sub «at» 1#usize)
+  match o with
+  | none =>
+    let (_, t) := values
+    let i ← covered >>> 1#i32
+    WiresInst.covered t i
+  | some at1 =>
+    let (_, t) := values
+    let i ← covered >>> 1#i32
+    WiresInst.length t at1 i
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<(Clause0_Value, Clause1_Values)> for (W, R)}::covered]:
+    Source: 'codec/src/layout.rs', lines 1117:4-1122:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutWiresPair.covered
+  {W : Type _} {R : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _} {Clause1_Values : Type _}
+  (LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values)
+  (values : (Clause0_Value × Clause1_Values)) (covered : Std.U64) :
+  Result Std.Usize
+  := do
+  let i ← lift (covered &&& 1#u64)
+  if i = 0#u64
+  then ok 0#usize
+  else
+    let (t, t1) := values
+    let i1 ←
+      LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+        t
+    let i2 ← covered >>> 1#i32
+    let i3 ← WiresInst.covered t1 i2
+    ok (core.num.Usize.saturating_add i1 i3)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<(Clause0_Value, Clause1_Values)> for (W, R)}::size]:
+    Source: 'codec/src/layout.rs', lines 1113:4-1115:5
+    Visibility: public -/
+def Pair.Insts.Fictionet_codecLayoutWiresPair.size
+  {W : Type _} {R : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _} {Clause1_Values : Type _}
+  (LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values)
+  (values : (Clause0_Value × Clause1_Values)) :
+  Result Std.Usize
+  := do
+  let (t, t1) := values
+  let i ←
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+      t
+  let i1 ← WiresInst.size t1
+  ok (core.num.Usize.saturating_add i i1)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<(Clause0_Value, Clause1_Values)> for (W, R)}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 1111:4-1111:74
+    Visibility: public -/
+@[global_simps, irreducible]
+def Pair.Insts.Fictionet_codecLayoutWiresPair.EMPTY {W : Type _} {R : Type _}
+  {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause1_Values :
+  Type _}
+  (LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values)
+  : Result (Clause0_Value × Clause1_Values) := do
+  let t ←
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.EMPTY
+  let t1 ← WiresInst.EMPTY
+  ok (t, t1)
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<(Clause0_Value, Clause1_Values)> for (W, R)}]
+    Source: 'codec/src/layout.rs', lines 1109:0-1164:1 -/
+@[reducible]
+def Pair.Insts.Fictionet_codecLayoutWiresPair {W : Type _} {R : Type _}
+  {Clause0_Value : Type _} {Clause0_Error : Type _} {Clause0_Parser : Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause1_Values :
+  Type _}
+  (LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values) :
+  layout.Wires (W × R) (Clause0_Value × Clause1_Values) := {
+  EMPTY := Pair.Insts.Fictionet_codecLayoutWiresPair.EMPTY
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    WiresInst
+  coremarkerCopyInst := BuiltinCopy (Clause0_Value × Clause1_Values)
+  size := Pair.Insts.Fictionet_codecLayoutWiresPair.size
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    WiresInst
+  covered := Pair.Insts.Fictionet_codecLayoutWiresPair.covered
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    WiresInst
+  length := Pair.Insts.Fictionet_codecLayoutWiresPair.length
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    WiresInst
+  shifted := Pair.Insts.Fictionet_codecLayoutWiresPair.shifted
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    WiresInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    Pair.Insts.Fictionet_codecLayoutWiresPair.show
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    WiresInst viewViewInst
+}
+
+/-- Trait declaration: [fictionet_codec::layout::Emits]
+    Source: 'codec/src/layout.rs', lines 1178:0-1183:1
+    Visibility: public -/
+structure layout.Emits (Self : Type _) (E : Type _) (Self_Values : Type _)
+  (Self_Emitter : Type _) where
+  emitEmitInst : emit.Emit Self_Emitter
+  emitter : Self_Values → Slice Std.U8 → Result (core.result.Result
+    Self_Emitter E)
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Emits<'a, E, (Clause1_Value, ()), Clause1_Emitter> for (W, ())}::emitter]:
+    Source: 'codec/src/layout.rs', lines 1189:4-1194:5
+    Visibility: public -/
+def
+  PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter.emitter
+  {E : Type _} {W : Type _} {Clause1_Value : Type _} {Clause1_Error : Type _}
+  {Clause1_Parser : Type _} {Clause1_Emitter : Type _} {Clause1_Clause2_Error :
+  Type _} (coreconvertFromInst : core.convert.From E Clause1_Error) (LayoutInst
+  : layout.Layout W Clause1_Value Clause1_Error Clause1_Parser Clause1_Emitter
+  Clause1_Clause2_Error) (values : (Clause1_Value × Unit))
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result Clause1_Emitter E)
+  := do
+  let (t, _) := values
+  let r ← LayoutInst.emitter t bytes
+  match r with
+  | core.result.Result.Ok emitter => ok (core.result.Result.Ok emitter)
+  | core.result.Result.Err failure =>
+    let t1 ← coreconvertFromInst.«from» failure
+    ok (core.result.Result.Err t1)
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Emits<'a, E, (Clause1_Value, ()), Clause1_Emitter> for (W, ())}]
+    Source: 'codec/src/layout.rs', lines 1185:0-1195:1 -/
+@[reducible]
+def
+  PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+  {E : Type _} {W : Type _} {Clause1_Value : Type _} {Clause1_Error : Type _}
+  {Clause1_Parser : Type _} {Clause1_Emitter : Type _} {Clause1_Clause2_Error :
+  Type _} (coreconvertFromInst : core.convert.From E Clause1_Error) (LayoutInst
+  : layout.Layout W Clause1_Value Clause1_Error Clause1_Parser Clause1_Emitter
+  Clause1_Clause2_Error) : layout.Emits (W × Unit) E (Clause1_Value × Unit)
+  Clause1_Emitter := {
+  emitEmitInst := LayoutInst.emitEmitInst
+  emitter :=
+    PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter.emitter
+    coreconvertFromInst LayoutInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Emits<'a, E, (Clause1_Value, Clause2_Values), fictionet_codec::parse::Seq<Clause1_Emitter, Clause2_Emitter>> for (W, (X, R))}::emitter]:
+    Source: 'codec/src/layout.rs', lines 1204:4-1213:5
+    Visibility: public -/
+def PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+  {E : Type _} {W : Type _} {X : Type _} {R : Type _} {Clause1_Value : Type _}
+  {Clause1_Error : Type _} {Clause1_Parser : Type _} {Clause1_Emitter : Type _}
+  {Clause1_Clause2_Error : Type _} {Clause2_Values : Type _} {Clause2_Emitter :
+  Type _} (coreconvertFromInst : core.convert.From E Clause1_Error) (LayoutInst
+  : layout.Layout W Clause1_Value Clause1_Error Clause1_Parser Clause1_Emitter
+  Clause1_Clause2_Error) (EmitsAPairEClause2_ValuesClause2_EmitterInst :
+  layout.Emits (X × R) E Clause2_Values Clause2_Emitter)
+  (values : (Clause1_Value × Clause2_Values)) (bytes : Slice Std.U8) :
+  Result (core.result.Result (parse.Seq Clause1_Emitter Clause2_Emitter) E)
+  := do
+  let (t, t1) := values
+  let r ← LayoutInst.emitter t bytes
+  match r with
+  | core.result.Result.Ok emitter =>
+    let r1 ← EmitsAPairEClause2_ValuesClause2_EmitterInst.emitter t1 bytes
+    match r1 with
+    | core.result.Result.Ok rest =>
+      let s ← parse.Seq.new emitter rest
+      ok (core.result.Result.Ok s)
+    | core.result.Result.Err error => ok (core.result.Result.Err error)
+  | core.result.Result.Err failure =>
+    let t2 ← coreconvertFromInst.«from» failure
+    ok (core.result.Result.Err t2)
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Emits<'a, E, (Clause1_Value, Clause2_Values), fictionet_codec::parse::Seq<Clause1_Emitter, Clause2_Emitter>> for (W, (X, R))}]
+    Source: 'codec/src/layout.rs', lines 1197:0-1214:1 -/
+@[reducible]
+def PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq {E : Type _} {W :
+  Type _} {X : Type _} {R : Type _} {Clause1_Value : Type _} {Clause1_Error :
+  Type _} {Clause1_Parser : Type _} {Clause1_Emitter : Type _}
+  {Clause1_Clause2_Error : Type _} {Clause2_Values : Type _} {Clause2_Emitter :
+  Type _} (coreconvertFromInst : core.convert.From E Clause1_Error) (LayoutInst
+  : layout.Layout W Clause1_Value Clause1_Error Clause1_Parser Clause1_Emitter
+  Clause1_Clause2_Error) (EmitsAPairEClause2_ValuesClause2_EmitterInst :
+  layout.Emits (X × R) E Clause2_Values Clause2_Emitter) : layout.Emits (W ×
+  (X × R)) E (Clause1_Value × Clause2_Values) (parse.Seq Clause1_Emitter
+  Clause2_Emitter) := {
+  emitEmitInst := parse.Seq.Insts.Fictionet_codecEmitEmit
+    LayoutInst.emitEmitInst
+    EmitsAPairEClause2_ValuesClause2_EmitterInst.emitEmitInst
+  emitter := PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+    coreconvertFromInst LayoutInst EmitsAPairEClause2_ValuesClause2_EmitterInst
+}
+
+/-- [fictionet_codec::layout::Record]
+    Source: 'codec/src/layout.rs', lines 1298:0-1306:1
+    Visibility: public -/
+structure layout.Record (F : Type _) (Clause0_Error : Type _) (Clause0_Seen :
+  Type _) (Clause0_Parts : Type _) where
+  «at» : Std.Usize
+  used : Std.Usize
+  base : Std.Usize
+  left : Std.Usize
+  seen : Clause0_Seen
+  parts : Clause0_Parts
+  out : Option (core.result.Result (parse.Fed F) Clause0_Error)
+
+/-- Trait declaration: [fictionet_codec::layout::Fields]
+    Source: 'codec/src/layout.rs', lines 1226:0-1249:1
+    Visibility: public -/
+structure layout.Fields (Self : Type _) (Self_Error : Type _) (Self_Seen :
+  Type _) (Self_Parts : Type _) where
+  DONE : Result Std.Usize
+  COVERED : Result Std.U64
+  NOTHING : Result Self_Seen
+  coreconvertFromSelf_ErrorFlawInst : core.convert.From Self_Error error.Flaw
+  coremarkerCopyInst : core.marker.Copy Self_Seen
+  PartsInst : layout.Parts Self_Parts
+  parts : Result Self_Parts
+  settle_field : layout.Record Self Self_Error Self_Seen Self_Parts → Bool
+    → Result ((core.result.Result Bool Self_Error) × (layout.Record Self
+    Self_Error Self_Seen Self_Parts))
+  value : Self_Seen → Result Self
+
+/-- Trait declaration: [fictionet_codec::layout::Writes]
+    Source: 'codec/src/layout.rs', lines 1255:0-1268:1
+    Visibility: public -/
+structure layout.Writes (Self : Type _) (Self_Wires : Type _)
+  (Self_Clause0_Error : Type _) (Self_Clause0_Seen : Type _)
+  (Self_Clause0_Parts : Type _) (Self_Clause1_Values : Type _) where
+  OPENS : Result Std.U64
+  NAME : Result Str
+  NAMES : Result (Slice Str)
+  FieldsInst : layout.Fields Self Self_Clause0_Error Self_Clause0_Seen
+    Self_Clause0_Parts
+  WiresInst : layout.Wires Self_Wires Self_Clause1_Values
+  from_values : Self_Clause1_Values → Result Self
+  values : Self → Result Self_Clause1_Values
+
+/-- [fictionet_codec::layout::record_size]:
+    Source: 'codec/src/layout.rs', lines 1272:0-1274:1
+    Visibility: public -/
+def layout.record_size
+  {F : Type _} {Clause0_Wires : Type _} {Clause0_Clause0_Error : Type _}
+  {Clause0_Clause0_Seen : Type _} {Clause0_Clause0_Parts : Type _}
+  {Clause0_Clause1_Values : Type _} (WritesInst : layout.Writes F Clause0_Wires
+  Clause0_Clause0_Error Clause0_Clause0_Seen Clause0_Clause0_Parts
+  Clause0_Clause1_Values) (value : F) :
+  Result Std.Usize
+  := do
+  let t ← WritesInst.values value
+  WritesInst.WiresInst.size t
+
+/-- [fictionet_codec::layout::record_shifted]:
+    Source: 'codec/src/layout.rs', lines 1278:0-1281:1
+    Visibility: public -/
+def layout.record_shifted
+  {F : Type _} {Clause0_Wires : Type _} {Clause0_Clause0_Error : Type _}
+  {Clause0_Clause0_Seen : Type _} {Clause0_Clause0_Parts : Type _}
+  {Clause0_Clause1_Values : Type _} (WritesInst : layout.Writes F Clause0_Wires
+  Clause0_Clause0_Error Clause0_Clause0_Seen Clause0_Clause0_Parts
+  Clause0_Clause1_Values) (value : F) («by» : Std.Usize) :
+  Result (core.result.Result F error.Flaw)
+  := do
+  let t ← WritesInst.values value
+  let r ← WritesInst.WiresInst.shifted t «by»
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let t1 ← WritesInst.from_values val
+    ok (core.result.Result.Ok t1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual F
+      (core.convert.FromSame error.Flaw) residual
+
+/-- [fictionet_codec::layout::record_show]:
+    Source: 'codec/src/layout.rs', lines 1286:0-1291:1
+    Visibility: public -/
+def layout.record_show
+  {F : Type _} {V : Type _} {Clause0_Wires : Type _} {Clause0_Clause0_Error :
+  Type _} {Clause0_Clause0_Seen : Type _} {Clause0_Clause0_Parts : Type _}
+  {Clause0_Clause1_Values : Type _} (WritesInst : layout.Writes F Clause0_Wires
+  Clause0_Clause0_Error Clause0_Clause0_Seen Clause0_Clause0_Parts
+  Clause0_Clause1_Values) (viewViewInst : view.View V) (value : F)
+  («name» : view.Name) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (output : V) :
+  Result V
+  := do
+  let values ← WritesInst.values value
+  let i ← WritesInst.WiresInst.size values
+  let s ← layout.span_at «at» i
+  let output1 ← viewViewInst.«open» output «name» s
+  let s1 ← WritesInst.NAMES
+  let i1 ← WritesInst.OPENS
+  let i2 ← WritesInst.FieldsInst.COVERED
+  let output2 ←
+    WritesInst.WiresInst.«show» viewViewInst values s1 0#usize i1 i2 «at»
+      bytes output1
+  viewViewInst.close output2
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::new]:
+    Source: 'codec/src/layout.rs', lines 1310:4-1320:5
+    Visibility: public -/
+def layout.Record.new
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts) :
+  Result (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  := do
+  let t ← FieldsInst.parts
+  let t1 ← FieldsInst.NOTHING
+  ok
+    {
+      «at» := 0#usize,
+      used := 0#usize,
+      base := 0#usize,
+      left := 0#usize,
+      seen := t1,
+      parts := t,
+      out := none
+    }
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::covered]:
+    Source: 'codec/src/layout.rs', lines 1323:4-1331:5 -/
+def layout.Record.covered
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) :
+  Result Bool
+  := do
+  let r ←
+    core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from self.at
+  match r with
+  | core.result.Result.Ok «at» =>
+    let i ← FieldsInst.COVERED
+    let o ← core.num.U64.checked_shr i «at»
+    match o with
+    | none => ok false
+    | some bits => let i1 ← lift (bits &&& 1#u64)
+                   ok (i1 != 0#u64)
+  | core.result.Result.Err _ => ok false
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::settle]: loop 0:
+    Source: 'codec/src/layout.rs', lines 1339:8-1344:9 -/
+@[rust_loop]
+def layout.Record.settle_loop
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts) (i : Std.Usize)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (ending : Bool) (advancing : Bool)
+  (result : core.result.Result Unit Clause0_Error) :
+  Result (Std.Usize × Std.Usize × Std.Usize × Std.Usize × Clause0_Seen ×
+    Clause0_Parts × (Option (core.result.Result (parse.Fed F) Clause0_Error))
+    × (core.result.Result Unit Clause0_Error))
+  := do
+  if self.at < i
+  then
+    if advancing
+    then
+      let b ← core.result.Result.is_ok result
+      if b
+      then
+        let (r, self1) ← FieldsInst.settle_field self ending
+        match r with
+        | core.result.Result.Ok moved =>
+          layout.Record.settle_loop FieldsInst i self1 ending moved result
+        | core.result.Result.Err error =>
+          layout.Record.settle_loop FieldsInst i self1 ending advancing
+            (core.result.Result.Err error)
+      else
+        ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
+          self.out, result)
+    else
+      ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
+        self.out, result)
+  else
+    ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
+      self.out, result)
+partial_fixpoint
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::settle]:
+    Source: 'codec/src/layout.rs', lines 1333:4-1350:5 -/
+def layout.Record.settle
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (ending : Bool) :
+  Result ((core.result.Result Unit Clause0_Error) × (layout.Record F
+    Clause0_Error Clause0_Seen Clause0_Parts))
+  := do
+  let i ← FieldsInst.DONE
+  if self.at >= i
+  then ok (core.result.Result.Ok (), self)
+  else
+    let (i1, i2, i3, i4, t, t1, o, result) ←
+      layout.Record.settle_loop FieldsInst i self ending true
+        (core.result.Result.Ok ())
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch result
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      if i1 = i
+      then
+        let t2 ← FieldsInst.value t
+        ok (core.result.Result.Ok (),
+          {
+            «at» := i1,
+            used := i2,
+            base := i3,
+            left := i4,
+            seen := t,
+            parts := t1,
+            out := (some (core.result.Result.Ok (parse.Fed.Last t2)))
+          })
+      else
+        ok (core.result.Result.Ok (),
+          {
+            «at» := i1,
+            used := i2,
+            base := i3,
+            left := i4,
+            seen := t,
+            parts := t1,
+            out := o
+          })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame Clause0_Error) residual
+      ok (r,
+        {
+          «at» := i1,
+          used := i2,
+          base := i3,
+          left := i4,
+          seen := t,
+          parts := t1,
+          out := o
+        })
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::fed]:
+    Source: 'codec/src/layout.rs', lines 1367:4-1374:5 -/
+def layout.Record.fed
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (spent : Std.Usize) :
+  Result ((core.result.Result Unit Clause0_Error) × (layout.Record F
+    Clause0_Error Clause0_Seen Clause0_Parts))
+  := do
+  let o ← lift (Usize.checked_add self.used 1#usize)
+  match o with
+  | none =>
+    let t ←
+      core.convert.IntoFrom.into FieldsInst.coreconvertFromSelf_ErrorFlawInst
+        error.Flaw.Long
+    ok (core.result.Result.Err t, self)
+  | some used =>
+    let i ← lift (core.num.Usize.saturating_sub self.left spent)
+    layout.Record.settle FieldsInst { self with used, left := i } false
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::advance_byte]:
+    Source: 'codec/src/layout.rs', lines 1353:4-1363:5 -/
+def layout.Record.advance_byte
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (byte : Std.U8) :
+  Result ((core.result.Result Unit Clause0_Error) × (layout.Record F
+    Clause0_Error Clause0_Seen Clause0_Parts))
+  := do
+  let i ← FieldsInst.DONE
+  if self.at >= i
+  then ok (core.result.Result.Ok (), self)
+  else
+    let b ← FieldsInst.PartsInst.full_at self.parts self.at
+    if b
+    then
+      let t ←
+        core.convert.IntoFrom.into FieldsInst.coreconvertFromSelf_ErrorFlawInst
+          error.Flaw.Empty
+      ok (core.result.Result.Err t, self)
+    else
+      let t ← FieldsInst.PartsInst.byte_at self.parts self.at byte
+      let b1 ← layout.Record.covered FieldsInst { self with parts := t }
+      let spent ← if b1
+                    then ok 1#usize
+                    else ok 0#usize
+      layout.Record.fed FieldsInst { self with parts := t } spent
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::ran]:
+    Source: 'codec/src/layout.rs', lines 1378:4-1386:5 -/
+def layout.Record.ran
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (count : Std.Usize) (spent : Std.Usize) :
+  Result (Std.Usize × (layout.Record F Clause0_Error Clause0_Seen
+    Clause0_Parts))
+  := do
+  let i ← lift (core.num.Usize.saturating_add self.used count)
+  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
+  let (r, self1) ←
+    layout.Record.settle FieldsInst { self with used := i, left := i1 } false
+  match r with
+  | core.result.Result.Ok _ => ok (count, self1)
+  | core.result.Result.Err error =>
+    let i2 ← FieldsInst.DONE
+    ok (count,
+      { self1 with «at» := i2, out := (some (core.result.Result.Err error)) })
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::full]:
+    Source: 'codec/src/layout.rs', lines 1390:4-1398:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_codecParseBytewise.full
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) :
+  Result Bool
+  := do
+  let i ← FieldsInst.DONE
+  if self.at >= i
+  then ok true
+  else
+    let b := core.option.Option.is_some self.out
+    if b
+    then ok true
+    else FieldsInst.PartsInst.full_at self.parts self.at
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::run]:
+    Source: 'codec/src/layout.rs', lines 1410:4-1422:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_codecParseBytewise.run
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (bytes : Slice Std.U8) :
+  Result (Std.Usize × (layout.Record F Clause0_Error Clause0_Seen
+    Clause0_Parts))
+  := do
+  let b ←
+    layout.Record.Insts.Fictionet_codecParseBytewise.full FieldsInst self
+  if b
+  then ok (0#usize, self)
+  else
+    let covered ← layout.Record.covered FieldsInst self
+    let (self1, limit) ←
+      if covered
+      then ok (self, self.left)
+      else ok (self, core.num.Usize.MAX)
+    let (count, t) ←
+      FieldsInst.PartsInst.run_at self1.parts self1.at bytes self1.used limit
+    if count = 0#usize
+    then ok (0#usize, { self1 with parts := t })
+    else
+      let spent ← if covered
+                    then ok count
+                    else ok 0#usize
+      layout.Record.ran FieldsInst { self1 with parts := t } count spent
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::byte]:
+    Source: 'codec/src/layout.rs', lines 1400:4-1408:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_codecParseBytewise.byte
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (byte : Std.U8) :
+  Result (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  := do
+  let b ←
+    layout.Record.Insts.Fictionet_codecParseBytewise.full FieldsInst self
+  if b
+  then ok self
+  else
+    let (r, self1) ← layout.Record.advance_byte FieldsInst self byte
+    match r with
+    | core.result.Result.Ok _ => ok self1
+    | core.result.Result.Err error =>
+      let i ← FieldsInst.DONE
+      ok
+        { self1 with «at» := i, out := (some (core.result.Result.Err error))
+        }
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}]
+    Source: 'codec/src/layout.rs', lines 1389:0-1423:1 -/
+@[reducible]
+def layout.Record.Insts.Fictionet_codecParseBytewise {F : Type _}
+  {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts : Type _}
+  (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen Clause0_Parts) :
+  parse.Bytewise (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  := {
+  full := layout.Record.Insts.Fictionet_codecParseBytewise.full FieldsInst
+  byte := layout.Record.Insts.Fictionet_codecParseBytewise.byte FieldsInst
+  run := layout.Record.Insts.Fictionet_codecParseBytewise.run FieldsInst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::step]:
+    Source: 'codec/src/layout.rs', lines 1426:4-1428:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_coreSMU8.step
+  {F : Type _} {I : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _}
+  {Clause0_Parts : Type _} (FieldsInst : layout.Fields F Clause0_Error
+  Clause0_Seen Clause0_Parts) (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (layout.Record F Clause0_Error
+    Clause0_Seen Clause0_Parts) × I)
+  := do
+  parse.pull (layout.Record.Insts.Fictionet_codecParseBytewise FieldsInst)
+    fictionet_coreSourceIU8Inst self now inputs
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}]
+    Source: 'codec/src/layout.rs', lines 1425:0-1429:1 -/
+@[reducible]
+def layout.Record.Insts.Fictionet_coreSMU8 {F : Type _} {Clause0_Error :
+  Type _} {Clause0_Seen : Type _} {Clause0_Parts : Type _} (FieldsInst :
+  layout.Fields F Clause0_Error Clause0_Seen Clause0_Parts) : fictionet_core.SM
+  (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => layout.Record.Insts.Fictionet_coreSMU8.step FieldsInst
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<F>, Clause0_Error>> for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::next]:
+    Source: 'codec/src/layout.rs', lines 1432:4-1440:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) :
+  Result ((Option (core.result.Result (parse.Fed F) Clause0_Error)) ×
+    (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts))
+  := do
+  let b := core.option.Option.is_none self.out
+  let self1 ←
+    if b
+    then
+      do
+      let (r, self2) ← layout.Record.settle FieldsInst self false
+      match r with
+      | core.result.Result.Ok _ => ok self2
+      | core.result.Result.Err error =>
+        let i ← FieldsInst.DONE
+        ok
+          {
+            self2
+              with
+              «at» := i, out := (some (core.result.Result.Err error))
+          }
+    else ok self
+  let (o, o1) := core.option.Option.take self1.out
+  ok (o, { self1 with out := o1 })
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<F>, Clause0_Error>> for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}]
+    Source: 'codec/src/layout.rs', lines 1431:0-1441:1 -/
+@[reducible]
+def layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error {F : Type _}
+  {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts : Type _}
+  (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen Clause0_Parts) :
+  fictionet_core.Source (layout.Record F Clause0_Error Clause0_Seen
+  Clause0_Parts) (core.result.Result (parse.Fed F) Clause0_Error) := {
+  next := layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+    FieldsInst
+  ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
+    F) Clause0_Error)
+  skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed F)
+    Clause0_Error)
+}
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<F, Clause0_Clause0_Error> for fictionet_codec::layout::Record<F, Clause0_Clause0_Error, Clause0_Clause0_Seen, Clause0_Clause0_Parts>}::show]:
+    Source: 'codec/src/layout.rs', lines 1461:4-1469:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_codecParseParse.show
+  {F : Type _} {V : Type _} {Clause0_Wires : Type _} {Clause0_Clause0_Error :
+  Type _} {Clause0_Clause0_Seen : Type _} {Clause0_Clause0_Parts : Type _}
+  {Clause0_Clause1_Values : Type _} (WritesInst : layout.Writes F Clause0_Wires
+  Clause0_Clause0_Error Clause0_Clause0_Seen Clause0_Clause0_Parts
+  Clause0_Clause1_Values) (viewViewInst : view.View V)
+  (self : layout.Record F Clause0_Clause0_Error Clause0_Clause0_Seen
+  Clause0_Clause0_Parts) (found : F) (place : view.Place) (output : V) :
+  Result V
+  := do
+  let s ← WritesInst.NAME
+  let s1 ← parse.rest place.input place.fed
+  layout.record_show WritesInst viewViewInst found (view.Name.Is s) place.fed
+    s1 output
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<F, Clause0_Clause0_Error> for fictionet_codec::layout::Record<F, Clause0_Clause0_Error, Clause0_Clause0_Seen, Clause0_Clause0_Parts>}::reset]:
+    Source: 'codec/src/layout.rs', lines 1451:4-1459:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_codecParseParse.reset
+  {F : Type _} {Clause0_Wires : Type _} {Clause0_Clause0_Error : Type _}
+  {Clause0_Clause0_Seen : Type _} {Clause0_Clause0_Parts : Type _}
+  {Clause0_Clause1_Values : Type _} (WritesInst : layout.Writes F Clause0_Wires
+  Clause0_Clause0_Error Clause0_Clause0_Seen Clause0_Clause0_Parts
+  Clause0_Clause1_Values)
+  (self : layout.Record F Clause0_Clause0_Error Clause0_Clause0_Seen
+  Clause0_Clause0_Parts) :
+  Result (layout.Record F Clause0_Clause0_Error Clause0_Clause0_Seen
+    Clause0_Clause0_Parts)
+  := do
+  let t ← WritesInst.FieldsInst.NOTHING
+  let t1 ← WritesInst.FieldsInst.PartsInst.reset self.parts
+  ok
+    {
+      «at» := 0#usize,
+      used := 0#usize,
+      base := 0#usize,
+      left := 0#usize,
+      seen := t,
+      parts := t1,
+      out := none
+    }
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<F, Clause0_Clause0_Error> for fictionet_codec::layout::Record<F, Clause0_Clause0_Error, Clause0_Clause0_Seen, Clause0_Clause0_Parts>}::end]:
+    Source: 'codec/src/layout.rs', lines 1447:4-1449:5
+    Visibility: public -/
+def layout.Record.Insts.Fictionet_codecParseParse.end
+  {F : Type _} {Clause0_Wires : Type _} {Clause0_Clause0_Error : Type _}
+  {Clause0_Clause0_Seen : Type _} {Clause0_Clause0_Parts : Type _}
+  {Clause0_Clause1_Values : Type _} (WritesInst : layout.Writes F Clause0_Wires
+  Clause0_Clause0_Error Clause0_Clause0_Seen Clause0_Clause0_Parts
+  Clause0_Clause1_Values)
+  (self : layout.Record F Clause0_Clause0_Error Clause0_Clause0_Seen
+  Clause0_Clause0_Parts) :
+  Result ((core.result.Result Unit Clause0_Clause0_Error) × (layout.Record F
+    Clause0_Clause0_Error Clause0_Clause0_Seen Clause0_Clause0_Parts))
+  := do
+  layout.Record.settle WritesInst.FieldsInst self true
+
+/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<F, Clause0_Clause0_Error> for fictionet_codec::layout::Record<F, Clause0_Clause0_Error, Clause0_Clause0_Seen, Clause0_Clause0_Parts>}]
+    Source: 'codec/src/layout.rs', lines 1443:0-1470:1 -/
+@[reducible]
+def layout.Record.Insts.Fictionet_codecParseParse {F : Type _} {Clause0_Wires :
+  Type _} {Clause0_Clause0_Error : Type _} {Clause0_Clause0_Seen : Type _}
+  {Clause0_Clause0_Parts : Type _} {Clause0_Clause1_Values : Type _}
+  (WritesInst : layout.Writes F Clause0_Wires Clause0_Clause0_Error
+  Clause0_Clause0_Seen Clause0_Clause0_Parts Clause0_Clause1_Values) :
+  parse.Parse (layout.Record F Clause0_Clause0_Error Clause0_Clause0_Seen
+  Clause0_Clause0_Parts) F Clause0_Clause0_Error := {
+  fictionet_coreSMSelfU8Inst := layout.Record.Insts.Fictionet_coreSMU8
+    WritesInst.FieldsInst
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error
+    WritesInst.FieldsInst
+  «end» := layout.Record.Insts.Fictionet_codecParseParse.end WritesInst
+  reset := layout.Record.Insts.Fictionet_codecParseParse.reset WritesInst
+  «show» := fun {V : Type} (viewViewInst : view.View V) =>
+    layout.Record.Insts.Fictionet_codecParseParse.show WritesInst viewViewInst
+}
+
+/-- [fictionet_codec::layout::choice_show]:
+    Source: 'codec/src/layout.rs', lines 1477:0-1492:1
+    Visibility: public -/
+def layout.choice_show
+  {T : Type _} {W : Type _} {V : Type _} {Clause0_Value : Type _}
+  {Clause0_Error : Type _} {Clause0_Parser : Type _} {Clause0_Emitter : Type _}
+  {Clause0_Clause2_Error : Type _} {Clause2_Value : Type _} {Clause2_Error :
+  Type _} {Clause2_Parser : Type _} {Clause2_Emitter : Type _}
+  {Clause2_Clause2_Error : Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU128Inst :
+  core.convert.Into Clause0_Value Std.U128)
+  (LayoutStaticWClause2_ValueClause2_ErrorClause2_ParserClause2_EmitterClause2_Clause2_ErrorInst
+  : layout.Layout W Clause2_Value Clause2_Error Clause2_Parser Clause2_Emitter
+  Clause2_Clause2_Error) (viewViewInst : view.View V) (tag : Clause0_Value)
+  (value : Clause2_Value) («name» : view.Name) (choice : Str)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  let t ←
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.EMPTY
+  let width ←
+    LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
+      t
+  let head ← layout.span_at «at» width
+  let i ←
+    LayoutStaticWClause2_ValueClause2_ErrorClause2_ParserClause2_EmitterClause2_Clause2_ErrorInst.size
+      value
+  let i1 ← lift (core.num.Usize.saturating_add width i)
+  let s ← layout.span_at «at» i1
+  let output1 ← viewViewInst.«open» output «name» s
+  let i2 ← coreconvertIntoClause0_ValueU128Inst.into tag
+  let output2 ←
+    viewViewInst.field output1 (view.Name.Is (toStr "tag")) head
+      (view.Value.Number i2)
+  let output3 ←
+    LayoutStaticWClause2_ValueClause2_ErrorClause2_ParserClause2_EmitterClause2_Clause2_ErrorInst.«show»
+      viewViewInst value (view.Name.Is choice) head.end bytes output2
+  viewViewInst.close output3
+
 /-- [fictionet_codec::layout::most_in]:
-    Source: 'codec/src/layout.rs', lines 963:0-968:1
+    Source: 'codec/src/layout.rs', lines 1516:0-1521:1
     Visibility: public -/
 def layout.most_in (width : Std.U32) : Result Std.U64 := do
   let o ← core.num.U64.checked_shl 1#u64 width
@@ -10157,7 +11347,7 @@ def layout.most_in (width : Std.U32) : Result Std.U64 := do
   | some above => ok (core.num.U64.wrapping_sub above 1#u64)
 
 /-- [fictionet_codec::layout::bits_of]:
-    Source: 'codec/src/layout.rs', lines 944:0-950:1
+    Source: 'codec/src/layout.rs', lines 1497:0-1503:1
     Visibility: public -/
 def layout.bits_of
   (number : Std.U64) (below : Std.U32) (width : Std.U32) : Result Std.U64 := do
@@ -10169,7 +11359,7 @@ def layout.bits_of
   ok (field &&& i)
 
 /-- [fictionet_codec::layout::bits_at]:
-    Source: 'codec/src/layout.rs', lines 954:0-959:1
+    Source: 'codec/src/layout.rs', lines 1507:0-1512:1
     Visibility: public -/
 def layout.bits_at (field : Std.U64) (below : Std.U32) : Result Std.U64 := do
   let o ← core.num.U64.checked_shl field below
