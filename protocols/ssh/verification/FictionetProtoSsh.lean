@@ -458,6 +458,29 @@ axiom core.slice.Slice.starts_with
   {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
   Slice T → Slice T → Result Bool
 
+/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
+@[rust_fun
+  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
+  :
+  Result (fictionet_codec.parse.Fed T)
+  := do
+  fictionet_codec.parse.Fed.Last.constructor args
+
+/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
+  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
+  (fictionet_codec.parse.Fed T) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+}
+
 /-- [fictionet_proto_ssh::ssh::authentication::Request]
     Source: 'codec/src/layout.rs', lines 1130:8-1132:9; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 7:0-14:3
     Visibility: public -/
@@ -3706,7 +3729,7 @@ def
 @[global_simps, irreducible]
 def
   ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::ReadOctets, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::ServiceName}::size]:
@@ -4084,7 +4107,7 @@ def
   ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
   : fictionet_codec.layout.Layout ssh.ServiceName fictionet_codec.parse.Span
   ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -4125,7 +4148,7 @@ def
 @[global_simps, irreducible]
 def
   ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::ReadOctets, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Utf8}::size]:
@@ -4332,7 +4355,7 @@ def
   ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
   : fictionet_codec.layout.Layout ssh.Utf8 fictionet_codec.parse.Span ssh.Error
   ssh.ReadOctets ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -5082,14 +5105,17 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 7:0-14:3 -/
 @[global_simps, irreducible]
 def ssh.authentication.Request.CODEC.NOTHING
-  : Result ssh.authentication.Request.CODEC.Seen := do
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s2 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { user := s, service := s1, method := s1, data := s2 }
+  : ssh.authentication.Request.CODEC.Seen :=
+  {
+    user :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    service :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    method :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::authentication::Request, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 7:0-14:3
@@ -5099,7 +5125,6 @@ def
   (self : ssh.authentication.Request.CODEC.Parser) :
   Result ssh.authentication.Request.CODEC.Parser
   := do
-  let s ← ssh.authentication.Request.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.user
@@ -5118,7 +5143,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.authentication.Request.CODEC.NOTHING,
       parts := { user := ro, service := ro1, method := ro2, data := t },
       out := none
     }
@@ -5161,14 +5186,17 @@ def
 @[global_simps, irreducible]
 def
   ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.EMPTY
-  : Result ssh.authentication.Request := do
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s2 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { user := s, service := s1, method := s1, data := s2 }
+  : ssh.authentication.Request :=
+  {
+    user :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    service :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    method :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Request}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 7:0-14:3
@@ -5253,7 +5281,6 @@ def
     (fictionet_codec.parse.Seq ssh.PutOctets (fictionet_codec.parse.Seq
     ssh.PutOctets fictionet_codec.emit.PutBytes))) ssh.Error)
   := do
-  let _ ← ssh.authentication.Request.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.user
   let i1 ← fictionet_codec.parse.Span.len value.service
   let i2 ← lift (core.num.Usize.saturating_add i i1)
@@ -5314,14 +5341,13 @@ def
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← ssh.authentication.Request.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.authentication.Request.CODEC.NOTHING,
       parts := { user := ro, service := ro1, method := ro1, data := t },
       out := none
     }
@@ -5336,7 +5362,7 @@ def
   (fictionet_codec.parse.Seq ssh.PutOctets (fictionet_codec.parse.Seq
   ssh.PutOctets (fictionet_codec.parse.Seq ssh.PutOctets
   fictionet_codec.emit.PutBytes))) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.EMPTY
   coremarkerCopyInst := ssh.authentication.Request.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -5639,7 +5665,7 @@ def ssh.Boolean.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.value ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -5649,7 +5675,7 @@ def ssh.Boolean.CODEC.Parser.settle_field
         ok (core.result.Result.Ok false, { self with parts := { value := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -5967,7 +5993,7 @@ def
   Result (core.result.Result ssh.Boolean fictionet_codec.error.Flaw)
   := do
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
       value.value «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -5983,16 +6009,17 @@ def
 @[global_simps, irreducible]
 def
   ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  : Result ssh.Boolean := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { value := i }
+  : ssh.Boolean :=
+  {
+    value :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::wire_size]:
     Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 373:0-373:45 -/
 def ssh.Boolean.CODEC.wire_size (value : ssh.Boolean) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.value
   ok (core.num.Usize.saturating_add 0#usize i)
 
@@ -6008,11 +6035,11 @@ def ssh.Boolean.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.value (fictionet_codec.view.Name.Is
       (toStr "value")) «at» bytes output1
   let _ ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.value
   fictionet_codecviewViewInst.close output2
 
@@ -6040,10 +6067,11 @@ def
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 373:0-373:45 -/
 @[global_simps, irreducible]
-def ssh.Boolean.CODEC.NOTHING : Result ssh.Boolean.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { value := i }
+def ssh.Boolean.CODEC.NOTHING : ssh.Boolean.CODEC.Seen :=
+  {
+    value :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Boolean}::emitter]:
     Source: 'codec/src/layout.rs', lines 1339:16-1354:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 373:0-373:45
@@ -6054,9 +6082,8 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 1#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh.Boolean.CODEC.NOTHING
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
       value.value bytes
   match r with
   | core.result.Result.Ok _ => ok r
@@ -6071,15 +6098,14 @@ def
   ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.parser
   : Result ssh.Boolean.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
-  let s ← ssh.Boolean.CODEC.NOTHING
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Boolean.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -6102,7 +6128,6 @@ def ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.show
     Visibility: public -/
 def ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
   (self : ssh.Boolean.CODEC.Parser) : Result ssh.Boolean.CODEC.Parser := do
-  let s ← ssh.Boolean.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -6115,7 +6140,7 @@ def ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Boolean.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -6245,7 +6270,7 @@ def
   fictionet_codec.error.Flaw ssh.Boolean.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
   coremarkerCopyInst := ssh.Boolean.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -6900,14 +6925,15 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 16:0-22:3 -/
 @[global_simps, irreducible]
 def ssh.authentication.Password.CODEC.NOTHING
-  : Result ssh.authentication.Password.CODEC.Seen := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { change := b, password := s, extra := s1 }
+  : ssh.authentication.Password.CODEC.Seen :=
+  {
+    change :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    password :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    extra :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 16:0-22:3
@@ -6917,7 +6943,6 @@ def
   (self : ssh.authentication.Password.CODEC.Parser) :
   Result ssh.authentication.Password.CODEC.Parser
   := do
-  let s ← ssh.authentication.Password.CODEC.NOTHING
   let p ←
     ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
       self.parts.change
@@ -6933,7 +6958,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.authentication.Password.CODEC.NOTHING,
       parts := { change := p, password := ro, extra := t },
       out := none
     }
@@ -6976,14 +7001,15 @@ def
 @[global_simps, irreducible]
 def
   ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorParserSeqPutUintBe1SeqPutOctetsPutBytesError.EMPTY
-  : Result ssh.authentication.Password := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { change := b, password := s, extra := s1 }
+  : ssh.authentication.Password :=
+  {
+    change :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    password :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    extra :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Password}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 16:0-22:3
@@ -7059,7 +7085,6 @@ def
     (fictionet_codec.parse.Seq ssh.PutOctets fictionet_codec.emit.PutBytes))
     ssh.Error)
   := do
-  let _ ← ssh.authentication.Password.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.password
   let i1 ← fictionet_codec.parse.Span.len value.extra
   let i2 ← lift (core.num.Usize.saturating_add i i1)
@@ -7107,14 +7132,13 @@ def
     ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← ssh.authentication.Password.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.authentication.Password.CODEC.NOTHING,
       parts := { change := p, password := ro, extra := t },
       out := none
     }
@@ -7130,7 +7154,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   (fictionet_codec.parse.Seq ssh.PutOctets fictionet_codec.emit.PutBytes))
   ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorParserSeqPutUintBe1SeqPutOctetsPutBytesError.EMPTY
   coremarkerCopyInst := ssh.authentication.Password.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -7375,7 +7399,7 @@ def
 @[global_simps, irreducible]
 def
   ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::ReadOctets, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::NameList}::size]:
@@ -7580,7 +7604,7 @@ def
   ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
   : fictionet_codec.layout.Layout ssh.NameList fictionet_codec.parse.Span
   ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -8121,12 +8145,13 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 24:0-26:3 -/
 @[global_simps, irreducible]
 def ssh.authentication.Failure.CODEC.NOTHING
-  : Result ssh.authentication.Failure.CODEC.Seen := do
-  let s ←
-    ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { methods := s, «partial» := b }
+  : ssh.authentication.Failure.CODEC.Seen :=
+  {
+    methods :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    «partial» :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Failure}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::authentication::Failure, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Failure}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 24:0-26:3
@@ -8136,7 +8161,6 @@ def
   (self : ssh.authentication.Failure.CODEC.Parser) :
   Result ssh.authentication.Failure.CODEC.Parser
   := do
-  let s ← ssh.authentication.Failure.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.methods
@@ -8149,7 +8173,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.authentication.Failure.CODEC.NOTHING,
       parts := { methods := ro, «partial» := p },
       out := none
     }
@@ -8192,12 +8216,13 @@ def
 @[global_simps, irreducible]
 def
   ssh.authentication.Failure.Insts.Fictionet_codecLayoutLayoutAFailureErrorParserSeqPutOctetsPutUintBe1Error.EMPTY
-  : Result ssh.authentication.Failure := do
-  let s ←
-    ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { methods := s, «partial» := b }
+  : ssh.authentication.Failure :=
+  {
+    methods :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    «partial» :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Failure}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Failure, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Failure}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Failure}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 24:0-26:3
@@ -8260,7 +8285,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq ssh.PutOctets
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)) ssh.Error)
   := do
-  let _ ← ssh.authentication.Failure.CODEC.NOTHING
   let r ←
     ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.methods bytes
@@ -8290,14 +8314,13 @@ def
     ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let p ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.parser
-  let s ← ssh.authentication.Failure.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.authentication.Failure.CODEC.NOTHING,
       parts := { methods := ro, «partial» := p },
       out := none
     }
@@ -8311,7 +8334,7 @@ def
   ssh.authentication.Failure ssh.Error ssh.authentication.Failure.CODEC.Parser
   (fictionet_codec.parse.Seq ssh.PutOctets (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 1#usize)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.authentication.Failure.Insts.Fictionet_codecLayoutLayoutAFailureErrorParserSeqPutOctetsPutUintBe1Error.EMPTY
   coremarkerCopyInst := ssh.authentication.Failure.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -8914,7 +8937,7 @@ def ssh.authentication.Message.CODEC.Parser.Success
                 { self with parts := { self.parts with Success := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -8983,7 +9006,7 @@ def ssh.authentication.Message.CODEC.Parser.Success
               { self with parts := { self.parts with Success := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -9626,11 +9649,9 @@ def
 def ssh.authentication.Message.CODEC.wire_size
   (value : ssh.authentication.Message) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | ssh.authentication.Message.Request value1 =>
       ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.size
@@ -9639,9 +9660,9 @@ def ssh.authentication.Message.CODEC.wire_size
       ssh.authentication.Failure.Insts.Fictionet_codecLayoutLayoutAFailureErrorParserSeqPutOctetsPutUintBe1Error.size
         value1
     | ssh.authentication.Message.Success value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 28:0-31:3 -/
@@ -9652,41 +9673,39 @@ def ssh.authentication.Message.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← ssh.authentication.Message.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← ssh.authentication.Message.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | ssh.authentication.Message.Request value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 50#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 50#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Request")) head.end bytes output3
     | ssh.authentication.Message.Failure value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 51#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 51#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.authentication.Failure.Insts.Fictionet_codecLayoutLayoutAFailureErrorParserSeqPutOctetsPutUintBe1Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Failure")) head.end bytes output3
     | ssh.authentication.Message.Success value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 52#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 52#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Success")) head.end bytes output3
   fictionet_codecviewViewInst.close output2
@@ -9828,10 +9847,9 @@ def ssh.authentication.Message.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh.authentication.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
-  : Result ssh.authentication.Message := do
-  let r ←
+  : ssh.authentication.Message :=
+  ssh.authentication.Message.Request
     ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.EMPTY
-  ok (ssh.authentication.Message.Request r)
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Parser, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Message}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/authentication.rs', lines 28:0-31:3
@@ -9882,7 +9900,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.authentication.Message.Success value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -10061,7 +10079,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           50#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -10093,7 +10111,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           51#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -10115,7 +10133,7 @@ def
         ssh.Error) residual
   | ssh.authentication.Message.Success value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -10125,7 +10143,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           52#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -10153,21 +10171,20 @@ def
   ssh.authentication.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.parser
   : Result ssh.authentication.Message.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorParserSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.parser
   let p1 ←
     ssh.authentication.Failure.Insts.Fictionet_codecLayoutLayoutAFailureErrorParserSeqPutOctetsPutUintBe1Error.parser
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       0#usize
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some ssh.authentication.Message.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts := { Request := p, Failure := p1, Success := ra },
       out := none
@@ -10181,7 +10198,7 @@ def
   : fictionet_codec.layout.Layout ssh.authentication.Message
   ssh.authentication.Message ssh.Error ssh.authentication.Message.CODEC.Parser
   ssh.authentication.Message.CODEC.Emitter ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.authentication.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
   coremarkerCopyInst := ssh.authentication.Message.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -11225,11 +11242,21 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 29:0-31:3 -/
 @[global_simps, irreducible]
 def ssh_connection.Dimensions.CODEC.NOTHING
-  : Result ssh_connection.Dimensions.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { columns := i, rows := i, pixel_width := i, pixel_height := i }
+  : ssh_connection.Dimensions.CODEC.Seen :=
+  {
+    columns :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    rows :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    pixel_width :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    pixel_height :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 29:0-31:3
@@ -11239,7 +11266,6 @@ def
   (self : ssh_connection.Dimensions.CODEC.Parser) :
   Result ssh_connection.Dimensions.CODEC.Parser
   := do
-  let s ← ssh_connection.Dimensions.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -11270,7 +11296,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Dimensions.CODEC.NOTHING,
       parts :=
         { columns := u, rows := u1, pixel_width := u2, pixel_height := u3 },
       out := none
@@ -11314,11 +11340,21 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
-  : Result ssh_connection.Dimensions := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { columns := i, rows := i, pixel_width := i, pixel_height := i }
+  : ssh_connection.Dimensions :=
+  {
+    columns :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    rows :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    pixel_width :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    pixel_height :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::Dimensions}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 29:0-31:3
@@ -11416,7 +11452,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))))
     fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh_connection.Dimensions.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.columns
@@ -11467,14 +11502,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.Dimensions.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Dimensions.CODEC.NOTHING,
       parts := { columns := u, rows := u, pixel_width := u, pixel_height := u },
       out := none
     }
@@ -11493,7 +11527,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))))
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh_connection.Dimensions.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -11780,7 +11814,7 @@ def
 @[global_simps, irreducible]
 def
   ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::ReadOctets, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Octets}::size]:
@@ -11964,7 +11998,7 @@ def
   ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
   : fictionet_codec.layout.Layout ssh.Octets fictionet_codec.parse.Span
   ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -12704,14 +12738,19 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 32:0-34:3 -/
 @[global_simps, irreducible]
-def ssh_connection.TcpIp.CODEC.NOTHING
-  : Result ssh_connection.TcpIp.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { host := s, port := i, originator := s, originator_port := i }
+def ssh_connection.TcpIp.CODEC.NOTHING : ssh_connection.TcpIp.CODEC.Seen :=
+  {
+    host :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    originator :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    originator_port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::TcpIp, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 32:0-34:3
@@ -12721,7 +12760,6 @@ def
   (self : ssh_connection.TcpIp.CODEC.Parser) :
   Result ssh_connection.TcpIp.CODEC.Parser
   := do
-  let s ← ssh_connection.TcpIp.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.host
@@ -12746,7 +12784,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.TcpIp.CODEC.NOTHING,
       parts :=
         { host := ro, port := u, originator := ro1, originator_port := u1 },
       out := none
@@ -12789,13 +12827,19 @@ def ssh_connection.TcpIp.CODEC.Parser.Insts.Fictionet_codecParseParseTcpIpError
 @[global_simps, irreducible]
 def
   ssh_connection.TcpIp.Insts.Fictionet_codecLayoutLayoutATcpIpErrorParserSeqPutOctetsSeqPutUintBe4SeqPutOctetsPutUintBe4Error.EMPTY
-  : Result ssh_connection.TcpIp := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { host := s, port := i, originator := s, originator_port := i }
+  : ssh_connection.TcpIp :=
+  {
+    host :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    originator :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    originator_port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::TcpIp, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::TcpIp}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 32:0-34:3
@@ -12888,7 +12932,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))))
     ssh.Error)
   := do
-  let _ ← ssh_connection.TcpIp.CODEC.NOTHING
   let r ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.host bytes
@@ -12939,14 +12982,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.TcpIp.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.TcpIp.CODEC.NOTHING,
       parts :=
         { host := ro, port := u, originator := ro, originator_port := u },
       out := none
@@ -12963,7 +13005,7 @@ def
   fictionet_codec.parse.Be 4#usize) (fictionet_codec.parse.Seq ssh.PutOctets
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)))) ssh.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.TcpIp.Insts.Fictionet_codecLayoutLayoutATcpIpErrorParserSeqPutOctetsSeqPutUintBe4SeqPutOctetsPutUintBe4Error.EMPTY
   coremarkerCopyInst := ssh_connection.TcpIp.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -13704,14 +13746,14 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Forward}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 35:0-35:76 -/
 @[global_simps, irreducible]
-def ssh_connection.Forward.CODEC.NOTHING
-  : Result ssh_connection.Forward.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := s, port := i }
+def ssh_connection.Forward.CODEC.NOTHING : ssh_connection.Forward.CODEC.Seen :=
+  {
+    address :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Forward}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Forward, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Forward}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 35:0-35:76
@@ -13721,7 +13763,6 @@ def
   (self : ssh_connection.Forward.CODEC.Parser) :
   Result ssh_connection.Forward.CODEC.Parser
   := do
-  let s ← ssh_connection.Forward.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.address
@@ -13737,7 +13778,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Forward.CODEC.NOTHING,
       parts := { address := ro, port := u },
       out := none
     }
@@ -13780,13 +13821,14 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.Forward.Insts.Fictionet_codecLayoutLayoutAForwardErrorParserSeqPutOctetsPutUintBe4Error.EMPTY
-  : Result ssh_connection.Forward := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { address := s, port := i }
+  : ssh_connection.Forward :=
+  {
+    address :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Forward}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Forward, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Forward}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Forward}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 35:0-35:76
@@ -13849,7 +13891,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq ssh.PutOctets
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)) ssh.Error)
   := do
-  let _ ← ssh_connection.Forward.CODEC.NOTHING
   let r ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.address bytes
@@ -13881,14 +13922,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.Forward.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Forward.CODEC.NOTHING,
       parts := { address := ro, port := u },
       out := none
     }
@@ -13902,7 +13942,7 @@ def
   ssh.Error ssh_connection.Forward.CODEC.Parser (fictionet_codec.parse.Seq
   ssh.PutOctets (fictionet_codec.emit.PutUint fictionet_codec.parse.Be
   4#usize)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Forward.Insts.Fictionet_codecLayoutLayoutAForwardErrorParserSeqPutOctetsPutUintBe4Error.EMPTY
   coremarkerCopyInst := ssh_connection.Forward.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -14646,14 +14686,14 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 36:0-36:86 -/
 @[global_simps, irreducible]
-def ssh_connection.X11.CODEC.NOTHING
-  : Result ssh_connection.X11.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { originator := s, originator_port := i }
+def ssh_connection.X11.CODEC.NOTHING : ssh_connection.X11.CODEC.Seen :=
+  {
+    originator :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    originator_port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::X11, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 36:0-36:86
@@ -14663,7 +14703,6 @@ def
   (self : ssh_connection.X11.CODEC.Parser) :
   Result ssh_connection.X11.CODEC.Parser
   := do
-  let s ← ssh_connection.X11.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.originator
@@ -14679,7 +14718,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.X11.CODEC.NOTHING,
       parts := { originator := ro, originator_port := u },
       out := none
     }
@@ -14720,13 +14759,14 @@ def ssh_connection.X11.CODEC.Parser.Insts.Fictionet_codecParseParseX11Error :
 @[global_simps, irreducible]
 def
   ssh_connection.X11.Insts.Fictionet_codecLayoutLayoutAX11ErrorParserSeqPutOctetsPutUintBe4Error.EMPTY
-  : Result ssh_connection.X11 := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { originator := s, originator_port := i }
+  : ssh_connection.X11 :=
+  {
+    originator :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    originator_port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::X11, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::X11}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 36:0-36:86
@@ -14789,7 +14829,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq ssh.PutOctets
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)) ssh.Error)
   := do
-  let _ ← ssh_connection.X11.CODEC.NOTHING
   let r ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.originator bytes
@@ -14821,14 +14860,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.X11.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.X11.CODEC.NOTHING,
       parts := { originator := ro, originator_port := u },
       out := none
     }
@@ -14842,7 +14880,7 @@ def
   ssh.Error ssh_connection.X11.CODEC.Parser (fictionet_codec.parse.Seq
   ssh.PutOctets (fictionet_codec.emit.PutUint fictionet_codec.parse.Be
   4#usize)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.X11.Insts.Fictionet_codecLayoutLayoutAX11ErrorParserSeqPutOctetsPutUintBe4Error.EMPTY
   coremarkerCopyInst := ssh_connection.X11.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -15822,15 +15860,18 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 37:0-39:3 -/
 @[global_simps, irreducible]
 def ssh_connection.X11Request.CODEC.NOTHING
-  : Result ssh_connection.X11Request.CODEC.Seen := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { single := b, protocol := s, cookie := s, screen := i }
+  : ssh_connection.X11Request.CODEC.Seen :=
+  {
+    single :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    protocol :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    cookie :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    screen :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11Request}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::X11Request, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11Request}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 37:0-39:3
@@ -15840,7 +15881,6 @@ def
   (self : ssh_connection.X11Request.CODEC.Parser) :
   Result ssh_connection.X11Request.CODEC.Parser
   := do
-  let s ← ssh_connection.X11Request.CODEC.NOTHING
   let p ←
     ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
       self.parts.single
@@ -15862,7 +15902,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.X11Request.CODEC.NOTHING,
       parts := { single := p, protocol := ro, cookie := ro1, screen := u },
       out := none
     }
@@ -15905,15 +15945,18 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.X11Request.Insts.Fictionet_codecLayoutLayoutAX11RequestErrorParserSeqPutUintBe1SeqPutOctetsSeqPutOctetsPutUintBe4Error.EMPTY
-  : Result ssh_connection.X11Request := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { single := b, protocol := s, cookie := s, screen := i }
+  : ssh_connection.X11Request :=
+  {
+    single :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    protocol :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    cookie :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    screen :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::X11Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::X11Request}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::X11Request}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 37:0-39:3
@@ -16001,7 +16044,6 @@ def
     ssh.PutOctets (fictionet_codec.emit.PutUint fictionet_codec.parse.Be
     4#usize)))) ssh.Error)
   := do
-  let _ ← ssh_connection.X11Request.CODEC.NOTHING
   let r ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.emitter
       value.single bytes
@@ -16053,14 +16095,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.X11Request.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.X11Request.CODEC.NOTHING,
       parts := { single := p, protocol := ro, cookie := ro, screen := u },
       out := none
     }
@@ -16076,7 +16117,7 @@ def
   fictionet_codec.parse.Be 1#usize) (fictionet_codec.parse.Seq ssh.PutOctets
   (fictionet_codec.parse.Seq ssh.PutOctets (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize)))) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.X11Request.Insts.Fictionet_codecLayoutLayoutAX11RequestErrorParserSeqPutUintBe1SeqPutOctetsSeqPutOctetsPutUintBe4Error.EMPTY
   coremarkerCopyInst := ssh_connection.X11Request.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -16709,10 +16750,11 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 40:0-40:69 -/
 @[global_simps, irreducible]
 def ssh_connection.GlobalHead.CODEC.NOTHING
-  : Result ssh_connection.GlobalHead.CODEC.Seen := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { want_reply := b }
+  : ssh_connection.GlobalHead.CODEC.Seen :=
+  {
+    want_reply :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::GlobalHead}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::GlobalHead, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::GlobalHead}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 40:0-40:69
@@ -16722,7 +16764,6 @@ def
   (self : ssh_connection.GlobalHead.CODEC.Parser) :
   Result ssh_connection.GlobalHead.CODEC.Parser
   := do
-  let s ← ssh_connection.GlobalHead.CODEC.NOTHING
   let p ←
     ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
       self.parts.want_reply
@@ -16732,7 +16773,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.GlobalHead.CODEC.NOTHING,
       parts := { want_reply := p },
       out := none
     }
@@ -16775,10 +16816,11 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.GlobalHead.Insts.Fictionet_codecLayoutLayoutAGlobalHeadErrorParserPutUintBe1Error.EMPTY
-  : Result ssh_connection.GlobalHead := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { want_reply := b }
+  : ssh_connection.GlobalHead :=
+  {
+    want_reply :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::GlobalHead}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::GlobalHead, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::GlobalHead}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::GlobalHead}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 40:0-40:69
@@ -16831,7 +16873,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 1#usize) ssh.Error)
   := do
-  let _ ← ssh_connection.GlobalHead.CODEC.NOTHING
   let r ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.emitter
       value.want_reply bytes
@@ -16849,14 +16890,13 @@ def
   : Result ssh_connection.GlobalHead.CODEC.Parser := do
   let p ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.parser
-  let s ← ssh_connection.GlobalHead.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.GlobalHead.CODEC.NOTHING,
       parts := { want_reply := p },
       out := none
     }
@@ -16870,7 +16910,7 @@ def
   ssh_connection.GlobalHead ssh.Error ssh_connection.GlobalHead.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize) ssh.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.GlobalHead.Insts.Fictionet_codecLayoutLayoutAGlobalHeadErrorParserPutUintBe1Error.EMPTY
   coremarkerCopyInst := ssh_connection.GlobalHead.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -17749,11 +17789,18 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 41:0-43:3 -/
 @[global_simps, irreducible]
 def ssh_connection.OpenHead.CODEC.NOTHING
-  : Result ssh_connection.OpenHead.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { sender := i, window := i, max_packet := i }
+  : ssh_connection.OpenHead.CODEC.Seen :=
+  {
+    sender :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    window :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    max_packet :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenHead}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::OpenHead, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenHead}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 41:0-43:3
@@ -17763,7 +17810,6 @@ def
   (self : ssh_connection.OpenHead.CODEC.Parser) :
   Result ssh_connection.OpenHead.CODEC.Parser
   := do
-  let s ← ssh_connection.OpenHead.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -17788,7 +17834,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.OpenHead.CODEC.NOTHING,
       parts := { sender := u, window := u1, max_packet := u2 },
       out := none
     }
@@ -17831,11 +17877,18 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.OpenHead.Insts.Fictionet_codecLayoutLayoutAOpenHeadFlawParserSeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
-  : Result ssh_connection.OpenHead := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { sender := i, window := i, max_packet := i }
+  : ssh_connection.OpenHead :=
+  {
+    sender :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    window :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    max_packet :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenHead}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::OpenHead, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenHead}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::OpenHead}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 41:0-43:3
@@ -17915,7 +17968,6 @@ def
     fictionet_codec.parse.Be 4#usize) (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize))) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh_connection.OpenHead.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.sender
@@ -17956,14 +18008,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.OpenHead.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.OpenHead.CODEC.NOTHING,
       parts := { sender := u, window := u, max_packet := u },
       out := none
     }
@@ -17980,7 +18031,7 @@ def
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize) (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize))) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.OpenHead.Insts.Fictionet_codecLayoutLayoutAOpenHeadFlawParserSeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh_connection.OpenHead.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -18615,10 +18666,11 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 44:0-44:70 -/
 @[global_simps, irreducible]
 def ssh_connection.RequestHead.CODEC.NOTHING
-  : Result ssh_connection.RequestHead.CODEC.Seen := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { want_reply := b }
+  : ssh_connection.RequestHead.CODEC.Seen :=
+  {
+    want_reply :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::RequestHead, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 44:0-44:70
@@ -18628,7 +18680,6 @@ def
   (self : ssh_connection.RequestHead.CODEC.Parser) :
   Result ssh_connection.RequestHead.CODEC.Parser
   := do
-  let s ← ssh_connection.RequestHead.CODEC.NOTHING
   let p ←
     ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
       self.parts.want_reply
@@ -18638,7 +18689,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.RequestHead.CODEC.NOTHING,
       parts := { want_reply := p },
       out := none
     }
@@ -18681,10 +18732,11 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.RequestHead.Insts.Fictionet_codecLayoutLayoutARequestHeadErrorParserPutUintBe1Error.EMPTY
-  : Result ssh_connection.RequestHead := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { want_reply := b }
+  : ssh_connection.RequestHead :=
+  {
+    want_reply :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::RequestHead, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::RequestHead}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 44:0-44:70
@@ -18737,7 +18789,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 1#usize) ssh.Error)
   := do
-  let _ ← ssh_connection.RequestHead.CODEC.NOTHING
   let r ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.emitter
       value.want_reply bytes
@@ -18755,14 +18806,13 @@ def
   : Result ssh_connection.RequestHead.CODEC.Parser := do
   let p ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.parser
-  let s ← ssh_connection.RequestHead.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.RequestHead.CODEC.NOTHING,
       parts := { want_reply := p },
       out := none
     }
@@ -18776,7 +18826,7 @@ def
   ssh_connection.RequestHead ssh.Error ssh_connection.RequestHead.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize) ssh.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.RequestHead.Insts.Fictionet_codecLayoutLayoutARequestHeadErrorParserPutUintBe1Error.EMPTY
   coremarkerCopyInst := ssh_connection.RequestHead.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -19495,11 +19545,13 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Env}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 45:0-45:70 -/
 @[global_simps, irreducible]
-def ssh_connection.Env.CODEC.NOTHING
-  : Result ssh_connection.Env.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s, value := s }
+def ssh_connection.Env.CODEC.NOTHING : ssh_connection.Env.CODEC.Seen :=
+  {
+    «name» :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    value :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Env}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Env, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Env}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 45:0-45:70
@@ -19509,7 +19561,6 @@ def
   (self : ssh_connection.Env.CODEC.Parser) :
   Result ssh_connection.Env.CODEC.Parser
   := do
-  let s ← ssh_connection.Env.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.name
@@ -19522,7 +19573,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Env.CODEC.NOTHING,
       parts := { «name» := ro, value := ro1 },
       out := none
     }
@@ -19563,10 +19614,13 @@ def ssh_connection.Env.CODEC.Parser.Insts.Fictionet_codecParseParseEnvError :
 @[global_simps, irreducible]
 def
   ssh_connection.Env.Insts.Fictionet_codecLayoutLayoutAEnvErrorParserSeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh_connection.Env := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s, value := s }
+  : ssh_connection.Env :=
+  {
+    «name» :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    value :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Env}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Env, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Env}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Env}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 45:0-45:70
@@ -19628,7 +19682,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq ssh.PutOctets
     ssh.PutOctets) ssh.Error)
   := do
-  let _ ← ssh_connection.Env.CODEC.NOTHING
   let r ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.name bytes
@@ -19656,14 +19709,13 @@ def
   : Result ssh_connection.Env.CODEC.Parser := do
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_connection.Env.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Env.CODEC.NOTHING,
       parts := { «name» := ro, value := ro },
       out := none
     }
@@ -19676,7 +19728,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.Env ssh_connection.Env
   ssh.Error ssh_connection.Env.CODEC.Parser (fictionet_codec.parse.Seq
   ssh.PutOctets ssh.PutOctets) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Env.Insts.Fictionet_codecLayoutLayoutAEnvErrorParserSeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.Env.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -20287,11 +20339,11 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 46:0-46:59 -/
 @[global_simps, irreducible]
-def ssh_connection.Exec.CODEC.NOTHING
-  : Result ssh_connection.Exec.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { command := s }
+def ssh_connection.Exec.CODEC.NOTHING : ssh_connection.Exec.CODEC.Seen :=
+  {
+    command :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Exec, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 46:0-46:59
@@ -20301,7 +20353,6 @@ def
   (self : ssh_connection.Exec.CODEC.Parser) :
   Result ssh_connection.Exec.CODEC.Parser
   := do
-  let s ← ssh_connection.Exec.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.command
@@ -20311,7 +20362,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Exec.CODEC.NOTHING,
       parts := { command := ro },
       out := none
     }
@@ -20353,10 +20404,11 @@ def ssh_connection.Exec.CODEC.Parser.Insts.Fictionet_codecParseParseExecError :
 @[global_simps, irreducible]
 def
   ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorParserPutOctetsError.EMPTY
-  : Result ssh_connection.Exec := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { command := s }
+  : ssh_connection.Exec :=
+  {
+    command :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Exec, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Exec}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 46:0-46:59
@@ -20407,7 +20459,6 @@ def
   (value : ssh_connection.Exec) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh_connection.Exec.CODEC.NOTHING
   let r ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.command bytes
@@ -20425,14 +20476,13 @@ def
   : Result ssh_connection.Exec.CODEC.Parser := do
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_connection.Exec.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Exec.CODEC.NOTHING,
       parts := { command := ro },
       out := none
     }
@@ -20444,7 +20494,7 @@ def
   ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorParserPutOctetsError
   : fictionet_codec.layout.Layout ssh_connection.Exec ssh_connection.Exec
   ssh.Error ssh_connection.Exec.CODEC.Parser ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.Exec.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -21067,10 +21117,11 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 47:0-47:66 -/
 @[global_simps, irreducible]
 def ssh_connection.Subsystem.CODEC.NOTHING
-  : Result ssh_connection.Subsystem.CODEC.Seen := do
-  let s ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s }
+  : ssh_connection.Subsystem.CODEC.Seen :=
+  {
+    «name» :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Subsystem}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Subsystem, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Subsystem}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 47:0-47:66
@@ -21080,7 +21131,6 @@ def
   (self : ssh_connection.Subsystem.CODEC.Parser) :
   Result ssh_connection.Subsystem.CODEC.Parser
   := do
-  let s ← ssh_connection.Subsystem.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.name
@@ -21090,7 +21140,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Subsystem.CODEC.NOTHING,
       parts := { «name» := ro },
       out := none
     }
@@ -21133,10 +21183,11 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.Subsystem.Insts.Fictionet_codecLayoutLayoutASubsystemErrorParserPutOctetsError.EMPTY
-  : Result ssh_connection.Subsystem := do
-  let s ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s }
+  : ssh_connection.Subsystem :=
+  {
+    «name» :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Subsystem}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Subsystem, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Subsystem}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Subsystem}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 47:0-47:66
@@ -21188,7 +21239,6 @@ def
   (value : ssh_connection.Subsystem) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh_connection.Subsystem.CODEC.NOTHING
   let r ←
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.name bytes
@@ -21206,14 +21256,13 @@ def
   : Result ssh_connection.Subsystem.CODEC.Parser := do
   let ro ←
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_connection.Subsystem.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Subsystem.CODEC.NOTHING,
       parts := { «name» := ro },
       out := none
     }
@@ -21226,7 +21275,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.Subsystem
   ssh_connection.Subsystem ssh.Error ssh_connection.Subsystem.CODEC.Parser
   ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Subsystem.Insts.Fictionet_codecLayoutLayoutASubsystemErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.Subsystem.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -21986,7 +22035,7 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ReadSignalName}::show]:
@@ -22105,7 +22154,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.SignalName
   fictionet_codec.parse.Span ssh.Error ssh_connection.ReadSignalName
   ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -22541,11 +22590,11 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 48:0-48:62 -/
 @[global_simps, irreducible]
-def ssh_connection.Signal.CODEC.NOTHING
-  : Result ssh_connection.Signal.CODEC.Seen := do
-  let s ←
-    ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
-  ok { «name» := s }
+def ssh_connection.Signal.CODEC.NOTHING : ssh_connection.Signal.CODEC.Seen :=
+  {
+    «name» :=
+      ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Signal, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 48:0-48:62
@@ -22555,7 +22604,6 @@ def
   (self : ssh_connection.Signal.CODEC.Parser) :
   Result ssh_connection.Signal.CODEC.Parser
   := do
-  let s ← ssh_connection.Signal.CODEC.NOTHING
   let rsn ←
     ssh_connection.ReadSignalName.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.name
@@ -22565,7 +22613,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Signal.CODEC.NOTHING,
       parts := { «name» := rsn },
       out := none
     }
@@ -22608,10 +22656,11 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.Signal.Insts.Fictionet_codecLayoutLayoutASignalErrorParserPutOctetsError.EMPTY
-  : Result ssh_connection.Signal := do
-  let s ←
-    ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
-  ok { «name» := s }
+  : ssh_connection.Signal :=
+  {
+    «name» :=
+      ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Signal, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Signal}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 48:0-48:62
@@ -22662,7 +22711,6 @@ def
   (value : ssh_connection.Signal) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh_connection.Signal.CODEC.NOTHING
   let r ←
     ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.emitter
       value.name bytes
@@ -22680,14 +22728,13 @@ def
   : Result ssh_connection.Signal.CODEC.Parser := do
   let rsn ←
     ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.parser
-  let s ← ssh_connection.Signal.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Signal.CODEC.NOTHING,
       parts := { «name» := rsn },
       out := none
     }
@@ -22699,7 +22746,7 @@ def
   ssh_connection.Signal.Insts.Fictionet_codecLayoutLayoutASignalErrorParserPutOctetsError
   : fictionet_codec.layout.Layout ssh_connection.Signal ssh_connection.Signal
   ssh.Error ssh_connection.Signal.CODEC.Parser ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Signal.Insts.Fictionet_codecLayoutLayoutASignalErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.Signal.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -23312,11 +23359,11 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::XonXoff}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 49:0-49:62 -/
 @[global_simps, irreducible]
-def ssh_connection.XonXoff.CODEC.NOTHING
-  : Result ssh_connection.XonXoff.CODEC.Seen := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { client := b }
+def ssh_connection.XonXoff.CODEC.NOTHING : ssh_connection.XonXoff.CODEC.Seen :=
+  {
+    client :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::XonXoff}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::XonXoff, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::XonXoff}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 49:0-49:62
@@ -23326,7 +23373,6 @@ def
   (self : ssh_connection.XonXoff.CODEC.Parser) :
   Result ssh_connection.XonXoff.CODEC.Parser
   := do
-  let s ← ssh_connection.XonXoff.CODEC.NOTHING
   let p ←
     ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
       self.parts.client
@@ -23336,7 +23382,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.XonXoff.CODEC.NOTHING,
       parts := { client := p },
       out := none
     }
@@ -23379,10 +23425,11 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.XonXoff.Insts.Fictionet_codecLayoutLayoutAXonXoffErrorParserPutUintBe1Error.EMPTY
-  : Result ssh_connection.XonXoff := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  ok { client := b }
+  : ssh_connection.XonXoff :=
+  {
+    client :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::XonXoff}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::XonXoff, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::XonXoff}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::XonXoff}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 49:0-49:62
@@ -23434,7 +23481,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 1#usize) ssh.Error)
   := do
-  let _ ← ssh_connection.XonXoff.CODEC.NOTHING
   let r ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.emitter
       value.client bytes
@@ -23452,14 +23498,13 @@ def
   : Result ssh_connection.XonXoff.CODEC.Parser := do
   let p ←
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.parser
-  let s ← ssh_connection.XonXoff.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.XonXoff.CODEC.NOTHING,
       parts := { client := p },
       out := none
     }
@@ -23472,7 +23517,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.XonXoff ssh_connection.XonXoff
   ssh.Error ssh_connection.XonXoff.CODEC.Parser (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 1#usize) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.XonXoff.Insts.Fictionet_codecLayoutLayoutAXonXoffErrorParserPutUintBe1Error.EMPTY
   coremarkerCopyInst := ssh_connection.XonXoff.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -24105,11 +24150,12 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 50:0-50:53 -/
 @[global_simps, irreducible]
 def ssh_connection.ExitStatus.CODEC.NOTHING
-  : Result ssh_connection.ExitStatus.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { status := i }
+  : ssh_connection.ExitStatus.CODEC.Seen :=
+  {
+    status :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitStatus}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::ExitStatus, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitStatus}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 50:0-50:53
@@ -24119,7 +24165,6 @@ def
   (self : ssh_connection.ExitStatus.CODEC.Parser) :
   Result ssh_connection.ExitStatus.CODEC.Parser
   := do
-  let s ← ssh_connection.ExitStatus.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -24132,7 +24177,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ExitStatus.CODEC.NOTHING,
       parts := { status := u },
       out := none
     }
@@ -24175,11 +24220,12 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutLayoutAExitStatusFlawParserPutUintBe4Flaw.EMPTY
-  : Result ssh_connection.ExitStatus := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { status := i }
+  : ssh_connection.ExitStatus :=
+  {
+    status :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitStatus}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ExitStatus, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitStatus}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::ExitStatus}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 50:0-50:53
@@ -24233,7 +24279,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh_connection.ExitStatus.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.status
@@ -24253,14 +24298,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.ExitStatus.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ExitStatus.CODEC.NOTHING,
       parts := { status := u },
       out := none
     }
@@ -24274,7 +24318,7 @@ def
   ssh_connection.ExitStatus fictionet_codec.error.Flaw
   ssh_connection.ExitStatus.CODEC.Parser (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutLayoutAExitStatusFlawParserPutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh_connection.ExitStatus.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -24556,7 +24600,7 @@ def
 @[global_simps, irreducible]
 def
   ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::ReadOctets, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Language}::size]:
@@ -24743,7 +24787,7 @@ def
   ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
   : fictionet_codec.layout.Layout ssh.Language fictionet_codec.parse.Span
   ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -25478,16 +25522,17 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 51:0-53:3 -/
 @[global_simps, irreducible]
 def ssh_connection.ExitSignal.CODEC.NOTHING
-  : Result ssh_connection.ExitSignal.CODEC.Seen := do
-  let s ←
-    ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s1 ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s2 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { signal := s, core_dumped := b, message := s1, language := s2 }
+  : ssh_connection.ExitSignal.CODEC.Seen :=
+  {
+    signal :=
+      ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY,
+    core_dumped :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    message :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitSignal}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::ExitSignal, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitSignal}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 51:0-53:3
@@ -25497,7 +25542,6 @@ def
   (self : ssh_connection.ExitSignal.CODEC.Parser) :
   Result ssh_connection.ExitSignal.CODEC.Parser
   := do
-  let s ← ssh_connection.ExitSignal.CODEC.NOTHING
   let rsn ←
     ssh_connection.ReadSignalName.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.signal
@@ -25516,7 +25560,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ExitSignal.CODEC.NOTHING,
       parts :=
         { signal := rsn, core_dumped := p, message := ro, language := ro1 },
       out := none
@@ -25560,16 +25604,17 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutLayoutAExitSignalErrorParserSeqPutOctetsSeqPutUintBe1SeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh_connection.ExitSignal := do
-  let s ←
-    ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s1 ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s2 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { signal := s, core_dumped := b, message := s1, language := s2 }
+  : ssh_connection.ExitSignal :=
+  {
+    signal :=
+      ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.EMPTY,
+    core_dumped :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    message :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitSignal}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ExitSignal, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitSignal}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ExitSignal}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 51:0-53:3
@@ -25660,7 +25705,6 @@ def
     fictionet_codec.parse.Be 1#usize) (fictionet_codec.parse.Seq ssh.PutOctets
     ssh.PutOctets))) ssh.Error)
   := do
-  let _ ← ssh_connection.ExitSignal.CODEC.NOTHING
   let r ←
     ssh_connection.SignalName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSignalNamePutOctetsError.emitter
       value.signal bytes
@@ -25712,14 +25756,13 @@ def
     ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let ro1 ←
     ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_connection.ExitSignal.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ExitSignal.CODEC.NOTHING,
       parts :=
         { signal := rsn, core_dumped := p, message := ro, language := ro1 },
       out := none
@@ -25735,7 +25778,7 @@ def
   (fictionet_codec.parse.Seq ssh.PutOctets (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets))) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutLayoutAExitSignalErrorParserSeqPutOctetsSeqPutUintBe1SeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.ExitSignal.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -25977,7 +26020,7 @@ def ssh_connection.TerminalMode.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.opcode ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -25988,7 +26031,7 @@ def ssh_connection.TerminalMode.CODEC.Parser.settle_field
           { self with parts := { self.parts with opcode := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -26455,7 +26498,7 @@ def
 def ssh_connection.TerminalMode.CODEC.wire_size
   (value : ssh_connection.TerminalMode) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.opcode
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
@@ -26475,11 +26518,11 @@ def ssh_connection.TerminalMode.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.opcode (fictionet_codec.view.Name.Is
       (toStr "opcode")) «at» bytes output1
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.opcode
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
@@ -26512,13 +26555,14 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 231:0-233:3 -/
 @[global_simps, irreducible]
 def ssh_connection.TerminalMode.CODEC.NOTHING
-  : Result ssh_connection.TerminalMode.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { opcode := i, value := i1 }
+  : ssh_connection.TerminalMode.CODEC.Seen :=
+  {
+    opcode :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TerminalMode}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::TerminalMode, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TerminalMode}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 231:0-233:3
@@ -26528,7 +26572,6 @@ def
   (self : ssh_connection.TerminalMode.CODEC.Parser) :
   Result ssh_connection.TerminalMode.CODEC.Parser
   := do
-  let s ← ssh_connection.TerminalMode.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -26547,7 +26590,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.TerminalMode.CODEC.NOTHING,
       parts := { opcode := u, value := u1 },
       out := none
     }
@@ -26590,13 +26633,14 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.TerminalMode.Insts.Fictionet_codecLayoutLayoutATerminalModeErrorParserSeqPutUintBe1PutUintBe4Error.EMPTY
-  : Result ssh_connection.TerminalMode := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { opcode := i, value := i1 }
+  : ssh_connection.TerminalMode :=
+  {
+    opcode :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TerminalMode}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::TerminalMode, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TerminalMode}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::TerminalMode}::shifted]:
     Source: 'codec/src/layout.rs', lines 1358:16-1360:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 231:0-233:3
@@ -26608,7 +26652,7 @@ def
     fictionet_codec.error.Flaw)
   := do
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
       value.opcode «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -26648,7 +26692,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)) ssh.Error)
   := do
-  let _ ← ssh_connection.TerminalMode.CODEC.NOTHING
   let b ←
     if 1#u8 <= value.opcode
     then if value.opcode <= 159#u8
@@ -26658,7 +26701,7 @@ def
   if b
   then
     let r ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
         value.opcode bytes
     match r with
     | core.result.Result.Ok emitter =>
@@ -26698,18 +26741,17 @@ def
   ssh_connection.TerminalMode.Insts.Fictionet_codecLayoutLayoutATerminalModeErrorParserSeqPutUintBe1PutUintBe4Error.parser
   : Result ssh_connection.TerminalMode.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let u1 ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.TerminalMode.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.TerminalMode.CODEC.NOTHING,
       parts := { opcode := u, value := u1 },
       out := none
     }
@@ -26725,7 +26767,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)) ssh.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.TerminalMode.Insts.Fictionet_codecLayoutLayoutATerminalModeErrorParserSeqPutUintBe1PutUintBe4Error.EMPTY
   coremarkerCopyInst := ssh_connection.TerminalMode.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -27223,7 +27265,7 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.Modes.Insts.Fictionet_codecLayoutLayoutASpanErrorReadModesPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::ReadModes, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Modes}]
@@ -27234,7 +27276,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.Modes
   fictionet_codec.parse.Span ssh.Error ssh_connection.ReadModes ssh.PutOctets
   ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Modes.Insts.Fictionet_codecLayoutLayoutASpanErrorReadModesPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -28070,15 +28112,15 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Pty}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 419:0-421:3 -/
 @[global_simps, irreducible]
-def ssh_connection.Pty.CODEC.NOTHING
-  : Result ssh_connection.Pty.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let d ←
-    ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
-  let s1 ←
-    ssh_connection.Modes.Insts.Fictionet_codecLayoutLayoutASpanErrorReadModesPutOctetsError.EMPTY
-  ok { terminal := s, dimensions := d, modes := s1 }
+def ssh_connection.Pty.CODEC.NOTHING : ssh_connection.Pty.CODEC.Seen :=
+  {
+    terminal :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    dimensions :=
+      ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY,
+    modes :=
+      ssh_connection.Modes.Insts.Fictionet_codecLayoutLayoutASpanErrorReadModesPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Pty}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Pty, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Pty}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 419:0-421:3
@@ -28088,7 +28130,6 @@ def
   (self : ssh_connection.Pty.CODEC.Parser) :
   Result ssh_connection.Pty.CODEC.Parser
   := do
-  let s ← ssh_connection.Pty.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.terminal
@@ -28104,7 +28145,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Pty.CODEC.NOTHING,
       parts := { terminal := ro, dimensions := p, modes := rm },
       out := none
     }
@@ -28145,14 +28186,15 @@ def ssh_connection.Pty.CODEC.Parser.Insts.Fictionet_codecParseParsePtyError :
 @[global_simps, irreducible]
 def
   ssh_connection.Pty.Insts.Fictionet_codecLayoutLayoutAPtyErrorParserSeqPutOctetsSeqSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4PutOctetsError.EMPTY
-  : Result ssh_connection.Pty := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let d ←
-    ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
-  let s1 ←
-    ssh_connection.Modes.Insts.Fictionet_codecLayoutLayoutASpanErrorReadModesPutOctetsError.EMPTY
-  ok { terminal := s, dimensions := d, modes := s1 }
+  : ssh_connection.Pty :=
+  {
+    terminal :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    dimensions :=
+      ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY,
+    modes :=
+      ssh_connection.Modes.Insts.Fictionet_codecLayoutLayoutASpanErrorReadModesPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Pty}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Pty, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Pty}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Pty}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 419:0-421:3
@@ -28231,7 +28273,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))))
     ssh.PutOctets)) ssh.Error)
   := do
-  let _ ← ssh_connection.Pty.CODEC.NOTHING
   let r ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.terminal bytes
@@ -28272,14 +28313,13 @@ def
     ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.parser
   let rm ←
     ssh_connection.Modes.Insts.Fictionet_codecLayoutLayoutASpanErrorReadModesPutOctetsError.parser
-  let s ← ssh_connection.Pty.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Pty.CODEC.NOTHING,
       parts := { terminal := ro, dimensions := p, modes := rm },
       out := none
     }
@@ -28298,7 +28338,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))))
   ssh.PutOctets)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Pty.Insts.Fictionet_codecLayoutLayoutAPtyErrorParserSeqPutOctetsSeqSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4PutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.Pty.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -29982,11 +30022,15 @@ def ssh_connection.Global.CODEC.Writer.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.EMPTY
-  : Result ssh_connection.Global := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let gh ←
-    ssh_connection.GlobalHead.Insts.Fictionet_codecLayoutLayoutAGlobalHeadErrorParserPutUintBe1Error.EMPTY
-  ok { head := gh, request := (ssh_connection.GlobalRequest.Other s s) }
+  : ssh_connection.Global :=
+  {
+    head :=
+      ssh_connection.GlobalHead.Insts.Fictionet_codecLayoutLayoutAGlobalHeadErrorParserPutUintBe1Error.EMPTY,
+    request :=
+      (ssh_connection.GlobalRequest.Other
+        fictionet_codec.parse.Span.EMPTY
+        fictionet_codec.parse.Span.EMPTY)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Global}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Global, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Global}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Global}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Global}::show]:
     Source: 'protocols/ssh/src/ssh/connection.rs', lines 659:16-659:150; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 692:0-695:1
@@ -30398,7 +30442,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.Global ssh_connection.Global
   ssh.Error ssh_connection.Global.CODEC.Reader
   ssh_connection.Global.CODEC.Writer ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.EMPTY
   coremarkerCopyInst := ssh_connection.Global.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -30936,7 +30980,7 @@ def ssh_connection.ChannelOpen.CODEC.Reader.choose
   if b
   then
     let ra ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
         0#usize
     ok (ssh_connection.ChannelOpen.CODEC.ReadBody.Session ra)
   else
@@ -31388,7 +31432,7 @@ def ssh_connection.ChannelOpen.CODEC.ReadBody.settle
                 ssh_connection.ChannelOpen.CODEC.ReadBody.Session reader3)
             | fictionet_codec.parse.Fed.Last value =>
               let r3 ←
-                ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                   value base
               let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
               match cf1 with
@@ -31433,7 +31477,7 @@ def ssh_connection.ChannelOpen.CODEC.ReadBody.settle
               ssh_connection.ChannelOpen.CODEC.ReadBody.Session reader2)
           | fictionet_codec.parse.Fed.Last value =>
             let r1 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 value base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
@@ -32260,7 +32304,7 @@ def ssh_connection.ChannelOpen.CODEC.ChannelOpen.wire_size
             ]))
       let i := Slice.len s
       let i1 ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
           body1
       ok (i, i1)
     | ssh_connection.OpenKind.DirectTcpIp body1 =>
@@ -32374,7 +32418,7 @@ def ssh_connection.ChannelOpen.CODEC.ChannelOpen.show_fields
   let view5 ←
     match value.request with
     | ssh_connection.OpenKind.Session body =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst body (fictionet_codec.view.Name.Is (toStr
         "Session")) body_at bytes view4
     | ssh_connection.OpenKind.DirectTcpIp body =>
@@ -32615,11 +32659,15 @@ def ssh_connection.ChannelOpen.CODEC.Writer.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh_connection.ChannelOpen.Insts.Fictionet_codecLayoutLayoutAChannelOpenErrorReaderWriterError.EMPTY
-  : Result ssh_connection.ChannelOpen := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let oh ←
-    ssh_connection.OpenHead.Insts.Fictionet_codecLayoutLayoutAOpenHeadFlawParserSeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
-  ok { head := oh, request := (ssh_connection.OpenKind.Other s s) }
+  : ssh_connection.ChannelOpen :=
+  {
+    head :=
+      ssh_connection.OpenHead.Insts.Fictionet_codecLayoutLayoutAOpenHeadFlawParserSeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY,
+    request :=
+      (ssh_connection.OpenKind.Other
+        fictionet_codec.parse.Span.EMPTY
+        fictionet_codec.parse.Span.EMPTY)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpen}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ChannelOpen, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpen}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpen}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ChannelOpen}::show]:
     Source: 'protocols/ssh/src/ssh/connection.rs', lines 659:16-659:150; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 696:0-701:1
@@ -32652,7 +32700,7 @@ def
     match value.request with
     | ssh_connection.OpenKind.Session body =>
       let r1 ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
           body «by»
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
@@ -32980,7 +33028,7 @@ def
             ])
       let «name» ← fictionet_codec.parse.Seq.new pu pa
       let r ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
           body bytes
       let r1 ←
         core.result.Result.map_err
@@ -33250,7 +33298,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.ChannelOpen
   ssh_connection.ChannelOpen ssh.Error ssh_connection.ChannelOpen.CODEC.Reader
   ssh_connection.ChannelOpen.CODEC.Writer ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ChannelOpen.Insts.Fictionet_codecLayoutLayoutAChannelOpenErrorReaderWriterError.EMPTY
   coremarkerCopyInst := ssh_connection.ChannelOpen.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -34189,7 +34237,7 @@ def ssh_connection.Request.CODEC.Reader.choose
     if b1
     then
       let ra ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
           0#usize
       ok (ssh_connection.Request.CODEC.ReadBody.Shell ra)
     else
@@ -35004,7 +35052,7 @@ def ssh_connection.Request.CODEC.ReadBody.settle
                 ssh_connection.Request.CODEC.ReadBody.Shell reader3)
             | fictionet_codec.parse.Fed.Last value =>
               let r3 ←
-                ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                   value base
               let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
               match cf1 with
@@ -35048,7 +35096,7 @@ def ssh_connection.Request.CODEC.ReadBody.settle
               ssh_connection.Request.CODEC.ReadBody.Shell reader2)
           | fictionet_codec.parse.Fed.Last value =>
             let r1 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 value base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
@@ -36668,7 +36716,7 @@ def ssh_connection.Request.CODEC.Request.wire_size
           (Array.make 5#usize [ 115#u8, 104#u8, 101#u8, 108#u8, 108#u8 ]))
       let i := Slice.len s
       let i1 ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
           body1
       ok (i, i1)
     | ssh_connection.SessionRequest.Exec body1 =>
@@ -36888,7 +36936,7 @@ def ssh_connection.Request.CODEC.Request.show_fields
         fictionet_codecviewViewInst body (fictionet_codec.view.Name.Is (toStr
         "Pty")) body_at bytes view4
     | ssh_connection.SessionRequest.Shell body =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst body (fictionet_codec.view.Name.Is (toStr
         "Shell")) body_at bytes view4
     | ssh_connection.SessionRequest.Exec body =>
@@ -37230,11 +37278,15 @@ def ssh_connection.Request.CODEC.Writer.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.EMPTY
-  : Result ssh_connection.Request := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  let rh ←
-    ssh_connection.RequestHead.Insts.Fictionet_codecLayoutLayoutARequestHeadErrorParserPutUintBe1Error.EMPTY
-  ok { head := rh, request := (ssh_connection.SessionRequest.Other s s) }
+  : ssh_connection.Request :=
+  {
+    head :=
+      ssh_connection.RequestHead.Insts.Fictionet_codecLayoutLayoutARequestHeadErrorParserPutUintBe1Error.EMPTY,
+    request :=
+      (ssh_connection.SessionRequest.Other
+        fictionet_codec.parse.Span.EMPTY
+        fictionet_codec.parse.Span.EMPTY)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Request}::show]:
     Source: 'protocols/ssh/src/ssh/connection.rs', lines 659:16-659:150; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 702:0-709:1
@@ -37279,7 +37331,7 @@ def
           fictionet_codec.error.Flaw) residual
     | ssh_connection.SessionRequest.Shell body =>
       let r1 ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
           body «by»
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
@@ -38066,7 +38118,7 @@ def
           (Array.make 5#usize [ 115#u8, 104#u8, 101#u8, 108#u8, 108#u8 ])
       let «name» ← fictionet_codec.parse.Seq.new pu pa
       let r ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
           body bytes
       let r1 ←
         core.result.Result.map_err
@@ -38685,7 +38737,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.Request ssh_connection.Request
   ssh.Error ssh_connection.Request.CODEC.Reader
   ssh_connection.Request.CODEC.Writer ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.EMPTY
   coremarkerCopyInst := ssh_connection.Request.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -39495,13 +39547,14 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 711:0-722:3 -/
 @[global_simps, irreducible]
 def ssh_connection.ChannelRequest.CODEC.NOTHING
-  : Result ssh_connection.ChannelRequest.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let r ←
-    ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.EMPTY
-  ok { recipient := i, request := r }
+  : ssh_connection.ChannelRequest.CODEC.Seen :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    request :=
+      ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelRequest}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::ChannelRequest, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelRequest}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 711:0-722:3
@@ -39511,7 +39564,6 @@ def
   (self : ssh_connection.ChannelRequest.CODEC.Parser) :
   Result ssh_connection.ChannelRequest.CODEC.Parser
   := do
-  let s ← ssh_connection.ChannelRequest.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -39527,7 +39579,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ChannelRequest.CODEC.NOTHING,
       parts := { recipient := u, request := r },
       out := none
     }
@@ -39570,13 +39622,14 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.ChannelRequest.Insts.Fictionet_codecLayoutLayoutAChannelRequestErrorParserSeqPutUintBe4WriterError.EMPTY
-  : Result ssh_connection.ChannelRequest := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let r ←
-    ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.EMPTY
-  ok { recipient := i, request := r }
+  : ssh_connection.ChannelRequest :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    request :=
+      ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ChannelRequest, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelRequest}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ChannelRequest}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 711:0-722:3
@@ -39642,7 +39695,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
     ssh_connection.Request.CODEC.Writer) ssh.Error)
   := do
-  let _ ← ssh_connection.ChannelRequest.CODEC.NOTHING
   let i ←
     ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.size
       value.request
@@ -39720,14 +39772,13 @@ def
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let r ←
     ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.parser
-  let s ← ssh_connection.ChannelRequest.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ChannelRequest.CODEC.NOTHING,
       parts := { recipient := u, request := r },
       out := none
     }
@@ -39742,7 +39793,7 @@ def
   ssh_connection.ChannelRequest.CODEC.Parser (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   ssh_connection.Request.CODEC.Writer) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ChannelRequest.Insts.Fictionet_codecLayoutLayoutAChannelRequestErrorParserSeqPutUintBe4WriterError.EMPTY
   coremarkerCopyInst := ssh_connection.ChannelRequest.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -40907,13 +40958,23 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 723:0-726:3 -/
 @[global_simps, irreducible]
 def ssh_connection.ChannelOpenConfirmation.CODEC.NOTHING
-  : Result ssh_connection.ChannelOpenConfirmation.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { recipient := i, sender := i, window := i, max_packet := i, data := s }
+  : ssh_connection.ChannelOpenConfirmation.CODEC.Seen :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    sender :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    window :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    max_packet :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 723:0-726:3
@@ -40923,7 +40984,6 @@ def
   (self : ssh_connection.ChannelOpenConfirmation.CODEC.Parser) :
   Result ssh_connection.ChannelOpenConfirmation.CODEC.Parser
   := do
-  let s ← ssh_connection.ChannelOpenConfirmation.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -40957,7 +41017,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ChannelOpenConfirmation.CODEC.NOTHING,
       parts :=
         {
           recipient := u,
@@ -41008,13 +41068,23 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.EMPTY
-  : Result ssh_connection.ChannelOpenConfirmation := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { recipient := i, sender := i, window := i, max_packet := i, data := s }
+  : ssh_connection.ChannelOpenConfirmation :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    sender :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    window :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    max_packet :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 723:0-726:3
@@ -41125,7 +41195,6 @@ def
     fictionet_codec.parse.Be 4#usize) fictionet_codec.emit.PutBytes))))
     ssh.Error)
   := do
-  let _ ← ssh_connection.ChannelOpenConfirmation.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   let i1 ← lift (core.num.Usize.saturating_add i 17#usize)
   if i1 <= ssh.MAX_PAYLOAD
@@ -41192,14 +41261,13 @@ def
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← ssh_connection.ChannelOpenConfirmation.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ChannelOpenConfirmation.CODEC.NOTHING,
       parts :=
         { recipient := u, sender := u, window := u, max_packet := u, data := t
         },
@@ -41221,7 +41289,7 @@ def
   fictionet_codec.parse.Be 4#usize) (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   fictionet_codec.emit.PutBytes)))) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.EMPTY
   coremarkerCopyInst :=
     ssh_connection.ChannelOpenConfirmation.Insts.CoreMarkerCopy
@@ -42256,15 +42324,19 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 727:0-733:3 -/
 @[global_simps, irreducible]
 def ssh_connection.ChannelOpenFailure.CODEC.NOTHING
-  : Result ssh_connection.ChannelOpenFailure.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { recipient := i, reason := i, description := s, language := s1 }
+  : ssh_connection.ChannelOpenFailure.CODEC.Seen :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    reason :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    description :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::ChannelOpenFailure, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 727:0-733:3
@@ -42274,7 +42346,6 @@ def
   (self : ssh_connection.ChannelOpenFailure.CODEC.Parser) :
   Result ssh_connection.ChannelOpenFailure.CODEC.Parser
   := do
-  let s ← ssh_connection.ChannelOpenFailure.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -42299,7 +42370,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ChannelOpenFailure.CODEC.NOTHING,
       parts :=
         { recipient := u, reason := u1, description := ro, language := ro1 },
       out := none
@@ -42343,15 +42414,19 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.ChannelOpenFailure.Insts.Fictionet_codecLayoutLayoutAChannelOpenFailureErrorParserSeqPutUintBe4SeqPutUintBe4SeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh_connection.ChannelOpenFailure := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { recipient := i, reason := i, description := s, language := s1 }
+  : ssh_connection.ChannelOpenFailure :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    reason :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    description :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ChannelOpenFailure, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 727:0-733:3
@@ -42446,7 +42521,6 @@ def
     fictionet_codec.parse.Be 4#usize) (fictionet_codec.parse.Seq ssh.PutOctets
     ssh.PutOctets))) ssh.Error)
   := do
-  let _ ← ssh_connection.ChannelOpenFailure.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.description
   let i1 ← fictionet_codec.parse.Span.len value.language
   let i2 ← lift (core.num.Usize.saturating_add i i1)
@@ -42506,14 +42580,13 @@ def
     ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let ro1 ←
     ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_connection.ChannelOpenFailure.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ChannelOpenFailure.CODEC.NOTHING,
       parts :=
         { recipient := u, reason := u, description := ro, language := ro1 },
       out := none
@@ -42531,7 +42604,7 @@ def
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize) (fictionet_codec.parse.Seq ssh.PutOctets
   ssh.PutOctets))) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ChannelOpenFailure.Insts.Fictionet_codecLayoutLayoutAChannelOpenFailureErrorParserSeqPutUintBe4SeqPutUintBe4SeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.ChannelOpenFailure.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -43302,11 +43375,15 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 734:0-734:73 -/
 @[global_simps, irreducible]
 def ssh_connection.WindowAdjust.CODEC.NOTHING
-  : Result ssh_connection.WindowAdjust.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { recipient := i, bytes := i }
+  : ssh_connection.WindowAdjust.CODEC.Seen :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    bytes :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::WindowAdjust}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::WindowAdjust, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::WindowAdjust}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 734:0-734:73
@@ -43316,7 +43393,6 @@ def
   (self : ssh_connection.WindowAdjust.CODEC.Parser) :
   Result ssh_connection.WindowAdjust.CODEC.Parser
   := do
-  let s ← ssh_connection.WindowAdjust.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -43335,7 +43411,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.WindowAdjust.CODEC.NOTHING,
       parts := { recipient := u, bytes := u1 },
       out := none
     }
@@ -43378,11 +43454,15 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.WindowAdjust.Insts.Fictionet_codecLayoutLayoutAWindowAdjustFlawParserSeqPutUintBe4PutUintBe4Flaw.EMPTY
-  : Result ssh_connection.WindowAdjust := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { recipient := i, bytes := i }
+  : ssh_connection.WindowAdjust :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    bytes :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::WindowAdjust}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::WindowAdjust, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::WindowAdjust}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::WindowAdjust}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 734:0-734:73
@@ -43449,7 +43529,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))
     fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh_connection.WindowAdjust.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.recipient
@@ -43480,14 +43559,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.WindowAdjust.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.WindowAdjust.CODEC.NOTHING,
       parts := { recipient := u, bytes := u },
       out := none
     }
@@ -43503,7 +43581,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.WindowAdjust.Insts.Fictionet_codecLayoutLayoutAWindowAdjustFlawParserSeqPutUintBe4PutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh_connection.WindowAdjust.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -44251,14 +44329,14 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Data}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 735:0-738:3 -/
 @[global_simps, irreducible]
-def ssh_connection.Data.CODEC.NOTHING
-  : Result ssh_connection.Data.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { recipient := i, data := s }
+def ssh_connection.Data.CODEC.NOTHING : ssh_connection.Data.CODEC.Seen :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    data :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Data}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Data, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Data}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 735:0-738:3
@@ -44268,7 +44346,6 @@ def
   (self : ssh_connection.Data.CODEC.Parser) :
   Result ssh_connection.Data.CODEC.Parser
   := do
-  let s ← ssh_connection.Data.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -44284,7 +44361,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Data.CODEC.NOTHING,
       parts := { recipient := u, data := ro },
       out := none
     }
@@ -44326,13 +44403,14 @@ def ssh_connection.Data.CODEC.Parser.Insts.Fictionet_codecParseParseDataError :
 @[global_simps, irreducible]
 def
   ssh_connection.Data.Insts.Fictionet_codecLayoutLayoutADataErrorParserSeqPutUintBe4PutOctetsError.EMPTY
-  : Result ssh_connection.Data := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { recipient := i, data := s }
+  : ssh_connection.Data :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    data :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Data}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Data, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Data}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Data}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 735:0-738:3
@@ -44396,7 +44474,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
     ssh.PutOctets) ssh.Error)
   := do
-  let _ ← ssh_connection.Data.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   let i1 ← lift (core.num.Usize.saturating_add i 9#usize)
   if i1 <= ssh.MAX_PAYLOAD
@@ -44433,14 +44510,13 @@ def
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_connection.Data.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Data.CODEC.NOTHING,
       parts := { recipient := u, data := ro },
       out := none
     }
@@ -44454,7 +44530,7 @@ def
   ssh.Error ssh_connection.Data.CODEC.Parser (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   ssh.PutOctets) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Data.Insts.Fictionet_codecLayoutLayoutADataErrorParserSeqPutUintBe4PutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.Data.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -45341,13 +45417,17 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 739:0-742:3 -/
 @[global_simps, irreducible]
 def ssh_connection.ExtendedData.CODEC.NOTHING
-  : Result ssh_connection.ExtendedData.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { recipient := i, kind := i, data := s }
+  : ssh_connection.ExtendedData.CODEC.Seen :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    kind :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    data :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExtendedData}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::ExtendedData, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExtendedData}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 739:0-742:3
@@ -45357,7 +45437,6 @@ def
   (self : ssh_connection.ExtendedData.CODEC.Parser) :
   Result ssh_connection.ExtendedData.CODEC.Parser
   := do
-  let s ← ssh_connection.ExtendedData.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -45379,7 +45458,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ExtendedData.CODEC.NOTHING,
       parts := { recipient := u, kind := u1, data := ro },
       out := none
     }
@@ -45422,13 +45501,17 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.ExtendedData.Insts.Fictionet_codecLayoutLayoutAExtendedDataErrorParserSeqPutUintBe4SeqPutUintBe4PutOctetsError.EMPTY
-  : Result ssh_connection.ExtendedData := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { recipient := i, kind := i, data := s }
+  : ssh_connection.ExtendedData :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    kind :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    data :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExtendedData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ExtendedData, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExtendedData}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ExtendedData}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 739:0-742:3
@@ -45506,7 +45589,6 @@ def
     (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize) ssh.PutOctets)) ssh.Error)
   := do
-  let _ ← ssh_connection.ExtendedData.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   let i1 ← lift (core.num.Usize.saturating_add i 13#usize)
   if i1 <= ssh.MAX_PAYLOAD
@@ -45553,14 +45635,13 @@ def
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_connection.ExtendedData.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ExtendedData.CODEC.NOTHING,
       parts := { recipient := u, kind := u, data := ro },
       out := none
     }
@@ -45576,7 +45657,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize) ssh.PutOctets)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ExtendedData.Insts.Fictionet_codecLayoutLayoutAExtendedDataErrorParserSeqPutUintBe4SeqPutUintBe4PutOctetsError.EMPTY
   coremarkerCopyInst := ssh_connection.ExtendedData.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -46211,12 +46292,12 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Channel}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 743:0-743:53 -/
 @[global_simps, irreducible]
-def ssh_connection.Channel.CODEC.NOTHING
-  : Result ssh_connection.Channel.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { recipient := i }
+def ssh_connection.Channel.CODEC.NOTHING : ssh_connection.Channel.CODEC.Seen :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Channel}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Channel, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Channel}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 743:0-743:53
@@ -46226,7 +46307,6 @@ def
   (self : ssh_connection.Channel.CODEC.Parser) :
   Result ssh_connection.Channel.CODEC.Parser
   := do
-  let s ← ssh_connection.Channel.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -46239,7 +46319,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Channel.CODEC.NOTHING,
       parts := { recipient := u },
       out := none
     }
@@ -46282,11 +46362,12 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.EMPTY
-  : Result ssh_connection.Channel := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { recipient := i }
+  : ssh_connection.Channel :=
+  {
+    recipient :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Channel}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Channel, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Channel}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::Channel}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 743:0-743:53
@@ -46339,7 +46420,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh_connection.Channel.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.recipient
@@ -46359,14 +46439,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.Channel.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Channel.CODEC.NOTHING,
       parts := { recipient := u },
       out := none
     }
@@ -46380,7 +46459,7 @@ def
   fictionet_codec.error.Flaw ssh_connection.Channel.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh_connection.Channel.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -47001,11 +47080,11 @@ def
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Success}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 744:0-746:3 -/
 @[global_simps, irreducible]
-def ssh_connection.Success.CODEC.NOTHING
-  : Result ssh_connection.Success.CODEC.Seen := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { data := s }
+def ssh_connection.Success.CODEC.NOTHING : ssh_connection.Success.CODEC.Seen :=
+  {
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Success}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::Success, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Success}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 744:0-746:3
@@ -47015,7 +47094,6 @@ def
   (self : ssh_connection.Success.CODEC.Parser) :
   Result ssh_connection.Success.CODEC.Parser
   := do
-  let s ← ssh_connection.Success.CODEC.NOTHING
   let t ←
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.reset
       self.parts.data
@@ -47025,7 +47103,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Success.CODEC.NOTHING,
       parts := { data := t },
       out := none
     }
@@ -47068,10 +47146,11 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.Success.Insts.Fictionet_codecLayoutLayoutASuccessErrorParserPutBytesError.EMPTY
-  : Result ssh_connection.Success := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { data := s }
+  : ssh_connection.Success :=
+  {
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Success}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Success, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Success}::CODEC::Parser, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Success}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 744:0-746:3
@@ -47122,7 +47201,6 @@ def
   (value : ssh_connection.Success) (bytes : Slice Std.U8) :
   Result (core.result.Result fictionet_codec.emit.PutBytes ssh.Error)
   := do
-  let _ ← ssh_connection.Success.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   if i < ssh.MAX_PAYLOAD
   then
@@ -47144,14 +47222,13 @@ def
   : Result ssh_connection.Success.CODEC.Parser := do
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← ssh_connection.Success.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.Success.CODEC.NOTHING,
       parts := { data := t },
       out := none
     }
@@ -47164,7 +47241,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.Success ssh_connection.Success
   ssh.Error ssh_connection.Success.CODEC.Parser fictionet_codec.emit.PutBytes
   ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Success.Insts.Fictionet_codecLayoutLayoutASuccessErrorParserPutBytesError.EMPTY
   coremarkerCopyInst := ssh_connection.Success.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -47810,11 +47887,12 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 747:0-747:58 -/
 @[global_simps, irreducible]
 def ssh_connection.ForwardingSuccess.CODEC.NOTHING
-  : Result ssh_connection.ForwardingSuccess.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { port := i }
+  : ssh_connection.ForwardingSuccess.CODEC.Seen :=
+  {
+    port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_connection::ForwardingSuccess, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 747:0-747:58
@@ -47824,7 +47902,6 @@ def
   (self : ssh_connection.ForwardingSuccess.CODEC.Parser) :
   Result ssh_connection.ForwardingSuccess.CODEC.Parser
   := do
-  let s ← ssh_connection.ForwardingSuccess.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -47837,7 +47914,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ForwardingSuccess.CODEC.NOTHING,
       parts := { port := u },
       out := none
     }
@@ -47880,11 +47957,12 @@ def
 @[global_simps, irreducible]
 def
   ssh_connection.ForwardingSuccess.Insts.Fictionet_codecLayoutLayoutAForwardingSuccessFlawParserPutUintBe4Flaw.EMPTY
-  : Result ssh_connection.ForwardingSuccess := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { port := i }
+  : ssh_connection.ForwardingSuccess :=
+  {
+    port :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ForwardingSuccess, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 747:0-747:58
@@ -47939,7 +48017,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh_connection.ForwardingSuccess.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.port
@@ -47959,14 +48036,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh_connection.ForwardingSuccess.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_connection.ForwardingSuccess.CODEC.NOTHING,
       parts := { port := u },
       out := none
     }
@@ -47980,7 +48056,7 @@ def
   ssh_connection.ForwardingSuccess fictionet_codec.error.Flaw
   ssh_connection.ForwardingSuccess.CODEC.Parser (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.ForwardingSuccess.Insts.Fictionet_codecLayoutLayoutAForwardingSuccessFlawParserPutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh_connection.ForwardingSuccess.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -51239,7 +51315,7 @@ def ssh_connection.Message.CODEC.Parser.RequestFailure
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -51309,7 +51385,7 @@ def ssh_connection.Message.CODEC.Parser.RequestFailure
               { self with parts := { self.parts with RequestFailure := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -52108,11 +52184,9 @@ def
 def ssh_connection.Message.CODEC.wire_size
   (value : ssh_connection.Message) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | ssh_connection.Message.GlobalRequest value1 =>
       ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.size
@@ -52121,7 +52195,7 @@ def ssh_connection.Message.CODEC.wire_size
       ssh_connection.Success.Insts.Fictionet_codecLayoutLayoutASuccessErrorParserPutBytesError.size
         value1
     | ssh_connection.Message.RequestFailure value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh_connection.Message.ChannelOpen value1 =>
       ssh_connection.ChannelOpen.Insts.Fictionet_codecLayoutLayoutAChannelOpenErrorReaderWriterError.size
@@ -52156,7 +52230,7 @@ def ssh_connection.Message.CODEC.wire_size
     | ssh_connection.Message.ChannelFailure value1 =>
       ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 748:0-756:3 -/
@@ -52167,139 +52241,137 @@ def ssh_connection.Message.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← ssh_connection.Message.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← ssh_connection.Message.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | ssh_connection.Message.GlobalRequest value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 80#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 80#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "GlobalRequest")) head.end bytes output3
     | ssh_connection.Message.RequestSuccess value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 81#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 81#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.Success.Insts.Fictionet_codecLayoutLayoutASuccessErrorParserPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "RequestSuccess")) head.end bytes output3
     | ssh_connection.Message.RequestFailure value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 82#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 82#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "RequestFailure")) head.end bytes output3
     | ssh_connection.Message.ChannelOpen value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 90#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 90#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.ChannelOpen.Insts.Fictionet_codecLayoutLayoutAChannelOpenErrorReaderWriterError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ChannelOpen")) head.end bytes output3
     | ssh_connection.Message.ChannelOpenConfirmation value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 91#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 91#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorParserSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ChannelOpenConfirmation")) head.end bytes output3
     | ssh_connection.Message.ChannelOpenFailure value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 92#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 92#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.ChannelOpenFailure.Insts.Fictionet_codecLayoutLayoutAChannelOpenFailureErrorParserSeqPutUintBe4SeqPutUintBe4SeqPutOctetsPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ChannelOpenFailure")) head.end bytes output3
     | ssh_connection.Message.WindowAdjust value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 93#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 93#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.WindowAdjust.Insts.Fictionet_codecLayoutLayoutAWindowAdjustFlawParserSeqPutUintBe4PutUintBe4Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "WindowAdjust")) head.end bytes output3
     | ssh_connection.Message.Data value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 94#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 94#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.Data.Insts.Fictionet_codecLayoutLayoutADataErrorParserSeqPutUintBe4PutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Data")) head.end bytes output3
     | ssh_connection.Message.ExtendedData value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 95#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 95#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.ExtendedData.Insts.Fictionet_codecLayoutLayoutAExtendedDataErrorParserSeqPutUintBe4SeqPutUintBe4PutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ExtendedData")) head.end bytes output3
     | ssh_connection.Message.Eof value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 96#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 96#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Eof")) head.end bytes output3
     | ssh_connection.Message.Close value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 97#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 97#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Close")) head.end bytes output3
     | ssh_connection.Message.ChannelRequest value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 98#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 98#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.ChannelRequest.Insts.Fictionet_codecLayoutLayoutAChannelRequestErrorParserSeqPutUintBe4WriterError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ChannelRequest")) head.end bytes output3
     | ssh_connection.Message.ChannelSuccess value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 99#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 99#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ChannelSuccess")) head.end bytes output3
     | ssh_connection.Message.ChannelFailure value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 100#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 100#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ChannelFailure")) head.end bytes output3
@@ -52601,10 +52673,9 @@ def ssh_connection.Message.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh_connection.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
-  : Result ssh_connection.Message := do
-  let g ←
+  : ssh_connection.Message :=
+  ssh_connection.Message.GlobalRequest
     ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.EMPTY
-  ok (ssh_connection.Message.GlobalRequest g)
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Parser, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Message}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/connection.rs', lines 748:0-756:3
@@ -52654,7 +52725,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh_connection.Message.RequestFailure value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -53472,7 +53543,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           80#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53504,7 +53575,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue pb =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           81#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53526,7 +53597,7 @@ def
         residual
   | ssh_connection.Message.RequestFailure value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -53536,7 +53607,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           82#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53568,7 +53639,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           90#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53600,7 +53671,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           91#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53632,7 +53703,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           92#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53664,7 +53735,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           93#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53696,7 +53767,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           94#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53728,7 +53799,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           95#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53760,7 +53831,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           96#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53791,7 +53862,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           97#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53823,7 +53894,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           98#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53855,7 +53926,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           99#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53887,7 +53958,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           100#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -53915,13 +53986,13 @@ def
   ssh_connection.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.parser
   : Result ssh_connection.Message.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let r ←
     ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.parser
   let p ←
     ssh_connection.Success.Insts.Fictionet_codecLayoutLayoutASuccessErrorParserPutBytesError.parser
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       0#usize
   let r1 ←
     ssh_connection.ChannelOpen.Insts.Fictionet_codecLayoutLayoutAChannelOpenErrorReaderWriterError.parser
@@ -53939,13 +54010,12 @@ def
     ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawParserPutUintBe4Flaw.parser
   let p7 ←
     ssh_connection.ChannelRequest.Insts.Fictionet_codecLayoutLayoutAChannelRequestErrorParserSeqPutUintBe4WriterError.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some ssh_connection.Message.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts :=
         {
@@ -53975,7 +54045,7 @@ def
   : fictionet_codec.layout.Layout ssh_connection.Message ssh_connection.Message
   ssh.Error ssh_connection.Message.CODEC.Parser
   ssh_connection.Message.CODEC.Emitter ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_connection.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
   coremarkerCopyInst := ssh_connection.Message.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -54616,10 +54686,11 @@ def
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Init}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 6:0-8:3 -/
 @[global_simps, irreducible]
-def ssh.exchange.Init.CODEC.NOTHING : Result ssh.exchange.Init.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «public» := s }
+def ssh.exchange.Init.CODEC.NOTHING : ssh.exchange.Init.CODEC.Seen :=
+  {
+    «public» :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Init}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::exchange::Init, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Init}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 6:0-8:3
@@ -54629,7 +54700,6 @@ def
   (self : ssh.exchange.Init.CODEC.Parser) :
   Result ssh.exchange.Init.CODEC.Parser
   := do
-  let s ← ssh.exchange.Init.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.public
@@ -54639,7 +54709,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.exchange.Init.CODEC.NOTHING,
       parts := { «public» := ro },
       out := none
     }
@@ -54680,10 +54750,11 @@ def ssh.exchange.Init.CODEC.Parser.Insts.Fictionet_codecParseParseInitError :
 @[global_simps, irreducible]
 def
   ssh.exchange.Init.Insts.Fictionet_codecLayoutLayoutAInitErrorParserPutOctetsError.EMPTY
-  : Result ssh.exchange.Init := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «public» := s }
+  : ssh.exchange.Init :=
+  {
+    «public» :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Init}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::exchange::Init, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Init}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::exchange::Init}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 6:0-8:3
@@ -54734,7 +54805,6 @@ def
   (value : ssh.exchange.Init) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh.exchange.Init.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.public
   if i = 32#usize
   then
@@ -54756,14 +54826,13 @@ def
   : Result ssh.exchange.Init.CODEC.Parser := do
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh.exchange.Init.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.exchange.Init.CODEC.NOTHING,
       parts := { «public» := ro },
       out := none
     }
@@ -54775,7 +54844,7 @@ def
   ssh.exchange.Init.Insts.Fictionet_codecLayoutLayoutAInitErrorParserPutOctetsError
   : fictionet_codec.layout.Layout ssh.exchange.Init ssh.exchange.Init ssh.Error
   ssh.exchange.Init.CODEC.Parser ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.exchange.Init.Insts.Fictionet_codecLayoutLayoutAInitErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh.exchange.Init.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -55643,11 +55712,15 @@ def
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Reply}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 10:0-17:3 -/
 @[global_simps, irreducible]
-def ssh.exchange.Reply.CODEC.NOTHING
-  : Result ssh.exchange.Reply.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { host_key := s, «public» := s, signature := s }
+def ssh.exchange.Reply.CODEC.NOTHING : ssh.exchange.Reply.CODEC.Seen :=
+  {
+    host_key :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    «public» :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    signature :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Reply}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::exchange::Reply, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Reply}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 10:0-17:3
@@ -55657,7 +55730,6 @@ def
   (self : ssh.exchange.Reply.CODEC.Parser) :
   Result ssh.exchange.Reply.CODEC.Parser
   := do
-  let s ← ssh.exchange.Reply.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.host_key
@@ -55673,7 +55745,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.exchange.Reply.CODEC.NOTHING,
       parts := { host_key := ro, «public» := ro1, signature := ro2 },
       out := none
     }
@@ -55715,10 +55787,15 @@ def ssh.exchange.Reply.CODEC.Parser.Insts.Fictionet_codecParseParseReplyError :
 @[global_simps, irreducible]
 def
   ssh.exchange.Reply.Insts.Fictionet_codecLayoutLayoutAReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh.exchange.Reply := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { host_key := s, «public» := s, signature := s }
+  : ssh.exchange.Reply :=
+  {
+    host_key :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    «public» :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    signature :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Reply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::exchange::Reply, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Reply}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::exchange::Reply}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 10:0-17:3
@@ -55791,7 +55868,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq ssh.PutOctets
     (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets)) ssh.Error)
   := do
-  let _ ← ssh.exchange.Reply.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.public
   if i = 32#usize
   then
@@ -55839,14 +55915,13 @@ def
   : Result ssh.exchange.Reply.CODEC.Parser := do
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh.exchange.Reply.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.exchange.Reply.CODEC.NOTHING,
       parts := { host_key := ro, «public» := ro, signature := ro },
       out := none
     }
@@ -55860,7 +55935,7 @@ def
   ssh.Error ssh.exchange.Reply.CODEC.Parser (fictionet_codec.parse.Seq
   ssh.PutOctets (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets))
   ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.exchange.Reply.Insts.Fictionet_codecLayoutLayoutAReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh.exchange.Reply.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -56924,11 +56999,9 @@ def
 def ssh.exchange.Message.CODEC.wire_size
   (value : ssh.exchange.Message) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | ssh.exchange.Message.Init value1 =>
       ssh.exchange.Init.Insts.Fictionet_codecLayoutLayoutAInitErrorParserPutOctetsError.size
@@ -56936,7 +57009,7 @@ def ssh.exchange.Message.CODEC.wire_size
     | ssh.exchange.Message.Reply value1 =>
       ssh.exchange.Reply.Insts.Fictionet_codecLayoutLayoutAReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 19:0-21:3 -/
@@ -56947,31 +57020,29 @@ def ssh.exchange.Message.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← ssh.exchange.Message.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← ssh.exchange.Message.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | ssh.exchange.Message.Init value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 30#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 30#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.exchange.Init.Insts.Fictionet_codecLayoutLayoutAInitErrorParserPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Init")) head.end bytes output3
     | ssh.exchange.Message.Reply value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 31#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 31#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.exchange.Reply.Insts.Fictionet_codecLayoutLayoutAReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Reply")) head.end bytes output3
@@ -57096,10 +57167,9 @@ def ssh.exchange.Message.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh.exchange.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
-  : Result ssh.exchange.Message := do
-  let i ←
+  : ssh.exchange.Message :=
+  ssh.exchange.Message.Init
     ssh.exchange.Init.Insts.Fictionet_codecLayoutLayoutAInitErrorParserPutOctetsError.EMPTY
-  ok (ssh.exchange.Message.Init i)
 
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::exchange::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::Parser, fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::exchange::Message}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/exchange.rs', lines 19:0-21:3
@@ -57269,7 +57339,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue po =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           30#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -57300,7 +57370,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           31#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -57328,18 +57398,17 @@ def
   ssh.exchange.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.parser
   : Result ssh.exchange.Message.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     ssh.exchange.Init.Insts.Fictionet_codecLayoutLayoutAInitErrorParserPutOctetsError.parser
   let p1 ←
     ssh.exchange.Reply.Insts.Fictionet_codecLayoutLayoutAReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some ssh.exchange.Message.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts := { Init := p, Reply := p1 },
       out := none
@@ -57353,7 +57422,7 @@ def
   : fictionet_codec.layout.Layout ssh.exchange.Message ssh.exchange.Message
   ssh.Error ssh.exchange.Message.CODEC.Parser
   ssh.exchange.Message.CODEC.Emitter ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.exchange.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
   coremarkerCopyInst := ssh.exchange.Message.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -57859,7 +57928,7 @@ def
 @[global_simps, irreducible]
 def
   ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::ReadPositive, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::Positive}]
@@ -57869,7 +57938,7 @@ def
   ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError
   : fictionet_codec.layout.Layout ssh_host.Positive fictionet_codec.parse.Span
   ssh.Error ssh_host.ReadPositive ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -58185,7 +58254,7 @@ def ssh_host.RsaKey.CODEC.Parser.settle_field
     then
       let (r, ra) ←
         fictionet_codec.layout.take
-          (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
           7#usize) self.parts.algorithm ending (self.left = 0#usize)
           ((self.used = 0#usize) && (self.at = 0#usize))
       match r with
@@ -58196,7 +58265,7 @@ def ssh_host.RsaKey.CODEC.Parser.settle_field
             { self with parts := { self.parts with algorithm := ra } })
         | some found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -58777,24 +58846,23 @@ def ssh_host.RsaKey.CODEC.Parser.Insts.Fictionet_coreSourceResultFedRsaKeyError
 def ssh_host.RsaKey.CODEC.wire_size
   (value : ssh_host.RsaKey) : Result Std.Usize := do
   let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i
-  let i2 ← lift (core.num.Usize.saturating_add 0#usize i1)
-  let i3 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
+  let i2 ←
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.algorithm
-  let i4 ← lift (core.num.Usize.saturating_add i2 i3)
-  let i5 ←
+  let i3 ← lift (core.num.Usize.saturating_add i1 i2)
+  let i4 ←
     ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.size
       value.e
-  let i6 ← lift (core.num.Usize.saturating_add i4 i5)
-  let i7 ←
+  let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+  let i6 ←
     ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.size
       value.n
-  ok (core.num.Usize.saturating_add i6 i7)
+  ok (core.num.Usize.saturating_add i5 i6)
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 109:0-115:3 -/
@@ -58822,47 +58890,46 @@ def ssh_host.RsaKey.CODEC.show_fields
     | some sum =>
       do
       let i1 ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
           value.algorithm
       let sum1 ← lift (core.num.Usize.saturating_add sum i1)
       let s2 := get_mut_back (some sum1)
       let covered2 := to_slice_mut_back s2
       ok (value, covered2)
-  let i1 ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let width ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i1
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   let s2 ← lift (Array.to_slice covered1)
-  let i2 ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 0#isize)
   let o1 ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s2
-      i2
+      i1
   let o2 ← core.option.OptionShared0T.copied core.marker.CopyUsize o1
   let length ← lift (core.option.Option.unwrap_or o2 0#usize)
   let s3 ← fictionet_codec.layout.span_at «at» width
-  let i3 ← lift (UScalar.cast .U128 length)
+  let i2 ← lift (UScalar.cast .U128 length)
   let output2 ←
     fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-      (toStr "name_length")) s3 (fictionet_codec.view.Value.Number i3)
+      (toStr "name_length")) s3 (fictionet_codec.view.Value.Number i2)
   let at1 ← lift (core.num.Usize.saturating_add «at» width)
   let output3 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value1.algorithm
       (fictionet_codec.view.Name.Is (toStr "algorithm")) at1 bytes output2
-  let i4 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+  let i3 ←
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value1.algorithm
-  let at2 ← lift (core.num.Usize.saturating_add at1 i4)
+  let at2 ← lift (core.num.Usize.saturating_add at1 i3)
   let output4 ←
     ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.show
       fictionet_codecviewViewInst value1.e (fictionet_codec.view.Name.Is (toStr
       "e")) at2 bytes output3
-  let i5 ←
+  let i4 ←
     ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.size
       value1.e
-  let at3 ← lift (core.num.Usize.saturating_add at2 i5)
+  let at3 ← lift (core.num.Usize.saturating_add at2 i4)
   let output5 ←
     ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.show
       fictionet_codecviewViewInst value1.n (fictionet_codec.view.Name.Is (toStr
@@ -58889,16 +58956,19 @@ def
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 109:0-115:3 -/
 @[global_simps, irreducible]
-def ssh_host.RsaKey.CODEC.NOTHING : Result ssh_host.RsaKey.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      7#usize
-  let s ←
-    ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY
-  ok { name_length := i, algorithm := a, e := s, n := s }
+def ssh_host.RsaKey.CODEC.NOTHING : ssh_host.RsaKey.CODEC.Seen :=
+  {
+    name_length :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    algorithm :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        7#usize),
+    e :=
+      ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY,
+    n :=
+      ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 109:0-115:3
@@ -58908,7 +58978,6 @@ def
   (self : ssh_host.RsaKey.CODEC.Parser) :
   Result ssh_host.RsaKey.CODEC.Parser
   := do
-  let s ← ssh_host.RsaKey.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -58930,7 +58999,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_host.RsaKey.CODEC.NOTHING,
       parts := { name_length := u, algorithm := ra, e := rp, n := rp1 },
       out := none
     }
@@ -58970,13 +59039,16 @@ def ssh_host.RsaKey.CODEC.Parser.Insts.Fictionet_codecParseParseRsaKeyError :
 @[global_simps, irreducible]
 def
   ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorParserSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh_host.RsaKey := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      7#usize
-  let s ←
-    ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY
-  ok { algorithm := a, e := s, n := s }
+  : ssh_host.RsaKey :=
+  {
+    algorithm :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        7#usize),
+    e :=
+      ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY,
+    n :=
+      ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaKey}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 109:0-115:3
@@ -59000,7 +59072,7 @@ def
   Result (core.result.Result ssh_host.RsaKey fictionet_codec.error.Flaw)
   := do
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
       value.algorithm «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -59050,7 +59122,6 @@ def
     (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 7#usize)
     (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets))) ssh.Error)
   := do
-  let _ ← ssh_host.RsaKey.CODEC.NOTHING
   let covered := Array.repeat 4#usize 0#usize
   let «open» ← lift (IScalar.hcast .Usize 0#isize)
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut covered)
@@ -59064,7 +59135,7 @@ def
     | some sum =>
       do
       let i ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
           value.algorithm
       let sum1 ← lift (core.num.Usize.saturating_add sum i)
       let s1 := get_mut_back (some sum1)
@@ -59104,7 +59175,7 @@ def
           match r1 with
           | core.result.Result.Ok emitter =>
             let r2 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                 value.algorithm bytes
             match r2 with
             | core.result.Result.Ok emitter1 =>
@@ -59152,18 +59223,17 @@ def
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       7#usize
   let rp ←
     ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.parser
-  let s ← ssh_host.RsaKey.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_host.RsaKey.CODEC.NOTHING,
       parts := { name_length := u, algorithm := ra, e := rp, n := rp },
       out := none
     }
@@ -59178,7 +59248,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 7#usize)
   (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets))) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorParserSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_host.RsaKey.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -59498,7 +59568,7 @@ def ssh_host.RsaSignature.CODEC.Parser.settle_field
     then
       let (r, ra) ←
         fictionet_codec.layout.take
-          (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
           7#usize) self.parts.algorithm ending (self.left = 0#usize)
           ((self.used = 0#usize) && (self.at = 0#usize))
       match r with
@@ -59509,7 +59579,7 @@ def ssh_host.RsaSignature.CODEC.Parser.settle_field
             { self with parts := { self.parts with algorithm := ra } })
         | some found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -60024,20 +60094,19 @@ def
 def ssh_host.RsaSignature.CODEC.wire_size
   (value : ssh_host.RsaSignature) : Result Std.Usize := do
   let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i
-  let i2 ← lift (core.num.Usize.saturating_add 0#usize i1)
-  let i3 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
+  let i2 ←
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.algorithm
-  let i4 ← lift (core.num.Usize.saturating_add i2 i3)
-  let i5 ←
+  let i3 ← lift (core.num.Usize.saturating_add i1 i2)
+  let i4 ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.size
       value.signature
-  ok (core.num.Usize.saturating_add i4 i5)
+  ok (core.num.Usize.saturating_add i3 i4)
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 116:0-121:3 -/
@@ -60065,39 +60134,38 @@ def ssh_host.RsaSignature.CODEC.show_fields
     | some sum =>
       do
       let i1 ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
           value.algorithm
       let sum1 ← lift (core.num.Usize.saturating_add sum i1)
       let s2 := get_mut_back (some sum1)
       let covered2 := to_slice_mut_back s2
       ok (value, covered2)
-  let i1 ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let width ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i1
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   let s2 ← lift (Array.to_slice covered1)
-  let i2 ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 0#isize)
   let o1 ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s2
-      i2
+      i1
   let o2 ← core.option.OptionShared0T.copied core.marker.CopyUsize o1
   let length ← lift (core.option.Option.unwrap_or o2 0#usize)
   let s3 ← fictionet_codec.layout.span_at «at» width
-  let i3 ← lift (UScalar.cast .U128 length)
+  let i2 ← lift (UScalar.cast .U128 length)
   let output2 ←
     fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-      (toStr "name_length")) s3 (fictionet_codec.view.Value.Number i3)
+      (toStr "name_length")) s3 (fictionet_codec.view.Value.Number i2)
   let at1 ← lift (core.num.Usize.saturating_add «at» width)
   let output3 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value1.algorithm
       (fictionet_codec.view.Name.Is (toStr "algorithm")) at1 bytes output2
-  let i4 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+  let i3 ←
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value1.algorithm
-  let at2 ← lift (core.num.Usize.saturating_add at1 i4)
+  let at2 ← lift (core.num.Usize.saturating_add at1 i3)
   let output4 ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.show
       fictionet_codecviewViewInst value1.signature
@@ -60124,17 +60192,17 @@ def
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 116:0-121:3 -/
 @[global_simps, irreducible]
-def ssh_host.RsaSignature.CODEC.NOTHING
-  : Result ssh_host.RsaSignature.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      7#usize
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { name_length := i, algorithm := a, signature := s }
+def ssh_host.RsaSignature.CODEC.NOTHING : ssh_host.RsaSignature.CODEC.Seen :=
+  {
+    name_length :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    algorithm :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        7#usize),
+    signature :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 116:0-121:3
@@ -60144,7 +60212,6 @@ def
   (self : ssh_host.RsaSignature.CODEC.Parser) :
   Result ssh_host.RsaSignature.CODEC.Parser
   := do
-  let s ← ssh_host.RsaSignature.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -60163,7 +60230,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_host.RsaSignature.CODEC.NOTHING,
       parts := { name_length := u, algorithm := ra, signature := ro },
       out := none
     }
@@ -60206,13 +60273,14 @@ def
 @[global_simps, irreducible]
 def
   ssh_host.RsaSignature.Insts.Fictionet_codecLayoutLayoutARsaSignatureErrorParserSeqPutUintBe4SeqPutArray7PutOctetsError.EMPTY
-  : Result ssh_host.RsaSignature := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      7#usize
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { algorithm := a, signature := s }
+  : ssh_host.RsaSignature :=
+  {
+    algorithm :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        7#usize),
+    signature :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaSignature}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport/host.rs', lines 116:0-121:3
@@ -60236,7 +60304,7 @@ def
   Result (core.result.Result ssh_host.RsaSignature fictionet_codec.error.Flaw)
   := do
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
       value.algorithm «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -60276,7 +60344,6 @@ def
     (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 7#usize)
     ssh.PutOctets)) ssh.Error)
   := do
-  let _ ← ssh_host.RsaSignature.CODEC.NOTHING
   let covered := Array.repeat 3#usize 0#usize
   let «open» ← lift (IScalar.hcast .Usize 0#isize)
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut covered)
@@ -60290,7 +60357,7 @@ def
     | some sum =>
       do
       let i ←
-        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
           value.algorithm
       let sum1 ← lift (core.num.Usize.saturating_add sum i)
       let s1 := get_mut_back (some sum1)
@@ -60328,7 +60395,7 @@ def
           match r1 with
           | core.result.Result.Ok emitter =>
             let r2 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                 value.algorithm bytes
             match r2 with
             | core.result.Result.Ok emitter1 =>
@@ -60367,18 +60434,17 @@ def
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       7#usize
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh_host.RsaSignature.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_host.RsaSignature.CODEC.NOTHING,
       parts := { name_length := u, algorithm := ra, signature := ro },
       out := none
     }
@@ -60393,7 +60459,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 7#usize)
   ssh.PutOctets)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_host.RsaSignature.Insts.Fictionet_codecLayoutLayoutARsaSignatureErrorParserSeqPutUintBe4SeqPutArray7PutOctetsError.EMPTY
   coremarkerCopyInst := ssh_host.RsaSignature.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -60753,7 +60819,7 @@ def
 @[global_simps, irreducible]
 def
   ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::ReadShare, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::Share}]
@@ -60764,7 +60830,7 @@ def
   : fictionet_codec.layout.Layout ssh_transport.Share
   fictionet_codec.parse.Span ssh.Error ssh_transport.ReadShare ssh.PutOctets
   ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -61377,11 +61443,11 @@ def
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 117:0-119:3 -/
 @[global_simps, irreducible]
-def ssh_transport.DhInit.CODEC.NOTHING
-  : Result ssh_transport.DhInit.CODEC.Seen := do
-  let s ←
-    ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
-  ok { e := s }
+def ssh_transport.DhInit.CODEC.NOTHING : ssh_transport.DhInit.CODEC.Seen :=
+  {
+    e :=
+      ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 117:0-119:3
@@ -61391,7 +61457,6 @@ def
   (self : ssh_transport.DhInit.CODEC.Parser) :
   Result ssh_transport.DhInit.CODEC.Parser
   := do
-  let s ← ssh_transport.DhInit.CODEC.NOTHING
   let rs ←
     ssh_transport.ReadShare.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.e
@@ -61401,7 +61466,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_transport.DhInit.CODEC.NOTHING,
       parts := { e := rs },
       out := none
     }
@@ -61444,10 +61509,11 @@ def
 @[global_simps, irreducible]
 def
   ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorParserPutOctetsError.EMPTY
-  : Result ssh_transport.DhInit := do
-  let s ←
-    ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
-  ok { e := s }
+  : ssh_transport.DhInit :=
+  {
+    e :=
+      ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 117:0-119:3
@@ -61498,7 +61564,6 @@ def
   (value : ssh_transport.DhInit) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh_transport.DhInit.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.e
   let i1 ← lift (core.num.Usize.saturating_add i 5#usize)
   if i1 <= ssh.MAX_PAYLOAD
@@ -61521,14 +61586,13 @@ def
   : Result ssh_transport.DhInit.CODEC.Parser := do
   let rs ←
     ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.parser
-  let s ← ssh_transport.DhInit.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_transport.DhInit.CODEC.NOTHING,
       parts := { e := rs },
       out := none
     }
@@ -61540,7 +61604,7 @@ def
   ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorParserPutOctetsError
   : fictionet_codec.layout.Layout ssh_transport.DhInit ssh_transport.DhInit
   ssh.Error ssh_transport.DhInit.CODEC.Parser ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_transport.DhInit.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -62401,13 +62465,15 @@ def
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhReply}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 120:0-127:3 -/
 @[global_simps, irreducible]
-def ssh_transport.DhReply.CODEC.NOTHING
-  : Result ssh_transport.DhReply.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
-  ok { host_key := s, f := s1, signature := s }
+def ssh_transport.DhReply.CODEC.NOTHING : ssh_transport.DhReply.CODEC.Seen :=
+  {
+    host_key :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    f :=
+      ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY,
+    signature :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhReply}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh_transport::DhReply, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhReply}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 120:0-127:3
@@ -62417,7 +62483,6 @@ def
   (self : ssh_transport.DhReply.CODEC.Parser) :
   Result ssh_transport.DhReply.CODEC.Parser
   := do
-  let s ← ssh_transport.DhReply.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.host_key
@@ -62433,7 +62498,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_transport.DhReply.CODEC.NOTHING,
       parts := { host_key := ro, f := rs, signature := ro1 },
       out := none
     }
@@ -62476,12 +62541,15 @@ def
 @[global_simps, irreducible]
 def
   ssh_transport.DhReply.Insts.Fictionet_codecLayoutLayoutADhReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh_transport.DhReply := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
-  ok { host_key := s, f := s1, signature := s }
+  : ssh_transport.DhReply :=
+  {
+    host_key :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    f :=
+      ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY,
+    signature :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhReply}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhReply, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhReply}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhReply}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 120:0-127:3
@@ -62554,7 +62622,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq ssh.PutOctets
     (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets)) ssh.Error)
   := do
-  let _ ← ssh_transport.DhReply.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.host_key
   let i1 ← fictionet_codec.parse.Span.len value.f
   let i2 ← lift (core.num.Usize.saturating_add i i1)
@@ -62602,14 +62669,13 @@ def
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let rs ←
     ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.parser
-  let s ← ssh_transport.DhReply.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh_transport.DhReply.CODEC.NOTHING,
       parts := { host_key := ro, f := rs, signature := ro },
       out := none
     }
@@ -62623,7 +62689,7 @@ def
   ssh.Error ssh_transport.DhReply.CODEC.Parser (fictionet_codec.parse.Seq
   ssh.PutOctets (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets))
   ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_transport.DhReply.Insts.Fictionet_codecLayoutLayoutADhReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh_transport.DhReply.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -63691,11 +63757,9 @@ def
 def ssh_transport.Message.CODEC.wire_size
   (value : ssh_transport.Message) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | ssh_transport.Message.Init value1 =>
       ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorParserPutOctetsError.size
@@ -63703,7 +63767,7 @@ def ssh_transport.Message.CODEC.wire_size
     | ssh_transport.Message.Reply value1 =>
       ssh_transport.DhReply.Insts.Fictionet_codecLayoutLayoutADhReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 128:0-130:3 -/
@@ -63714,31 +63778,29 @@ def ssh_transport.Message.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← ssh_transport.Message.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← ssh_transport.Message.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | ssh_transport.Message.Init value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 30#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 30#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorParserPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Init")) head.end bytes output3
     | ssh_transport.Message.Reply value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 31#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 31#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh_transport.DhReply.Insts.Fictionet_codecLayoutLayoutADhReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Reply")) head.end bytes output3
@@ -63864,10 +63926,9 @@ def ssh_transport.Message.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh_transport.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
-  : Result ssh_transport.Message := do
-  let di ←
+  : ssh_transport.Message :=
+  ssh_transport.Message.Init
     ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorParserPutOctetsError.EMPTY
-  ok (ssh_transport.Message.Init di)
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::Parser, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::Message}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh/transport.rs', lines 128:0-130:3
@@ -64037,7 +64098,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue po =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           30#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -64068,7 +64129,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           31#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -64096,18 +64157,17 @@ def
   ssh_transport.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.parser
   : Result ssh_transport.Message.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorParserPutOctetsError.parser
   let p1 ←
     ssh_transport.DhReply.Insts.Fictionet_codecLayoutLayoutADhReplyErrorParserSeqPutOctetsSeqPutOctetsPutOctetsError.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some ssh_transport.Message.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts := { Init := p, Reply := p1 },
       out := none
@@ -64121,7 +64181,7 @@ def
   : fictionet_codec.layout.Layout ssh_transport.Message ssh_transport.Message
   ssh.Error ssh_transport.Message.CODEC.Parser
   ssh_transport.Message.CODEC.Emitter ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh_transport.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
   coremarkerCopyInst := ssh_transport.Message.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -64665,7 +64725,7 @@ Unit
 @[global_simps, irreducible]
 def
   ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::ReadOctets, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Languages}::size]:
@@ -64852,7 +64912,7 @@ def
   ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
   : fictionet_codec.layout.Layout ssh.Languages fictionet_codec.parse.Span
   ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -64887,7 +64947,7 @@ def ssh.Mpint := Unit
 @[global_simps, irreducible]
 def
   ssh.Mpint.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  : Result fictionet_codec.parse.Span :=
+  : fictionet_codec.parse.Span :=
   fictionet_codec.parse.Span.EMPTY
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::ReadOctets, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Mpint}]
@@ -64897,7 +64957,7 @@ def
   ssh.Mpint.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
   : fictionet_codec.layout.Layout ssh.Mpint fictionet_codec.parse.Span
   ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Mpint.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := fictionet_codec.parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -65096,7 +65156,7 @@ def ssh.Byte.CODEC.Parser.settle_field
   then
     let (r, u) ←
       fictionet_codec.layout.take
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.parts.value ending false ((self.used = 0#usize) && (self.at =
         0#usize))
     match r with
@@ -65106,7 +65166,7 @@ def ssh.Byte.CODEC.Parser.settle_field
         ok (core.result.Result.Ok false, { self with parts := { value := u } })
       | some found =>
         let r1 ←
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -65436,7 +65496,7 @@ def ssh.Byte.CODEC.Parser.Insts.Fictionet_coreSourceResultFedByteFlaw :
     Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 370:0-370:42 -/
 def ssh.Byte.CODEC.wire_size (value : ssh.Byte) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.value
   ok (core.num.Usize.saturating_add 0#usize i)
 
@@ -65452,11 +65512,11 @@ def ssh.Byte.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.value (fictionet_codec.view.Name.Is
       (toStr "value")) «at» bytes output1
   let _ ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.value
   fictionet_codecviewViewInst.close output2
 
@@ -65476,17 +65536,17 @@ def ssh.Byte.CODEC.Parser.Insts.Fictionet_codecParseParseByteFlaw.show
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Byte}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 370:0-370:42 -/
 @[global_simps, irreducible]
-def ssh.Byte.CODEC.NOTHING : Result ssh.Byte.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { value := i }
+def ssh.Byte.CODEC.NOTHING : ssh.Byte.CODEC.Seen :=
+  {
+    value :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Byte}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Byte, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Byte}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 370:0-370:42
     Visibility: public -/
 def ssh.Byte.CODEC.Parser.Insts.Fictionet_codecParseParseByteFlaw.reset
   (self : ssh.Byte.CODEC.Parser) : Result ssh.Byte.CODEC.Parser := do
-  let s ← ssh.Byte.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -65499,7 +65559,7 @@ def ssh.Byte.CODEC.Parser.Insts.Fictionet_codecParseParseByteFlaw.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Byte.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -65537,10 +65597,11 @@ def ssh.Byte.CODEC.Parser.Insts.Fictionet_codecParseParseByteFlaw :
 @[global_simps, irreducible]
 def
   ssh.Byte.Insts.Fictionet_codecLayoutLayoutAByteFlawParserPutUintBe1Flaw.EMPTY
-  : Result ssh.Byte := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { value := i }
+  : ssh.Byte :=
+  {
+    value :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Byte}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Byte, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Byte}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Byte}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 370:0-370:42
@@ -65564,7 +65625,7 @@ def
   Result (core.result.Result ssh.Byte fictionet_codec.error.Flaw)
   := do
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
       value.value «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -65591,9 +65652,8 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 1#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh.Byte.CODEC.NOTHING
   let r ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
       value.value bytes
   match r with
   | core.result.Result.Ok _ => ok r
@@ -65608,15 +65668,14 @@ def
   ssh.Byte.Insts.Fictionet_codecLayoutLayoutAByteFlawParserPutUintBe1Flaw.parser
   : Result ssh.Byte.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
-  let s ← ssh.Byte.CODEC.NOTHING
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Byte.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -65628,7 +65687,7 @@ def ssh.Byte.Insts.Fictionet_codecLayoutLayoutAByteFlawParserPutUintBe1Flaw :
   fictionet_codec.layout.Layout ssh.Byte ssh.Byte fictionet_codec.error.Flaw
   ssh.Byte.CODEC.Parser (fictionet_codec.emit.PutUint fictionet_codec.parse.Be
   1#usize) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Byte.Insts.Fictionet_codecLayoutLayoutAByteFlawParserPutUintBe1Flaw.EMPTY
   coremarkerCopyInst := ssh.Byte.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -66286,18 +66345,18 @@ def ssh.Uint32.CODEC.Parser.Insts.Fictionet_codecParseParseUint32Flaw.show
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint32}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 374:0-374:48 -/
 @[global_simps, irreducible]
-def ssh.Uint32.CODEC.NOTHING : Result ssh.Uint32.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { value := i }
+def ssh.Uint32.CODEC.NOTHING : ssh.Uint32.CODEC.Seen :=
+  {
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint32}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Uint32, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint32}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 374:0-374:48
     Visibility: public -/
 def ssh.Uint32.CODEC.Parser.Insts.Fictionet_codecParseParseUint32Flaw.reset
   (self : ssh.Uint32.CODEC.Parser) : Result ssh.Uint32.CODEC.Parser := do
-  let s ← ssh.Uint32.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -66310,7 +66369,7 @@ def ssh.Uint32.CODEC.Parser.Insts.Fictionet_codecParseParseUint32Flaw.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Uint32.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -66351,11 +66410,12 @@ def ssh.Uint32.CODEC.Parser.Insts.Fictionet_codecParseParseUint32Flaw :
 @[global_simps, irreducible]
 def
   ssh.Uint32.Insts.Fictionet_codecLayoutLayoutAUint32FlawParserPutUintBe4Flaw.EMPTY
-  : Result ssh.Uint32 := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { value := i }
+  : ssh.Uint32 :=
+  {
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint32}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Uint32, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint32}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Uint32}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 374:0-374:48
@@ -66407,7 +66467,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh.Uint32.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.value
@@ -66427,14 +66486,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh.Uint32.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Uint32.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -66447,7 +66505,7 @@ def ssh.Uint32.Insts.Fictionet_codecLayoutLayoutAUint32FlawParserPutUintBe4Flaw
   fictionet_codec.error.Flaw ssh.Uint32.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Uint32.Insts.Fictionet_codecLayoutLayoutAUint32FlawParserPutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh.Uint32.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -67045,18 +67103,18 @@ def ssh.Uint64.CODEC.Parser.Insts.Fictionet_codecParseParseUint64Flaw.show
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 375:0-375:48 -/
 @[global_simps, irreducible]
-def ssh.Uint64.CODEC.NOTHING : Result ssh.Uint64.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { value := i }
+def ssh.Uint64.CODEC.NOTHING : ssh.Uint64.CODEC.Seen :=
+  {
+    value :=
+      (fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 375:0-375:48
     Visibility: public -/
 def ssh.Uint64.CODEC.Parser.Insts.Fictionet_codecParseParseUint64Flaw.reset
   (self : ssh.Uint64.CODEC.Parser) : Result ssh.Uint64.CODEC.Parser := do
-  let s ← ssh.Uint64.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -67070,7 +67128,7 @@ def ssh.Uint64.CODEC.Parser.Insts.Fictionet_codecParseParseUint64Flaw.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Uint64.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -67111,11 +67169,12 @@ def ssh.Uint64.CODEC.Parser.Insts.Fictionet_codecParseParseUint64Flaw :
 @[global_simps, irreducible]
 def
   ssh.Uint64.Insts.Fictionet_codecLayoutLayoutAUint64FlawParserPutUintBe8Flaw.EMPTY
-  : Result ssh.Uint64 := do
-  let i ←
-    fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { value := i }
+  : ssh.Uint64 :=
+  {
+    value :=
+      (fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Uint64}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 375:0-375:48
@@ -67167,7 +67226,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 8#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh.Uint64.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.value
@@ -67187,14 +67245,13 @@ def
   let u ←
     fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh.Uint64.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Uint64.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -67207,7 +67264,7 @@ def ssh.Uint64.Insts.Fictionet_codecLayoutLayoutAUint64FlawParserPutUintBe8Flaw
   fictionet_codec.error.Flaw ssh.Uint64.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 8#usize)
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Uint64.Insts.Fictionet_codecLayoutLayoutAUint64FlawParserPutUintBe8Flaw.EMPTY
   coremarkerCopyInst := ssh.Uint64.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -68547,7 +68604,7 @@ def ssh.DisconnectReason.CODEC.Parser.Other
                 { self with parts := { self.parts with Other := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -68617,7 +68674,7 @@ def ssh.DisconnectReason.CODEC.Parser.Other
               { self with parts := { self.parts with Other := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -68728,7 +68785,7 @@ def ssh.DisconnectReason.CODEC.Parser.IllegalUserName
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -68799,7 +68856,7 @@ def ssh.DisconnectReason.CODEC.Parser.IllegalUserName
               { self with parts := { self.parts with IllegalUserName := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -68926,7 +68983,7 @@ def ssh.DisconnectReason.CODEC.Parser.NoMoreAuthMethodsAvailable
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -69027,7 +69084,7 @@ def ssh.DisconnectReason.CODEC.Parser.NoMoreAuthMethodsAvailable
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -69154,7 +69211,7 @@ def ssh.DisconnectReason.CODEC.Parser.AuthCancelledByUser
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -69238,7 +69295,7 @@ def ssh.DisconnectReason.CODEC.Parser.AuthCancelledByUser
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -69361,7 +69418,7 @@ def ssh.DisconnectReason.CODEC.Parser.TooManyConnections
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -69439,7 +69496,7 @@ def ssh.DisconnectReason.CODEC.Parser.TooManyConnections
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -69549,7 +69606,7 @@ def ssh.DisconnectReason.CODEC.Parser.ByApplication
                 { self with parts := { self.parts with ByApplication := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -69619,7 +69676,7 @@ def ssh.DisconnectReason.CODEC.Parser.ByApplication
               { self with parts := { self.parts with ByApplication := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -69730,7 +69787,7 @@ def ssh.DisconnectReason.CODEC.Parser.ConnectionLost
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -69801,7 +69858,7 @@ def ssh.DisconnectReason.CODEC.Parser.ConnectionLost
               { self with parts := { self.parts with ConnectionLost := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -69926,7 +69983,7 @@ def ssh.DisconnectReason.CODEC.Parser.HostKeyNotVerifiable
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -70013,7 +70070,7 @@ def ssh.DisconnectReason.CODEC.Parser.HostKeyNotVerifiable
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -70144,7 +70201,7 @@ def ssh.DisconnectReason.CODEC.Parser.ProtocolVersionNotSupported
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -70247,7 +70304,7 @@ def ssh.DisconnectReason.CODEC.Parser.ProtocolVersionNotSupported
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -70376,7 +70433,7 @@ def ssh.DisconnectReason.CODEC.Parser.ServiceNotAvailable
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -70460,7 +70517,7 @@ def ssh.DisconnectReason.CODEC.Parser.ServiceNotAvailable
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -70581,7 +70638,7 @@ def ssh.DisconnectReason.CODEC.Parser.CompressionError
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -70656,7 +70713,7 @@ def ssh.DisconnectReason.CODEC.Parser.CompressionError
               { self with parts := { self.parts with CompressionError := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -70764,7 +70821,7 @@ def ssh.DisconnectReason.CODEC.Parser.MacError
                 { self with parts := { self.parts with MacError := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -70834,7 +70891,7 @@ def ssh.DisconnectReason.CODEC.Parser.MacError
               { self with parts := { self.parts with MacError := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -70950,7 +71007,7 @@ def ssh.DisconnectReason.CODEC.Parser.KeyExchangeFailed
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -71027,7 +71084,7 @@ def ssh.DisconnectReason.CODEC.Parser.KeyExchangeFailed
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -71137,7 +71194,7 @@ def ssh.DisconnectReason.CODEC.Parser.ProtocolError
                 { self with parts := { self.parts with ProtocolError := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -71207,7 +71264,7 @@ def ssh.DisconnectReason.CODEC.Parser.ProtocolError
               { self with parts := { self.parts with ProtocolError := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -71332,7 +71389,7 @@ def ssh.DisconnectReason.CODEC.Parser.HostNotAllowedToConnect
                 })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -71428,7 +71485,7 @@ def ssh.DisconnectReason.CODEC.Parser.HostNotAllowedToConnect
               })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -71901,59 +71958,58 @@ def
 def ssh.DisconnectReason.CODEC.wire_size
   (value : ssh.DisconnectReason) : Result Std.Usize := do
   let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i
-  let i2 ←
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  let i1 ←
     match value with
     | ssh.DisconnectReason.HostNotAllowedToConnect value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.ProtocolError value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.KeyExchangeFailed value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.MacError value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.CompressionError value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.ServiceNotAvailable value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.ProtocolVersionNotSupported value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.HostKeyNotVerifiable value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.ConnectionLost value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.ByApplication value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.TooManyConnections value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.AuthCancelledByUser value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.NoMoreAuthMethodsAvailable value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.IllegalUserName value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.DisconnectReason.Other _ value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 377:0-395:1 -/
@@ -71964,150 +72020,149 @@ def ssh.DisconnectReason.CODEC.show_fields
   Result V
   := do
   let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.size
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← ssh.DisconnectReason.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← ssh.DisconnectReason.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | ssh.DisconnectReason.HostNotAllowedToConnect value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 1#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 1#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "HostNotAllowedToConnect")) head.end bytes output3
     | ssh.DisconnectReason.ProtocolError value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 2#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 2#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ProtocolError")) head.end bytes output3
     | ssh.DisconnectReason.KeyExchangeFailed value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 3#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 3#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "KeyExchangeFailed")) head.end bytes output3
     | ssh.DisconnectReason.MacError value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 5#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 5#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "MacError")) head.end bytes output3
     | ssh.DisconnectReason.CompressionError value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 6#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 6#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "CompressionError")) head.end bytes output3
     | ssh.DisconnectReason.ServiceNotAvailable value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 7#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 7#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ServiceNotAvailable")) head.end bytes output3
     | ssh.DisconnectReason.ProtocolVersionNotSupported value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 8#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 8#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ProtocolVersionNotSupported")) head.end bytes output3
     | ssh.DisconnectReason.HostKeyNotVerifiable value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 9#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 9#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "HostKeyNotVerifiable")) head.end bytes output3
     | ssh.DisconnectReason.ConnectionLost value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 10#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 10#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ConnectionLost")) head.end bytes output3
     | ssh.DisconnectReason.ByApplication value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 11#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 11#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ByApplication")) head.end bytes output3
     | ssh.DisconnectReason.TooManyConnections value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 12#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 12#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "TooManyConnections")) head.end bytes output3
     | ssh.DisconnectReason.AuthCancelledByUser value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 13#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 13#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "AuthCancelledByUser")) head.end bytes output3
     | ssh.DisconnectReason.NoMoreAuthMethodsAvailable value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 14#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 14#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "NoMoreAuthMethodsAvailable")) head.end bytes output3
     | ssh.DisconnectReason.IllegalUserName value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from 15#u32)
+      let i2 ← lift (core.convert.num.FromU128U32.from 15#u32)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "IllegalUserName")) head.end bytes output3
     | ssh.DisconnectReason.Other tag value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U32.from tag)
+      let i2 ← lift (core.convert.num.FromU128U32.from tag)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Other")) head.end bytes output3
   fictionet_codecviewViewInst.close output2
@@ -72397,11 +72452,10 @@ def ssh.DisconnectReason.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.EMPTY
-  : Result ssh.DisconnectReason := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      0#usize
-  ok (ssh.DisconnectReason.HostNotAllowedToConnect a)
+  : ssh.DisconnectReason :=
+  ssh.DisconnectReason.HostNotAllowedToConnect
+    (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+      0#usize)
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::DisconnectReason, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Parser, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Emitter<'a>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::DisconnectReason}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 377:0-395:1
@@ -72427,7 +72481,7 @@ def
   match value with
   | ssh.DisconnectReason.HostNotAllowedToConnect value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72440,7 +72494,7 @@ def
         residual
   | ssh.DisconnectReason.ProtocolError value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72452,7 +72506,7 @@ def
         residual
   | ssh.DisconnectReason.KeyExchangeFailed value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72464,7 +72518,7 @@ def
         residual
   | ssh.DisconnectReason.MacError value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72476,7 +72530,7 @@ def
         residual
   | ssh.DisconnectReason.CompressionError value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72488,7 +72542,7 @@ def
         residual
   | ssh.DisconnectReason.ServiceNotAvailable value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72500,7 +72554,7 @@ def
         residual
   | ssh.DisconnectReason.ProtocolVersionNotSupported value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72513,7 +72567,7 @@ def
         residual
   | ssh.DisconnectReason.HostKeyNotVerifiable value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72526,7 +72580,7 @@ def
         residual
   | ssh.DisconnectReason.ConnectionLost value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72538,7 +72592,7 @@ def
         residual
   | ssh.DisconnectReason.ByApplication value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72550,7 +72604,7 @@ def
         residual
   | ssh.DisconnectReason.TooManyConnections value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72562,7 +72616,7 @@ def
         residual
   | ssh.DisconnectReason.AuthCancelledByUser value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72574,7 +72628,7 @@ def
         residual
   | ssh.DisconnectReason.NoMoreAuthMethodsAvailable value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72587,7 +72641,7 @@ def
         residual
   | ssh.DisconnectReason.IllegalUserName value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -72599,7 +72653,7 @@ def
         residual
   | ssh.DisconnectReason.Other tag value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -73346,7 +73400,7 @@ def
   match value with
   | ssh.DisconnectReason.HostNotAllowedToConnect value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73378,7 +73432,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.ProtocolError value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73410,7 +73464,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.KeyExchangeFailed value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73442,7 +73496,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.MacError value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73474,7 +73528,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.CompressionError value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73506,7 +73560,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.ServiceNotAvailable value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73538,7 +73592,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.ProtocolVersionNotSupported value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73570,7 +73624,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.HostKeyNotVerifiable value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73602,7 +73656,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.ConnectionLost value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73635,7 +73689,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.ByApplication value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73668,7 +73722,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.TooManyConnections value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73701,7 +73755,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.AuthCancelledByUser value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73734,7 +73788,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.NoMoreAuthMethodsAvailable value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73767,7 +73821,7 @@ def
         fictionet_codec.error.Flaw) residual
   | ssh.DisconnectReason.IllegalUserName value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -73816,7 +73870,7 @@ def
         ok (core.result.Result.Err f)
       else
         let r ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
             value1 bytes
         let r1 ←
           core.result.Result.map_err
@@ -73858,16 +73912,15 @@ def
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       0#usize
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   ok
     {
       «at» := (some ssh.DisconnectReason.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
       head := u,
       parts :=
         {
@@ -73898,7 +73951,7 @@ def
   : fictionet_codec.layout.Layout ssh.DisconnectReason ssh.DisconnectReason
   fictionet_codec.error.Flaw ssh.DisconnectReason.CODEC.Parser
   ssh.DisconnectReason.CODEC.Emitter fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.EMPTY
   coremarkerCopyInst := ssh.DisconnectReason.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -74487,17 +74540,17 @@ def ssh.Unknown.CODEC.Parser.Insts.Fictionet_codecParseParseUnknownError.show
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 397:0-401:1 -/
 @[global_simps, irreducible]
-def ssh.Unknown.CODEC.NOTHING : Result ssh.Unknown.CODEC.Seen := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { data := s }
+def ssh.Unknown.CODEC.NOTHING : ssh.Unknown.CODEC.Seen :=
+  {
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Unknown, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 397:0-401:1
     Visibility: public -/
 def ssh.Unknown.CODEC.Parser.Insts.Fictionet_codecParseParseUnknownError.reset
   (self : ssh.Unknown.CODEC.Parser) : Result ssh.Unknown.CODEC.Parser := do
-  let s ← ssh.Unknown.CODEC.NOTHING
   let t ←
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.reset
       self.parts.data
@@ -74507,7 +74560,7 @@ def ssh.Unknown.CODEC.Parser.Insts.Fictionet_codecParseParseUnknownError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Unknown.CODEC.NOTHING,
       parts := { data := t },
       out := none
     }
@@ -74547,10 +74600,11 @@ def ssh.Unknown.CODEC.Parser.Insts.Fictionet_codecParseParseUnknownError :
 @[global_simps, irreducible]
 def
   ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorParserPutBytesError.EMPTY
-  : Result ssh.Unknown := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok { data := s }
+  : ssh.Unknown :=
+  {
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Unknown, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unknown}::CODEC::Parser, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Unknown}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 397:0-401:1
@@ -74600,7 +74654,6 @@ def
   (value : ssh.Unknown) (bytes : Slice Std.U8) :
   Result (core.result.Result fictionet_codec.emit.PutBytes ssh.Error)
   := do
-  let _ ← ssh.Unknown.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   if i < ssh.MAX_PAYLOAD
   then
@@ -74622,14 +74675,13 @@ def
   : Result ssh.Unknown.CODEC.Parser := do
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← ssh.Unknown.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Unknown.CODEC.NOTHING,
       parts := { data := t },
       out := none
     }
@@ -74641,7 +74693,7 @@ def
   ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorParserPutBytesError
   : fictionet_codec.layout.Layout ssh.Unknown ssh.Unknown ssh.Error
   ssh.Unknown.CODEC.Parser fictionet_codec.emit.PutBytes ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorParserPutBytesError.EMPTY
   coremarkerCopyInst := ssh.Unknown.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -75480,14 +75532,15 @@ def
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 402:0-411:1 -/
 @[global_simps, irreducible]
-def ssh.Disconnect.CODEC.NOTHING : Result ssh.Disconnect.CODEC.Seen := do
-  let dr ←
-    ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.EMPTY
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { reason := dr, description := s, language := s1 }
+def ssh.Disconnect.CODEC.NOTHING : ssh.Disconnect.CODEC.Seen :=
+  {
+    reason :=
+      ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.EMPTY,
+    description :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Disconnect, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 402:0-411:1
@@ -75497,7 +75550,6 @@ def
   (self : ssh.Disconnect.CODEC.Parser) :
   Result ssh.Disconnect.CODEC.Parser
   := do
-  let s ← ssh.Disconnect.CODEC.NOTHING
   let p ←
     ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseParseDisconnectReasonFlaw.reset
       self.parts.reason
@@ -75513,7 +75565,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Disconnect.CODEC.NOTHING,
       parts := { reason := p, description := ro, language := ro1 },
       out := none
     }
@@ -75554,14 +75606,15 @@ def ssh.Disconnect.CODEC.Parser.Insts.Fictionet_codecParseParseDisconnectError
 @[global_simps, irreducible]
 def
   ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorParserSeqEmitterSeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh.Disconnect := do
-  let dr ←
-    ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.EMPTY
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { reason := dr, description := s, language := s1 }
+  : ssh.Disconnect :=
+  {
+    reason :=
+      ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.EMPTY,
+    description :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Disconnect, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Emitter<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Disconnect}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 402:0-411:1
@@ -75635,7 +75688,6 @@ def
     ssh.DisconnectReason.CODEC.Emitter (fictionet_codec.parse.Seq ssh.PutOctets
     ssh.PutOctets)) ssh.Error)
   := do
-  let _ ← ssh.Disconnect.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.description
   let i1 ← ssh.DISCONNECT_FIXED
   let i2 ← lift (core.num.Usize.saturating_add i1 i)
@@ -75684,14 +75736,13 @@ def
     ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let ro1 ←
     ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh.Disconnect.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Disconnect.CODEC.NOTHING,
       parts := { reason := p, description := ro, language := ro1 },
       out := none
     }
@@ -75705,7 +75756,7 @@ def
   ssh.Disconnect.CODEC.Parser (fictionet_codec.parse.Seq
   ssh.DisconnectReason.CODEC.Emitter (fictionet_codec.parse.Seq ssh.PutOctets
   ssh.PutOctets)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorParserSeqEmitterSeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh.Disconnect.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -76294,17 +76345,17 @@ def ssh.Ignore.CODEC.Parser.Insts.Fictionet_codecParseParseIgnoreError.show
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 412:0-416:1 -/
 @[global_simps, irreducible]
-def ssh.Ignore.CODEC.NOTHING : Result ssh.Ignore.CODEC.Seen := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { data := s }
+def ssh.Ignore.CODEC.NOTHING : ssh.Ignore.CODEC.Seen :=
+  {
+    data :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Ignore, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 412:0-416:1
     Visibility: public -/
 def ssh.Ignore.CODEC.Parser.Insts.Fictionet_codecParseParseIgnoreError.reset
   (self : ssh.Ignore.CODEC.Parser) : Result ssh.Ignore.CODEC.Parser := do
-  let s ← ssh.Ignore.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.data
@@ -76314,7 +76365,7 @@ def ssh.Ignore.CODEC.Parser.Insts.Fictionet_codecParseParseIgnoreError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Ignore.CODEC.NOTHING,
       parts := { data := ro },
       out := none
     }
@@ -76353,10 +76404,11 @@ def ssh.Ignore.CODEC.Parser.Insts.Fictionet_codecParseParseIgnoreError :
 @[global_simps, irreducible]
 def
   ssh.Ignore.Insts.Fictionet_codecLayoutLayoutAIgnoreErrorParserPutOctetsError.EMPTY
-  : Result ssh.Ignore := do
-  let s ←
-    ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { data := s }
+  : ssh.Ignore :=
+  {
+    data :=
+      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Ignore, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Ignore}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 412:0-416:1
@@ -76406,7 +76458,6 @@ def
   (value : ssh.Ignore) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh.Ignore.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   let i1 ← ssh.MAX_DATA
   if i <= i1
@@ -76429,14 +76480,13 @@ def
   : Result ssh.Ignore.CODEC.Parser := do
   let ro ←
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh.Ignore.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Ignore.CODEC.NOTHING,
       parts := { data := ro },
       out := none
     }
@@ -76448,7 +76498,7 @@ def
   ssh.Ignore.Insts.Fictionet_codecLayoutLayoutAIgnoreErrorParserPutOctetsError
   : fictionet_codec.layout.Layout ssh.Ignore ssh.Ignore ssh.Error
   ssh.Ignore.CODEC.Parser ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Ignore.Insts.Fictionet_codecLayoutLayoutAIgnoreErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh.Ignore.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -77063,11 +77113,12 @@ def
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 417:0-417:58 -/
 @[global_simps, irreducible]
-def ssh.Unimplemented.CODEC.NOTHING : Result ssh.Unimplemented.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { sequence := i }
+def ssh.Unimplemented.CODEC.NOTHING : ssh.Unimplemented.CODEC.Seen :=
+  {
+    sequence :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Unimplemented, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 417:0-417:58
@@ -77077,7 +77128,6 @@ def
   (self : ssh.Unimplemented.CODEC.Parser) :
   Result ssh.Unimplemented.CODEC.Parser
   := do
-  let s ← ssh.Unimplemented.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -77090,7 +77140,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Unimplemented.CODEC.NOTHING,
       parts := { sequence := u },
       out := none
     }
@@ -77133,11 +77183,12 @@ def
 @[global_simps, irreducible]
 def
   ssh.Unimplemented.Insts.Fictionet_codecLayoutLayoutAUnimplementedFlawParserPutUintBe4Flaw.EMPTY
-  : Result ssh.Unimplemented := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { sequence := i }
+  : ssh.Unimplemented :=
+  {
+    sequence :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Unimplemented, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Unimplemented}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 417:0-417:58
@@ -77190,7 +77241,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← ssh.Unimplemented.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.sequence
@@ -77210,14 +77260,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh.Unimplemented.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Unimplemented.CODEC.NOTHING,
       parts := { sequence := u },
       out := none
     }
@@ -77231,7 +77280,7 @@ def
   fictionet_codec.error.Flaw ssh.Unimplemented.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Unimplemented.Insts.Fictionet_codecLayoutLayoutAUnimplementedFlawParserPutUintBe4Flaw.EMPTY
   coremarkerCopyInst := ssh.Unimplemented.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -78067,21 +78116,21 @@ def ssh.Debug.CODEC.Parser.Insts.Fictionet_codecParseParseDebugError.show
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 418:0-427:1 -/
 @[global_simps, irreducible]
-def ssh.Debug.CODEC.NOTHING : Result ssh.Debug.CODEC.Seen := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { always_display := b, message := s, language := s1 }
+def ssh.Debug.CODEC.NOTHING : ssh.Debug.CODEC.Seen :=
+  {
+    always_display :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    message :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Debug, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 418:0-427:1
     Visibility: public -/
 def ssh.Debug.CODEC.Parser.Insts.Fictionet_codecParseParseDebugError.reset
   (self : ssh.Debug.CODEC.Parser) : Result ssh.Debug.CODEC.Parser := do
-  let s ← ssh.Debug.CODEC.NOTHING
   let p ←
     ssh.Boolean.CODEC.Parser.Insts.Fictionet_codecParseParseBooleanFlaw.reset
       self.parts.always_display
@@ -78097,7 +78146,7 @@ def ssh.Debug.CODEC.Parser.Insts.Fictionet_codecParseParseDebugError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Debug.CODEC.NOTHING,
       parts := { always_display := p, message := ro, language := ro1 },
       out := none
     }
@@ -78135,14 +78184,15 @@ def ssh.Debug.CODEC.Parser.Insts.Fictionet_codecParseParseDebugError :
 @[global_simps, irreducible]
 def
   ssh.Debug.Insts.Fictionet_codecLayoutLayoutADebugErrorParserSeqPutUintBe1SeqPutOctetsPutOctetsError.EMPTY
-  : Result ssh.Debug := do
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let s ←
-    ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { always_display := b, message := s, language := s1 }
+  : ssh.Debug :=
+  {
+    always_display :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    message :=
+      ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    language :=
+      ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Debug, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Debug}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Debug}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 418:0-427:1
@@ -78213,7 +78263,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
     (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets)) ssh.Error)
   := do
-  let _ ← ssh.Debug.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.message
   let i1 ← ssh.DEBUG_FIXED
   let i2 ← lift (core.num.Usize.saturating_add i1 i)
@@ -78262,14 +78311,13 @@ def
     ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
   let ro1 ←
     ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh.Debug.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.Debug.CODEC.NOTHING,
       parts := { always_display := p, message := ro, language := ro1 },
       out := none
     }
@@ -78283,7 +78331,7 @@ def
   ssh.Debug.CODEC.Parser (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   (fictionet_codec.parse.Seq ssh.PutOctets ssh.PutOctets)) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Debug.Insts.Fictionet_codecLayoutLayoutADebugErrorParserSeqPutUintBe1SeqPutOctetsPutOctetsError.EMPTY
   coremarkerCopyInst := ssh.Debug.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -78893,11 +78941,11 @@ def
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceRequest}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 428:0-428:71 -/
 @[global_simps, irreducible]
-def ssh.ServiceRequest.CODEC.NOTHING
-  : Result ssh.ServiceRequest.CODEC.Seen := do
-  let s ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s }
+def ssh.ServiceRequest.CODEC.NOTHING : ssh.ServiceRequest.CODEC.Seen :=
+  {
+    «name» :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceRequest}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::ServiceRequest, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceRequest}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 428:0-428:71
@@ -78907,7 +78955,6 @@ def
   (self : ssh.ServiceRequest.CODEC.Parser) :
   Result ssh.ServiceRequest.CODEC.Parser
   := do
-  let s ← ssh.ServiceRequest.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.name
@@ -78917,7 +78964,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.ServiceRequest.CODEC.NOTHING,
       parts := { «name» := ro },
       out := none
     }
@@ -78960,10 +79007,11 @@ def
 @[global_simps, irreducible]
 def
   ssh.ServiceRequest.Insts.Fictionet_codecLayoutLayoutAServiceRequestErrorParserPutOctetsError.EMPTY
-  : Result ssh.ServiceRequest := do
-  let s ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s }
+  : ssh.ServiceRequest :=
+  {
+    «name» :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::ServiceRequest, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceRequest}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::ServiceRequest}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 428:0-428:71
@@ -79014,7 +79062,6 @@ def
   (value : ssh.ServiceRequest) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh.ServiceRequest.CODEC.NOTHING
   let r ←
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.name bytes
@@ -79032,14 +79079,13 @@ def
   : Result ssh.ServiceRequest.CODEC.Parser := do
   let ro ←
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh.ServiceRequest.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.ServiceRequest.CODEC.NOTHING,
       parts := { «name» := ro },
       out := none
     }
@@ -79051,7 +79097,7 @@ def
   ssh.ServiceRequest.Insts.Fictionet_codecLayoutLayoutAServiceRequestErrorParserPutOctetsError
   : fictionet_codec.layout.Layout ssh.ServiceRequest ssh.ServiceRequest
   ssh.Error ssh.ServiceRequest.CODEC.Parser ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.ServiceRequest.Insts.Fictionet_codecLayoutLayoutAServiceRequestErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh.ServiceRequest.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -79654,10 +79700,11 @@ def
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceAccept}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 429:0-429:70 -/
 @[global_simps, irreducible]
-def ssh.ServiceAccept.CODEC.NOTHING : Result ssh.ServiceAccept.CODEC.Seen := do
-  let s ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s }
+def ssh.ServiceAccept.CODEC.NOTHING : ssh.ServiceAccept.CODEC.Seen :=
+  {
+    «name» :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceAccept}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::ServiceAccept, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceAccept}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 429:0-429:70
@@ -79667,7 +79714,6 @@ def
   (self : ssh.ServiceAccept.CODEC.Parser) :
   Result ssh.ServiceAccept.CODEC.Parser
   := do
-  let s ← ssh.ServiceAccept.CODEC.NOTHING
   let ro ←
     ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.reset
       self.parts.name
@@ -79677,7 +79723,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.ServiceAccept.CODEC.NOTHING,
       parts := { «name» := ro },
       out := none
     }
@@ -79720,10 +79766,11 @@ def
 @[global_simps, irreducible]
 def
   ssh.ServiceAccept.Insts.Fictionet_codecLayoutLayoutAServiceAcceptErrorParserPutOctetsError.EMPTY
-  : Result ssh.ServiceAccept := do
-  let s ←
-    ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  ok { «name» := s }
+  : ssh.ServiceAccept :=
+  {
+    «name» :=
+      ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceAccept}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::ServiceAccept, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ServiceAccept}::CODEC::Parser, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::ServiceAccept}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 429:0-429:70
@@ -79774,7 +79821,6 @@ def
   (value : ssh.ServiceAccept) (bytes : Slice Std.U8) :
   Result (core.result.Result ssh.PutOctets ssh.Error)
   := do
-  let _ ← ssh.ServiceAccept.CODEC.NOTHING
   let r ←
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.emitter
       value.name bytes
@@ -79792,14 +79838,13 @@ def
   : Result ssh.ServiceAccept.CODEC.Parser := do
   let ro ←
     ssh.ServiceName.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
-  let s ← ssh.ServiceAccept.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.ServiceAccept.CODEC.NOTHING,
       parts := { «name» := ro },
       out := none
     }
@@ -79811,7 +79856,7 @@ def
   ssh.ServiceAccept.Insts.Fictionet_codecLayoutLayoutAServiceAcceptErrorParserPutOctetsError
   : fictionet_codec.layout.Layout ssh.ServiceAccept ssh.ServiceAccept ssh.Error
   ssh.ServiceAccept.CODEC.Parser ssh.PutOctets ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.ServiceAccept.Insts.Fictionet_codecLayoutLayoutAServiceAcceptErrorParserPutOctetsError.EMPTY
   coremarkerCopyInst := ssh.ServiceAccept.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -80280,7 +80325,7 @@ def ssh.KexInit.CODEC.Parser.settle_field
   then
     let (r, ra) ←
       fictionet_codec.layout.take
-        (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+        (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
         16#usize) self.parts.cookie ending false ((self.used = 0#usize) &&
         (self.at = 0#usize))
     match r with
@@ -80291,7 +80336,7 @@ def ssh.KexInit.CODEC.Parser.settle_field
           { self with parts := { self.parts with cookie := ra } })
       | some found =>
         let r1 ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -82475,7 +82520,7 @@ def ssh.KexInit.CODEC.Parser.Insts.Fictionet_coreSourceResultFedKexInitError :
     Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 430:0-459:1 -/
 def ssh.KexInit.CODEC.wire_size (value : ssh.KexInit) : Result Std.Usize := do
   let i ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.cookie
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
@@ -82539,11 +82584,11 @@ def ssh.KexInit.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.cookie (fictionet_codec.view.Name.Is
       (toStr "cookie")) «at» bytes output1
   let i1 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.cookie
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
@@ -82670,42 +82715,43 @@ def ssh.KexInit.CODEC.Parser.Insts.Fictionet_codecParseParseKexInitError.show
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 430:0-459:1 -/
 @[global_simps, irreducible]
-def ssh.KexInit.CODEC.NOTHING : Result ssh.KexInit.CODEC.Seen := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      16#usize
-  let s ←
-    ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok
-    {
-      cookie := a,
-      kex_algorithms := s,
-      server_host_key_algorithms := s,
-      encryption_client_to_server := s,
-      encryption_server_to_client := s,
-      mac_client_to_server := s,
-      mac_server_to_client := s,
-      compression_client_to_server := s,
-      compression_server_to_client := s,
-      languages_client_to_server := s1,
-      languages_server_to_client := s1,
-      first_kex_packet_follows := b,
-      reserved := i
-    }
+def ssh.KexInit.CODEC.NOTHING : ssh.KexInit.CODEC.Seen :=
+  {
+    cookie :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        16#usize),
+    kex_algorithms :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    server_host_key_algorithms :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    encryption_client_to_server :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    encryption_server_to_client :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    mac_client_to_server :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    mac_server_to_client :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    compression_client_to_server :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    compression_server_to_client :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    languages_client_to_server :=
+      ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    languages_server_to_client :=
+      ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    first_kex_packet_follows :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    reserved :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 430:0-459:1
     Visibility: public -/
 def ssh.KexInit.CODEC.Parser.Insts.Fictionet_codecParseParseKexInitError.reset
   (self : ssh.KexInit.CODEC.Parser) : Result ssh.KexInit.CODEC.Parser := do
-  let s ← ssh.KexInit.CODEC.NOTHING
   let ra ←
     fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
       self.parts.cookie
@@ -82754,7 +82800,7 @@ def ssh.KexInit.CODEC.Parser.Insts.Fictionet_codecParseParseKexInitError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.KexInit.CODEC.NOTHING,
       parts :=
         {
           cookie := ra,
@@ -82809,35 +82855,37 @@ def ssh.KexInit.CODEC.Parser.Insts.Fictionet_codecParseParseKexInitError :
 @[global_simps, irreducible]
 def
   ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorParserSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.EMPTY
-  : Result ssh.KexInit := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      16#usize
-  let s ←
-    ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let s1 ←
-    ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
-  let b ←
-    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok
-    {
-      cookie := a,
-      kex_algorithms := s,
-      server_host_key_algorithms := s,
-      encryption_client_to_server := s,
-      encryption_server_to_client := s,
-      mac_client_to_server := s,
-      mac_server_to_client := s,
-      compression_client_to_server := s,
-      compression_server_to_client := s,
-      languages_client_to_server := s1,
-      languages_server_to_client := s1,
-      first_kex_packet_follows := b,
-      reserved := i
-    }
+  : ssh.KexInit :=
+  {
+    cookie :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        16#usize),
+    kex_algorithms :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    server_host_key_algorithms :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    encryption_client_to_server :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    encryption_server_to_client :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    mac_client_to_server :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    mac_server_to_client :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    compression_client_to_server :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    compression_server_to_client :=
+      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    languages_client_to_server :=
+      ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    languages_server_to_client :=
+      ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY,
+    first_kex_packet_follows :=
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawParserPutUintBe1Flaw.EMPTY,
+    reserved :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 430:0-459:1
@@ -82861,7 +82909,7 @@ def
   Result (core.result.Result ssh.KexInit fictionet_codec.error.Flaw)
   := do
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
       value.cookie «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -83035,7 +83083,6 @@ def
     fictionet_codec.parse.Be 1#usize) (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize))))))))))))) ssh.Error)
   := do
-  let _ ← ssh.KexInit.CODEC.NOTHING
   let b ← fictionet_codec.parse.Span.is_empty value.kex_algorithms
   if b
   then ok (core.result.Result.Err ssh.Error.Name)
@@ -83124,7 +83171,7 @@ def
                     if i20 <= ssh.MAX_PAYLOAD
                     then
                       let r ←
-                        ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+                        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                           value.cookie bytes
                       match r with
                       | core.result.Result.Ok emitter =>
@@ -83299,7 +83346,7 @@ def
   ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorParserSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.parser
   : Result ssh.KexInit.CODEC.Parser := do
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       16#usize
   let ro ←
     ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.parser
@@ -83310,14 +83357,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← ssh.KexInit.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.KexInit.CODEC.NOTHING,
       parts :=
         {
           cookie := ra,
@@ -83354,7 +83400,7 @@ def
   ssh.PutOctets (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 1#usize) (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize))))))))))))) ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorParserSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.EMPTY
   coremarkerCopyInst := ssh.KexInit.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -84455,7 +84501,7 @@ def ssh.Message.CODEC.Parser.NewKeys
                 { self with parts := { self.parts with NewKeys := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -84524,7 +84570,7 @@ def ssh.Message.CODEC.Parser.NewKeys
               { self with parts := { self.parts with NewKeys := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -86086,11 +86132,9 @@ def ssh.Message.CODEC.Parser.Insts.Fictionet_coreSourceResultFedMessageError :
     Source: 'codec/src/layout.rs', lines 2082:12-2088:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 460:0-472:1 -/
 def ssh.Message.CODEC.wire_size (value : ssh.Message) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | ssh.Message.Disconnect value1 =>
       ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorParserSeqEmitterSeqPutOctetsPutOctetsError.size
@@ -86114,12 +86158,12 @@ def ssh.Message.CODEC.wire_size (value : ssh.Message) : Result Std.Usize := do
       ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorParserSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.size
         value1
     | ssh.Message.NewKeys value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | ssh.Message.Other _ value1 =>
       ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorParserPutBytesError.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 460:0-472:1 -/
@@ -86130,94 +86174,92 @@ def ssh.Message.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← ssh.Message.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← ssh.Message.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | ssh.Message.Disconnect value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 1#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 1#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorParserSeqEmitterSeqPutOctetsPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Disconnect")) head.end bytes output3
     | ssh.Message.Ignore value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 2#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 2#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.Ignore.Insts.Fictionet_codecLayoutLayoutAIgnoreErrorParserPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Ignore")) head.end bytes output3
     | ssh.Message.Unimplemented value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 3#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 3#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.Unimplemented.Insts.Fictionet_codecLayoutLayoutAUnimplementedFlawParserPutUintBe4Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Unimplemented")) head.end bytes output3
     | ssh.Message.Debug value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 4#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 4#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.Debug.Insts.Fictionet_codecLayoutLayoutADebugErrorParserSeqPutUintBe1SeqPutOctetsPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Debug")) head.end bytes output3
     | ssh.Message.ServiceRequest value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 5#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 5#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.ServiceRequest.Insts.Fictionet_codecLayoutLayoutAServiceRequestErrorParserPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ServiceRequest")) head.end bytes output3
     | ssh.Message.ServiceAccept value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 6#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 6#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.ServiceAccept.Insts.Fictionet_codecLayoutLayoutAServiceAcceptErrorParserPutOctetsError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ServiceAccept")) head.end bytes output3
     | ssh.Message.KexInit value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 20#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 20#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorParserSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "KexInit")) head.end bytes output3
     | ssh.Message.NewKeys value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 21#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 21#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "NewKeys")) head.end bytes output3
     | ssh.Message.Other tag value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from tag)
+      let i2 ← lift (core.convert.num.FromU128U8.from tag)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorParserPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Other")) head.end bytes output3
@@ -86449,10 +86491,9 @@ def ssh.Message.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   ssh.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
-  : Result ssh.Message := do
-  let d ←
+  : ssh.Message :=
+  ssh.Message.Disconnect
     ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorParserSeqEmitterSeqPutOctetsPutOctetsError.EMPTY
-  ok (ssh.Message.Disconnect d)
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Parser, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Message}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 460:0-472:1
@@ -86555,7 +86596,7 @@ def
         ssh.Message (core.convert.FromSame fictionet_codec.error.Flaw) residual
   | ssh.Message.NewKeys value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -87039,7 +87080,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           1#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87068,7 +87109,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue po =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           2#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87097,7 +87138,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           3#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87126,7 +87167,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           4#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87155,7 +87196,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue po =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           5#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87184,7 +87225,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue po =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           6#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87213,7 +87254,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           20#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87232,7 +87273,7 @@ def
         ssh.Message.CODEC.Emitter (core.convert.FromSame ssh.Error) residual
   | ssh.Message.NewKeys value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -87242,7 +87283,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           21#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -87288,7 +87329,7 @@ def
         match cf with
         | core.ops.control_flow.ControlFlow.Continue pb =>
           let r2 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
               tag bytes
           let r3 ←
             core.result.Result.map_err
@@ -87315,7 +87356,7 @@ def
   ssh.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.parser
   : Result ssh.Message.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let p ←
     ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorParserSeqEmitterSeqPutOctetsPutOctetsError.parser
   let p1 ←
@@ -87331,17 +87372,16 @@ def
   let p6 ←
     ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorParserSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.parser
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       0#usize
   let p7 ←
     ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorParserPutBytesError.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some ssh.Message.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts :=
         {
@@ -87365,7 +87405,7 @@ def
   ssh.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError
   : fictionet_codec.layout.Layout ssh.Message ssh.Message ssh.Error
   ssh.Message.CODEC.Parser ssh.Message.CODEC.Emitter ssh.Error := {
-  EMPTY :=
+  EMPTY := ok
     ssh.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.EMPTY
   coremarkerCopyInst := ssh.Message.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -87669,7 +87709,7 @@ def ssh.PacketHead.CODEC.Parser.settle_field
     then
       let (r, u) ←
         fictionet_codec.layout.take
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           self.parts.padding ending false ((self.used = 0#usize) && (
           self.at = 0#usize))
       match r with
@@ -87680,7 +87720,7 @@ def ssh.PacketHead.CODEC.Parser.settle_field
             { self with parts := { self.parts with padding := u } })
         | some found =>
           let r1 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -88099,7 +88139,7 @@ def ssh.PacketHead.CODEC.wire_size
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.length
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.padding
   ok (core.num.Usize.saturating_add i1 i2)
 
@@ -88124,11 +88164,11 @@ def ssh.PacketHead.CODEC.show_fields
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.length
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.padding (fictionet_codec.view.Name.Is
       (toStr "padding")) at1 bytes output2
   let _ ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.padding
   fictionet_codecviewViewInst.close output3
 
@@ -88149,13 +88189,14 @@ def
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::PacketHead}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 474:0-486:1 -/
 @[global_simps, irreducible]
-def ssh.PacketHead.CODEC.NOTHING : Result ssh.PacketHead.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { length := i, padding := i1 }
+def ssh.PacketHead.CODEC.NOTHING : ssh.PacketHead.CODEC.Seen :=
+  {
+    length :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    padding :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::PacketHead}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::PacketHead, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::PacketHead}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 474:0-486:1
@@ -88165,7 +88206,6 @@ def
   (self : ssh.PacketHead.CODEC.Parser) :
   Result ssh.PacketHead.CODEC.Parser
   := do
-  let s ← ssh.PacketHead.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -88184,7 +88224,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.PacketHead.CODEC.NOTHING,
       parts := { length := u, padding := u1 },
       out := none
     }
@@ -88225,13 +88265,14 @@ def ssh.PacketHead.CODEC.Parser.Insts.Fictionet_codecParseParsePacketHeadError
 @[global_simps, irreducible]
 def
   ssh.PacketHead.Insts.Fictionet_codecLayoutLayoutAPacketHeadErrorParserSeqPutUintBe4PutUintBe1Error.EMPTY
-  : Result ssh.PacketHead := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok { length := i, padding := i1 }
+  : ssh.PacketHead :=
+  {
+    length :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    padding :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::PacketHead}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::PacketHead, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::PacketHead}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::PacketHead}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/ssh/src/ssh.rs', lines 474:0-486:1
@@ -88262,7 +88303,7 @@ def
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
         value.padding «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
@@ -88295,7 +88336,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)) ssh.Error)
   := do
-  let _ ← ssh.PacketHead.CODEC.NOTHING
   if value.length >= 12#u32
   then
     let i ← ssh.MAX_PACKET_LENGTH
@@ -88326,7 +88366,7 @@ def
               match r with
               | core.result.Result.Ok emitter =>
                 let r1 ←
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
                     value.padding bytes
                 match r1 with
                 | core.result.Result.Ok emitter1 =>
@@ -88355,15 +88395,14 @@ def
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let u1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
-  let s ← ssh.PacketHead.CODEC.NOTHING
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := ssh.PacketHead.CODEC.NOTHING,
       parts := { length := u, padding := u1 },
       out := none
     }
@@ -88378,7 +88417,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)) ssh.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     ssh.PacketHead.Insts.Fictionet_codecLayoutLayoutAPacketHeadErrorParserSeqPutUintBe4PutUintBe1Error.EMPTY
   coremarkerCopyInst := ssh.PacketHead.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := ssh.Error.Insts.CoreConvertFromFlaw
@@ -89439,13 +89478,12 @@ def ssh.line_text (bytes : Slice Std.U8) : Result Bool := do
     Source: 'protocols/ssh/src/ssh.rs', lines 735:4-747:5
     Visibility: public -/
 def ssh.Lines.new : Result ssh.Lines := do
-  let s ← fictionet_codec.parse.Span.EMPTY
   ok
     {
       used := 0#usize,
       identification := true,
-      protocol := s,
-      software := s,
+      protocol := fictionet_codec.parse.Span.EMPTY,
+      software := fictionet_codec.parse.Span.EMPTY,
       comments := none,
       protocol_matches := 3#u8,
       carriage := false,
@@ -89515,13 +89553,12 @@ def ssh.Lines.emitter
             let skip ←
               lift (core.convert.num.FromUsizeBool.from (i3 >
                 ssh.MAX_BANNER_LINE))
-            let software ← fictionet_codec.parse.Span.EMPTY
             ok (core.result.Result.Ok
               {
                 input,
                 protocol := span,
-                software,
-                comments := software,
+                software := fictionet_codec.parse.Span.EMPTY,
+                comments := fictionet_codec.parse.Span.EMPTY,
                 prefix_len := 0#usize,
                 separator_len := 0#usize,
                 space_len := 0#usize,
@@ -89554,8 +89591,9 @@ def ssh.Lines.emitter
           then
             match id.comments with
             | none =>
-              let span ← fictionet_codec.parse.Span.EMPTY
-              let o2 ← fictionet_codec.parse.Span.of span input
+              let o2 ←
+                fictionet_codec.parse.Span.of fictionet_codec.parse.Span.EMPTY
+                  input
               let r2 ←
                 core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Short
               let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
@@ -89585,7 +89623,7 @@ def ssh.Lines.emitter
                         input,
                         protocol := id.protocol,
                         software := id.software,
-                        comments := span,
+                        comments := fictionet_codec.parse.Span.EMPTY,
                         prefix_len := 4#usize,
                         separator_len := 1#usize,
                         space_len := 0#usize,
@@ -89652,8 +89690,9 @@ def ssh.Lines.emitter
             then
               match id.comments with
               | none =>
-                let span ← fictionet_codec.parse.Span.EMPTY
-                let o2 ← fictionet_codec.parse.Span.of span input
+                let o2 ←
+                  fictionet_codec.parse.Span.of
+                    fictionet_codec.parse.Span.EMPTY input
                 let r2 ←
                   core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Short
                 let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
@@ -89685,7 +89724,7 @@ def ssh.Lines.emitter
                           input,
                           protocol := id.protocol,
                           software := id.software,
-                          comments := span,
+                          comments := fictionet_codec.parse.Span.EMPTY,
                           prefix_len := 4#usize,
                           separator_len := 1#usize,
                           space_len := 0#usize,
