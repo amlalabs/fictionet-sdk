@@ -871,6 +871,10 @@ def isSolicitedNode (a : Ip6) : Bool := solicitedNode a == a
 def allNodes : Ip6 := Vector.ofFn fun j => if j.val = 0 then 0xFF else if j.val = 1 then 0x02
   else if j.val = 15 then 0x01 else 0
 
+/-- The all-routers multicast address FF02::2 (RFC 4291 section 2.7.1). -/
+def allRouters : Ip6 := Vector.ofFn fun j => if j.val = 0 then 0xFF else if j.val = 1 then 0x02
+  else if j.val = 15 then 0x02 else 0
+
 /-- ICMPv6 types (RFC 4861 sections 4.1 to 4.5). -/
 inductive Kind where
   | routerSolicitation | routerAdvertisement | neighborSolicitation
@@ -2212,14 +2216,13 @@ example : Eth.decode (xMac.toList ++ yMac.toList ++ [0x81, 0, 0x0F, 0xFF, 8, 0]
     ++ List.replicate 42 0) = .error .reservedVid := by rfl
 
 /-- RFC 2464 sections 6 and 7, and RFC 4861 sections 4.1 and 6.1.1. -/
-def allRouters : Nd.Ip6 := #v[255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
-def rsIp : Nd.IpFields := ⟨Vector.replicate 16 0, allRouters, 255, [], 0, none⟩
+def rsIp : Nd.IpFields := ⟨Vector.replicate 16 0, Nd.allRouters, 255, [], 0, none⟩
 def router : Nd.Receiver := ⟨.router, fun _ => none, fun _ => false,
   fun _ => false, fun _ => false, none⟩
 def host : Nd.Receiver := { router with role := .host }
 def rsWire : Bytes := [133, 0, 0x7B, 0xB8, 0, 0, 0, 0]
 
-example : Nd.multicastMac allRouters = #v[0x33, 0x33, 0, 0, 0, 2] := by decide
+example : Nd.multicastMac Nd.allRouters = #v[0x33, 0x33, 0, 0, 0, 2] := by decide
 example : Nd.parseOptions [1, 1, 2, 0, 0, 0, 0, 1] =
     .ok [⟨1, 1, xMac.toList⟩] := by
   simp [Nd.parseOptions, Nd.scanOptions, xMac]
