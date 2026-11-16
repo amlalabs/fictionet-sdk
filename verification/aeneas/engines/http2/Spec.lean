@@ -767,9 +767,9 @@ noncomputable def Advance (c : Connection) (input : Input) : Output × Connectio
   classical
   exact if c.failure.isSome then ({}, c) else
     match input with
-    | .frame d id m => Assemble c d id m
+    | .frame d id m => if d == .send && c.transportClosed then ({}, c) else Assemble c d id m
     | .settings v =>
-      if v.Valid then
+      if v.Valid && !c.transportClosed then
         ({ wire := [.frame 0 (.settings (Entries c.role v))] }, { c with unacked := c.unacked ++ [v] })
       else ({}, c)
     | .deliver id bytes =>
@@ -791,7 +791,7 @@ noncomputable def Advance (c : Connection) (input : Input) : Output × Connectio
     | .shutdown =>
       match c.goawaySent with
       | some _ => ({}, c)
-      | none => ({ wire := [.goaway c.remoteHigh .noError] }, { c with goawaySent := some c.remoteHigh })
+      | none => if c.transportClosed then ({}, c) else ({ wire := [.goaway c.remoteHigh .noError] }, { c with goawaySent := some c.remoteHigh })
     | .finish =>
       if (c.goawaySent.isSome || c.goawayReceived.isSome) && !c.transportClosed && Quiet c then
         ({ wire := [.closeTransport] }, { c with transportClosed := true })
@@ -987,6 +987,17 @@ theorem trailers_require_end : SequenceAllowed .body (.headers false) = false :=
 theorem failed_connection_stops (c : Connection) (i : Input) (h : c.failure.isSome = true) :
     Advance c i = ({}, c) := by simp [Advance, h]
 
+/- RFC 9113 section 6.8. Nothing is sent after the transport close: no
+   GOAWAY, SETTINGS, PING or other frame. -/
+theorem closed_transport_sends_nothing (c : Connection) (h : c.transportClosed = true)
+    (id : Nat) (m : Message) (v : Settings) :
+    Advance c (.frame .send id m) = ({}, c) ∧ Advance c (.settings v) = ({}, c) ∧
+    Advance c .shutdown = ({}, c) := by
+  refine ⟨?_, ?_, ?_⟩
+  · cases hf : c.failure <;> simp [Advance, h, hf]
+  · cases hf : c.failure <;> simp [Advance, h, hf]
+  · cases hf : c.failure <;> cases hs : c.goawaySent <;> simp [Advance, h, hf, hs]
+
 /- RFC 9113 sections 5.4.1 and 6.8. GOAWAY on error carries the last peer
    stream and is followed by the transport-close obligation. -/
 theorem error_goaway_closes (c : Connection) (e : ErrorCode) :
@@ -1049,13 +1060,14 @@ theorem below_last_processed (c : Connection) (l id : Nat) (h : id ≤ l) :
 
 /- RFC 9113 section 6.8. Graceful shutdown sends one NO_ERROR GOAWAY naming
    the highest peer stream; a second shutdown sends nothing. -/
-theorem shutdown_once (c : Connection) (live : c.failure = none) :
+theorem shutdown_once (c : Connection) (live : c.failure = none)
+    (open_ : c.transportClosed = false) :
     (c.goawaySent = none →
       (Advance c .shutdown).1.wire = [.goaway c.remoteHigh .noError] ∧
       (Advance c .shutdown).2.goawaySent = some c.remoteHigh) ∧
     (c.goawaySent.isSome → (Advance c .shutdown).1 = {}) := by
   constructor
-  · intro h; simp [Advance, live, h]
+  · intro h; simp [Advance, live, open_, h]
   · intro h
     cases hs : c.goawaySent with
     | none => simp [hs] at h
@@ -1223,7 +1235,7 @@ theorem invalid_settings_not_acknowledged (c : Connection) (entries : List Setti
 /- RFC 9113 section 6.5.3. Sending values does not apply them. -/
 theorem our_settings_wait_for_ack (c : Connection) (v : Settings) (live : c.failure = none) :
     (Advance c (.settings v)).2.localSettings = c.localSettings := by
-  by_cases valid : v.Valid = true <;> simp [Advance, live, valid]
+  by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;> simp [Advance, live, valid, hc]
 
 /- RFC 9113 section 6.5.3. Each ACK applies the oldest unacknowledged
    values; an ACK with none outstanding changes nothing. -/

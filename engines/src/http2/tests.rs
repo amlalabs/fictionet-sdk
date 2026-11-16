@@ -872,6 +872,17 @@ fn the_preface_settings_go_first_even_before_an_early_goaway() {
 }
 
 #[test]
+fn nothing_is_written_after_the_transport_close() {
+    let mut m = machine::<4>(Role::Server, 3, 10);
+    peer(&mut m, goaway(0));
+    assert!(written(&mut m).last().is_some_and(|k| k.2));
+    command(&mut m, Command::Shutdown);
+    command(&mut m, Command::Ping { data: [1; 8] });
+    command(&mut m, Command::Settings(limited(1)));
+    assert!(wire(&mut m).is_none());
+}
+
+#[test]
 fn graceful_shutdown_ignores_later_peer_streams_and_finishes_earlier_ones() {
     let mut m = machine::<4>(Role::Server, 3, 10);
     peer(&mut m, headers(1, true));
