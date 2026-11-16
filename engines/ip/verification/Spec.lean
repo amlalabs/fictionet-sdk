@@ -1552,7 +1552,8 @@ inductive Receive6 (cfg : Config) :
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (aligned : Aligned (piece6 p limit fp))
       (short : fp - 40 + (piece6 p limit fp).finish ≤ 65535)
-      (initial : fragOffset p fp = 0) (missing : headersIncluded cfg p limit fp = false) :
+      (initial : fragOffset p fp = 0) (more : fragMore p fp = true)
+      (missing : headersIncluded cfg p limit fp = false) :
       Receive6 cfg s p limit nh position field first lm fragmented
         ((s.report (mayReport6 cfg p limit lm false) (problem6 p limit 3 0)).drop .fragment (p.take limit))
   /-- "If the fragment is a whole datagram (that is, both the Fragment Offset
@@ -1562,8 +1563,9 @@ inductive Receive6 (cfg : Config) :
   | atomic (s s' p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (whole : fragOffset p fp = 0 ∧ fragMore p fp = false)
-      (included : headersIncluded cfg p limit fp = true)
-      (rest : Receive6 cfg s p limit (fragNext p fp) (fp + 8) fp false lm true s') :
+      (rest : Receive6 cfg s
+        (rebuild (zero6of cfg p limit fp f lm) (slice p (fp + 8) limit))
+        (limit - 8) (fragNext p fp) fp f false lm true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   /-- Larger than EMTU_R: drop the fragment, or give up the packet. -/
   | oversizeDrop (s p limit nh position field first lm fragmented fp f)
