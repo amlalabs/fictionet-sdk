@@ -18,11 +18,12 @@ impl Ip for Host {
     }
 }
 
-type Engine = Udp<Host, Vec<u8>, 2, 4>;
+type Engine = Udp<Host, Vec<u8>, 2, 5>;
 
 fn engine() -> Engine {
     let config = Config {
         receive_buffer: 32,
+        report_capacity: 1,
         ephemeral_low: 49152,
         ephemeral_high: 65535,
         report_unreachable: true,
@@ -145,4 +146,47 @@ fn a_full_binding_drops_and_a_full_table_refuses() {
     }
     assert_eq!(b.drops(DropReason::Full), 1);
     assert!(b.read(&to).is_some() && b.read(&to).is_some() && b.read(&to).is_none());
+}
+
+fn icmp(udp: &mut Engine, kind: u8, port: u16) {
+    let [p0, p1] = port.to_be_bytes();
+    let error = IcmpError {
+        sender: THERE,
+        destination: HERE,
+        options: Vec::new(),
+        kind,
+        code: 3,
+        rest: [0; 4],
+        original_header: Vec::new(),
+        local_address: HERE,
+        remote: THERE,
+        quoted: [p0, p1, 0, 53, 0, 8, 0, 0].to_vec(),
+    };
+    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Icmp(error)));
+    SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+}
+
+#[test]
+fn an_icmp_error_is_kept_when_the_data_queue_is_full_and_source_quench_is_not() {
+    let mut a = engine();
+    let mut b = engine();
+    let from = bind(&mut a, 7).expect("a free port");
+    let to = bind(&mut b, 9).expect("a free port");
+    for _ in 0..2 {
+        assert!(matches!(
+            command(&mut a, send(from, THERE, 9, &[1; 8])),
+            Some(Answer::Sent(Ok(_)))
+        ));
+        let (source, destination, bytes) = wire(&mut a);
+        arrive(&mut b, source, destination, bytes);
+    }
+    icmp(&mut b, 4, 9);
+    assert_eq!(b.drops(DropReason::SourceQuench), 1);
+    icmp(&mut b, 3, 9);
+    icmp(&mut b, 3, 9);
+    assert_eq!(b.drops(DropReason::Full), 1);
+    assert!(matches!(b.read(&to), Some(Delivery::Datagram(_))));
+    assert!(matches!(b.read(&to), Some(Delivery::Datagram(_))));
+    assert!(matches!(b.read(&to), Some(Delivery::IcmpError(r)) if r.local_port == 9));
+    assert!(b.read(&to).is_none());
 }
