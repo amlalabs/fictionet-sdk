@@ -19,26 +19,30 @@ Sources:
   (B.1), and the ASN.1 module (Appendix C, `DEFINITIONS EXPLICIT TAGS`).
 * RFC 8410: X25519, X448, Ed25519 and Ed448 identifiers (Section 3) and the
   private key format (Section 7, CurvePrivateKey).
-* RFC 4055 Sections 1.2, 3.1 and 3.3, with RFC 5756 Section 2 (which
-  replaces paragraphs of RFC 4055 Section 3 but leaves 3.1 and 3.3 in
-  force): what an id-RSASSA-PSS key means, when its parameters may be
-  absent, and how present key parameters constrain the signatures made with
-  the key. RFC 8446 Section 4.2.3 points to RFC 5756 for the RSASSA-PSS key
-  OID.
+* RFC 4055 Sections 1.2, 3.1 and 3.3: what an id-RSASSA-PSS key means
+  and how key parameters constrain signatures. The absent-parameters
+  exception in RFC 4055 Section 3.1 and RFC 5756 Section 2 applies to
+  SubjectPublicKeyInfo, not privateKeyAlgorithm.
 * Referenced by those for the parts they delegate: RFC 5480 Sections 2.1.1,
   2.1.1.1, 2.1.2 and 2.2 (EC algorithm identifiers, named curves, ECPoint),
-  RFC 5911 (the `Attribute` type RFC 5958 imports), ITU-T X.690 (BER and
-  DER), RFC 7748 Sections 5 and 6 and RFC 8032 Sections 5.1.5 and 5.2.5 (key
-  lengths for the four curve25519/curve448 algorithms), SEC 1 Section 2.3.3
-  (ECPoint lengths, via RFC 5480 Section 2.2).
+  RFC 5911 (the `Attribute` type RFC 5958 imports), ITU-T X.680 and X.690
+  (2002 editions cited by RFC 5958 and RFC 5915; ASN.1, BER and DER),
+  ISO 6093 (1985, decimal REAL syntax),
+  RFC 7748 Sections 5 and 6 and RFC 8032 Sections 5.1.5 and 5.2.5 (key
+  lengths and public-key derivation for the four curve25519/curve448
+  algorithms), SEC 1 Sections 2 and 3 (EC arithmetic and encodings), SEC 2
+  Sections 2.4.2, 2.5.1 and 2.6.1 (curve constants), and RFC 6234 Sections
+  4.2, 5.2, 6.3 and 6.4 (SHA-512 for Ed25519 seed expansion).
+* ECMA-35 Section 13.1 (the ISO 2022 escape-sequence syntax referenced by
+  X.690 character-string rules).
 
 ## Scope
 
 The formats a Fictionet TLS or SSH stack reads and writes for its keys:
 
 1. OneAsymmetricKey / PrivateKeyInfo, version v1 and v2, for these
-   algorithms: rsaEncryption; id-RSASSA-PSS (RFC 8017 A.2.3, with its
-   RSASSA-PSS-params present or absent, RFC 4055 Section 3.1; TLS 1.3 signs
+   algorithms: rsaEncryption; id-RSASSA-PSS (RFC 8017 A.2.3 and Appendix C,
+   with its RSASSA-PSS-params present; TLS 1.3 signs
    with such keys, RFC 8446 Section 4.2.3 rsa_pss_pss_*); id-ecPublicKey, id-ecDH and id-ecMQV on the
    named curves secp256r1, secp384r1 and secp521r1; id-X25519, id-X448,
    id-Ed25519 and id-Ed448. Any other algorithm, and an EC algorithm on
@@ -55,8 +59,10 @@ The formats a Fictionet TLS or SSH stack reads and writes for its keys:
 Encoding rules: both DER and BER are specified (`Rules`). RFC 5958 Sections 2
 and 3: generators SHOULD use DER and "receivers MUST support BER [X.690],
 which also includes DER". So a receiver of OneAsymmetricKey,
-AsymmetricKeyPackage or EncryptedPrivateKeyInfo conforms only as a BER
-decoder (`OakReceiver`, `PackageReceiver`, `EpkiReceiver`). RFC 5958
+AsymmetricKeyPackage conforms only as a BER decoder (`OakReceiver`,
+`PackageReceiver`). Section 3 requires BER support for the decrypted
+PrivateKeyInfo; it does not specify an outer EncryptedPrivateKeyInfo
+receiver rule (`EpkiReceiver`). RFC 5958
 Section 7.1: an application/pkcs8 object MUST be DER (a generator rule,
 `Pkcs8MediaType`). RFC 5915 Section 4: generators SHOULD use DER, receivers
 SHOULD be prepared to handle BER and DER, so a stand-alone ECPrivateKey
@@ -73,22 +79,20 @@ not DER (`OakMay`), and a generator SHOULD write it in DER
 (`OakRecommended`). The privateKeyAlgorithm parameters (the RSASSA-PSS
 parameters included) are part of the outer encoding and follow its rules.
 
+Public-key derivation and EC point membership are specified concretely
+from SEC 1, RFC 7748 and RFC 8032. A receiver need not perform these
+checks, but a generator must produce valid, matching keys. `KeyMath`
+permits an equivalent presentation only with equivalence proofs.
+
 ## Where the sources disagree
 
-Two RSASSA-PSS points, each resolved in one place and explained there.
+RSASSA-PSS contexts and the salt-length default require care.
 
-* Absent id-RSASSA-PSS parameters on a key. RFC 8017 Appendix C: "When
-  id-RSASSA-PSS is used in an AlgorithmIdentifier, the parameters MUST be
-  present and MUST be RSASSA-PSS-params." RFC 4055 Section 3.1: "The
-  parameters may be either absent or present when used as subject public
-  key information. The parameters MUST be present when used in the
-  algorithm identifier associated with a signature value." RFC 4055
-  Section 3.3 gives an absent-parameters key its own meaning (scenario 2,
-  "no parameter validation is needed"), and RFC 5756 Section 2 keeps
-  absence allowed for end-entity keys ("MAY include the RSASSA-PSS-params
-  structure"). RFC 4055 is the Standards Track profile that addresses keys
-  specifically, so the spec follows it: a key's parameters may be absent
-  (`AlgMust`, `KeyMaterial.rsaPss`).
+* RFC 8017 Appendix C requires present RSASSA-PSS-params. The exception
+  for subject public key information in RFC 4055 Section 3.1 does not
+  apply to privateKeyAlgorithm. An absent parameter can still have a
+  syntactic reading, but breaks `AlgMust` and cannot be accepted or
+  generated under this private-key format contract.
 * The saltLength default. RFC 8017 A.2.3 ASN.1: `saltLength [2] INTEGER
   DEFAULT 20`; its prose: "For a given hashAlgorithm, the default value of
   saltLength is the octet length of the hash value." The spec reads an
@@ -119,11 +123,10 @@ those sets; it may pick any of them when several rules are broken.
   on the curve (RFC 5915 Section 3) still hold for such keys.
 * The other RFC 8017 Appendix A.2 identifiers used as key algorithms:
   id-RSAES-OAEP and the PKCS #1 v1.5 signature OIDs (md2WithRSAEncryption
-  to sha512-256WithRSAEncryption). Reason: RFC 8017 A.2 defines them as
-  scheme identifiers ("object identifiers for the encryption and signature
-  schemes"), and TLS 1.3 (RFC 8446 Section 4.2.3) and SSH key types name RSA
-  keys only by rsaEncryption and id-RSASSA-PSS. They are `.unknown` here
-  (opaque or rejected).
+  to sha512-256WithRSAEncryption). Reason: these are outside the declared
+  TLS and SSH key profile. In particular id-RSAES-OAEP can identify keys
+  in other profiles (RFC 4055 Section 4); this is not a claim that the OID
+  is invalid for keys. They are `.unknown` here (opaque or rejected).
 * Version numbers other than v1 and v2. Reason: the RFCs define no
   components for them, and Version is extensible (`(v1, ..., v2)` in
   RFC 5958 Appendix A, `(v1,...)` in RFC 5208 Appendix A), so the RFCs do
@@ -133,17 +136,13 @@ those sets; it may pick any of them when several rules are broken.
   these RFCs; RFC 5208 and 5958 leave KeyEncryptionAlgorithms as an open set.
   The spec takes a decryption function as a parameter (`Decryption`) and
   states what the plaintext must be.
-* The derivation of a public key from a private key and the check that an
-  EC point lies on its curve. Reason: these are defined in SEC 1, RFC 7748 and
-  RFC 8032, not in these RFCs, and these RFCs do not require a receiver to
-  check them. They enter as the parameter `KeyMath`, used only by the
-  allowed (MAY) rejections `.invalidKey` and `.inconsistentKeyPair`.
 * The type-specific contents of attribute values, and of the parameters of
   algorithms outside the scope. Reason: RFC 5958 leaves
   OneAsymmetricKeyAttributes and PrivateKeyAlgorithms as open sets "for local
   profiles" and defines no attribute type; such values are kept as
-  transmitted TLV trees, held to the TLV-level rules of the chosen encoding
-  (identifier, length, nesting) but not to a type's own content rules.
+  transmitted TLV trees. Universal-tag intrinsic encoding rules still
+  apply; additional constraints imposed by a local attribute or algorithm
+  declaration require that external profile.
 * The CMS ContentInfo wrapper around AsymmetricKeyPackage and the CMS
   protecting content types (RFC 5958 Section 4). Reason: defined in RFC 5652
   and RFC 5083; a key file does not carry them.
@@ -151,6 +150,21 @@ those sets; it may pick any of them when several rules are broken.
   wrapper defined by RFC 7468 and RFC 4648, not a DER format.
 * PKCS #12 and .pvk (RFC 5958 Section 5). Reason: other formats, named only
   as alternatives.
+* X.509 SubjectPublicKeyInfo, certificate keyUsage, certificate signatures
+  and user-interface algorithm names (RFC 8410 Sections 4 to 6 and 8).
+  Reason: this package specifies private-key messages and their contained
+  public keys, not certificates, signing operations or a display interface.
+
+## Incomplete character-string validation
+
+The legacy registered character strings still need the ISO 2022 repertoire
+and designation state rules, including DER's restrictions on redundant
+designations and selection of the lowest available G or C register
+(X.690 8.21 and 11.4). This is an outstanding requirement, not a scope
+exclusion. The intrinsic predicates below enforce scalar encodings and
+the stated transfer-control restrictions, but do not yet establish full
+BER or DER validity for arbitrary registered character strings in open
+attribute values or unknown algorithm parameters.
 -/
 import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Data.Int.ModEq
@@ -429,6 +443,266 @@ appear in ascending order. BER: any order (8.12.3). -/
 def SetOfOrder (r : Rules) (elems : List Tlv) : Prop :=
   r = .der → elems.Pairwise (fun a b => ∀ x y, a.der = some x → b.der = some y → X690Le x y)
 
+/-- X.690 8.19 and 8.20: nonempty, minimally encoded base-128 arcs. -/
+def RelativeOidContent (b : Bytes) : Prop :=
+  ∃ arcs : List Nat, arcs ≠ [] ∧ b = arcs.flatMap (fun n => continued (base128 n))
+
+/-- X.690 8.21.4: NumericString and PrintableString alphabets. -/
+def AsciiDigit (x : UInt8) : Prop := 48 ≤ x.toNat ∧ x.toNat ≤ 57
+
+def PrintableOctet (x : UInt8) : Prop :=
+  AsciiDigit x ∨ (65 ≤ x.toNat ∧ x.toNat ≤ 90) ∨
+  (97 ≤ x.toNat ∧ x.toNat ≤ 122) ∨ x.toNat ∈ [32,39,40,41,43,44,45,46,47,58,61,63]
+
+/-- X.690 8.21.7, 8.21.8 and 8.21.10: Unicode scalar values have no
+surrogate code points. UTF-8 uses the shortest encoding of each scalar. -/
+def UnicodeScalar (n : Nat) : Prop := n ≤ 0x10ffff ∧ ¬ (0xd800 ≤ n ∧ n ≤ 0xdfff)
+
+def Utf8Scalar (n : Nat) : Bytes :=
+  if n < 128 then [n.toUInt8]
+  else if n < 2048 then [(192 + n / 64).toUInt8, (128 + n % 64).toUInt8]
+  else if n < 65536 then [(224 + n / 4096).toUInt8, (128 + n / 64 % 64).toUInt8,
+    (128 + n % 64).toUInt8]
+  else [(240 + n / 262144).toUInt8, (128 + n / 4096 % 64).toUInt8,
+    (128 + n / 64 % 64).toUInt8, (128 + n % 64).toUInt8]
+
+/-- ISO 2022 escape syntax (ECMA-35 Section 13.1): ESC, zero or more
+intermediate characters from columns two, then a final character from
+columns three to seven. X.690 (2002) Table 3 and 8.21.10 prohibit explicit
+escape sequences in IA5String and UTF8String. -/
+def NoEscapeSequences (characters : List Nat) : Prop :=
+  ¬ ∃ initial intermediates final rest,
+    characters = initial ++ [27] ++ intermediates ++ [final] ++ rest ∧
+    (∀ x ∈ intermediates, 32 ≤ x ∧ x ≤ 47) ∧ 48 ≤ final ∧ final ≤ 126
+
+/-- X.690 (2002) 8.21.9: Unicode transfer encodings cannot switch character
+sets. The shift controls and designation forms are ISO 2022 (ECMA-35
+Sections 7.3, 13 and 14). Other ISO 6429 controls remain possible. -/
+def NoCharsetSwitches (characters : List Nat) : Prop :=
+  (∀ x ∈ characters, x ≠ 14 ∧ x ≠ 15 ∧ x ≠ 142 ∧ x ≠ 143) ∧
+  ¬ ∃ initial intermediates final rest,
+    characters = initial ++ [27] ++ intermediates ++ [final] ++ rest ∧
+    (((∃ first tail, intermediates = first :: tail ∧ first ≠ 35 ∧ first ≠ 39 ∧ first ≠ 44) ∧
+      (∀ x ∈ intermediates, 32 ≤ x ∧ x ≤ 47) ∧
+      48 ≤ final ∧ final ≤ 126) ∨
+     (intermediates = [] ∧ (final = 78 ∨ final = 79 ∨ final = 110 ∨ final = 111 ∨
+       final = 124 ∨ final = 125 ∨ final = 126)))
+
+/-- X.690 (2002) 8.21.10: shortest UTF-8 sequences, without escapes. -/
+def Utf8Content (b : Bytes) : Prop :=
+  ∃ chars : List Nat, (∀ n ∈ chars, UnicodeScalar n) ∧
+    NoEscapeSequences chars ∧ b = chars.flatMap Utf8Scalar
+
+/-- Decimal lexical components, ISO 6093 Sections 6 to 8. -/
+def DecimalDigits (b : Bytes) : Prop := b ≠ [] ∧ ∀ x ∈ b, AsciiDigit x
+
+def DecimalNonzero (b : Bytes) : Prop := ∃ x ∈ b, x ≠ 48
+
+def DecimalSign (b : Bytes) : Prop := b = [] ∨ b = [43] ∨ b = [45]
+
+def DecimalExponent (b : Bytes) : Prop :=
+  ∃ sign digits, b = sign ++ digits ∧ DecimalSign sign ∧ DecimalDigits digits ∧
+    (¬ DecimalNonzero digits → sign = [43])
+
+/-- ISO 6093 NR1, NR2 and NR3, with the X.690 8.5.2 requirement that zero
+uses empty contents. Leading spaces, either decimal mark, and either case
+of exponent mark are permitted by BER. -/
+def DecimalReal (form : Nat) (b : Bytes) : Prop :=
+  ∃ spaces sign whole fraction mark tail,
+    (∀ x ∈ spaces, x = 32) ∧ DecimalSign sign ∧
+    (∀ x ∈ whole, AsciiDigit x) ∧ (∀ x ∈ fraction, AsciiDigit x) ∧
+    DecimalNonzero (whole ++ fraction) ∧
+    b = spaces ++ sign ++ whole ++ mark ++ fraction ++ tail ∧
+    ((form = 1 ∧ whole ≠ [] ∧ mark = [] ∧ fraction = [] ∧ tail = []) ∨
+     (form = 2 ∧ (mark = [46] ∨ mark = [44]) ∧ tail = []) ∨
+     (form = 3 ∧ (mark = [46] ∨ mark = [44]) ∧
+       ∃ letter exponent, (letter = 69 ∨ letter = 101) ∧
+         tail = letter :: exponent ∧ DecimalExponent exponent))
+
+/-- X.690 11.3.2: the unique decimal REAL form under DER. -/
+def DecimalRealDer (b : Bytes) : Prop :=
+  ∃ sign first rest exponent,
+    (sign = [] ∨ sign = [45]) ∧ AsciiDigit first ∧ first ≠ 48 ∧
+    (∀ x ∈ rest, AsciiDigit x) ∧
+    (∀ last initial, first :: rest = initial ++ [last] → last ≠ 48) ∧
+    b = sign ++ (first :: rest) ++ [46, 69] ++ exponent ∧
+    (exponent = [43, 48] ∨
+      ∃ esign ef er, (esign = [] ∨ esign = [45]) ∧
+        exponent = esign ++ (ef :: er) ∧ AsciiDigit ef ∧ ef ≠ 48 ∧
+        ∀ x ∈ er, AsciiDigit x)
+
+/-- X.690 8.5.6: binary REAL exponent and unsigned mantissa. Only the
+long exponent form requires minimal signed contents under BER. -/
+def BinaryRealParts (first : UInt8) (tail exponent mantissa : Bytes) : Prop :=
+  first.toNat ≥ 128 ∧ first.toNat / 16 % 4 < 3 ∧ beValue mantissa > 0 ∧
+  ((first.toNat % 4 < 3 ∧ exponent.length = first.toNat % 4 + 1 ∧
+      tail = exponent ++ mantissa) ∨
+   (first.toNat % 4 = 3 ∧ ∃ (size : UInt8),
+      size.toNat ≥ 1 ∧ exponent.length = size.toNat ∧
+      tail = size :: (exponent ++ mantissa) ∧ IntMinimal exponent))
+
+/-- X.690 (2002) 8.5 and 11.3: zero, infinities, binary and decimal REAL.
+The other special-value octets are reserved in this edition. -/
+def RealContent (r : Rules) (b : Bytes) : Prop :=
+  b = [] ∨ b = [64] ∨ b = [65] ∨
+  (∃ first tail exponent mantissa, b = first :: tail ∧
+    BinaryRealParts first tail exponent mantissa ∧
+    (r = .der → first.toNat / 4 % 16 = 0 ∧ IntMinimal exponent ∧
+      (first.toNat % 4 = 3 → exponent.length ≥ 4) ∧
+      ∃ head rest, mantissa = head :: rest ∧ head ≠ 0 ∧ beValue mantissa % 2 = 1)) ∨
+  (∃ first tail, b = first :: tail ∧ DecimalReal first.toNat tail ∧
+    (r = .der → first = 3 ∧ DecimalRealDer tail))
+
+/-- Decimal values for the useful time types, X.680 Sections 42 and 43. -/
+def decimalValue (b : Bytes) : Nat :=
+  b.foldl (fun n x => 10 * n + (x.toNat - 48)) 0
+
+def TimeDigits (size : Nat) (b : Bytes) : Prop :=
+  b.length = size ∧ ∀ x ∈ b, AsciiDigit x
+
+def CalendarDate (year month day : Nat) : Prop :=
+  1 ≤ month ∧ month ≤ 12 ∧ 1 ≤ day ∧
+  day ≤ (if month = 2 then
+    if year % 4 = 0 ∧ (year % 100 ≠ 0 ∨ year % 400 = 0) then 29 else 28
+    else if month ∈ [4, 6, 9, 11] then 30 else 31)
+
+/-- Signed UTC offsets. GeneralizedTime additionally permits integral-hour
+offsets without the minute component. -/
+def TimeOffset (wholeHours : Bool) (b : Bytes) : Prop :=
+  ∃ sign hours minutes, (sign = 43 ∨ sign = 45) ∧ b = sign :: (hours ++ minutes) ∧
+    TimeDigits 2 hours ∧ decimalValue hours ≤ 23 ∧
+    ((TimeDigits 2 minutes ∧ decimalValue minutes ≤ 59) ∨
+      (wholeHours = true ∧ minutes = []))
+
+/-- X.680 43.3 and X.690 11.8. The two-digit year leaves the century open;
+using the year in 2000 to 2099 here tests whether its date is possible in
+some century, without assigning a century to the encoded value. -/
+def UtcTimeContent (r : Rules) (b : Bytes) : Prop :=
+  ∃ year month day hours minutes seconds zone,
+    b = year ++ month ++ day ++ hours ++ minutes ++ seconds ++ zone ∧
+    TimeDigits 2 year ∧ TimeDigits 2 month ∧ TimeDigits 2 day ∧
+    CalendarDate (2000 + decimalValue year) (decimalValue month) (decimalValue day) ∧
+    TimeDigits 2 hours ∧ decimalValue hours ≤ 23 ∧
+    TimeDigits 2 minutes ∧ decimalValue minutes ≤ 59 ∧
+    (seconds = [] ∨ (TimeDigits 2 seconds ∧ decimalValue seconds ≤ 59)) ∧
+    (zone = [90] ∨ TimeOffset false zone) ∧
+    (r = .der → seconds ≠ [] ∧ zone = [90])
+
+/-- X.680 42.3 and X.690 11.7: calendar date, a time with hour, minute or
+second precision, optional decimal fraction, and optional UTC designator
+or offset. DER requires seconds, UTC and a minimal fractional second. -/
+def GeneralizedTimeContent (r : Rules) (b : Bytes) : Prop :=
+  ∃ year month day hours minutes seconds fraction zone,
+    b = year ++ month ++ day ++ hours ++ minutes ++ seconds ++ fraction ++ zone ∧
+    TimeDigits 4 year ∧ TimeDigits 2 month ∧ TimeDigits 2 day ∧
+    CalendarDate (decimalValue year) (decimalValue month) (decimalValue day) ∧
+    TimeDigits 2 hours ∧ decimalValue hours ≤ 23 ∧
+    (minutes = [] ∨ (TimeDigits 2 minutes ∧ decimalValue minutes ≤ 59)) ∧
+    (seconds = [] ∨ (minutes ≠ [] ∧ TimeDigits 2 seconds ∧ decimalValue seconds ≤ 60)) ∧
+    (fraction = [] ∨ ∃ mark digits, (mark = 44 ∨ mark = 46) ∧
+      fraction = mark :: digits ∧ DecimalDigits digits) ∧
+    (zone = [] ∨ zone = [90] ∨ TimeOffset true zone) ∧
+    (r = .der → seconds ≠ [] ∧ zone = [90] ∧
+      (fraction = [] ∨ ∃ digits last initial,
+        fraction = 46 :: digits ∧ digits = initial ++ [last] ∧ last ≠ 48))
+
+/-- X.690 8.21: intrinsic contents rules of the character string types
+whose alphabets do not depend on ISO 2022 character-set registration. -/
+def CharacterContent (tag : Nat) (b : Bytes) : Prop :=
+  match tag with
+  | 12 => Utf8Content b
+  | 18 => ∀ x ∈ b, x = 32 ∨ AsciiDigit x
+  | 19 => ∀ x ∈ b, PrintableOctet x
+  | 22 => (∀ x ∈ b, x.toNat < 128) ∧ NoEscapeSequences (b.map UInt8.toNat)
+  | 25 => ∀ x ∈ b, x ≠ 0
+  | 26 => ∀ x ∈ b, 32 ≤ x.toNat ∧ x.toNat ≤ 126
+  | 28 => ∃ chars : List Nat, (∀ n ∈ chars, UnicodeScalar n) ∧ NoCharsetSwitches chars ∧
+      b = chars.flatMap (fun n => [((n / 16777216) % 256).toUInt8,
+        ((n / 65536) % 256).toUInt8, ((n / 256) % 256).toUInt8, (n % 256).toUInt8])
+  | 30 => ∃ chars : List Nat, (∀ n ∈ chars, UnicodeScalar n ∧ n < 65534) ∧ NoCharsetSwitches chars ∧
+      b = chars.flatMap (fun n => [(n / 256).toUInt8, (n % 256).toUInt8])
+  | _ => True
+
+/-- X.690 8.18 and Table 2: EXTERNAL requires a syntax reference, an
+optional object descriptor, and exactly one encoding alternative. -/
+def ExternalNode (r : Rules) (t : Tlv) : Prop :=
+  ∃ direct indirect descriptor encoding,
+    t = .cons .universal 8 (direct ++ indirect ++ descriptor ++ [encoding]) ∧
+    (direct = [] ∨ ∃ x o, direct = [x] ∧ OidTlv x o) ∧
+    (indirect = [] ∨ ∃ x i, indirect = [x] ∧ UInt x i) ∧
+    (direct ≠ [] ∨ indirect ≠ []) ∧
+    (descriptor = [] ∨ ∃ x b, descriptor = [x] ∧ OctetStr r .universal 7 x b) ∧
+    ((∃ x, encoding = .cons .contextSpecific 0 [x]) ∨
+      (∃ b, OctetStr r .contextSpecific 1 encoding b) ∨
+      (∃ bits, BitStr r .contextSpecific 2 encoding bits))
+
+/-- X.680 33.5 and 40.5: an automatically tagged identification CHOICE
+in EMBEDDED PDV or CHARACTER STRING. X.690 8.17 and 8.22 use that type. -/
+def IdentificationNode (t : Tlv) : Prop :=
+  (∃ (a b : Tlv) (o p : Oid), t = .cons .contextSpecific 0 [a, b] ∧
+    o.valid ∧ a = .prim .contextSpecific 0 o.content ∧
+    p.valid ∧ b = .prim .contextSpecific 1 p.content) ∨
+  (∃ o : Oid, o.valid ∧ t = .prim .contextSpecific 1 o.content) ∨
+  (∃ i, IntTlv .contextSpecific 2 t i) ∨
+  (∃ (a b : Tlv) (i : Int) (o : Oid), t = .cons .contextSpecific 3 [a, b] ∧
+    IntTlv .contextSpecific 0 a i ∧ o.valid ∧ b = .prim .contextSpecific 1 o.content) ∨
+  (∃ o : Oid, o.valid ∧ t = .prim .contextSpecific 4 o.content) ∨
+  t = .prim .contextSpecific 5 []
+
+/-- X.680 33.5 and 40.5 forbid data-value-descriptor in these two types;
+automatic tagging gives the required data value tag two. -/
+def EmbeddedNode (r : Rules) (t : Tlv) : Prop :=
+  ∃ identification value b,
+    t = .cons .universal t.num [.cons .contextSpecific 0 [identification], value] ∧
+    IdentificationNode identification ∧ OctetStr r .contextSpecific 2 value b
+
+/-- X.690 10.3 and 11.6: without the local type declaration universal
+seventeen can be either SET (ordered by distinct tags) or SET OF (ordered
+by complete encodings). These are the two possible DER orders. -/
+def UntypedSetOrder (r : Rules) (children : List Tlv) : Prop :=
+  SetOfOrder r children ∨
+    (r = .der → children.Pairwise (fun a b =>
+      a.cls.bits < b.cls.bits ∨ (a.cls = b.cls ∧ a.num < b.num)))
+
+/-- X.690 clauses 8 and 10 to 11: an open type does not discard the
+intrinsic rules of a universal tag. Profile-specific component constraints
+still require the attribute or algorithm's own ASN.1 declaration. -/
+def UniversalNode (r : Rules) (t : Tlv) : Prop :=
+  if t.cls ≠ .universal then True else
+  match t.num with
+  | 0 | 14 | 15 => False
+  | 1 => ∃ x, t = .prim .universal 1 [x] ∧ (r = .der → x = 0 ∨ x = 255)
+  | 2 | 10 => ∃ b, t = .prim .universal t.num b ∧ IntMinimal b
+  | 3 => ∃ bits, BitStr r .universal 3 t bits
+  | 4 => ∃ b, OctetStr r .universal 4 t b
+  | 5 => NullTlv t
+  | 6 => ∃ o, OidTlv t o
+  | 13 => ∃ b, t = .prim .universal 13 b ∧ RelativeOidContent b
+  | 8 => ExternalNode r t
+  | 11 | 29 => EmbeddedNode r t
+  | 16 => ∃ children, t = .cons .universal 16 children
+  | 17 => ∃ children, t = .cons .universal 17 children ∧ UntypedSetOrder r children
+  | 9 => ∃ b, t = .prim .universal 9 b ∧ RealContent r b
+  | 23 => ∃ b, OctetStr r .universal 23 t b ∧ UtcTimeContent r b
+  | 24 => ∃ b, OctetStr r .universal 24 t b ∧ GeneralizedTimeContent r b
+  | 7 | 12 | 18 | 19 | 20 | 21 | 22 | 25 | 26 | 27 | 28 | 30 =>
+      ∃ b, OctetStr r .universal t.num t b ∧ CharacterContent t.num b
+  -- X.680 (2002) Table 1 reserves all remaining universal tags.
+  | _ => False
+
+mutual
+/-- X.690 8.1.4: the same intrinsic rules apply recursively inside open
+constructed values, including unknown algorithm parameters and attributes. -/
+def Tlv.intrinsic (r : Rules) (t : Tlv) : Prop :=
+  UniversalNode r t ∧ match t with
+    | .prim _ _ _ => True
+    | .cons _ _ children => Tlv.intrinsicList r children
+
+def Tlv.intrinsicList (r : Rules) : List Tlv → Prop
+  | [] => True
+  | t :: ts => t.intrinsic r ∧ Tlv.intrinsicList r ts
+end
+
 /-! ## 3. ASN.1 structures, as parsed from TLV trees
 
 Each `...Tlv` relation says exactly which trees are a value of the type and
@@ -450,7 +724,7 @@ structure Attribute where
 
 def AttributeTlv (r : Rules) (t : Tlv) (a : Attribute) : Prop :=
   ∃ ot, t = .cons .universal 16 [ot, .cons .universal 17 a.values] ∧
-    OidTlv ot a.attrType ∧ SetOfOrder r a.values
+    OidTlv ot a.attrType ∧ SetOfOrder r a.values ∧ Tlv.intrinsicList r a.values
 
 /-- RFC 5958 Section 2: `attributes [0] Attributes OPTIONAL` with
 `Attributes ::= SET OF Attribute`, implicitly tagged. -/
@@ -484,7 +758,7 @@ structure RawOak where
 
 def OakTlv (r : Rules) (t : Tlv) (k : RawOak) : Prop :=
   ∃ vt at_ pt rest, t = .cons .universal 16 (vt :: at_ :: pt :: rest) ∧
-    UInt vt k.version ∧ AlgIdTlv at_ k.privateKeyAlgorithm ∧
+    UInt vt k.version ∧ AlgIdTlv at_ k.privateKeyAlgorithm ∧ at_.intrinsic r ∧
     OctetStr r .universal 4 pt k.privateKey ∧
     ∃ attrPart pubPart, rest = attrPart ++ pubPart ++ k.extensions ∧
       (match k.attributes with
@@ -493,7 +767,7 @@ def OakTlv (r : Rules) (t : Tlv) (k : RawOak) : Prop :=
       (match k.publicKey with
         | none => pubPart = []
         | some bits => ∃ x, pubPart = [x] ∧ BitStr r .contextSpecific 1 x bits) ∧
-      (∀ x ∈ k.extensions, ¬ x.HasTag .contextSpecific 0 ∧ ¬ x.HasTag .contextSpecific 1)
+      (∀ x ∈ k.extensions, ¬ x.HasTag .contextSpecific 0 ∧ ¬ x.HasTag .contextSpecific 1 ∧ x.intrinsic r)
 
 /-- RFC 5958 Section 2: `AsymmetricKeyPackage ::= SEQUENCE SIZE (1..MAX) OF
 OneAsymmetricKey`. The size bound is the rule `.emptyPackage`. -/
@@ -509,7 +783,7 @@ structure EncryptedPrivateKeyInfo where
 
 def EpkiTlv (r : Rules) (t : Tlv) (v : EncryptedPrivateKeyInfo) : Prop :=
   ∃ at_ dt, t = .cons .universal 16 [at_, dt] ∧ AlgIdTlv at_ v.encryptionAlgorithm ∧
-    OctetStr r .universal 4 dt v.encryptedData
+    at_.intrinsic r ∧ OctetStr r .universal 4 dt v.encryptedData
 
 /-- RFC 8017 A.1.2: `OtherPrimeInfo ::= SEQUENCE { prime, exponent,
 coefficient }`, all INTEGER. -/
@@ -868,19 +1142,311 @@ def LayerMay {α : Type} (r : Rules) (shape : Tlv → α → Prop) (rules : α �
 
 /-! ## 6. Key mathematics -/
 
-/-- What these RFCs delegate to SEC 1, RFC 7748 and RFC 8032: whether a
-public key belongs to a private key, and whether an EC point lies on its
-curve. Used only by allowed (MAY) rejections. -/
+/-- RFC 6234 Sections 3 and 6.4: rotation of a 64-bit word. -/
+def rotr64 (x n : Nat) : Nat := (x / 2 ^ n + x * 2 ^ (64 - n)) % 2 ^ 64
+
+/-- RFC 6234 Section 5.2: SHA-512 round constants in order. -/
+def sha512Constants : List Nat := [
+  0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc,
+  0x3956c25bf348b538, 0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118,
+  0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2,
+  0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235, 0xc19bf174cf692694,
+  0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65,
+  0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5,
+  0x983e5152ee66dfab, 0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4,
+  0xc6e00bf33da88fc2, 0xd5a79147930aa725, 0x06ca6351e003826f, 0x142929670a0e6e70,
+  0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed, 0x53380d139d95b3df,
+  0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b,
+  0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30,
+  0xd192e819d6ef5218, 0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8,
+  0x19a4c116b8d2d0c8, 0x1e376c085141ab53, 0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8,
+  0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373, 0x682e6ff3d6b2b8a3,
+  0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec,
+  0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b,
+  0xca273eceea26619c, 0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178,
+  0x06f067aa72176fba, 0x0a637dc5a2c898a6, 0x113f9804bef90dae, 0x1b710b35131c471b,
+  0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc, 0x431d67c49c100d4c,
+  0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817]
+
+/-- RFC 6234 Section 6.3: SHA-512 initial chaining value. -/
+def sha512Initial : List Nat := [0x6a09e667f3bcc908, 0xbb67ae8584caa73b,
+  0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1, 0x510e527fade682d1, 0x9b05688c2b3e6c1f,
+  0x1f83d9abfb41bd6b, 0x5be0cd19137e2179]
+
+/-- RFC 8032 Section 5.1.5: SHA-512 of the 32-octet Ed25519 seed.
+RFC 6234 Sections 4.2 and 6.4 give padding and compression. Only this
+fixed input length is needed; other lengths are not private keys. -/
+def ed25519KeyHash (seed : Bytes) : Bytes :=
+  if seed.length ≠ 32 then [] else
+  let block := seed ++ [0x80] ++ List.replicate 93 0 ++ [1, 0]
+  let initialWords := (List.range 16).map (fun i => beValue ((block.drop (8 * i)).take 8))
+  let words := (List.range 64).foldl (fun ws i =>
+    let t := i + 16
+    let x := ws.getD (t - 2) 0
+    let y := ws.getD (t - 15) 0
+    ws ++ [((rotr64 x 19 ^^^ rotr64 x 61 ^^^ (x / 2 ^ 6)) + ws.getD (t - 7) 0 +
+      (rotr64 y 1 ^^^ rotr64 y 8 ^^^ (y / 2 ^ 7)) + ws.getD (t - 16) 0) % 2 ^ 64]) initialWords
+  let final := (List.range 80).foldl (fun s i =>
+    let a := s.getD 0 0; let b := s.getD 1 0; let c := s.getD 2 0; let d := s.getD 3 0
+    let e := s.getD 4 0; let f := s.getD 5 0; let g := s.getD 6 0; let h := s.getD 7 0
+    let t1 := h + (rotr64 e 14 ^^^ rotr64 e 18 ^^^ rotr64 e 41) +
+      ((e &&& f) ^^^ ((e ^^^ (2 ^ 64 - 1)) &&& g)) + sha512Constants.getD i 0 + words.getD i 0
+    let t2 := (rotr64 a 28 ^^^ rotr64 a 34 ^^^ rotr64 a 39) +
+      ((a &&& b) ^^^ (a &&& c) ^^^ (b &&& c))
+    [(t1 + t2) % 2 ^ 64, a, b, c, (d + t1) % 2 ^ 64, e, f, g]) sha512Initial
+  (List.range 8).flatMap (fun i =>
+    let w := (final.getD i 0 + sha512Initial.getD i 0) % 2 ^ 64
+    (List.range 8).reverse.map (fun j => (w / 2 ^ (8 * j) % 256).toUInt8))
+
+/-- RFC 8032 Appendix B, sha3_transform: Keccak round constants. -/
+def keccakConstants : List Nat := [
+  0x0000000000000001, 0x0000000000008082, 0x800000000000808a, 0x8000000080008000,
+  0x000000000000808b, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
+  0x000000000000008a, 0x0000000000000088, 0x0000000080008009, 0x000000008000000a,
+  0x000000008000808b, 0x800000000000008b, 0x8000000000008089, 0x8000000000008003,
+  0x8000000000008002, 0x8000000000000080, 0x000000000000800a, 0x800000008000000a,
+  0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008]
+
+/-- RFC 8032 Appendix B, sha3_transform: theta, rho, pi, chi and iota.
+Lanes are indexed by x + 5*y, rotations are to the left. -/
+def keccakRound (s : List Nat) (rc : Nat) : List Nat :=
+  let rotations := [0,1,62,28,27,36,44,6,55,20,3,10,43,25,39,41,45,15,21,8,18,2,61,56,14]
+  let c := (List.range 5).map (fun x => (List.range 5).foldl (fun v y => v ^^^ s.getD (x + 5*y) 0) 0)
+  let t := (List.range 25).map (fun i => s.getD i 0 ^^^ c.getD ((i+4)%5) 0 ^^^
+    rotr64 (c.getD ((i+1)%5) 0) 63)
+  let rotated := (List.range 25).map (fun i => rotr64 (t.getD i 0) (64 - rotations.getD i 0))
+  let permuted := (List.range 25).foldl (fun b i =>
+    b.set (i / 5 + 5 * ((2 * (i % 5) + 3 * (i / 5)) % 5)) (rotated.getD i 0)) (List.replicate 25 0)
+  (List.range 25).map (fun i =>
+    let row := 5 * (i / 5)
+    let v := permuted.getD i 0 ^^^
+      ((permuted.getD (row + (i+1)%5) 0 ^^^ (2^64-1)) &&& permuted.getD (row + (i+2)%5) 0)
+    if i = 0 then v ^^^ rc else v)
+
+/-- RFC 8032 Section 5.2.5 and Appendix B, shake256: 114 octets of
+SHAKE256 for a 57-octet Ed448 seed. Both input and output fit one 136-octet
+rate block, with domain byte 31 and the final padding bit. -/
+def ed448KeyHash (seed : Bytes) : Bytes :=
+  if seed.length ≠ 57 then [] else
+  let block := seed ++ [31] ++ List.replicate 77 0 ++ [128]
+  let initial := (List.range 25).map (fun i =>
+    if i < 17 then beValue (((block.drop (8*i)).take 8).reverse) else 0)
+  let final := keccakConstants.foldl keccakRound initial
+  ((final.take 17).flatMap (fun w => (List.range 8).map (fun j => (w / 2^(8*j) % 256).toUInt8))).take 114
+
+/-- The key families whose mathematical meaning is defined below. -/
 inductive KeyKind
   | ec (c : Curve)
   | curve (a : CurveAlg)
 
+/-- Modular exponentiation, by the ordinary binary expansion of the exponent. -/
+def fieldPow (p x n : Nat) : Nat :=
+  if h : n = 0 then 1 % p else
+    let y := fieldPow p x (n / 2)
+    let z := y * y % p
+    if n % 2 = 0 then z else z * x % p
+termination_by n
+decreasing_by omega
+
+/-- Subtraction and inversion in a prime field. The inverse formula is
+Fermat's identity, also specified in RFC 7748 Section 5 and RFC 8032. -/
+def fieldSub (p x y : Nat) : Nat := (x % p + p - y % p) % p
+
+def fieldInv (p x : Nat) : Nat := fieldPow p x (p - 2)
+
+/-- Fixed-width unsigned integers, SEC 1 Section 2.3.7 and RFC 7748 Section 5. -/
+def natBytesBE (size n : Nat) : Bytes :=
+  (List.range size).reverse.map (fun i => (n / 256 ^ i % 256).toUInt8)
+
+def natBytesLE (size n : Nat) : Bytes := (natBytesBE size n).reverse
+
+def littleEndianValue (b : Bytes) : Nat := beValue b.reverse
+
+/-- Prime fields and curve coefficients from SEC 2 Sections 2.4.2, 2.5.1
+and 2.6.1. All three short Weierstrass equations have coefficient a = -3. -/
+def Curve.fieldPrime : Curve → Nat
+  | .p256 => 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+  | .p384 => 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff
+  | .p521 => 2 ^ 521 - 1
+
+def Curve.coefficientB : Curve → Nat
+  | .p256 => 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
+  | .p384 => 0xb3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef
+  | .p521 => 0x0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
+
+/-- SEC 2 base points, represented by their affine coordinates. -/
+def Curve.basePoint : Curve → Nat × Nat
+  | .p256 =>
+      (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
+       0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
+  | .p384 =>
+      (0xaa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7,
+       0x3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f)
+  | .p521 =>
+      (0x00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66,
+       0x011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650)
+
+/-- SEC 1 Section 2.2.1: the finite points on the curve. The three curves
+have cofactor one, so these non-infinity points are in the base-point group. -/
+def EcAffineValid (c : Curve) (q : Nat × Nat) : Prop :=
+  let p := c.fieldPrime
+  q.1 < p ∧ q.2 < p ∧
+    q.2 ^ 2 % p = (q.1 ^ 3 + (p - 3) * q.1 + c.coefficientB) % p
+
+/-- SEC 1 Section 2.2.1 group addition, with none denoting infinity. -/
+def ecAdd (c : Curve) (left right : Option (Nat × Nat)) : Option (Nat × Nat) :=
+  match left, right with
+  | none, q => q
+  | q, none => q
+  | some (x, y), some (u, v) =>
+      let p := c.fieldPrime
+      if x = u ∧ (y + v) % p = 0 then none else
+        let slope :=
+          if x = u then ((3 * x * x + p - 3) * fieldInv p (2 * y)) % p
+          else fieldSub p v y * fieldInv p (fieldSub p u x) % p
+        let rx := fieldSub p (fieldSub p (slope * slope) x) u
+        let ry := fieldSub p (slope * fieldSub p x rx) y
+        some (rx, ry)
+
+/-- Multiplication in the SEC 1 group, using the scalar's binary expansion. -/
+def ecMul (c : Curve) (n : Nat) (q : Option (Nat × Nat)) : Option (Nat × Nat) :=
+  if h : n = 0 then none else
+    let half := ecMul c (n / 2) q
+    let twice := ecAdd c half half
+    if n % 2 = 0 then twice else ecAdd c twice q
+termination_by n
+decreasing_by omega
+
+/-- SEC 1 Section 2.3.3 and RFC 5480 Section 2.2: either permitted encoding
+of an affine point. Coordinates must already be field elements. -/
+def EcPointEncoding (c : Curve) (q : Nat × Nat) (b : Bytes) : Prop :=
+  q.1 < c.fieldPrime ∧ q.2 < c.fieldPrime ∧
+    (b = [4] ++ natBytesBE c.fieldBytes q.1 ++ natBytesBE c.fieldBytes q.2 ∨
+     b = [(2 + q.2 % 2).toUInt8] ++ natBytesBE c.fieldBytes q.1)
+
+def ecPointIsValid (c : Curve) (b : Bytes) : Prop :=
+  ∃ q, EcAffineValid c q ∧ EcPointEncoding c q b
+
+/-- The primes and scalar pruning of RFC 7748 Section 5. RFC 8032 uses
+the same pruning on the first part of the hashed secret. -/
+def prime25519 : Nat := 2 ^ 255 - 19
+
+def prime448 : Nat := 2 ^ 448 - 2 ^ 224 - 1
+
+def prune25519 (b : Bytes) : Nat :=
+  2 ^ 254 + (littleEndianValue b % 2 ^ 254 / 8) * 8
+
+def prune448 (b : Bytes) : Nat :=
+  2 ^ 447 + (littleEndianValue b % 2 ^ 447 / 4) * 4
+
+/-- Projective coordinates and the delayed swap in RFC 7748 Section 5. -/
+structure MontgomeryState where
+  x2 : Nat
+  z2 : Nat
+  x3 : Nat
+  z3 : Nat
+  swap : Bool
+
+def montgomeryStep (p a24 u scalar : Nat) (s : MontgomeryState) (bit : Nat) : MontgomeryState :=
+  let k := scalar.testBit bit
+  let (x2, z2, x3, z3) :=
+    if s.swap != k then (s.x3, s.z3, s.x2, s.z2) else (s.x2, s.z2, s.x3, s.z3)
+  let a := (x2 + z2) % p
+  let aa := a * a % p
+  let b := fieldSub p x2 z2
+  let bb := b * b % p
+  let e := fieldSub p aa bb
+  let c := (x3 + z3) % p
+  let d := fieldSub p x3 z3
+  let da := d * a % p
+  let cb := c * b % p
+  ⟨aa * bb % p, e * (aa + a24 * e) % p,
+    (da + cb) ^ 2 % p, u * (fieldSub p da cb) ^ 2 % p, k⟩
+
+def montgomeryPublic (p a24 u bits scalar : Nat) : Nat :=
+  let s := (List.range bits).reverse.foldl (montgomeryStep p a24 u scalar) ⟨1, 0, u, 1, false⟩
+  let (x, z) := if s.swap then (s.x3, s.z3) else (s.x2, s.z2)
+  x * fieldInv p z % p
+
+/-- RFC 7748 Sections 6.1 and 6.2: public keys use the fixed u coordinates
+nine and five, then the canonical little-endian output of the functions. -/
+def x25519Public (priv : Bytes) : Bytes :=
+  natBytesLE 32 (montgomeryPublic prime25519 121665 9 255 (prune25519 priv))
+
+def x448Public (priv : Bytes) : Bytes :=
+  natBytesLE 56 (montgomeryPublic prime448 39081 5 448 (prune448 priv))
+
+/-- The complete affine Edwards addition law, RFC 8032 Section 3. -/
+def edwardsAdd (p a d : Nat) (left right : Nat × Nat) : Nat × Nat :=
+  let (x, y) := left
+  let (u, v) := right
+  let t := d * x * u * y * v % p
+  ((x * v + u * y) * fieldInv p (1 + t) % p,
+    fieldSub p (y * v) (a * x * u) * fieldInv p (fieldSub p 1 t) % p)
+
+def edwardsMul (p a d n : Nat) (q : Nat × Nat) : Nat × Nat :=
+  if h : n = 0 then (0, 1) else
+    let half := edwardsMul p a d (n / 2) q
+    let twice := edwardsAdd p a d half half
+    if n % 2 = 0 then twice else edwardsAdd p a d twice q
+termination_by n
+decreasing_by omega
+
+/-- RFC 8032 Tables 1 and 2: Edwards curve constants and base points. -/
+def ed25519D : Nat := 37095705934669439343138083508754565189542113879843219016388785533085940283555
+
+def ed25519Base : Nat × Nat :=
+  (15112221349535400772501151409588531511454012693041857206046113283949847762202,
+   46316835694926478169428394003475163141307993866256225615783033603165251855960)
+
+def ed448Base : Nat × Nat :=
+  (224580040295924300187604334099896036246789641632564134246125461686950415467406032909029192869357953282578032075146446173674602635247710,
+   298819210078481492676017930443930673437544040154080242095928241372331506189835876003536878655418784733982303233503462500531545062832660)
+
+/-- RFC 8032 Sections 5.1.2 and 5.2.2: y in little-endian form and the
+parity of x in the most significant bit of the final octet. -/
+def edwardsEncoding (size : Nat) (q : Nat × Nat) : Bytes :=
+  natBytesLE size (q.2 + (q.1 % 2) * 2 ^ (8 * size - 1))
+
+/-- RFC 8032 Sections 5.1.5 and 5.2.5: hash the seed, prune the low half,
+multiply the specified base point, and encode it. -/
+def ed25519Public (priv : Bytes) : Bytes :=
+  edwardsEncoding 32
+    (edwardsMul prime25519 (prime25519 - 1) ed25519D
+      (prune25519 ((ed25519KeyHash priv).take 32)) ed25519Base)
+
+def ed448Public (priv : Bytes) : Bytes :=
+  edwardsEncoding 57
+    (edwardsMul prime448 1 (prime448 - 39081)
+      (prune448 ((ed448KeyHash priv).take 57)) ed448Base)
+
+/-- The public key belonging to the private key, from SEC 1 Section 3.2.1,
+RFC 7748 Section 6, and RFC 8032 Sections 5.1.5 and 5.2.5. -/
+def keyPairMatches : KeyKind → Bytes → Bytes → Prop
+  | .ec c, priv, pub =>
+      priv.length = c.privateKeyLength ∧ 1 ≤ beValue priv ∧ beValue priv < c.order ∧
+      ∃ q, ecMul c (beValue priv) (some c.basePoint) = some q ∧ EcPointEncoding c q pub
+  | .curve .x25519, priv, pub => priv.length = 32 ∧ pub.length = 32 ∧
+      (littleEndianValue pub % 2 ^ 255) % prime25519 = littleEndianValue (x25519Public priv)
+  | .curve .x448, priv, pub => priv.length = 56 ∧ pub.length = 56 ∧
+      littleEndianValue pub % prime448 = littleEndianValue (x448Public priv)
+  | .curve .ed25519, priv, pub => priv.length = 32 ∧ pub = ed25519Public priv
+  | .curve .ed448, priv, pub => priv.length = 57 ∧ pub = ed448Public priv
+
+/-- An alternate presentation of the specified mathematics must prove that
+its predicates have exactly the meanings above. It cannot choose which
+keys or points count as valid. -/
 structure KeyMath where
-  /-- `pairMatches k priv pub`: `pub` is the public key of `priv`. -/
   pairMatches : KeyKind → Bytes → Bytes → Prop
-  /-- `ecPointValid c pub`: the encoded point is a point of curve `c`
-  (SEC 1 3.2.2). -/
   ecPointValid : Curve → Bytes → Prop
+  pairMatches_spec : ∀ k priv pub, pairMatches k priv pub ↔ keyPairMatches k priv pub
+  ecPointValid_spec : ∀ c pub, ecPointValid c pub ↔ ecPointIsValid c pub
+
+def standardKeyMath : KeyMath where
+  pairMatches := keyPairMatches
+  ecPointValid := ecPointIsValid
+  pairMatches_spec := fun _ _ _ => Iff.rfl
+  ecPointValid_spec := fun _ _ => Iff.rfl
 
 /-- λ(n) = LCM(r_1 - 1, ..., r_u - 1) (RFC 8017 Section 3.1). -/
 def carmichael (ps : List Nat) : Nat := ps.foldr (fun p acc => Nat.lcm (p - 1) acc) 1
@@ -988,13 +1554,10 @@ def AlgMust (r : Rules) (a : AlgId) : Error → Prop
       -- Appendix C (comment on rsaEncryption): "the parameters MUST be
       -- present and MUST be NULL".
       | .rsa => ¬ ∃ p, a.parameters = some p ∧ NullTlv p
-      -- RFC 4055 Section 3.1: "the parameters MUST employ the
-      -- RSASSA-PSS-params syntax" and, for a key, "may be either absent or
-      -- present" (RFC 8017 Appendix C's "MUST be present" yields to it for
-      -- keys; see the header). RFC 8017 A.2.3: present parameters "SHALL
-      -- have a value of type RSASSA-PSS-params"; then the rules on each
-      -- field.
+      -- RFC 8017 Appendix C requires present RSASSA-PSS-params.
+      -- RFC 4055 Section 3.1's absence exception is for SubjectPublicKeyInfo.
       | .rsaPss =>
+          a.parameters = none ∨
           (∃ p, a.parameters = some p ∧ ¬ ∃ pp, PssParamsTlv r p pp) ∨
           (∃ p pp, a.parameters = some p ∧ PssParamsTlv r p pp ∧ PssMust pp .algorithmParameters)
       -- RFC 5480 2.1.1 and 2.1.2: ECParameters "MUST always be present";
@@ -1224,8 +1787,8 @@ inductive KeyMaterial
   RSAPublicKey when present. -/
   | rsa (key : RsaPrivateKey) (publicKey : Option RsaPublicKey)
   /-- id-RSASSA-PSS: the RSASSA-PSS parameters (defaults applied) when the
-  privateKeyAlgorithm carries them, `none` when they are absent (RFC 4055
-  Section 3.1); the RSAPrivateKey; and the publicKey field read as an
+  privateKeyAlgorithm carries them, `none` for a syntactic reading with
+  absent parameters (rejected by `AlgMust`); the RSAPrivateKey; and the publicKey field read as an
   RSAPublicKey when present. What `params` allows is `KeyMaterial.Permits`. -/
   | rsaPss (params : Option PssParams) (key : RsaPrivateKey) (publicKey : Option RsaPublicKey)
   /-- An EC algorithm on curve `curve` (from privateKeyAlgorithm), with the
@@ -1345,6 +1908,16 @@ def OneAsymmetricKey.Equiv (a b : OneAsymmetricKey) : Prop :=
   a.raw.extensions = b.raw.extensions ∧
   a.material = b.material
 
+/-- RFC 7748 Sections 5 and 6, through RFC 8410 Section 7: generated
+X25519 and X448 public keys use the canonical output of encodeUCoordinate.
+Receivers also accept equivalent noncanonical u encodings, so this cannot
+be represented as a decoder rejection or a mathematical pair mismatch. -/
+def OakGeneratorRules (k : RawOak) : Prop :=
+  ∀ bits t priv, k.publicKey = some bits → Encodes .ber t k.privateKey →
+    OctetStr .ber .universal 4 t priv →
+    (classify k.privateKeyAlgorithm.algorithm = .curve .x25519 → bitsToBytes bits = x25519Public priv) ∧
+    (classify k.privateKeyAlgorithm.algorithm = .curve .x448 → bitsToBytes bits = x448Public priv)
+
 /-! ## 9. Formats and conformance -/
 
 /-- A format: which octets denote which value, and which error codes a decoder
@@ -1355,6 +1928,9 @@ structure Format (V : Type) where
   must : Rules → Bytes → Error → Prop
   may : Rules → Bytes → Error → Prop
   equiv : V → V → Prop
+  /-- Encoding obligations that do not restrict receivers, such as the
+  canonical public outputs in RFC 7748 Section 5. -/
+  generatorRules : Rules → Bytes → V → Prop := fun _ _ _ => True
 
 /-- Breaks no MUST rule: a decoder may accept it with this value. -/
 def Format.Acceptable {V : Type} (F : Format V) (r : Rules) (b : Bytes) (v : V) : Prop :=
@@ -1393,10 +1969,12 @@ def generatorMayTrigger : Error → Prop
   | _ => False
 
 /-- A generator writing value `v` as `b` under rules `r` conforms: `b`
-denotes `v`, breaks no MUST rule, and fails no check except those listed in
-`generatorMayTrigger`. -/
+denotes `v`, breaks no MUST rule, fails no check except those listed in
+`generatorMayTrigger`, and meets the generator-only encoding rules
+(including RFC 7748 Section 5 canonical output). -/
 def Format.Generated {V : Type} (F : Format V) (r : Rules) (v : V) (b : Bytes) : Prop :=
-  F.denotes r b v ∧ (∀ e, ¬ F.must r b e) ∧ (∀ e, F.may r b e → generatorMayTrigger e)
+  F.denotes r b v ∧ (∀ e, ¬ F.must r b e) ∧ (∀ e, F.may r b e → generatorMayTrigger e) ∧
+    F.generatorRules r b v
 
 /-! ### The formats -/
 
@@ -1407,6 +1985,7 @@ def oneAsymmetricKey (km : KeyMath) : Format OneAsymmetricKey where
   must r b e := LayerMust r (OakTlv r) (OakMust r) b e
   may r b e := LayerMay r (OakTlv r) (OakMay km r) b e
   equiv := OneAsymmetricKey.Equiv
+  generatorRules _ _ v := OakGeneratorRules v.raw
 
 /-- AsymmetricKeyPackage (RFC 5958 Section 2). -/
 def asymmetricKeyPackage (km : KeyMath) : Format (List OneAsymmetricKey) where
@@ -1416,6 +1995,7 @@ def asymmetricKeyPackage (km : KeyMath) : Format (List OneAsymmetricKey) where
     (fun ks e => (e = .emptyPackage ∧ ks = []) ∨ ∃ k ∈ ks, OakMust r k e) b e
   may r b e := LayerMay r (PackageTlv r) (fun ks e => ∃ k ∈ ks, OakMay km r k e) b e
   equiv := List.Forall₂ OneAsymmetricKey.Equiv
+  generatorRules _ _ vs := ∀ v ∈ vs, OakGeneratorRules v.raw
 
 /-- EncryptedPrivateKeyInfo (RFC 5958 Section 3, RFC 5208 Section 6). The
 encryption algorithm set is open (KeyEncryptionAlgorithms, "Extensible");
@@ -1438,6 +2018,16 @@ def EncryptedHolds (km : KeyMath) (dec : Decryption) (v : EncryptedPrivateKeyInf
     (k : OneAsymmetricKey) : Prop :=
   ∃ pt, dec.decrypt v.encryptionAlgorithm v.encryptedData = some pt ∧
     (oneAsymmetricKey km).Acceptable .ber pt k
+
+/-- RFC 5958 Section 3, steps 1 and 2: a generator encrypts a conforming
+PrivateKeyInfo encoding. Syntactic plaintext acceptance alone would allow
+invalid key values that a permissive decoder is allowed to return. The
+decryption operation belongs to the selected encryption algorithm. -/
+def EncryptedGenerated (km : KeyMath) (dec : Decryption)
+    (v : EncryptedPrivateKeyInfo) (k : OneAsymmetricKey) (r : Rules) (b : Bytes) : Prop :=
+  encryptedPrivateKeyInfo.Generated r v b ∧
+  ∃ pt, dec.decrypt v.encryptionAlgorithm v.encryptedData = some pt ∧
+    (oneAsymmetricKey km).Generated .ber k pt
 
 /-- ECPrivateKey on its own (RFC 5915 Sections 3 and 4) with its curve:
 `none` when the key names a curve outside the scope (accepted without
@@ -1483,6 +2073,14 @@ AlgorithmIdentifier, the parameters (which are optional) SHOULD be omitted"
 (B.1: "should generally be omitted"). -/
 def HashParamsRecommended (h : AlgId) : Prop := digestOf h ≠ none → h.parameters = none
 
+/-- RFC 8017 B.1 and RFC 6234: digest output lengths in octets. -/
+def Digest.outputLength : Digest → Nat
+  | .sha1 => 20
+  | .sha224 | .sha512_224 => 28
+  | .sha256 | .sha512_256 => 32
+  | .sha384 => 48
+  | .sha512 => 64
+
 /-- The SHOULD and RECOMMENDED rules for RSASSA-PSS-params written under DER:
 hashAlgorithm and the HashAlgorithm inside the id-mgf1 parameters without
 parameters (RFC 8017 Appendix C and B.1, as `HashParamsRecommended`); and
@@ -1490,13 +2088,15 @@ RFC 8017 A.2.3: "For MGF1 ... it is RECOMMENDED that the underlying hash
 function be the same as the one identified by hashAlgorithm". Under DER a
 component equal to its DEFAULT is not written (X.690 11.5), so the defaults
 `sha1` and `mgf1SHA1` (whose hash carries NULL parameters, A.2.1) never
-appear in the output and are exempt from the parameters rule. -/
+appear in the output and are exempt from the parameters rule. RFC 4055
+Section 3.1 recommends a salt length equal to the hash output length. -/
 def PssRecommended (p : PssParams) : Prop :=
   (p.hashAlgorithm = sha1Default ∨ HashParamsRecommended p.hashAlgorithm) ∧
   (p.maskGenAlgorithm = mgf1Sha1Default ∨
     ∀ h, Mgf1HashOf p.maskGenAlgorithm h → HashParamsRecommended h) ∧
   (p.maskGenAlgorithm.algorithm = oidMgf1 →
-    ∀ h, Mgf1HashOf p.maskGenAlgorithm h → h.algorithm = p.hashAlgorithm.algorithm)
+    ∀ h, Mgf1HashOf p.maskGenAlgorithm h → h.algorithm = p.hashAlgorithm.algorithm) ∧
+  (∀ d, digestOf p.hashAlgorithm = some d → p.saltLength = (d.outputLength : Int))
 
 /-- The SHOULD rules for a generator of OneAsymmetricKey: DER (RFC 5958
 Section 2); version v1 when publicKey is absent (Section 2, "version is set
@@ -1516,10 +2116,20 @@ def OakRecommended (r : Rules) (v : OneAsymmetricKey) : Prop :=
 def EcRecommended (r : Rules) (v : EcKeyValue) : Prop :=
   r = .der ∧ v.key.publicKey ≠ none
 
-/-- RFC 5958 Sections 2 and 3: generators SHOULD use DER. -/
-def PackageRecommended (r : Rules) : Prop := r = .der
+/-- RFC 5958 Section 2 and RFC 5915 Sections 3 and 4: a package's elements
+have the same generator recommendations as individual keys. -/
+def PackageRecommended (r : Rules) (vs : List OneAsymmetricKey) : Prop :=
+  r = .der ∧ ∀ v ∈ vs, OakRecommended r v
 
-def EncryptedRecommended (r : Rules) : Prop := r = .der
+/-- RFC 5958 Section 3, step 1: DER is recommended for the plaintext. -/
+def EncryptedRecommended (plaintextRules : Rules) : Prop := plaintextRules = .der
+
+/-- RFC 5958 Section 3, step 1, and the contained key's recommendations.
+The DER obligation here concerns the octets that were encrypted. -/
+def EncryptedPlaintextRecommended (km : KeyMath) (dec : Decryption)
+    (v : EncryptedPrivateKeyInfo) : Prop :=
+  ∃ pt k, dec.decrypt v.encryptionAlgorithm v.encryptedData = some pt ∧
+    (oneAsymmetricKey km).Generated .der k pt ∧ OakRecommended .der k
 
 /-! ### Receivers -/
 
@@ -1533,11 +2143,11 @@ def OakReceiver (km : KeyMath) (dec : Bytes → Except Error OneAsymmetricKey) :
 def PackageReceiver (km : KeyMath) (dec : Bytes → Except Error (List OneAsymmetricKey)) : Prop :=
   (asymmetricKeyPackage km).Decoder .ber dec
 
-/-- RFC 5958 Section 3 step 1: "receivers MUST support BER [X.690], which also
-includes DER"; the outer EncryptedPrivateKeyInfo is read under the same
-rule. -/
+/-- RFC 5958 Section 3 step 1 imposes BER support on the plaintext, not
+the outer EncryptedPrivateKeyInfo. The outer syntax has no specified
+mandatory receiver encoding profile; both rule sets are represented. -/
 def EpkiReceiver (dec : Bytes → Except Error EncryptedPrivateKeyInfo) : Prop :=
-  encryptedPrivateKeyInfo.Decoder .ber dec
+  ∃ r, encryptedPrivateKeyInfo.Decoder r dec
 
 /-- RFC 5915 Section 4: receivers "SHOULD be prepared to handle Basic Encoding
 Rules (BER) [X.690] and DER". BER handling is a SHOULD, so a stand-alone

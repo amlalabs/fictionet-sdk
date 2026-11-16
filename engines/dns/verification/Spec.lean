@@ -1,1682 +1,1642 @@
 import Std
 
 /-!
-DNS requirements for the Fictionet DNS engines, independently of an
-implementation.
+# DNS endpoint engines
 
-Two engines are specified.
+## INTERFACE
 
-* A stub resolver (RFC 1034 section 5.3.1). A caller asks for the
-  records of one name, of type A, AAAA or PTR, from a list of recursive
-  servers. A PTR lookup maps an address to a host name through the
-  IN-ADDR.ARPA and IP6.ARPA domains (RFC 1035 section 3.5, RFC 3596
-  section 2.5); `reverseName` builds the name. The resolver sends a
-  standard query over UDP, moves through its servers and retransmits
-  until the lookup's deadline, matches the reply, follows CNAME chains in
-  the answer section and hands one terminal result to the caller.
-* An application-driven authority. It receives standard queries over UDP
-  on its own endpoint, shows each question to the application once, and
-  sends the application's answer (addresses or PTR names, an alias with
-  the records of its canonical name, no data, name error, refusal or
-  server failure) as an authoritative reply.
+Inputs are general lookup requests, decoded DNS messages with their exact octet
+count and UDP endpoint
+pair or TCP connection, codec failures with the recovered header, connection
+open/close notifications, incomplete TCP reads, primary-zone replacements, and
+tick inputs advancing a millisecond clock. Outputs are queues of lookup results,
+TCP connect/close requests, queries, and complete response plans.
 
-The wire format is specified as a relation between octets and decoded
-messages (`Decodes`). Decoding follows compression pointers (RFC 1035
-section 4.1.4). Every message an engine sends is any octet string of at
-most 512 octets that decodes to the required message: RFC 1035 section
-4.1.4 leaves the use of compression to the sender. Every message an
-engine reads must decode before any field of it is used.
+The message types below correspond field for field to Dns.Name, Dns.Header,
+Dns.Question, Dns.RData, Dns.RR, Dns.EdnsOption, Dns.Opt,
+Dns.AdditionalRecord, Dns.Message and Dns.Endpoint in
+protocols/dns/verification/spec/Spec.lean.
+The codec supplies messages satisfying that spec's ReceiverDecodes, or a
+DecodeFailure. It checks name bounds, RDATA formats, compression, counts, OPT
+placement and multiplicity. No wire parser is defined here.
 
-Times are milliseconds on the engine's clock. A step at time `now` is
-taken by the driver; the engine reports the next time it must be stepped
-(`resolverWake`, `authorityWake`). The liveness lemmas at the end hold under
-the assumption that the driver steps the engine at or after each reported
-wake time. That assumption is about the clock and the driver, which the
-environment supplies; it is not an assumption about the network.
+UDP supplies reassembled datagrams and the actual source and destination.
+TCP supplies independent connection identities, endpoint pairs, complete framed
+messages and EOF/errors; its DNS framing adapter buffers arbitrary partial
+reads, including a split length prefix. One query output is one complete framed
+write, prefix and body together (RFC 7766 section 8). A partial read neither
+resets the DNS idle timer nor alone permits closing a connection.
 
-Scope: RFC 1035 sections 2.3.2, 2.3.3, 2.3.4, 3.1, 3.2.1, 3.2.4, 3.3.12,
-3.4.1, 3.5, 4.1 (all subsections), 4.2.1 and 7.3, and the server rotation
-and timeout rules of section 7.2; RFC 1034 sections 3.1, 3.6.2, 3.7.1,
-4.3.1, 4.3.2 step 3a and 5.3.1; RFC 2181 sections 4.1, 4.2, 5, 5.1, 5.2,
-5.5, 8, 9, 10.1, 10.2 and 11; RFC 3596 sections 2.1, 2.2 and 2.5 for AAAA
-records and IP6.ARPA; RFC 5452 section 9.1 for reply matching.
+A response output is a complete semantic response plus its transport budget.
+The protocol encoder performs per-message packetization: suppress duplicate RRs,
+equalize TTLs within RRSets, include each RRSet in only one section, omit optional
+additional RRSets whole before truncating required data, set TC exactly when
+required data cannot fit, and permit a partial required RRSet only with TC.
+These are RFC 2181 sections 5 and 9 and the protocol spec's
+ResponseRRSetRules, UdpTruncation and TcpTruncation. OPT is control data,
+never ordinary data. AdditionalAddresses determines the additional address
+records from the held local-data pool before packetization.
+Compression is the encoder's choice; no invented size estimate restricts it.
+TCP has a 65535-octet message budget and is never limited to a UDP budget.
+An unrepresentable complete TCP response must yield a truncated response within
+that framing limit, never silently disappear.
 
-Left out, with the reason:
-* Caching (RFC 1035 section 7.4, RFC 1034 section 5.3.3 step 1), with
-  RFC 2181 section 5.4 (receiving RRsets into a cache) and 5.4.1 (ranking
-  data for a cache). The stub keeps no data; its result carries the TTL
-  the caller may cache for. The authority has no cache: its data is the
-  application's answer.
-* Record types other than A, AAAA, CNAME and PTR (RFC 1035 section 3.3:
-  NS, MX, TXT, SOA, HINFO and the others; RFC 2181 section 10.3 on MX and
-  NS). The stub serves a stock client's name-to-address and
-  address-to-name calls, which ask only for A, AAAA and PTR; it ends any
-  other type with `unsupported`. The authority answers a question of any
-  other type with no data, a name error, a refusal or a server failure,
-  as the application decides, and stock software handles each of those:
-  a mail sender that finds no MX record uses the name's address records
-  (RFC 5321 section 5.1, "the address is treated as if it was associated
-  with an implicit MX RR"), and NS and SOA belong to zones, which are left
-  out below. A question for another type is still answered, never
-  dropped.
-* Aliases of aliases on the authority side. The application answers an
-  alias with one CNAME record and the addresses of its canonical name
-  (RFC 1034 section 4.3.2 step 3a); it can always name the end of a chain
-  directly, and RFC 1034 section 3.6.2 asks for canonical names in data.
-* The full resolver algorithm: building SLIST from NS records, referrals
-  and iteration (RFC 1034 section 5.3.3, RFC 1035 sections 7.1 and 7.2).
-  A stub hands that work to a recursive server (RFC 1034 section 5.3.1);
-  its server list is the caller's "set of default servers" (RFC 1035
-  section 7.2). The stub does not follow a referral from a server that
-  does not recurse: it may remove that server from its list and go on to
-  the next one, as it may after a server error (RFC 1035 sections 7.2 and
-  7.3; `ServerFault`). Response-time statistics per server (section 7.2)
-  are the caller's: it chooses the timeouts in `ResolverConfig` and the
-  order of the server list.
-* TCP (RFC 1035 section 4.2.2). A truncated reply ends the lookup with
-  `truncated`, which tells the caller to ask again over TCP (RFC 2181
-  section 9); the TCP exchange is a separate engine.
-* Zones, master files and zone transfer (RFC 1035 sections 5 and 4.2.2,
-  RFC 1034 section 4.3.5), with zone cuts (RFC 2181 section 6) and SOA
-  records (RFC 2181 section 7). The authority's data is the application's
-  answer to each question; it has no zone, so it has no cut, no
-  delegation and no SOA record to place or time.
-* Inverse and status queries (RFC 1035 sections 6.4 and 4.1.1, OPCODE 1
-  and 2). The authority replies Not Implemented to every OPCODE but 0.
-* Recursion on the authority side. It never recurses and clears RA.
-* Wildcards (RFC 1034 sections 4.3.2 and 4.3.3). The application decides
-  each answer, so a name it answers for any label below a node is its
-  choice, not a matching rule of the authority.
-* Additional section processing (RFC 1034 section 4.3.2 step 6, RFC 2181
-  section 10.3). Only A, AAAA, CNAME and PTR records are answered, and
-  they cause none (RFC 1035 section 3.3.12: "PTR records cause no
-  additional section processing").
-* Checking that a PTR record's value is not an alias (RFC 2181 section
-  10.2: "the value of a PTR record must not be an alias"). Whether a name
-  is an alias is a fact about the world's data, which the application
-  holds; the authority cannot see it and the stub does not look it up.
-  The application must keep its PTR values canonical.
-* EDNS (RFC 6891), DNSSEC (RFC 4033 to 4035, and RFC 2181 sections 5.3
-  and 6.2, which cover the SIG, NXT and KEY records of RFC 2065) and
-  negative-answer SOA records (RFC 2308). They are not part of RFC 1034,
-  1035 or the rest of 2181. An OPT record in a query decodes as an
-  ordinary additional record and is ignored, as a responder without EDNS
-  does.
-* RFC 2181 section 12 (Security Considerations) states no requirement:
-  "This document does not consider security."
-* Choosing IDs and ports (RFC 5452 sections 9.2 and 10). The caller
-  supplies them in each lookup.
+The driver also supplies local bind addresses, legal reply source selection for
+group destinations, entropy and available source ports. Fresh transaction IDs
+and UDP source ports must be unpredictable, chosen independently of incoming
+traffic from the full available ranges (RFC 5452 sections 9.2 and 10); the
+engine checks collisions. This entropy contract is a property of the source,
+not a Boolean attached to an incoming packet. Zone provisioning supplies the
+primary server's name and canonical PTR/NS/MX targets; those are facts about
+administration and external DNS data, not guesses made from a packet.
+
+## Roles and requirements
+
+This is a non-caching stub resolver (RFC 1034 section 5.3.1) and a primary
+authoritative endpoint with application-provisioned zones. Both support UDP,
+TCP first, TCP fallback, EDNS(0), concurrency and TCP pipelining. Requests may
+ask any ordinary QTYPE/QCLASS; A, AAAA and PTR are conveniences, not a restriction.
+The authority is non-recursive and always clears RA; RD is copied.
+Zones, cuts, wildcard synthesis, empty nonterminals, CNAME chains, negative SOAs,
+and local additional processing are explicit below.
+
+MUSTs are fixed results or premises; SHOULDs are required. MAYs are alternate
+transitions or explicit choices. Time advances only by tick; deadlines are
+absolute milliseconds. Queues retain outputs until drained. Local resource
+limits end work with a temporary error rather than misreporting absent data.
+Configuration chooses timeout magnitudes, which the RFCs leave operational;
+the default UDP minimum is 2-5 seconds (RFC 1035 section 4.2.1), and measured
+per-address RTTs select timeouts 50-100 percent above predicted RTT where
+available (section 7.2).
+
+## Boundaries
+
+Recursive iteration, forwarding and recursive caches belong to a recursive
+resolver, not this stub or a non-recursive primary (RFC 1034 sections 4.3.1
+and 5.3.1). Thus cache admission/ranking/expiry (RFC 2181 sections 5.4 and
+5.4.1, RFC 2308 sections 5-7) do not apply: no received RR, OPT, server failure
+or negative answer is retained across lookups. A result exposes TTLs for
+callers that implement a cache; the caller then owns those cache rules.
+
+Secondary refresh/expiry and AXFR/IXFR service are separate zone-maintenance
+operations, not ordinary queries (RFC 1034 section 4.3.5, RFC 1035 section
+4.2). This primary accepts atomic application-managed zone replacements.
+Transfer QTYPEs are explicitly refused; they are never answered with NODATA.
+NOTIFY, UPDATE, IQUERY and STATUS are outside standard QUERY operation and
+receive NOTIMP (RFC 1035 section 4.1.1). DNSSEC validation/signing and TSIG
+authentication are separate protocols; this endpoint does not advertise DO or
+AD, trusts no unauthenticated additional data as an answer, and preserves
+opaque RR data (RFC 3597 section 3). Signed zone deployment requires the
+DNSSEC companion; it is not made safe by claiming AA. EDNS option extensions
+are separate specifications: unknown options and reserved EDNS flags have no
+effect here (RFC 6891 sections 6.1.2 and 6.1.4). This endpoint is not a
+transparent network middlebox (RFC 6891 section 6.2.6).
 -/
-namespace DnsSpec
 
-/-! ## Octets and fixed-size fields -/
+namespace DnsEngine
 
+/-! ## Semantic values from the protocol boundary -/
+
+/-- RFC 1035 section 2.3.2: opaque octets supplied by the protocol. -/
 abbrev Bytes := List UInt8
-
-/-- RFC 1035 section 2.3.2: fields are sent most significant octet first. -/
-def u16At (m : Bytes) (pos : Nat) : Option Nat :=
-  match m[pos]?, m[pos + 1]? with
-  | some a, some b => some (a.toNat * 256 + b.toNat)
-  | _, _ => none
-
-/-- RFC 1035 section 2.3.2: a 32 bit field, most significant octet first. -/
-def u32At (m : Bytes) (pos : Nat) : Option Nat :=
-  match u16At m pos, u16At m (pos + 2) with
-  | some a, some b => some (a * 65536 + b)
-  | _, _ => none
-
-/-- The octets `m[pos]` through `m[pos + len - 1]`. -/
-def slice (m : Bytes) (pos len : Nat) : Bytes := (m.drop pos).take len
-
-/-! ## Domain names -/
-
-/-- RFC 1035 section 3.1: a label is a length octet and that many octets. -/
+/-- Corresponds to Dns.Label, RFC 1035 section 3.1. -/
 abbrev Label := Bytes
-
-/-- RFC 1035 section 3.1: a name is a sequence of labels; the root label
-(length zero) ends it and is not listed. `[]` is the root. -/
+/-- Corresponds to Dns.Name; root is implicit (RFC 1035 section 3.1). -/
 abbrev Name := List Label
 
-/-- RFC 1035 section 3.1: the uncompressed length of a name on the wire,
-counting every length octet and the terminating zero octet. -/
-def Name.wireLength (n : Name) : Nat := (n.map fun l => l.length + 1).sum + 1
-
-/-- RFC 2181 section 11: "The length of any one label is limited to
-between 1 and 63 octets." Any octets may form a label. -/
-def ValidLabel (l : Label) : Prop := 1 ≤ l.length ∧ l.length ≤ 63
-
-/-- RFC 1035 section 2.3.4 and RFC 2181 section 11: "A full domain name
-is limited to 255 octets (including the separators)." -/
-def ValidName (n : Name) : Prop := (∀ l ∈ n, ValidLabel l) ∧ n.wireLength ≤ 255
-
-/-- RFC 1034 section 3.1: comparisons assume ASCII; only A to Z fold. -/
-def foldOctet (b : UInt8) : UInt8 :=
+/-- RFC 1034 section 3.1, RFC 1035 section 2.3.3: fold only ASCII A-Z. -/
+def foldCase (b : UInt8) : UInt8 :=
   if 65 ≤ b.toNat ∧ b.toNat ≤ 90 then b + 32 else b
 
-/-- RFC 1035 section 2.3.3: "all comparisons between character strings
-(e.g., labels, domain names, etc.) are done in a case-insensitive manner." -/
-def sameName (a b : Name) : Bool :=
-  a.map (·.map foldOctet) == b.map (·.map foldOctet)
+/-- RFC 1035 section 2.3.3: canonical comparison form, not stored spelling. -/
+def canon (n : Name) : Name := n.map (fun l => l.map foldCase)
+/-- RFC 1034 section 3.1: compare entire names without ASCII case. -/
+def sameName (a b : Name) : Bool := canon a == canon b
 
-/-- `NameAt m pos n next`: the octets of message `m` at `pos` spell the
-name `n`, and `next` is the first position after the octets of the name
-that sit at `pos` (after its zero octet or after its pointer).
+/-- RFC 1035 sections 2.3.4 and 3.1; RFC 2181 section 11. -/
+def ValidName (n : Name) : Prop :=
+  (∀ l ∈ n, 1 ≤ l.length ∧ l.length ≤ 63) ∧
+  (n.map (fun l => l.length + 1)).sum + 1 ≤ 255
 
-RFC 1035 section 4.1.4: a name is labels ending in a zero octet, a pointer,
-or labels ending in a pointer. A pointer is two octets whose first two bits
-are ones; its other 14 bits are an offset from the start of the message to
-"a prior occurance of the same name", so the offset is before the pointer.
-A first octet whose top bits are 01 or 10 is reserved and spells no name.
-A name with a pointer loop has no finite derivation and spells no name. -/
-inductive NameAt (m : Bytes) : Nat → Name → Nat → Prop
-  | root (pos : Nat) : m[pos]? = some 0 → NameAt m pos [] (pos + 1)
-  | label (pos : Nat) (len : UInt8) (rest : Name) (next : Nat) :
-      m[pos]? = some len → 1 ≤ len.toNat → len.toNat ≤ 63 →
-      pos + 1 + len.toNat ≤ m.length →
-      NameAt m (pos + 1 + len.toNat) rest next →
-      NameAt m pos (slice m (pos + 1) len.toNat :: rest) next
-  | pointer (pos : Nat) (hi lo : UInt8) (n : Name) (after : Nat) :
-      m[pos]? = some hi → 192 ≤ hi.toNat → m[pos + 1]? = some lo →
-      (hi.toNat - 192) * 256 + lo.toNat < pos →
-      NameAt m ((hi.toNat - 192) * 256 + lo.toNat) n after →
-      NameAt m pos n (pos + 2)
-
-/-- RFC 1035 sections 2.3.4 and 4.1.4: a name read from a message must also
-be valid once expanded. -/
-def NameIn (m : Bytes) (pos : Nat) (n : Name) (next : Nat) : Prop :=
-  NameAt m pos n next ∧ ValidName n
-
-/-! ## Addresses, endpoints and datagrams -/
-
-/-- RFC 1035 section 3.4.1 (A: a 32 bit Internet address) and RFC 3596
-section 2.2 (AAAA: a 128 bit IPv6 address). -/
-inductive Address where
-  | v4 (octets : Bytes)
-  | v6 (octets : Bytes)
-  deriving DecidableEq, Repr
-
-def Address.Valid : Address → Prop
-  | .v4 o => o.length = 4
-  | .v6 o => o.length = 16
-
-/-- RFC 1035 section 3.2.2 (A = 1) and RFC 3596 section 2.1 (AAAA = 28). -/
-def Address.rrType : Address → Nat
-  | .v4 _ => 1
-  | .v6 _ => 28
-
-def Address.octets : Address → Bytes
-  | .v4 o => o
-  | .v6 o => o
-
-/-- A label spelled by ASCII characters. -/
-def asciiLabel (s : String) : Label := s.toList.map fun c => UInt8.ofNat c.toNat
-
-/-- RFC 1035 section 3.5: an octet as "a character string for a decimal
-value in the range 0-255 (with leading zeros omitted except in the case
-of a zero octet which is represented by a single zero)". -/
-def decimalLabel (v : Nat) : Label := (Nat.toDigits 10 v).map fun c => UInt8.ofNat c.toNat
-
-/-- RFC 3596 section 2.5: "Each nibble is represented by a hexadecimal
-digit." Lower case; names compare without case (RFC 1035 section 2.3.3). -/
-def nibbleLabel (v : Nat) : Label := [UInt8.ofNat (Nat.digitChar v).toNat]
-
-/-- The name an address-to-name lookup asks for, with QTYPE PTR.
-RFC 1035 section 3.5: "Host addresses are represented by domain names that
-have all four labels specified. Thus data for Internet address 10.2.0.52 is
-located at domain name 52.0.2.10.IN-ADDR.ARPA." RFC 3596 section 2.5: an
-IPv6 address is "a sequence of nibbles separated by dots with the suffix
-".IP6.ARPA"", in reverse order, "the low-order nibble is encoded first". -/
-def reverseName : Address → Name
-  | .v4 o => o.reverse.map (fun b => decimalLabel b.toNat) ++
-      [asciiLabel "in-addr", asciiLabel "arpa"]
-  | .v6 o => (o.reverse.flatMap fun b => [nibbleLabel (b.toNat % 16), nibbleLabel (b.toNat / 16)]) ++
-      [asciiLabel "ip6", asciiLabel "arpa"]
-
-/-- One end of a UDP exchange: an IP address and a port. -/
-structure Endpoint where
-  address : Address
-  port : Nat
-  deriving DecidableEq, Repr
-
-def Endpoint.Valid (e : Endpoint) : Prop := e.address.Valid ∧ e.port < 65536
-
-/-- One UDP datagram as the transport hands it over or takes it. -/
-structure Datagram where
-  source : Endpoint
-  destination : Endpoint
-  payload : Bytes
-  deriving DecidableEq, Repr
-
-/-! ## Messages -/
-
-/-- RFC 1035 section 4.1.1. -/
+/-- Corresponds to Dns.Header, RFC 1035 section 4.1.1. -/
 structure Header where
-  id : Nat
+  id : Fin (2 ^ 16)
+  /-- false: query, true: response. -/
   qr : Bool
-  opcode : Nat
+  opcode : Fin (2 ^ 4)
   aa : Bool
   tc : Bool
   rd : Bool
   ra : Bool
-  z : Nat
-  rcode : Nat
-  deriving DecidableEq, Repr
+  /-- The three reserved bits. -/
+  z : Fin (2 ^ 3)
+  /-- The low four bits of the response code. -/
+  rcode : Fin (2 ^ 4)
+deriving DecidableEq, Repr
 
-/-- RFC 1035 section 4.1.1: field widths. ID 16 bits, OPCODE 4, Z 3,
-RCODE 4. -/
-def Header.Valid (h : Header) : Prop :=
-  h.id < 65536 ∧ h.opcode < 16 ∧ h.z < 8 ∧ h.rcode < 16
 
-def bit (b : Bool) : Nat := if b then 1 else 0
-
-/-- RFC 1035 section 4.1.1: the second 16 bit word of the header,
-`|QR| Opcode |AA|TC|RD|RA| Z |RCODE|` from the most significant bit. -/
-def Header.flags (h : Header) : Nat :=
-  bit h.qr * 32768 + h.opcode * 2048 + bit h.aa * 1024 + bit h.tc * 512 +
-    bit h.rd * 256 + bit h.ra * 128 + h.z * 16 + h.rcode
-
-/-- RFC 1035 section 4.1.2. -/
-structure Question where
-  name : Name
-  qtype : Nat
-  qclass : Nat
-  deriving DecidableEq, Repr
-
-/-- Record types and classes used here: RFC 1035 sections 3.2.2 and
-3.2.4, RFC 3596 section 2.1, RFC 1035 section 3.2.5 (QTYPE * = 255). -/
-def typeA : Nat := 1
-def typeCNAME : Nat := 5
-/-- RFC 1035 section 3.2.2: PTR = 12. -/
-def typePTR : Nat := 12
-def typeAAAA : Nat := 28
-def qtypeAll : Nat := 255
-def classIN : Nat := 1
-
-/-- The decoded RDATA of a record.
-RFC 1035 section 3.4.1 and RFC 3596 section 2.2: A and AAAA in class IN.
-RFC 1035 section 3.3.1: CNAME holds a domain name, in any class.
-RFC 1035 section 3.3.12: PTR holds a domain name ("PTRDNAME A
-<domain-name> which points to some location in the domain name space"),
-in any class.
-Any other RDATA is kept as octets. -/
+/-- Corresponds to Dns.RData, RFC 1035 section 3 and RFC 3596 section 2. -/
 inductive RData where
-  | address (a : Address)
-  | alias (target : Name)
-  | ptr (target : Name)
-  | opaque (octets : Bytes)
-  deriving DecidableEq, Repr
+  /-- 3.4.1, class IN: a 32-bit address. -/
+  | a (address : Fin (2 ^ 32))
+  /-- 3.3.11 -/
+  | ns (nsdname : Name)
+  /-- 3.3.4 (obsolete) -/
+  | md (madname : Name)
+  /-- 3.3.5 (obsolete) -/
+  | mf (madname : Name)
+  /-- 3.3.1 -/
+  | cname (cname : Name)
+  /-- 3.3.13 -/
+  | soa (mname rname : Name) (serial refresh retry expire minimum : Fin (2 ^ 32))
+  /-- 3.3.3 -/
+  | mb (madname : Name)
+  /-- 3.3.6 -/
+  | mg (mgmname : Name)
+  /-- 3.3.8 -/
+  | mr (newname : Name)
+  /-- 3.3.10: anything, up to 65535 octets. -/
+  | null (data : Bytes)
+  /-- 3.4.2, class IN: address, IP protocol, port bit map. -/
+  | wks (address : Fin (2 ^ 32)) (protocol : Fin (2 ^ 8)) (bitmap : Bytes)
+  /-- 3.3.12 -/
+  | ptr (ptrdname : Name)
+  /-- 3.3.2: two character-strings. -/
+  | hinfo (cpu os : Bytes)
+  /-- 3.3.7 -/
+  | minfo (rmailbx emailbx : Name)
+  /-- 3.3.9 -/
+  | mx (preference : Fin (2 ^ 16)) (exchange : Name)
+  /-- 3.3.14: one or more character-strings (each the octets after its
+  length octet). -/
+  | txt (strings : List Bytes)
+  /-- RFC 3596 2.2, class IN: a 128-bit address, high-order octet first. -/
+  | aaaa (address : Fin (2 ^ 128))
+  /-- Any TYPE/CLASS whose format this scope does not define (RFC 1035
+  3.2.1: the format varies by TYPE and CLASS). Kept as raw octets. -/
+  | unknown (data : Bytes)
+deriving DecidableEq, Repr
 
-/-- RFC 1035 section 4.1.3. -/
-structure Record where
-  owner : Name
-  rrType : Nat
-  rrClass : Nat
-  ttl : Nat
-  data : RData
-  deriving DecidableEq, Repr
 
-/-- `RDataAt m pos len t c d`: the `len` octets at `pos` are the RDATA `d`
-of a record of type `t` and class `c`.
+/-- Corresponds to Dns.Question, RFC 1035 section 4.1.2. -/
+structure Question where
+  qname : Name
+  qtype : Fin (2 ^ 16)
+  qclass : Fin (2 ^ 16)
+deriving DecidableEq, Repr
 
-RFC 1035 section 7.3: a reader must "insure that all RRs are correctly
-formatted". An A record in class IN must have exactly 4 octets of RDATA
-(RFC 1035 section 3.4.1) and an AAAA record exactly 16 (RFC 3596 section
-2.2); otherwise the message does not decode. A CNAME's RDATA is one name,
-possibly compressed, filling RDLENGTH exactly (RFC 1035 sections 3.3.1 and
-4.1.4: "the length of the compressed name is used in the length
-calculation"). A PTR's RDATA is likewise one name filling RDLENGTH
-(RFC 1035 section 3.3.12). -/
-inductive RDataAt (m : Bytes) : Nat → Nat → Nat → Nat → RData → Prop
-  | v4 (pos : Nat) : RDataAt m pos 4 typeA classIN (.address (.v4 (slice m pos 4)))
-  | v6 (pos : Nat) : RDataAt m pos 16 typeAAAA classIN (.address (.v6 (slice m pos 16)))
-  | alias (pos len c : Nat) (target : Name) :
-      NameIn m pos target (pos + len) →
-      RDataAt m pos len typeCNAME c (.alias target)
-  | ptr (pos len c : Nat) (target : Name) :
-      NameIn m pos target (pos + len) →
-      RDataAt m pos len typePTR c (.ptr target)
-  | opaque (pos len t c : Nat) :
-      ¬ (t = typeA ∧ c = classIN) → ¬ (t = typeAAAA ∧ c = classIN) → t ≠ typeCNAME →
-      t ≠ typePTR →
-      RDataAt m pos len t c (.opaque (slice m pos len))
+/-- Corresponds to Dns.RR, RFC 1035 section 4.1.3. -/
+structure RR where
+  name : Name
+  type : Fin (2 ^ 16)
+  rclass : Fin (2 ^ 16)
+  /-- The TTL field as sent. Its meaning is `RR.ttl`. -/
+  ttlRaw : Fin (2 ^ 32)
+  rdata : RData
+deriving DecidableEq, Repr
 
-/-- RFC 1035 section 4.1.2: QDCOUNT question entries from `pos`. -/
-inductive QuestionsAt (m : Bytes) : Nat → Nat → List Question → Nat → Prop
-  | nil (pos : Nat) : QuestionsAt m 0 pos [] pos
-  | cons (count pos : Nat) (n : Name) (p t c : Nat) (rest : List Question) (next : Nat) :
-      NameIn m pos n p → u16At m p = some t → u16At m (p + 2) = some c →
-      QuestionsAt m count (p + 4) rest next →
-      QuestionsAt m (count + 1) pos (⟨n, t, c⟩ :: rest) next
 
-/-- RFC 1035 section 4.1.3: `count` resource records from `pos`. -/
-inductive RecordsAt (m : Bytes) : Nat → Nat → List Record → Nat → Prop
-  | nil (pos : Nat) : RecordsAt m 0 pos [] pos
-  | cons (count pos : Nat) (owner : Name) (p t c ttl len : Nat) (d : RData)
-      (rest : List Record) (next : Nat) :
-      NameIn m pos owner p → u16At m p = some t → u16At m (p + 2) = some c →
-      u32At m (p + 4) = some ttl → u16At m (p + 8) = some len →
-      p + 10 + len ≤ m.length → RDataAt m (p + 10) len t c d →
-      RecordsAt m count (p + 10 + len) rest next →
-      RecordsAt m (count + 1) pos (⟨owner, t, c, ttl, d⟩ :: rest) next
+structure EdnsOption where
+  code : Fin (2 ^ 16)
+  data : Bytes
+deriving DecidableEq, Repr
 
-/-- RFC 1035 section 4.1. -/
+/-- RFC 6891 6.1.2-6.1.4: the OPT pseudo-RR. Its NAME is root, its CLASS is
+the requestor's UDP payload size and its TTL holds the extended RCODE,
+VERSION, DO and Z. -/
+structure Opt where
+  udpPayloadSize : Fin (2 ^ 16)
+  extendedRcode : Fin (2 ^ 8)
+  version : Fin (2 ^ 8)
+  dnssecOk : Bool
+  z : Fin (2 ^ 15)
+  options : List EdnsOption
+deriving DecidableEq, Repr
+
+/-- An entry of the additional section: an RR or the OPT pseudo-RR. -/
+inductive AdditionalRecord where
+  | rr (r : RR)
+  | opt (o : Opt)
+deriving DecidableEq, Repr
+
+/-- RFC 1035 4.1: header and four sections. The counts are the section
+lengths. -/
 structure Message where
   header : Header
   question : List Question
-  answer : List Record
-  authority : List Record
-  additional : List Record
-  deriving DecidableEq, Repr
+  answer : List RR
+  authority : List RR
+  additional : List AdditionalRecord
+deriving DecidableEq, Repr
 
-/-- RFC 1035 section 4.1.1: the first twelve octets are a header. -/
-def HeaderAt (m : Bytes) (h : Header) : Prop :=
-  u16At m 0 = some h.id ∧ u16At m 2 = some h.flags ∧ h.Valid
+/-- Corresponds to Dns.Message.opt?, RFC 6891 section 6.1.1. Multiplicity
+errors are rejected before an ordinary query is admitted. -/
+def Message.opt? (m : Message) : Option Opt :=
+  m.additional.findSome? fun
+    | .opt o => some o
+    | .rr _ => none
 
-/-- RFC 1035 section 4.1: the octets `m` are exactly the message `msg`.
-QDCOUNT, ANCOUNT, NSCOUNT and ARCOUNT (section 4.1.1) are the lengths of
-the four sections, and the last section ends at the last octet. -/
-def Decodes (m : Bytes) (msg : Message) : Prop :=
-  HeaderAt m msg.header ∧
-  ∃ p1 p2 p3,
-    u16At m 4 = some msg.question.length ∧ u16At m 6 = some msg.answer.length ∧
-    u16At m 8 = some msg.authority.length ∧ u16At m 10 = some msg.additional.length ∧
-    QuestionsAt m msg.question.length 12 msg.question p1 ∧
-    RecordsAt m msg.answer.length p1 msg.answer p2 ∧
-    RecordsAt m msg.authority.length p2 msg.authority p3 ∧
-    RecordsAt m msg.additional.length p3 msg.additional m.length
+/-- RFC 6891 6.1.3: the full 12-bit RCODE. Without OPT, the 4-bit header
+RCODE. -/
+def Message.rcode (m : Message) : Nat :=
+  match m.opt? with
+  | some o => o.extendedRcode.val * 16 + m.header.rcode.val
+  | none => m.header.rcode.val
 
-/-- RFC 1035 sections 2.3.4 and 4.2.1: "Messages carried by UDP are
-restricted to 512 bytes (not counting the IP or UDP headers)." -/
-def udpLimit : Nat := 512
+/-! ## Names and record sets (RFC 1034 sections 3 and 4; RFC 2181 section 5) -/
 
-/-- A UDP payload carrying `msg`. A sender may choose any such octets,
-compressed or not (RFC 1035 section 4.1.4: "Programs are free to avoid
-using pointers in messages they generate"). -/
-def UdpMessage (m : Bytes) (msg : Message) : Prop :=
-  m.length ≤ udpLimit ∧ Decodes m msg
+/-- A suffix of labels, compared without case. Root is an ancestor of all. -/
+def below (n parent : Name) : Bool :=
+  parent.length ≤ n.length && sameName (n.drop (n.length - parent.length)) parent
 
-/-- RFC 2181 section 8: a TTL is at most 2^31 - 1, sent with the sign bit
-clear. -/
-def maxTtl : Nat := 2 ^ 31 - 1
+/-- Names in RDATA compare without case; unknown formats retain their bytes
+(RFC 3597 section 6). This corresponds to the protocol's RData comparison. -/
+def canonicalData : RData → RData
+  | .ns n => .ns (canon n)
+  | .md n => .md (canon n)
+  | .mf n => .mf (canon n)
+  | .cname n => .cname (canon n)
+  | .soa m r s f t e v => .soa (canon m) (canon r) s f t e v
+  | .mb n => .mb (canon n)
+  | .mg n => .mg (canon n)
+  | .mr n => .mr (canon n)
+  | .ptr n => .ptr (canon n)
+  | .minfo a b => .minfo (canon a) (canon b)
+  | .mx p n => .mx p (canon n)
+  | d => d
 
-/-- RFC 2181 section 8: "Implementations should treat TTL values received
-with the most significant bit set as if the entire value received was
-zero." -/
-def receivedTtl (t : Nat) : Nat := if t ≤ maxTtl then t else 0
-
-/-! ## Stub resolver -/
-
-/-- Retransmission timing, chosen by the caller. RFC 1035 section 4.2.1:
-"Queries sent using UDP may be lost, and hence a retransmission strategy is
-required." The values are left to the implementation, as the RFC leaves
-them: "The optimal UDP retransmission policy will vary with performance of
-the Internet and the needs of the client", and "The retransmission
-interval should be based on prior statistics if possible."
-
-* `minInterval`: no transmission follows the previous one sooner. It is
-  positive, since a zero interval would allow any number of transmissions
-  at one instant ("Too aggressive retransmission can easily slow responses
-  for the community at large"). Its recommended range is `Recommended`.
-* `firstInterval`: the timeout of the first transmission. The second
-  transmission comes no later than this after the first. RFC 1035 section
-  7.2 sizes it from the expected round trip: "an expected round trip time
-  of 5-10 seconds should be the worst case, with lower estimates for the
-  same local network", and "The timeout for each transmission should be
-  50-100% greater than the average predicted value".
-* `maxInterval`: the timeout of every later transmission, so a resolver
-  may back off.
-
-A strategy that never sends again is not a retransmission strategy, so a
-timeout bounds every wait; its value is free above `minInterval`. -/
-structure ResolverConfig where
-  minInterval : Nat
-  firstInterval : Nat
-  maxInterval : Nat
-  minInterval_pos : 0 < minInterval
-  firstInterval_ge : minInterval ≤ firstInterval
-  maxInterval_ge : minInterval ≤ maxInterval
-
-/-- RFC 1035 section 4.2.1, among "the following are recommended":
-"Depending on how well connected the client is to its expected servers,
-the minimum retransmission interval should be 2-5 seconds." A
-recommendation, not a requirement: a client on the same local link as its
-server may use less. -/
-def ResolverConfig.Recommended (c : ResolverConfig) : Prop :=
-  2000 ≤ c.minInterval ∧ c.minInterval ≤ 5000
-
-/-- The longest the resolver may wait after its latest transmission
-before it sends the query again, when it has made `sent` transmissions:
-`firstInterval` after the first, `maxInterval` after any later one. -/
-def ResolverConfig.gap (c : ResolverConfig) (sent : Nat) : Nat :=
-  if sent ≤ 1 then c.firstInterval else c.maxInterval
-
-theorem ResolverConfig.minInterval_le_gap (c : ResolverConfig) (sent : Nat) :
-    c.minInterval ≤ c.gap sent := by
-  have := c.firstInterval_ge
-  have := c.maxInterval_ge
-  unfold ResolverConfig.gap
-  split <;> omega
-
-/-- One lookup as the caller gives it. The caller chooses the ID and the
-client port (RFC 5452 section 9.2 and 10 are its concern), the servers in
-their order of preference (each an address and port; RFC 1035 section
-4.2.1 speaks of "other servers and server addresses", and section 7.2 of
-"a set of default servers"), the RD bit (RFC 1035 section 4.1.1: "this
-bit may be set in a query"; a stub sets it to ask its recursive server to
-recurse, RFC 1034 section 5.3.1), and the deadline after which the lookup
-fails. For an address-to-name lookup the name is `reverseName` of the
-address and the type is PTR. -/
-structure Lookup where
-  id : Nat
-  name : Name
-  qtype : Nat
-  recursion : Bool
-  client : Endpoint
-  servers : List Endpoint
-  deadline : Nat
-  deriving DecidableEq, Repr
-
-/-- Typing of the caller's input: a 16 bit ID, real endpoints and at least
-one server, each listed once. -/
-def Lookup.WellTyped (l : Lookup) : Prop :=
-  l.id < 65536 ∧ l.client.Valid ∧ l.servers ≠ [] ∧ (∀ e ∈ l.servers, e.Valid) ∧
-    l.servers.Nodup
-
-/-- The types this stub looks up: A and AAAA for name-to-address, PTR for
-address-to-name (RFC 1035 sections 3.4.1, 3.3.12 and 3.5, RFC 3596
-section 2). -/
-def Lookup.TypeOk (l : Lookup) : Prop :=
-  l.qtype = typeA ∨ l.qtype = typeAAAA ∨ l.qtype = typePTR
-
-/-- Why a lookup ended without data. -/
-inductive Failure where
-  /-- The name breaks RFC 1035 section 2.3.4 or RFC 2181 section 11. -/
-  | badName
-  /-- The type is not A, AAAA or PTR. -/
-  | unsupported
-  /-- The deadline passed without an accepted reply (RFC 1035 section 7.2:
-  the timeout "may be a temporary error to the client"). -/
-  | timeout
-  /-- The reply had TC set. RFC 2181 section 9: the client "should ignore
-  that response, and query again, using a mechanism, such as a TCP
-  connection, that will permit larger replies". The data is ignored and the
-  caller asks again over TCP. -/
-  | truncated
-  /-- The reply's RCODE was not 0 (RFC 1035 section 4.1.1). Name Error is 3. -/
-  | rcode (code : Nat)
-  /-- RCODE 0 and no record of the type for the name after following
-  aliases. -/
-  | noData
-  /-- RFC 1034 section 3.6.2: "CNAME loops signalled as an error." -/
-  | aliasLoop
-  deriving DecidableEq, Repr
-
-inductive Outcome where
-  /-- Every address of the RRset, in the order of the answer section, and
-  the TTL the caller may keep them for: the lowest received TTL among the
-  records used (RFC 2181 sections 5.2 and 8). -/
-  | found (addresses : List Address) (ttl : Nat)
-  /-- Every name of a PTR RRset, in the order of the answer section, with
-  its TTL as for `found`. RFC 2181 section 10.2: a PTR RRset may hold more
-  than one record ("No such restriction should be inferred"). -/
-  | names (targets : List Name) (ttl : Nat)
-  | failed (why : Failure)
-  deriving DecidableEq, Repr
-
-structure Resolution where
-  lookup : Lookup
-  outcome : Outcome
-  deriving DecidableEq, Repr
-
-/-- The resolver for one lookup at a time; a caller with several lookups
-runs several resolvers. `lastSent` is the time of the latest transmission
-of the query, or `none` when a transmission is due at once: before the
-first, and after a server was removed with an immediate transmission to
-the next one (RFC 1035 section 7.2). `sentTo` lists the server of every
-transmission, the latest first. `removed` lists the servers taken out of
-the lookup's server list after a server error or other bizarre response
-(RFC 1035 sections 7.2 and 7.3: "remove it from SLIST"); no transmission
-goes to them again. Every rule that removes a server leaves at least one
-server not removed. Idle, waiting and complete are this engine's own
-states, not states named by the RFC. -/
-inductive ResolverState where
-  | idle
-  | waiting (lookup : Lookup) (lastSent : Option Nat) (sentTo : List Endpoint)
-      (removed : List Endpoint)
-  | complete (resolution : Resolution)
-  deriving DecidableEq, Repr
-
-/-- RFC 1035 sections 4.1.1 and 4.1.2, RFC 1034 section 3.7.1: a standard
-query. QR 0, OPCODE 0 (QUERY), AA, TC and RA clear, RD as the caller chose,
-Z 0 ("Must be zero in all queries and responses"), RCODE 0, one question
-(QNAME, QTYPE, QCLASS IN) and no records. -/
-def queryMessage (l : Lookup) : Message where
-  header := { id := l.id, qr := false, opcode := 0, aa := false, tc := false,
-              rd := l.recursion, ra := false, z := 0, rcode := 0 }
-  question := [⟨l.name, l.qtype, classIN⟩]
-  answer := []
-  authority := []
-  additional := []
-
-/-- A transmission of the lookup's query from the client to the server
-`e`. Every transmission of one lookup carries the same message, so a reply
-to any of them matches (RFC 1035 section 7.3: "it should be able to use a
-response from any of the transmissions"). -/
-def QueryDatagram (l : Lookup) (e : Endpoint) (d : Datagram) : Prop :=
-  d.source = l.client ∧ d.destination = e ∧ UdpMessage d.payload (queryMessage l)
-
-/-- The servers of the lookup still in its server list: those not
-removed. -/
-def Lookup.live (l : Lookup) (removed : List Endpoint) : List Endpoint :=
-  l.servers.filter fun e => e ∉ removed
-
-/-- One transmission, to `x`, added to the round `acc`. Transmissions to
-removed servers do not count. When every server still in the list has
-been sent to, the round is over and the next one starts empty. -/
-def roundStep (live : List Endpoint) (acc : List Endpoint) (x : Endpoint) : List Endpoint :=
-  if x ∈ live then
-    if live.all (· ∈ acc ++ [x]) then [] else acc ++ [x]
-  else acc
-
-/-- The servers sent to in the current round, oldest first. A round sends
-to each server still in the list once. -/
-def Lookup.round (l : Lookup) (sentTo removed : List Endpoint) : List Endpoint :=
-  sentTo.reverse.foldl (roundStep (l.live removed)) []
-
-/-- The servers the next transmission may go to: those not yet sent to in
-this round. RFC 1035 section 4.2.1: "The client should try other servers
-and server addresses before repeating a query to a specific address of a
-server." Section 7.2: "Each time an address is chosen ... the state should
-be altered to prevent its selection again until all other addresses have
-been tried." Which of them comes next is the resolver's choice. A caller
-that wants a query repeated to one server lists only that server. A
-removed server is never chosen (RFC 1035 section 7.2: "remove it from
-SLIST"). -/
-def Lookup.NextServer (l : Lookup) (sentTo removed : List Endpoint) (e : Endpoint) : Prop :=
-  e ∈ l.servers ∧ e ∉ removed ∧ e ∉ l.round sentTo removed
-
-/-- A new lookup, accepted only by an idle resolver and only when well
-typed. A lookup with an invalid name, a type other than A, AAAA or PTR, or
-a deadline already passed completes at once and sends nothing. -/
-inductive ResolverCommand (now : Nat) (l : Lookup) : ResolverState → ResolverState → Prop
-  | start : l.WellTyped → ValidName l.name → l.TypeOk → now < l.deadline →
-      ResolverCommand now l .idle (.waiting l none [] [])
-  | badName : ¬ ValidName l.name →
-      ResolverCommand now l .idle (.complete ⟨l, .failed .badName⟩)
-  | unsupported : ValidName l.name → ¬ l.TypeOk →
-      ResolverCommand now l .idle (.complete ⟨l, .failed .unsupported⟩)
-  | late : ValidName l.name → l.TypeOk → l.deadline ≤ now →
-      ResolverCommand now l .idle (.complete ⟨l, .failed .timeout⟩)
-
-/-- A step of the clock: expiry, first transmission and retransmission.
-At or after the deadline the lookup times out and sends nothing. Before it,
-a query that is due at once (`lastSent` is `none`: the first transmission,
-or the immediate transmission after a server was removed) must be sent; a
-sent query may be sent again once `minInterval` has passed and must be
-sent again once `cfg.gap` has (`firstInterval` after the first
-transmission, `maxInterval` after a later one). Each transmission goes to
-a server allowed by `Lookup.NextServer`. -/
-inductive ResolverTick (cfg : ResolverConfig) (now : Nat) :
-    ResolverState → Option Datagram → ResolverState → Prop
-  | idle : ResolverTick cfg now .idle none .idle
-  | complete (r : Resolution) : ResolverTick cfg now (.complete r) none (.complete r)
-  | expire (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) : l.deadline ≤ now →
-      ResolverTick cfg now (.waiting l s sent removed) none (.complete ⟨l, .failed .timeout⟩)
-  | send (l : Lookup) (sent removed : List Endpoint) (e : Endpoint) (d : Datagram) :
-      now < l.deadline → l.NextServer sent removed e → QueryDatagram l e d →
-      ResolverTick cfg now (.waiting l none sent removed) (some d)
-        (.waiting l (some now) (e :: sent) removed)
-  | resend (l : Lookup) (t : Nat) (sent removed : List Endpoint) (e : Endpoint) (d : Datagram) :
-      now < l.deadline → t + cfg.minInterval ≤ now → l.NextServer sent removed e →
-      QueryDatagram l e d →
-      ResolverTick cfg now (.waiting l (some t) sent removed) (some d)
-        (.waiting l (some now) (e :: sent) removed)
-  | hold (l : Lookup) (t : Nat) (sent removed : List Endpoint) : now < l.deadline →
-      now < t + cfg.gap sent.length →
-      ResolverTick cfg now (.waiting l (some t) sent removed) none
-        (.waiting l (some t) sent removed)
-
-/-- The next time the resolver must be stepped. -/
-def resolverWake (cfg : ResolverConfig) : ResolverState → Option Nat
-  | .waiting _ none _ _ => some 0
-  | .waiting l (some t) sent _ => some (min l.deadline (t + cfg.gap sent.length))
-  | _ => none
-
-/-- RFC 2181 section 4.1 (servers "must cause the reply to be sent with
-the source address ... set to the address that was in the destination
-address field" of the query) and RFC 5452 section 9.1 (destination address
-and port against the query's source address and port). The source address
-is that of a server the query was sent to. RFC 2181 section 4.2 only says
-replies "should always be sent from the port to which they were directed",
-so the source port is not part of this check; see
-`ResolverReceive.otherPort`. -/
-def FromServer (l : Lookup) (sentTo : List Endpoint) (d : Datagram) : Prop :=
-  d.destination = l.client ∧ ∃ e ∈ sentTo, d.source.address = e.address
-
-/-- RFC 1035 section 7.3: discard "datagrams which are queries when
-responses are expected"; match "using the ID field in the domain header,
-and then ... verify that the question section corresponds to the
-information currently desired". RFC 1035 section 4.1.1: OPCODE is "copied
-into the response". RFC 1034 section 3.7.1 example: "The question section
-of the response matches the question section of the query." Names compare
-without case (RFC 1035 section 2.3.3). AA and Z are not read: a stub
-trusts its configured server (RFC 2181 section 5.2: "Clients that are
-configured to send all queries to one, or more, particular servers should
-treat those servers as authoritative"). RA is read only to tell a server
-that did not recurse (`ServerFault`). -/
-def Answers (l : Lookup) (msg : Message) : Prop :=
-  msg.header.qr = true ∧ msg.header.opcode = 0 ∧ msg.header.id = l.id ∧
-  ∃ q, msg.question = [q] ∧ sameName q.name l.name = true ∧ q.qtype = l.qtype ∧
-    q.qclass = classIN
-
-/-- A datagram the waiting lookup accepts as its reply. -/
-def Accepts (l : Lookup) (sentTo : List Endpoint) (d : Datagram) (msg : Message) : Prop :=
-  FromServer l sentTo d ∧ UdpMessage d.payload msg ∧ Answers l msg
-
-/-- Address or PTR records at `n` of type `qtype`, class IN, in answer
-order. -/
-def answerRecords (rs : List Record) (qtype : Nat) (n : Name) : List Record :=
-  rs.filter fun r =>
-    sameName r.owner n && r.rrClass == classIN && r.rrType == qtype &&
-      match r.data with
-      | .address _ => true
-      | .ptr _ => true
-      | _ => false
-
-def Record.address? (r : Record) : Option Address :=
-  match r.data with
-  | .address a => some a
-  | _ => none
-
-def Record.ptr? (r : Record) : Option Name :=
-  match r.data with
-  | .ptr n => some n
-  | _ => none
-
-/-- The alias target if `r` is a CNAME record of class IN owned by `n`. -/
-def aliasOf (r : Record) (n : Name) : Option Name :=
-  if sameName r.owner n && r.rrClass == classIN then
-    match r.data with
-    | .alias t => some t
+/-- SIG/RRSIG RRSet keys include type covered for signature material. The
+authority-section exception is applied by the protocol encoder (RFC 2181
+section 5.3.1; RFC 4034 section 3). No validation is inferred. -/
+def covered (r : RR) : Option Nat :=
+  if r.type.val = 24 || r.type.val = 46 then
+    match r.rdata with
+    | .unknown (a :: b :: _) => some (a.toNat * 256 + b.toNat)
     | _ => none
   else none
 
-/-- RFC 2181 sections 5.2 and 8: the lowest received TTL of the records. -/
-def lowestTtl : List Record → Nat
-  | [] => 0
-  | [r] => receivedTtl r.ttl
-  | r :: rs => min (receivedTtl r.ttl) (lowestTtl rs)
+/-- RFC 2181 sections 5 and 5.3.1: owner, type, class and covered type. -/
+def sameSet (a b : RR) : Bool :=
+  sameName a.name b.name && a.type == b.type && a.rclass == b.rclass && covered a == covered b
 
-def Outcome.capTtl (cap : Nat) : Outcome → Outcome
-  | .found as ttl => .found as (min ttl cap)
-  | .names ns ttl => .names ns (min ttl cap)
-  | o => o
+/-- RFC 2181 section 5: duplicate suppression disregards TTL differences. -/
+def sameRecord (a b : RR) : Bool :=
+  sameSet a b && canonicalData a.rdata == canonicalData b.rdata
 
-/-- The outcome for the matching records `rs` of a lookup of type
-`qtype`: the PTR names for PTR, the addresses otherwise. -/
-def foundOutcome (qtype : Nat) (rs : List Record) : Outcome :=
-  if qtype = typePTR then .names (rs.filterMap Record.ptr?) (lowestTtl rs)
-  else .found (rs.filterMap Record.address?) (lowestTtl rs)
+/-- RFC 2181 sections 5 and 5.5: first copy kept, case preserved. -/
+def distinct (rs : List RR) : List RR :=
+  rs.foldl (fun out r => if out.any (sameRecord r) then out else out ++ [r]) []
 
-/-- `Chase rs qtype n seen o`: looking up `n` in the answer section `rs`,
-having passed through the aliases `seen`, gives `o`.
+/-- RFC 2181 sections 5.2 and 8: configured upstreams count as authoritative
+for mixed TTL correction. The high bit means zero. Cap is an allowed choice. -/
+def receivedTtl (r : RR) : Nat := if r.ttlRaw.val < 2^31 then r.ttlRaw.val else 0
 
-RFC 1034 section 3.6.2: "CNAME chains should be followed and CNAME loops
-signalled as an error." A recursive server answers a query for an alias
-with the CNAME record and then the records of the canonical name in the
-answer section (RFC 1034 section 4.3.2 step 3a, section 3.6.2 example).
-RFC 2181 section 10.1: an alias has one CNAME record; if a server sends
-several, any of them may be followed. RFC 2181 section 5.1: a query
-"will always return all records in the associated RRSet", so the result is
-the whole RRset. Its TTL is lowered by every CNAME record used, since the
-addresses are only reachable through them; RFC 2181 section 8 lets a
-receiver lower any TTL. RFC 2181 section 10.2: a PTR lookup may pass
-through aliases the same way ("The label that is being looked up for a PTR
-value might have a CNAME record"). -/
-inductive Chase (rs : List Record) (qtype : Nat) : Name → List Name → Outcome → Prop
-  | found (n : Name) (seen : List Name) :
-      answerRecords rs qtype n ≠ [] →
-      Chase rs qtype n seen (foundOutcome qtype (answerRecords rs qtype n))
-  | follow (n : Name) (seen : List Name) (r : Record) (t : Name) (o : Outcome) :
-      answerRecords rs qtype n = [] → r ∈ rs → aliasOf r n = some t →
-      (∀ s ∈ n :: seen, sameName s t = false) →
-      Chase rs qtype t (n :: seen) o →
-      Chase rs qtype n seen (o.capTtl (receivedTtl r.ttl))
-  | loop (n : Name) (seen : List Name) (r : Record) (t : Name) :
-      answerRecords rs qtype n = [] → r ∈ rs → aliasOf r n = some t →
-      (∃ s ∈ n :: seen, sameName s t = true) →
-      Chase rs qtype n seen (.failed .aliasLoop)
-  | none (n : Name) (seen : List Name) :
-      answerRecords rs qtype n = [] → (∀ r ∈ rs, aliasOf r n = Option.none) →
-      Chase rs qtype n seen (.failed .noData)
+/-- RFC 2181 sections 5.2 and 8: normalize each configured-upstream RRSet
+to its minimum effective received TTL and optional local TTL cap. -/
+def normalize (cap : Nat) (rs : List RR) : List RR :=
+  (distinct rs).map fun r =>
+    let t := rs.foldl (fun v x => if sameSet r x then min v (receivedTtl x) else v) cap
+    { r with ttlRaw := ⟨t % 2^31, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩ }
 
-/-- The result of an accepted reply, when the resolver ends the lookup with
-it. TC set: RFC 2181 section 9, the data is ignored. RCODE other than 0:
-the server's error (RFC 1035 section 4.1.1). RCODE 0: the answer section,
-with aliases followed. A reply that is a `ServerFault` may instead have
-its server removed (`ResolverReceive.removeServer`). -/
-inductive ReplyOutcome (l : Lookup) (msg : Message) : Outcome → Prop
-  | truncated : msg.header.tc = true → ReplyOutcome l msg (.failed .truncated)
-  | rcode : msg.header.tc = false → msg.header.rcode ≠ 0 →
-      ReplyOutcome l msg (.failed (.rcode msg.header.rcode))
-  | answer (o : Outcome) : msg.header.tc = false → msg.header.rcode = 0 →
-      Chase msg.answer l.qtype l.name [] o → ReplyOutcome l msg o
+/-- RFC 1035 section 3: a type match includes the wildcard and the historical
+mail QTYPE groups. AXFR is a separate operation, never an ordinary RR type. -/
+def typeMatches (qtype type : Nat) : Bool :=
+  qtype == 255 || qtype == type ||
+  (qtype == 253 && (type == 7 || type == 8 || type == 9)) ||
+  (qtype == 254 && (type == 3 || type == 4))
 
-/-- A reply that does not answer the question, from a server the resolver
-may drop. RFC 1035 section 7.2: "If a resolver gets a server error or other
-bizarre response from a name server, it should remove it from SLIST, and
-may wish to schedule an immediate transmission to the next candidate
-server address."
+/-- RFC 1034 section 4.3.2: look up a node within one class. -/
+def atName (rs : List RR) (n : Name) (cls : Fin (2^16)) : List RR :=
+  rs.filter fun r => sameName r.name n && r.rclass == cls
 
-* A server error: TC clear and an RCODE other than 0 and other than Name
-  Error (3): Format error, Server failure, Not Implemented, Refused, or a
-  value RFC 1035 reserves (section 4.1.1). Name Error is an answer about
-  the name ("the domain name referenced in the query does not exist"), not
-  a fault of the server.
-* A server that did not recurse and did not answer: TC clear, RCODE 0, RA
-  clear ("denotes whether recursive query support is available"), and no
-  record of the type for the name after following aliases. RFC 1034
-  section 4.3.1: "the non-recursive response will be ... A referral to
-  name servers which have zones which are closer ancestors to the name
-  than the server sending the reply"; such a reply is not an answer that
-  the name has no data. RFC 1035 section 7.3: "A name server will
-  occasionally not have a current copy of a zone which it should have
-  according to some NS RRs. The resolver should simply remove the name
-  server from the current SLIST, and continue." -/
-def ServerFault (l : Lookup) (msg : Message) : Prop :=
-  msg.header.tc = false ∧
-    ((msg.header.rcode ≠ 0 ∧ msg.header.rcode ≠ 3) ∨
-      (msg.header.rcode = 0 ∧ msg.header.ra = false ∧
-        Chase msg.answer l.qtype l.name [] (.failed .noData)))
+/-- RFC 1034 section 4.3.2 step 3a: retain all matching types at the node. -/
+def selected (rs : List RR) (n : Name) (qt : Nat) (cls : Fin (2^16)) : List RR :=
+  (atName rs n cls).filter fun r => typeMatches qt r.type.val
 
-/-- A datagram arriving at the resolver.
+/-- RFC 2181 section 10.1: the target of the node's sole CNAME. -/
+def cnameTarget (rs : List RR) : Option Name :=
+  rs.findSome? fun r => match r.rdata with
+    | .cname n => if r.type.val = 5 then some n else none
+    | _ => none
 
-A reply cannot answer a query not yet sent, so only a lookup with a
-transmission accepts (`FromServer` needs a server in `sentTo`), and only
-from the address of a server it has sent to. A reply to an earlier
-transmission is accepted after the resolver has moved on to another server
-(RFC 1035 section 7.3). Anything that is not an accepted reply leaves the
-lookup waiting: other destinations, other source addresses, octets that do
-not decode or exceed 512 octets (RFC 1035 section 4.2.1), queries (RFC
-1035 section 7.3), other OPCODEs, IDs or questions (RFC 5452 section 9.1:
-"A mismatch and the response MUST be considered invalid"). At or after the
-deadline every arrival ends the lookup with `timeout`.
+/-- Administrative data for one primary zone (RFC 1034 section 4.2.1).
+Records below cuts may contain glue; they do not confer authority. -/
+structure Zone where
+  origin : Name
+  rclass : Fin (2^16)
+  primary : Name
+  records : List RR
+  deriving DecidableEq, Repr
 
-An accepted reply ends the lookup (`accept`). An accepted reply that is a
-`ServerFault` may instead remove the server it came from and leave the
-lookup waiting (`removeServer`), when a server not removed remains: RFC
-1035 section 7.2, "it should remove it from SLIST, and may wish to
-schedule an immediate transmission to the next candidate server address".
-The resolver chooses whether the next transmission is due at once
-(`lastSent` becomes `none`) or keeps its schedule. With no other server
-left, the lookup ends with the reply's outcome.
+/-- RFC 2181 section 6: non-apex NS records mark delegations. -/
+def Zone.cuts (z : Zone) : List Name :=
+  (z.records.filter fun r => r.type.val == 2 && !sameName r.name z.origin).map (·.name)
 
-A reply from a server's address but a source port other than any port the
-query went to may be accepted or ignored (`otherPort`): RFC 2181 section
-4.2 asks servers to reply from the query's destination port only with
-"should", and RFC 5452 section 9.1 does not list the source port among the
-checks. -/
-inductive ResolverReceive (now : Nat) (d : Datagram) : ResolverState → ResolverState → Prop
-  | idle : ResolverReceive now d .idle .idle
-  | complete (r : Resolution) : ResolverReceive now d (.complete r) (.complete r)
-  | late (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) : l.deadline ≤ now →
-      ResolverReceive now d (.waiting l s sent removed) (.complete ⟨l, .failed .timeout⟩)
-  | accept (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) (msg : Message)
-      (o : Outcome) :
-      now < l.deadline → Accepts l sent d msg → ReplyOutcome l msg o →
-      ResolverReceive now d (.waiting l s sent removed) (.complete ⟨l, o⟩)
-  | removeServer (l : Lookup) (s s' : Option Nat) (sent removed : List Endpoint)
-      (msg : Message) (e : Endpoint) :
-      now < l.deadline → Accepts l sent d msg → ServerFault l msg →
-      e ∈ sent → e.address = d.source.address →
-      (∃ e' ∈ l.servers, e' ∉ e :: removed) → (s' = none ∨ s' = s) →
-      ResolverReceive now d (.waiting l s sent removed) (.waiting l s' sent (e :: removed))
-  | ignore (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) : now < l.deadline →
-      (¬ ∃ msg, Accepts l sent d msg) →
-      ResolverReceive now d (.waiting l s sent removed) (.waiting l s sent removed)
-  | otherPort (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) :
-      now < l.deadline → d.source ∉ sent →
-      ResolverReceive now d (.waiting l s sent removed) (.waiting l s sent removed)
+/-- First cut encountered from the zone apex; nested stray data cannot
+create a second delegation inside the first (RFC 2181 section 6.1). -/
+def Zone.cutFor (z : Zone) (n : Name) : Option Name :=
+  (z.cuts.filter (below n)).foldl (fun best c =>
+    match best with
+    | none => some c
+    | some b => if c.length < b.length then some c else best) none
 
-/-- The caller takes the result; only a complete resolver has one. -/
-inductive ResolverPublish : ResolverState → Resolution → ResolverState → Prop
-  | result (r : Resolution) : ResolverPublish (.complete r) r .idle
+/-- RFC 2181 section 6.1: authority ends before the delegated node. -/
+def Zone.authoritative (z : Zone) (n : Name) : Bool :=
+  below n z.origin && (z.cutFor n).isNone
 
-/-! ## Authority -/
+/-- Empty nonterminals exist too. Glue cannot establish names in the parent
+zone's authoritative tree (RFC 1034 sections 4.2 and 4.3.3). -/
+def Zone.exists (z : Zone) (n : Name) : Bool :=
+  sameName n z.origin ||
+    z.records.any (fun r => below r.name n &&
+      (z.authoritative r.name || z.cuts.any (sameName r.name)))
 
-/-- The authority's own endpoint and how long it keeps a question for the
-application. How many questions it keeps at once is the length of its slot
-list: every rule keeps that length (`receive_length`, `expire_length`,
-`answer_length`, `announce_length`), so the slot list the engine starts
-with is its whole storage. RFC 1035 sets no such limit; a query that finds
-no free slot is handled as `AuthorityReceive.full` or `fullServFail`
-says. -/
-structure AuthorityConfig where
-  endpoint : Endpoint
-  hold : Nat
+/-- RFC 1034 section 4.3.3: ancestors, most specific first. -/
+def ancestors (n : Name) : List Name := (List.range (n.length + 1)).map n.drop
 
-/-- A question kept for the application, with what the reply needs: the
-ID, OPCODE and RD to copy (RFC 1035 section 4.1.1), the question as
-received, case included (RFC 1034 section 3.1: "When you receive a domain
-name or label, you should preserve its case"), the client's address and
-port (RFC 2181 section 4.2: "the server must take note of the source
-port"), and the address and port the query was sent to (RFC 2181 sections
-4.1 and 4.2). -/
-structure Asked where
-  id : Nat
-  opcode : Nat
-  rd : Bool
+/-- Only the wildcard at the closest existing ancestor applies. An exact
+name (even empty) suppresses synthesis (RFC 1034 section 4.3.3). -/
+def Zone.source (z : Zone) (n : Name) : Option Name :=
+  if z.exists n then some n else
+    match (ancestors n).find? z.exists with
+    | none => none
+    | some p =>
+      let w := [42] :: p
+      if z.exists w then some w else none
+
+/-- RFC 2181 sections 7.1-7.3 and 10: one apex SOA naming the primary,
+an apex NS set, canonical NS/MX/PTR values, one CNAME with no other ordinary
+data, one TTL per set, no duplicates, and no invented name syntax limits.
+The codec checks RDATA/type agreement and all embedded names on provisioning,
+using the protocol's sender rules. External target canonicity and NS/MX
+addressability are provisioning obligations (they need external DNS facts).
+At least two deployed authoritative servers are required by RFC 1034 section
+4.1; counting NS names is not a proof that two servers are deployed. -/
+def Zone.Valid (z : Zone) : Prop :=
+  ValidName z.origin ∧ ValidName z.primary ∧ z.rclass.val ≠ 255 ∧
+  (∃ r ∈ z.records, sameName r.name z.origin = true ∧ r.type.val = 2) ∧
+  (∃ s, z.records.filter (fun r => r.type.val == 6) = [s] ∧
+    sameName s.name z.origin = true ∧
+    ∃ mn rn serial refresh retry expire minimum,
+      s.rdata = .soa mn rn serial refresh retry expire minimum ∧ sameName mn z.primary = true) ∧
+  (∀ r ∈ z.records, ValidName r.name ∧ below r.name z.origin = true ∧
+    r.rclass = z.rclass ∧ r.ttlRaw.val ≤ 2^31-1 ∧
+    r.type.val ≠ 41 ∧ ¬ (251 ≤ r.type.val ∧ r.type.val ≤ 255)) ∧
+  (∀ a ∈ z.records, ∀ b ∈ z.records, sameSet a b = true → a.ttlRaw = b.ttlRaw) ∧
+  z.records.Pairwise (fun a b => sameRecord a b = false) ∧
+  (∀ r ∈ z.records, r.type.val = 5 →
+    ∀ s ∈ atName z.records r.name z.rclass,
+      s = r ∨ s.type.val = 24 ∨ s.type.val = 25 ∨ s.type.val = 30 ∨
+        s.type.val = 46 ∨ s.type.val = 47) ∧
+  (∀ r ∈ z.records, ∀ n, (r.rdata = .ptr n ∨ r.rdata = .ns n ∨
+      (∃ p, r.rdata = .mx p n)) →
+    cnameTarget (atName z.records n z.rclass) = none)
+
+/-- Conflicting primary zones cannot be installed. Glue differences between
+different zones are allowed; authoritative ownership is selected per class
+(RFC 2181 sections 5.4.1 and 6). -/
+def ZonesValid (zs : List Zone) : Prop :=
+  (∀ z ∈ zs, z.Valid) ∧
+  zs.Pairwise (fun a b => ¬ (sameName a.origin b.origin = true ∧ a.rclass = b.rclass)) ∧
+  (∀ a ∈ zs, ∀ b ∈ zs, ∀ r ∈ a.records, ∀ n,
+    (r.rdata = .ptr n ∨ r.rdata = .ns n ∨ (∃ p, r.rdata = .mx p n)) →
+    cnameTarget (atName b.records n r.rclass) = none)
+
+/-- RFC 1034 section 4.3.2 step 2: nearest enclosing loaded zone. -/
+def bestZone (zs : List Zone) (n : Name) (cls : Fin (2^16)) : Option Zone :=
+  (zs.filter fun z => z.rclass == cls && below n z.origin).foldl (fun acc z =>
+    match acc with
+    | none => some z
+    | some old => if old.origin.length < z.origin.length then some z else acc) none
+
+/-- RFC 2308 section 3 supersedes the old SOA MINIMUM response floor.
+Negative SOA TTL is min(SOA TTL, SOA.MINIMUM), in authority, never additional. -/
+def negativeSoa (z : Zone) : List RR :=
+  (z.records.filter fun r => r.type.val == 6).map fun r =>
+    match r.rdata with
+    | .soa _ _ _ _ _ _ minimum =>
+      { r with ttlRaw := ⟨min r.ttlRaw.val minimum.val, Nat.lt_of_le_of_lt (Nat.min_le_left _ _) r.ttlRaw.isLt⟩ }
+    | _ => r
+
+/-- RFC 1034 section 4.3.2: required answer and authority sections before
+optional additional processing and per-message truncation. -/
+structure AnswerPlan where
+  aa : Bool
+  rcode : Nat
+  answer : List RR := []
+  authority : List RR := []
+  deriving DecidableEq, Repr
+
+/-- RFC 1034 sections 3.6.2 and 4.3.2, RFC 2181 section 6, RFC 2308
+sections 2 and 3. Fuel bounds work and yields SERVFAIL, never a false NODATA.
+AA concerns the original query/first answer, not every CNAME target.
+Wildcards synthesize owners and can contain CNAMEs. Missing targets inside
+a served zone yield NXDOMAIN with that zone's SOA; external targets yield
+the CNAME chain without claiming their absence. -/
+def answerIn (zs : List Zone) (qt : Nat) (cls : Fin (2^16)) :
+    Nat → Name → List Name → Option Bool → AnswerPlan
+  | 0, _, _, _ => ⟨false, 2, [], []⟩
+  | fuel+1, n, seen, first =>
+    match bestZone zs n cls with
+    | none => ⟨first.getD false, if first.isSome then 0 else 5, [], []⟩
+    | some z =>
+      match z.cutFor n with
+      | some cut =>
+        ⟨first.getD false, 0, [], selected z.records cut 2 cls⟩
+      | none =>
+        let aa := first.getD true
+        match z.source n with
+        | none => ⟨aa, 3, [], negativeSoa z⟩
+        | some src =>
+          let node := (atName z.records src cls).map fun r => { r with name := n }
+          match cnameTarget node with
+          | some target =>
+            if qt = 5 || qt = 255 then
+              ⟨aa, 0, node.filter (fun r => typeMatches qt r.type.val), []⟩
+            else if (n :: seen).any (sameName target) then ⟨false, 2, [], []⟩
+            else
+              let rest := answerIn zs qt cls fuel target (n :: seen) (some aa)
+              { rest with answer := (node.filter fun r => r.type.val == 5) ++ rest.answer }
+          | none =>
+            let data := node.filter fun r => typeMatches qt r.type.val
+            ⟨aa, 0, data, if data.isEmpty then negativeSoa z else []⟩
+
+/-- RFC 1035 section 7.1: QCLASS ANY cannot obtain an authoritative answer.
+All matching classes are considered; they are not mislabeled class IN. -/
+def authorityPlan (zs : List Zone) (fuel : Nat) (q : Question) : AnswerPlan :=
+  if q.qclass.val = 255 then
+    let classes := (zs.map (·.rclass)).eraseDups
+    let plans := classes.map fun cls => answerIn zs q.qtype.val cls fuel q.qname [] none
+    ⟨false, if classes.isEmpty then 5 else 0,
+      distinct (plans.flatMap (·.answer)),
+      distinct ((plans.filter fun p => p.rcode == 0).flatMap fun p =>
+        p.authority.filter (fun r => r.type.val != 6))⟩
+  else answerIn zs q.qtype.val q.qclass fuel q.qname [] none
+
+/-- Available authoritative addresses take precedence over glue. No remote
+lookups and no following aliases are done for additional data (RFC 2181
+section 10.3). Each selected set is included whole in the response plan. -/
+def localAddresses (zs : List Zone) (n : Name) (cls : Fin (2^16)) : List RR :=
+  [1, 28].flatMap fun type =>
+    let auth := match bestZone zs n cls with
+      | some z => if z.authoritative n then selected z.records n type cls else []
+      | none => []
+    if !auth.isEmpty then distinct auth else
+      let glue := zs.map fun z =>
+        let necessary := z.records.any fun ns =>
+          ns.type.val == 2 && (z.cutFor ns.name).isSome &&
+            match ns.rdata with | .ns target => sameName target n | _ => false
+        if necessary then selected z.records n type cls else []
+      (glue.find? fun set => !set.isEmpty).getD []
+
+/-- Local data supplied to protocol AdditionalAddresses (RFC 1035 section 3,
+RFC 3596 section 3). Its NS, MX, SRV, MD, MF and MB processing adds the
+relevant A/AAAA sets and suppresses repeated sets; PTR/A/AAAA trigger none.
+This is a pool for the encoder, not an instruction to send every address.
+SRV target decoding remains in the protocol's srvTarget, not in this engine. -/
+def availableAddresses (zs : List Zone) : List RR :=
+  distinct (zs.flatMap fun z => z.records.flatMap fun r => localAddresses zs r.name r.rclass)
+
+/-! ## Transport and persistent state (RFC 1035 section 4.2; RFC 7766) -/
+
+/-- IP values for reverse lookup conveniences, independent of the transport
+used to carry the query (RFC 3596 sections 1 and 2.5). -/
+inductive Address where
+  | v4 (value : Fin (2^32))
+  | v6 (value : Fin (2^128))
+  deriving DecidableEq, Repr
+
+/-- RFC 1035 section 3.5 and RFC 3596 section 2.5: reverse low-order
+octets/nibbles first, decimal without leading zeroes for IPv4, one hex
+digit per IPv6 nibble. Root terminator is implicit in Name. -/
+def reverseName : Address → Name
+  | .v4 value =>
+    ((List.range 4).map fun i =>
+      (Nat.toDigits 10 (value.val / 256^i % 256)).map fun c => UInt8.ofNat c.toNat) ++
+      [[105,110,45,97,100,100,114], [97,114,112,97]]
+  | .v6 value =>
+    ((List.range 32).map fun i =>
+      [UInt8.ofNat (Nat.digitChar (value.val / 16^i % 16)).toNat]) ++
+      [[105,112,54], [97,114,112,97]]
+
+/-- RFC 1034 section 5.2.1 and RFC 3596 section 2.5: PTR, class IN. -/
+def reverseQuestion (a : Address) : Question := ⟨reverseName a, 12, 1⟩
+
+/-- Corresponds to Dns.Endpoint: IP address octets and transport port,
+not DNS RDATA (RFC 2181 section 4). The IP layer supplies four or sixteen
+address octets; the DNS engine does not parse IP packets. -/
+structure Endpoint where
+  addr : Bytes
+  port : Fin (2^16)
+  deriving DecidableEq, Repr
+
+/-- RFC 1035 section 4.2 and RFC 3596 section 1: actual IP endpoint values. -/
+def Endpoint.Valid (e : Endpoint) : Prop :=
+  (e.addr.length = 4 ∨ e.addr.length = 16) ∧ 0 < e.port.val
+
+/-- RFC 2181 section 4: exact endpoints for UDP, connection identity for TCP.
+Connection names are never recycled while an old notification is possible. -/
+inductive Route where
+  | udp (localEndpoint remote : Endpoint)
+  | tcp (connection : Nat)
+  deriving DecidableEq, Repr
+
+/-- RFC 7766 section 6: persistent connection identity and idle state. -/
+structure Connection where
+  key : Nat
+  localEndpoint : Endpoint
+  remote : Endpoint
+  /-- true means this endpoint initiated it for resolver traffic. -/
+  client : Bool
+  /-- Clock of last complete DNS message, not last TCP segment. -/
+  activity : Nat
+  /-- No timeout was negotiated unless a companion extension supplies it. -/
+  negotiatedIdle : Option Nat := none
+  deriving DecidableEq, Repr
+
+/-- RFC 6891 section 6.2.2: EDNS is optional, but fallback must not remove
+an extension the application requires. Options unknown to this endpoint are
+ignored, not accepted as a guarantee of an extension's operation. -/
+inductive EdnsMode where
+  | off
+  | optional
+  | required
+  deriving DecidableEq, Repr
+
+/-- RFC 1034 section 5.2.1: a general caller request and its service budget. -/
+structure Lookup where
+  handle : Nat
   question : Question
-  client : Endpoint
-  server : Endpoint
+  servers : List Endpoint
+  deadline : Nat
+  /-- TCP first is allowed by RFC 7766 section 5. -/
+  tcpFirst : Bool := false
+  edns : EdnsMode := .optional
+  deriving DecidableEq, Repr
+
+/-- RFC 1034 section 5.2.1: temporary errors, name errors and absent data
+are distinct. TC at maximum TCP capacity is a size failure (RFC 2181 9). -/
+inductive Failure where
+  | badRequest | timeout | exhausted | noServers | aliasLoop | truncated
+  | ednsUnavailable | noData | nameError
+  deriving DecidableEq, Repr
+
+/-- RFC 1034 section 5.2.1: name error and no data remain distinct for the
+general API. No claim of authenticated/canonical DNSSEC data is made. -/
+inductive Result where
+  | data (records : List RR) (aliases : List RR)
+  | failed (why : Failure)
+  deriving DecidableEq, Repr
+
+/-- Each outstanding transmission is retained until this stage completes,
+so delayed responses to earlier transmissions remain usable (RFC 1035 7.3).
+The UDP size offer belongs to this transmission, never to a server cache. -/
+structure Attempt where
+  route : Route
+  id : Fin (2^16)
+  question : Question
+  opt : Option Opt
+  sent : Nat
+  deriving DecidableEq, Repr
+
+/-- RFC 1035 section 7.1: all memory for one outstanding caller request. -/
+structure Pending where
+  request : Lookup
+  current : Question
+  aliases : List RR := []
+  aliasesAt : Nat := 0
+  seen : List Name := []
+  attempts : List Attempt := []
+  removed : List Endpoint := []
+  round : List Endpoint := []
+  sentTo : List (Endpoint × Bool) := []
+  next : Nat
+  remaining : Nat
+  tcp : Bool
+  edns : Bool
+  udpSize : Fin (2^16)
+  /-- RFC 6891 section 6.2.5: set only after sending the intermediate
+  fallback size; selecting an offer alone does not count as trying it. -/
+  middleSizeTried : Bool := false
+  /-- TCP fallback goes to the server that supplied TC, before rotation. -/
+  preferred : Option Endpoint := none
+  deriving DecidableEq, Repr
+
+/-- Complete pending queries can be processed concurrently in any order
+(RFC 7766 sections 6.2.1.1 and 7). A zone snapshot gives each query a
+consistent view even if the application replaces a zone meanwhile. -/
+structure Asked where
+  handle : Nat
+  route : Route
+  query : Message
+  zones : List Zone
   deadline : Nat
   deriving DecidableEq, Repr
 
-/-- One storage slot. `handle` names the question to the application. -/
-inductive Slot where
-  | empty
-  | pending (handle : Nat) (asked : Asked) (announced : Bool)
+/-- RFC 1035 section 4.2.1, section 7.2 and RFC 7766 section 6.2.3:
+timer values are policy; positive work and retry limits prevent unbounded
+work. A server may choose zero idle time under attack. Client idle is closed
+at once unless an extension established an idle timeout. -/
+structure Config where
+  udpMinimum : Nat := 2000
+  udpMinimumRange : 2000 ≤ udpMinimum ∧ udpMinimum ≤ 5000 := by decide
+  retryLimit : Nat := 4
+  retryLimitPositive : 0 < retryLimit := by decide
+  workLimit : Nat := 128
+  workPositive : 0 < workLimit := by decide
+  serverHold : Nat := 5000
+  serverHoldPositive : 0 < serverHold := by decide
+  maxPending : Nat := 1024
+  maxPendingPositive : 0 < maxPending := by decide
+  serverIdle : Nat := 5000
+  tcpWait : Nat := 10000
+  tcpWaitPositive : 0 < tcpWait := by decide
+  udpReceive : Fin (2^16) := 4096
+  udpReceiveAtLeast : 512 ≤ udpReceive.val := by decide
+  /-- A safe transport send bound from IP/UDP, independent of receive size.
+  Default fits the largest IPv4 datagram without IP options. -/
+  udpSendLimit : Nat := 65507
+  udpSendRange : 512 ≤ udpSendLimit ∧ udpSendLimit ≤ 65535 := by decide
+  ttlCap : Nat := 2^31-1
+  noHistory : Nat := 5000
+  noHistoryRange : 5000 ≤ noHistory ∧ noHistory ≤ 10000 := by decide
+  listeners : List Endpoint
+  sources : List Endpoint
+  /-- IP's legal local unicast source addresses (RFC 2181 section 4.1). -/
+  unicastAddresses : List Bytes
+
+/-- RFC 1035 section 7.2: timeout 50-100% above predicted RTT, no less than
+the recommended minimum. Integer milliseconds round the lower bound up. -/
+def RetryDelay (cfg : Config) (history : List (Endpoint × Endpoint × Nat))
+    (localEndpoint remote : Endpoint) (delay : Nat) : Prop :=
+  let prediction := (history.findSome? fun (l, r, value) =>
+    if l = localEndpoint ∧ r = remote then some value else none).getD cfg.noHistory
+  max cfg.udpMinimum ((3 * prediction + 1) / 2) ≤ delay ∧
+    delay ≤ max cfg.udpMinimum (2 * prediction)
+
+/-- RFC 7766 sections 5 and 8: these are calls to the DNS protocol/transport
+adapter. respond applies AdditionalAddresses to held, then protocol RRSet
+and truncation rules within budget. Query writes are one complete frame. -/
+inductive Output where
+  | query (route : Route) (message : Message)
+  | respond (route : Route) (message : Message) (budget : Nat) (held : List RR)
+  | connect (localEndpoint remote : Endpoint)
+  | close (connection : Nat)
+  | result (handle : Nat) (result : Result)
   deriving DecidableEq, Repr
 
-def Slot.handle? : Slot → Option Nat
-  | .empty => none
-  | .pending h _ _ => some h
-
-def Slot.isEmpty : Slot → Bool
-  | .empty => true
+/-- RFC 7766 section 6.2.4: identify writes cancelled by connection loss. -/
+def Output.uses (key : Nat) : Output → Bool
+  | .query (.tcp c) _ | .respond (.tcp c) _ _ _ => c == key
   | _ => false
 
-/-- The header of every reply. QR 1 ("response (1)"); ID, OPCODE and RD
-copied from the query; RA clear, since this server offers no recursion
-("denotes whether recursive query support is available"); Z zero ("Must be
-zero in all queries and responses"). RFC 1035 section 4.1.1. -/
-def replyHeader (id opcode : Nat) (rd aa tc : Bool) (rcode : Nat) : Header :=
-  { id := id, qr := true, opcode := opcode, aa := aa, tc := tc, rd := rd, ra := false,
-    z := 0, rcode := rcode }
-
-/-- RFC 1035 section 4.1.1 RCODE values used by the authority. -/
-def rcodeNoError : Nat := 0
-def rcodeFormErr : Nat := 1
-def rcodeServFail : Nat := 2
-def rcodeNameError : Nat := 3
-def rcodeNotImp : Nat := 4
-def rcodeRefused : Nat := 5
-
-/-- RFC 2181 sections 4.1 and 4.2: a reply goes from the address and port
-the query was sent to, to the address and port it came from. -/
-def ReplyRoute (query reply : Datagram) : Prop :=
-  reply.source = query.destination ∧ reply.destination = query.source
-
-/-- An error reply with no answer, to a query whose header could be read.
-If the query decoded, the question section echoes the query's: RFC 5452
-section 9.1 has resolvers match the query name, class and type ("A
-mismatch and the response MUST be considered invalid"), and RFC 1035
-section 7.3 has them "verify that the question section corresponds", so a
-reply without the question would be discarded and the error never learned.
-If the query did not decode there is no question to echo and the section
-is empty. AA is clear: the server is not answering as an authority for the
-name. -/
-def ErrorReply (query : Datagram) (h : Header) (rcode : Nat) (reply : Datagram) : Prop :=
-  ReplyRoute query reply ∧
-  ∃ qs, ((∃ m, Decodes query.payload m ∧ qs = m.question) ∨
-      ((¬ ∃ m, Decodes query.payload m) ∧ qs = [])) ∧
-    UdpMessage reply.payload ⟨replyHeader h.id h.opcode h.rd false false rcode, qs, [], [], []⟩
-
-/-- A standard query the authority can keep: it decodes, is a query with
-OPCODE 0, and has one question of class IN (RFC 1035 sections 4.1.1 and
-4.1.2). The answer, authority and additional sections of a query are
-ignored. -/
-def KeepsQuery (m : Message) (q : Question) : Prop :=
-  m.header.qr = false ∧ m.header.opcode = 0 ∧ m.question = [q] ∧ q.qclass = classIN
-
-/-- A datagram arriving at the authority, and the reply it sends at once,
-if any.
-
-* Not addressed to the authority's endpoint, over 512 octets (RFC 1035
-  section 4.2.1), or too short for a header: ignored.
-* QR set: a response is not a question; ignored.
-* OPCODE not 0: Not Implemented ("The name server does not support the
-  requested kind of query", RFC 1035 section 4.1.1).
-* OPCODE 0 that does not decode, or whose QDCOUNT is not 1: Format error
-  ("unable to interpret the query"), or ignored. RFC 1035 does not require
-  a reply.
-* One question of a class other than IN: Refused ("for policy reasons");
-  this authority serves only class IN.
-* One question of class IN: kept in any empty slot under a handle no live
-  slot uses. With no empty slot: ignored, or Server failure ("unable to
-  process this query due to a problem with the name server"). The client
-  retransmits (RFC 1035 section 4.2.1).
-* TC set in a query: TC means "this message was truncated"; such a query
-  may be processed as above or ignored. -/
-inductive AuthorityReceive (cfg : AuthorityConfig) (now : Nat) (d : Datagram) :
-    List Slot → Option Datagram → List Slot → Prop
-  | elsewhere (s : List Slot) : d.destination ≠ cfg.endpoint →
-      AuthorityReceive cfg now d s none s
-  | oversize (s : List Slot) : udpLimit < d.payload.length →
-      AuthorityReceive cfg now d s none s
-  | noHeader (s : List Slot) : (¬ ∃ h, HeaderAt d.payload h) →
-      AuthorityReceive cfg now d s none s
-  | response (s : List Slot) (h : Header) : HeaderAt d.payload h → h.qr = true →
-      AuthorityReceive cfg now d s none s
-  | notImplemented (s : List Slot) (h : Header) (r : Datagram) :
-      d.destination = cfg.endpoint → d.payload.length ≤ udpLimit →
-      HeaderAt d.payload h → h.qr = false → h.opcode ≠ 0 →
-      ErrorReply d h rcodeNotImp r →
-      AuthorityReceive cfg now d s (some r) s
-  | formatError (s : List Slot) (h : Header) (r : Datagram) :
-      d.destination = cfg.endpoint → d.payload.length ≤ udpLimit →
-      HeaderAt d.payload h → h.qr = false → h.opcode = 0 →
-      (¬ ∃ m, Decodes d.payload m ∧ m.question.length = 1) →
-      ErrorReply d h rcodeFormErr r →
-      AuthorityReceive cfg now d s (some r) s
-  | formatIgnored (s : List Slot) (h : Header) :
-      HeaderAt d.payload h → h.qr = false → h.opcode = 0 →
-      (¬ ∃ m, Decodes d.payload m ∧ m.question.length = 1) →
-      AuthorityReceive cfg now d s none s
-  | refused (s : List Slot) (m : Message) (q : Question) (r : Datagram) :
-      d.destination = cfg.endpoint → d.payload.length ≤ udpLimit →
-      Decodes d.payload m → m.header.qr = false → m.header.opcode = 0 →
-      m.question = [q] → q.qclass ≠ classIN →
-      ErrorReply d m.header rcodeRefused r →
-      AuthorityReceive cfg now d s (some r) s
-  | keep (s : List Slot) (m : Message) (q : Question) (i handle : Nat) :
-      d.destination = cfg.endpoint → d.payload.length ≤ udpLimit →
-      Decodes d.payload m → KeepsQuery m q →
-      s[i]? = some .empty → (∀ x ∈ s, x.handle? ≠ some handle) →
-      AuthorityReceive cfg now d s none
-        (s.set i (.pending handle
-          ⟨m.header.id, m.header.opcode, m.header.rd, q, d.source, d.destination,
-            now + cfg.hold⟩ false))
-  | full (s : List Slot) (m : Message) (q : Question) :
-      Decodes d.payload m → KeepsQuery m q → (∀ x ∈ s, x.isEmpty = false) →
-      AuthorityReceive cfg now d s none s
-  | fullServFail (s : List Slot) (m : Message) (q : Question) (r : Datagram) :
-      d.destination = cfg.endpoint → d.payload.length ≤ udpLimit →
-      Decodes d.payload m → KeepsQuery m q → (∀ x ∈ s, x.isEmpty = false) →
-      ErrorReply d m.header rcodeServFail r →
-      AuthorityReceive cfg now d s (some r) s
-  | truncatedIgnored (s : List Slot) (h : Header) :
-      HeaderAt d.payload h → h.qr = false → h.tc = true →
-      AuthorityReceive cfg now d s none s
-
-/-- The application learns of each kept question exactly once. -/
-inductive AuthorityAnnounce : List Slot → Option (Nat × Asked) → List Slot → Prop
-  | question (s : List Slot) (i handle : Nat) (a : Asked) :
-      s[i]? = some (.pending handle a false) →
-      AuthorityAnnounce s (some (handle, a)) (s.set i (.pending handle a true))
-  | quiet (s : List Slot) : (∀ x ∈ s, ∀ h a, x ≠ .pending h a false) →
-      AuthorityAnnounce s none s
-
-/-- The records the application gives for one name: addresses (A and
-AAAA, RFC 1035 section 3.4.1, RFC 3596 section 2.2) and PTR names (RFC
-1035 section 3.3.12). -/
-structure RRData where
-  addresses : List Address
-  names : List Name
+/-- RFC 1035 section 7.1 and RFC 7766 section 6: multiplexed requests,
+connections and retained output queues. Initial gives the starting state. -/
+structure State where
+  now : Nat := 0
+  zones : List Zone := []
+  lookups : List Pending := []
+  asked : List Asked := []
+  connections : List Connection := []
+  /-- Smoothed per endpoint-pair UDP RTT, measured only from unambiguous
+  initial transmissions (RFC 1035 sections 7.2 and 7.3). -/
+  rtts : List (Endpoint × Endpoint × Nat) := []
+  /-- Pending opens are shared across lookups to avoid connection storms. -/
+  opening : List (Endpoint × Endpoint × Nat) := []
+  output : List Output := []
+  nextHandle : Nat := 0
+  /-- RFC 7766 section 6.2.3 permits dynamic server idle policy, including
+  zero under load; absent an override, Config.serverIdle is used. -/
+  serverIdleOverride : Option Nat := none
   deriving DecidableEq, Repr
 
-def RRData.empty : RRData := ⟨[], []⟩
+/-- RFC 1035 section 4.2: queue a transport operation or caller result. -/
+def enqueue (s : State) (o : Output) : State := { s with output := s.output ++ [o] }
 
-/-- The names of `ns` in order, without a name that matches an earlier one
-without case (`sameName`); each kept name is its first copy. -/
-def distinctNames (ns : List Name) : List Name :=
-  ns.foldl (fun acc n => if acc.any (sameName · n) then acc else acc ++ [n]) []
+/-- RFC 7766 section 6.2.4: UDP is connectionless; TCP requires a live session. -/
+def connected (s : State) (r : Route) : Bool :=
+  match r with
+  | .udp _ _ => true
+  | .tcp c => s.connections.any fun x => x.key == c
 
-/-- Records that may answer a question of type `qtype`: each address is a
-real A or AAAA address whose type is the QTYPE, each name is a valid PTR
-value for QTYPE PTR, or QTYPE is * (RFC 1034 section 3.7.1: "matches all
-RR types"). -/
-def RRData.Valid (qtype : Nat) (d : RRData) : Prop :=
-  (∀ a ∈ d.addresses, a.Valid ∧ (a.rrType = qtype ∨ qtype = qtypeAll)) ∧
-  (∀ n ∈ d.names, ValidName n ∧ (qtype = typePTR ∨ qtype = qtypeAll))
+/-- RFC 7766 section 6.2.3: complete DNS messages update application activity. -/
+def touch (s : State) : Route → State
+  | .udp _ _ => s
+  | .tcp c => { s with connections := s.connections.map fun x =>
+      if x.key = c then { x with activity := s.now } else x }
 
-/-- The records of `d` owned by `owner`, in class IN, all with one TTL
-("the TTLs of all RRs in an RRSet must be the same", RFC 2181 section 5.2),
-with duplicates sent once (RFC 2181 section 5: "servers should suppress
-such duplicates"). Addresses are equal when their octets are. PTR names
-are equal when they match without case (RFC 1035 section 2.3.3: "all
-comparisons between character strings (e.g., labels, domain names, etc.)
-are done in a case-insensitive manner"); the first copy is sent, case
-kept (RFC 1034 section 3.1: "you should preserve its case"). -/
-def RRData.records (d : RRData) (owner : Name) (ttl : Nat) : List Record :=
-  d.addresses.eraseDups.map (fun x => ⟨owner, x.rrType, classIN, ttl, .address x⟩) ++
-    (distinctNames d.names).map (fun x => ⟨owner, typePTR, classIN, ttl, .ptr x⟩)
+/-- RFC 7766 section 6.2.4: drop unsent writes and server work on EOF.
+Unanswered client work is rescheduled; an old connection's reply cannot
+match a new connection. Time/work limits still apply. -/
+def loseConnection (s : State) (key : Nat) : State :=
+  { s with
+    connections := s.connections.filter (fun c => c.key != key)
+    asked := s.asked.filter (fun a => a.route != .tcp key)
+    output := s.output.filter (fun o => !o.uses key)
+    lookups := s.lookups.map fun p =>
+      if p.attempts.any (fun a => a.route == .tcp key) then
+        { p with attempts := p.attempts.filter (fun a => a.route != .tcp key)
+                 next := s.now }
+      else p }
 
-/-- The application's answer to one question. -/
-inductive Decision where
-  /-- RCODE 0 and AA set, with these records for the question's name. Empty
-  records say the name exists with no record of this type. -/
-  | data (d : RRData) (ttl : Nat)
-  /-- RCODE 0 and AA set: the question's name is an alias of `target`.
-  RFC 1034 section 4.3.2 step 3a: "If the data at the node is a CNAME, and
-  QTYPE doesn't match CNAME, copy the CNAME RR into the answer section of
-  the response, change QNAME to the canonical name in the CNAME RR, and go
-  back to step 1." The CNAME record has TTL `ttl`; `d` are the records of
-  the canonical name matching QTYPE, with TTL `targetTtl`, and are empty
-  when the canonical name has none or the authority does not serve it.
-  RFC 1035 section 4.1.1: AA covers the name in the question section,
-  though "the contents of the answer section may have multiple owner names
-  because of aliases". -/
-  | alias (target : Name) (ttl : Nat) (d : RRData) (targetTtl : Nat)
-  /-- RCODE 3 and AA set: "the domain name referenced in the query does not
-  exist"; "Meaningful only for responses from an authoritative name
-  server" (RFC 1035 section 4.1.1). -/
-  | nameError
-  /-- RCODE 5, AA clear. -/
-  | refused
-  /-- RCODE 2, AA clear. -/
-  | serverFailure
+/-- RFC 1035 section 7.2: failed servers are removed from this lookup's list. -/
+def liveServers (p : Pending) : List Endpoint :=
+  p.request.servers.filter (fun e => e ∉ p.removed)
+
+/-- RFC 1035 section 7.1: per-address limits persist across reconnects but
+UDP exhaustion does not consume the TCP fallback allowance. -/
+def eligibleServers (cfg : Config) (p : Pending) : List Endpoint :=
+  (liveServers p).filter fun e =>
+    (p.sentTo.filter (fun x => x.1 == e && x.2 == p.tcp)).length < cfg.retryLimit
+
+/-- RFC 1035 sections 4.2.1 and 7.2: try every address before repeating.
+The preferred TC server is an intentional transport retry, not another UDP
+retransmission. Per-stage per-server retry counts are independently bounded. -/
+def NextServer (cfg : Config) (p : Pending) (e : Endpoint) : Prop :=
+  e ∈ eligibleServers cfg p ∧
+  (p.preferred = some e ∨ (p.preferred = none ∧
+    (e ∉ p.round ∨ (eligibleServers cfg p).all (fun r => r ∈ p.round) = true)))
+
+instance (cfg : Config) (p : Pending) (e : Endpoint) : Decidable (NextServer cfg p e) := by
+  unfold NextServer
+  infer_instance
+
+/-- RFC 1035 sections 4.2.1 and 7.2: a completed round starts again; an
+exhausted server cannot prevent use of the remaining eligible addresses. -/
+def nextRound (cfg : Config) (p : Pending) (e : Endpoint) : List Endpoint :=
+  let live := eligibleServers cfg p
+  let old := if live.all (fun r => r ∈ p.round) then [] else p.round
+  let tried := e :: old
+  if live.all (fun r => r ∈ tried) then [] else tried
+
+/-- RFC 6891 sections 6.1.1, 6.1.4 and 6.2.3: fresh OPT per transaction,
+zero unused flags, no options this base endpoint implements. -/
+def queryOpt (size : Fin (2^16)) (enabled : Bool) : Option Opt :=
+  if enabled then some ⟨size, 0, 0, false, 0, []⟩ else none
+
+/-- RFC 1035 section 4.1.1 and RFC 1034 section 5.3.1: standard query,
+RD set for the configured recursive server; unrelated header bits clear. -/
+def queryMessage (a : Attempt) : Message :=
+  ⟨⟨a.id, false, 0, false, false, true, false, 0, 0⟩,
+    [a.question], [], [], a.opt.toList.map AdditionalRecord.opt⟩
+
+/-- RFC 5452 section 9.2 and RFC 7766 section 6.2.1: no in-flight ID
+reuse on a TCP connection, no collision on a UDP endpoint pair. Different
+concurrent UDP lookups use different available source ports. -/
+def FreshAttempt (s : State) (p : Pending) (a : Attempt) : Prop :=
+  (∀ other ∈ s.lookups, ∀ old ∈ other.attempts,
+    a.route = old.route → a.id ≠ old.id) ∧
+  (∀ other ∈ s.lookups, other.request.handle ≠ p.request.handle →
+    ∀ old ∈ other.attempts, ∀ l r l' r',
+      a.route = .udp l r → old.route = .udp l' r' → l.port ≠ l'.port)
+
+/-- Every send is determined by an actual pending request, a live server and
+an existing connection/bound source. Entropy chooses the ID and source from
+the driver's available set; it cannot choose the answer or skip matching. -/
+def SendAllowed (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
+    (a : Attempt) (delay : Nat) : Prop :=
+  p ∈ s.lookups ∧ s.now < p.request.deadline ∧ p.next ≤ s.now ∧
+  0 < p.remaining ∧ NextServer cfg p e ∧ a.sent = s.now ∧
+  a.question = p.current ∧ a.opt = queryOpt p.udpSize p.edns ∧ FreshAttempt s p a ∧
+  match a.route with
+  | .udp l r => p.tcp = false ∧ r = e ∧ l ∈ cfg.sources ∧
+      (l.port.val = 53 ∨ 1024 ≤ l.port.val) ∧ RetryDelay cfg s.rtts l r delay
+  | .tcp key => p.tcp = true ∧ delay = cfg.tcpWait ∧
+      ∃ c ∈ s.connections, c.key = key ∧ c.client = true ∧ c.remote = e
+
+/-- RFC 1035 sections 7.1-7.3: save the transaction before queuing it,
+charge work, rotate the server round and arm its finite timeout. -/
+def sentState (cfg : Config) (s : State) (p : Pending) (a : Attempt) (e : Endpoint) (delay : Nat) : State :=
+  enqueue (touch { s with lookups := s.lookups.map fun x =>
+    if x.request.handle = p.request.handle then
+      { p with
+        attempts := p.attempts ++ [a]
+        round := nextRound cfg p e
+        sentTo := p.sentTo ++ [(e, p.tcp)]
+        middleSizeTried := p.middleSizeTried ||
+          (!p.tcp && p.edns && 1280 ≤ p.udpSize.val && p.udpSize.val ≤ 1410)
+        preferred := none
+        next := s.now + delay
+        remaining := p.remaining - 1 }
+    else x } a.route) (.query a.route (queryMessage a))
+
+/-! ## Reply classification (RFC 1035 section 7.3; RFC 7766 section 7) -/
+
+def sameQuestion (a b : Question) : Bool :=
+  sameName a.qname b.qname && a.qtype == b.qtype && a.qclass == b.qclass
+
+/-- TCP may omit the question; if present it must match. UDP must echo it.
+Both transports match the specific in-flight transaction, including the
+connection or complete UDP endpoint pair, and reject QR=0/other opcodes. -/
+def Matches (a : Attempt) (route : Route) (m : Message) : Prop :=
+  a.route = route ∧ m.header.id = a.id ∧ m.header.qr = true ∧ m.header.opcode.val = 0 ∧
+  (m.question = [] ∧ (∃ c, route = .tcp c) ∨
+    ∃ q, m.question = [q] ∧ sameQuestion a.question q = true)
+
+/-- The protocol checks datagram size against this attempt's advertisement,
+with values below 512 raised to 512 (RFC 6891 section 6.2.3). It does not
+silently impose the legacy 512 limit on EDNS traffic. -/
+def udpBudget (o : Option Opt) : Nat :=
+  match o with
+  | none => 512
+  | some x => max 512 x.udpPayloadSize.val
+
+/-- The count is the codec's actual received message length. Its comparison
+uses the saved offer for the matching transmission, not a cached server
+size (RFC 6891 sections 6.2.3 and 6.2.4). -/
+def ReplyMatches (s : State) (route : Route) (m : Message) (p : Pending) (size : Nat) : Prop :=
+  p ∈ s.lookups ∧ s.now < p.request.deadline ∧ connected s route = true ∧
+  ∃ a ∈ p.attempts, Matches a route m ∧
+    (match route with | .udp _ _ => size ≤ udpBudget a.opt | .tcp _ => size ≤ 65535)
+
+/-- RFC 1035 sections 7.2 and 7.3: no RTT sample is guessed when a response
+could refer to a retransmission. The average weights the previous estimate
+and new sample equally; the RFC prescribes no particular smoothing formula. -/
+def recordRtt (s : State) (p : Pending) (route : Route) : State :=
+  match route with
+  | .tcp _ => s
+  | .udp l r =>
+    match p.attempts.filter (fun a => a.route == route) with
+    | [a] =>
+      let sample := s.now - a.sent
+      let old := s.rtts.findSome? fun (a, b, v) => if a = l ∧ b = r then some v else none
+      let mean := match old with | none => sample | some value => (value + sample) / 2
+      { s with rtts := (l, r, mean) :: s.rtts.filter (fun (a, b, _) => a != l || b != r) }
+    | _ => s
+
+/-- RFC 1034 section 3.6.2: complete data, a continuation, loop or work limit. -/
+inductive ChaseResult where
+  | found (records aliases : List RR)
+  | missing (name : Name) (seen : List Name) (aliases : List RR)
+  | loop
+  | exhausted
   deriving DecidableEq, Repr
 
-/-- An answer the authority may send for the question `q`. The records
-are valid for QTYPE (`RRData.Valid`). The TTL is at most 2^31 - 1 (RFC
-2181 section 8).
+/-- Chase by owner, not record order. A terminal CNAME query returns the
+CNAME itself. Empty tail after aliases is a new question, not NODATA.
+Loop history survives messages (RFC 1034 sections 3.6.2 and 5.2.2). -/
+def chase (rs : List RR) (qt : Nat) (cls : Fin (2^16)) :
+    Nat → Name → List Name → List RR → ChaseResult
+  | 0, _, _, _ => .exhausted
+  | fuel+1, n, seen, aliases =>
+    let node := rs.filter fun r => sameName r.name n && (cls.val == 255 || r.rclass == cls)
+    let data := node.filter fun r => typeMatches qt r.type.val
+    if !data.isEmpty then .found data aliases
+    else match cnameTarget node with
+    | none => .missing n seen aliases
+    | some target =>
+      if (n :: seen).any (sameName target) then .loop
+      else chase rs qt cls fuel target (n :: seen)
+        (aliases ++ node.filter (fun r => r.type.val == 5))
 
-An alias names a valid canonical name other than the question's own (a
-CNAME to itself is a loop, RFC 1034 section 3.6.2). When QTYPE is CNAME
-or *, QTYPE matches the CNAME record itself, so step 3a's "Otherwise, copy
-all RRs which match QTYPE" applies and no records of the canonical name
-are added. -/
-def Decision.Valid (q : Question) : Decision → Prop
-  | .data d ttl => d.Valid q.qtype ∧ ttl ≤ maxTtl
-  | .alias target ttl d targetTtl =>
-      ValidName target ∧ sameName target q.name = false ∧ ttl ≤ maxTtl ∧
-      targetTtl ≤ maxTtl ∧ d.Valid q.qtype ∧
-      (q.qtype = typeCNAME ∨ q.qtype = qtypeAll → d = RRData.empty)
-  | _ => True
+/-- Referral detection uses NS/SOA content, not RA. RA means availability,
+not evidence for either absence of data or that recursion actually occurred
+(RFC 1034 section 4.3.1, RFC 2308 section 2.2). -/
+def referral (m : Message) : Bool :=
+  m.authority.any (fun r => r.type.val == 2) &&
+  !m.authority.any (fun r => r.type.val == 6) && !m.header.aa
 
-/-- The complete reply for a decision. The question is echoed as received
-(RFC 1034 section 3.7.1 example, RFC 1034 section 3.1 case). The answer
-records are `RRData.records` of the question's name. AA marks
-authoritative data (RFC 1035 section 4.1.1, RFC 1034 section 4.3.1). An
-alias puts its one CNAME record first and the canonical name's records
-after it, the order of RFC 1034 section 4.3.2 step 3a; each RRset appears
-once (RFC 2181 section 5.5). -/
-def fullReply (a : Asked) : Decision → Message
-  | .data d ttl =>
-      ⟨replyHeader a.id a.opcode a.rd true false rcodeNoError, [a.question],
-        d.records a.question.name ttl, [], []⟩
-  | .alias target ttl d targetTtl =>
-      ⟨replyHeader a.id a.opcode a.rd true false rcodeNoError, [a.question],
-        ⟨a.question.name, typeCNAME, classIN, ttl, .alias target⟩ ::
-          d.records target targetTtl,
-        [], []⟩
-  | .nameError => ⟨replyHeader a.id a.opcode a.rd true false rcodeNameError, [a.question], [], [], []⟩
-  | .refused => ⟨replyHeader a.id a.opcode a.rd false false rcodeRefused, [a.question], [], [], []⟩
-  | .serverFailure =>
-      ⟨replyHeader a.id a.opcode a.rd false false rcodeServFail, [a.question], [], [], []⟩
+/-- RFC 1034 section 5.3.3, RFC 2181 section 9 and RFC 6891 section 6.2:
+the next stateful action selected from an accepted reply. -/
+inductive ReplyAction where
+  | finish (result : Result)
+  | canonical (name : Name) (seen : List Name) (aliases : List RR)
+  | tcp
+  | serverFault
+  | ednsFailure
+  deriving DecidableEq, Repr
 
-/-- The datagram sent for a decision. It goes from where the query was
-sent to where it came from (RFC 2181 sections 4.1 and 4.2). If the
-complete reply fits in 512 octets it is sent whole with TC clear. If no
-encoding of it fits, it is sent with TC set ("Longer messages are truncated
-and the TC bit is set", RFC 1035 section 4.2.1; "The response must be
-marked as truncated if the entire RRSet will not fit", RFC 2181 section
-5.1) and with any shorter prefix of the RRset that fits ("the partial
-RRSet that would not completely fit may be left in the response", RFC 2181
-section 9). -/
-def DecisionDatagram (a : Asked) (dec : Decision) (r : Datagram) : Prop :=
-  r.source = a.server ∧ r.destination = a.client ∧
-  (UdpMessage r.payload (fullReply a dec) ∨
-    ((¬ ∃ m, UdpMessage m (fullReply a dec)) ∧
-      ∃ part, part <+: (fullReply a dec).answer ∧
-        part.length < (fullReply a dec).answer.length ∧
-        UdpMessage r.payload
-          { fullReply a dec with
-            header := { (fullReply a dec).header with tc := true }
-            answer := part }))
+/-- RFC 2181 section 8: retained alias TTLs cannot gain lifetime while a
+later query is outstanding. Round elapsed seconds up to avoid extending TTLs. -/
+def ageRecords (milliseconds : Nat) (rs : List RR) : List RR :=
+  rs.map fun r =>
+    let remaining := receivedTtl r - (milliseconds + 999) / 1000
+    { r with ttlRaw := ⟨remaining % 2^31, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩ }
 
-/-- The application answers the announced question `handle`. A valid
-answer sends its reply and frees the slot. An invalid one, or one for a
-handle that names no announced question, changes nothing. -/
-inductive AuthorityAnswer (handle : Nat) (dec : Decision) :
-    List Slot → Option Datagram → List Slot → Prop
-  | reply (s : List Slot) (i : Nat) (a : Asked) (r : Datagram) :
-      s[i]? = some (.pending handle a true) → dec.Valid a.question →
-      DecisionDatagram a dec r →
-      AuthorityAnswer handle dec s (some r) (s.set i .empty)
-  | discard (s : List Slot) :
-      (∀ (i : Nat) (a : Asked), s[i]? = some (Slot.pending handle a true) →
-        ¬ dec.Valid a.question) →
-      AuthorityAnswer handle dec s none s
+/-- RFC 2181 section 9: ignore truncated data; use larger capacity if any
+exists. RFC 6891 section 6.2.2: required extensions cannot silently vanish.
+RFC 2308 section 2: distinguish absence, referrals and canonical continuations. -/
+def classify (cfg : Config) (now : Nat) (p : Pending) (m : Message) : ReplyAction :=
+  if m.header.tc then
+    if p.tcp || p.udpSize.val == 65535 then .finish (.failed .truncated) else .tcp
+  else if m.rcode = 16 || (p.edns && m.opt?.isNone &&
+      (m.rcode = 1 || m.rcode = 4 || p.request.edns == .required)) then .ednsFailure
+  else if m.rcode != 0 && m.rcode != 3 then .serverFault
+  else
+    let context := m.answer ++ m.authority ++ m.additional.filterMap
+      (fun x => match x with | .rr r => some r | .opt _ => none)
+    let rs := (normalize cfg.ttlCap context).filter fun r => m.answer.any (sameRecord r)
+    let c := chase rs p.current.qtype.val p.current.qclass p.remaining
+      p.current.qname p.seen (ageRecords (now - p.aliasesAt) p.aliases)
+    match c with
+    | .loop => .finish (.failed .aliasLoop)
+    | .exhausted => .finish (.failed .exhausted)
+    | .found data aliases =>
+      if m.rcode = 3 then .finish (.failed .nameError)
+      else .finish (.data data aliases)
+    | .missing n seen aliases =>
+      if m.rcode = 3 then .finish (.failed .nameError)
+      else if referral m then .serverFault
+      else if !sameName n p.current.qname then .canonical n seen aliases
+      else .finish (.failed .noData)
 
-/-- One slot at a clock step. A question whose deadline has come is
-dropped, silently or with Server failure; the client retransmits or gives
-up (RFC 1035 section 4.2.1). -/
-inductive SlotExpire (now : Nat) : Slot → Option Datagram → Slot → Prop
-  | empty : SlotExpire now .empty none .empty
-  | keep (h : Nat) (a : Asked) (shown : Bool) : now < a.deadline →
-      SlotExpire now (.pending h a shown) none (.pending h a shown)
-  | drop (h : Nat) (a : Asked) (shown : Bool) : a.deadline ≤ now →
-      SlotExpire now (.pending h a shown) none .empty
-  | servFail (h : Nat) (a : Asked) (shown : Bool) (r : Datagram) : a.deadline ≤ now →
-      DecisionDatagram a .serverFailure r →
-      SlotExpire now (.pending h a shown) (some r) .empty
+/-- RFC 1035 section 7.1: cancelled/completed work stops unsent retransmissions. -/
+def clearQueries (s : State) (p : Pending) : State :=
+  { s with output := s.output.filter fun o =>
+    match o with
+    | .query route m => !p.attempts.any (fun a => a.route == route && a.id == m.header.id)
+    | _ => true }
 
-/-- A clock step over all slots at once. -/
-inductive AuthorityExpire (now : Nat) : List Slot → List Datagram → List Slot → Prop
-  | nil : AuthorityExpire now [] [] []
-  | cons (x x' : Slot) (o : Option Datagram) (s s' : List Slot) (out : List Datagram) :
-      SlotExpire now x o x' → AuthorityExpire now s out s' →
-      AuthorityExpire now (x :: s) (o.toList ++ out) (x' :: s')
+/-- RFC 1034 section 5.2.1: publish one terminal result and release the request. -/
+def finish (s : State) (p : Pending) (r : Result) : State :=
+  let s := clearQueries s p
+  enqueue { s with lookups := s.lookups.filter fun x => x.request.handle != p.request.handle }
+    (.result p.request.handle r)
 
-/-- The next time the authority must be stepped: the earliest deadline of
-a kept question. -/
-def authorityWake : List Slot → Option Nat
-  | [] => none
-  | .empty :: s => authorityWake s
-  | .pending _ a _ :: s =>
-      match authorityWake s with
-      | none => some a.deadline
-      | some t => some (min a.deadline t)
+/-- On a new canonical question, old attempts can no longer answer it.
+Global deadline and work budget are not reset (RFC 1035 section 7.1). -/
+def canonicalState (s : State) (p : Pending) (n : Name) (seen : List Name)
+    (aliases : List RR) : State :=
+  let s := clearQueries s p
+  { s with lookups := s.lookups.map fun x =>
+    if x.request.handle = p.request.handle then
+      { p with
+        current := { p.current with qname := n }
+        seen := seen
+        aliases := aliases
+        aliasesAt := s.now
+        attempts := []
+        round := []
+        sentTo := []
+        removed := []
+        preferred := none
+        next := s.now
+        remaining := p.remaining - (aliases.length - p.aliases.length) }
+    else x }
 
-/-- The number of kept questions. -/
-def occupied (s : List Slot) : Nat := (s.filter fun x => !x.isEmpty).length
+/-! ## Server messages (RFC 1035 section 4.1; RFC 6891 sections 6 and 7) -/
 
-/-! ## Properties of the specification -/
+/-- OPT is newly constructed, not copied/forwarded; unknown option values
+and reserved bits are ignored. RFC 3225 section 3 requires copying DO.
+This does not turn this non-validating endpoint into a DNSSEC validator. -/
+def responseOpt (cfg : Config) (request : Option Opt) (rcode : Nat) : List AdditionalRecord :=
+  request.toList.map fun o => .opt
+    ⟨cfg.udpReceive, ⟨rcode / 16 % 256, Nat.mod_lt _ (by decide)⟩,
+      0, o.dnssecOk, 0, []⟩
 
-/-- Every reply the authority builds answers with TTLs of at most
-2^31 - 1 (RFC 2181 section 8). -/
-theorem RRData.records_fields (d : RRData) (owner : Name) (ttl : Nat) :
-    ∀ r ∈ d.records owner ttl, r.owner = owner ∧ r.rrClass = classIN ∧ r.ttl = ttl := by
-  intro r hr
-  simp only [RRData.records, List.mem_append, List.mem_map] at hr
-  rcases hr with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+/-- RFC 1035 section 4.1.1: copy ID, OPCODE and RD; set QR and selected AA/
+RCODE, clear RA/Z/TC before packetization. A malformed multiple-question
+query cannot force an error response's question section beyond its budget. -/
+def responseMessage (cfg : Config) (q : Message) (p : AnswerPlan) : Message :=
+  ⟨{ q.header with
+      qr := true
+      aa := p.aa
+      tc := false
+      ra := false
+      z := 0
+      rcode := ⟨p.rcode % 16, Nat.mod_lt _ (by decide)⟩ },
+    (if q.question.length = 1 then q.question else []),
+    distinct p.answer, distinct p.authority, responseOpt cfg q.opt? p.rcode⟩
 
-/-- No two PTR names the authority sends for one RRset match without case
-(RFC 2181 section 5 with RFC 1035 section 2.3.3). -/
-theorem distinctNames_distinct (ns : List Name) :
-    (distinctNames ns).Pairwise (fun a b => sameName a b = false) := by
-  suffices h : ∀ (acc : List Name), acc.Pairwise (fun a b => sameName a b = false) →
-      (ns.foldl (fun acc n => if acc.any (sameName · n) then acc else acc ++ [n]) acc).Pairwise
-        (fun a b => sameName a b = false) from h [] List.Pairwise.nil
-  induction ns with
-  | nil => intro acc h; simpa using h
-  | cons n ns ih =>
-    intro acc h
-    simp only [List.foldl_cons]
-    apply ih
-    split
-    · exact h
-    · rename_i hany
-      rw [List.pairwise_append]
-      refine ⟨h, List.pairwise_singleton _ _, ?_⟩
-      intro a ha b hb
-      simp only [List.mem_singleton] at hb
-      subst hb
-      simp only [List.any_eq_true, not_exists, not_and] at hany
-      simpa using hany a ha
+/-- Same transport/connection, same port pair. UDP is normally the reverse
+of the query's packet route. A group destination needs a legal local unicast
+reply address from IP (RFC 2181 section 4.1 exception); port still matches.
+The source list is the driver's actual bound endpoints, not a packet flag. -/
+def ServerRoute (cfg : Config) : Route → Route → Prop
+  | .tcp c, .tcp d => c = d
+  | .udp l r, .udp src dst => dst = r ∧ src.port = l.port ∧
+      (src = l ∧ l.addr ∈ cfg.unicastAddresses ∨
+        l.addr ∉ cfg.unicastAddresses ∧ src.addr ∈ cfg.unicastAddresses)
+  | _, _ => False
 
-theorem fullReply_ttl (a : Asked) (dec : Decision) (h : dec.Valid a.question) :
-    ∀ r ∈ (fullReply a dec).answer, r.ttl ≤ maxTtl := by
-  cases dec with
-  | data d ttl =>
-    intro r hr
-    simp only [fullReply] at hr
-    rw [(RRData.records_fields d _ ttl r hr).2.2]
-    exact h.2
-  | alias target ttl d targetTtl =>
-    intro r hr
-    simp only [fullReply, List.mem_cons] at hr
-    rcases hr with rfl | hr
-    · exact h.2.2.1
-    · rw [(RRData.records_fields d _ targetTtl r hr).2.2]
-      exact h.2.2.2.1
-  | nameError => simp [fullReply]
-  | refused => simp [fullReply]
-  | serverFailure => simp [fullReply]
+/-- RFC 1035 section 4.2 and RFC 7766 section 5: listener demultiplexing. -/
+def listening (cfg : Config) (s : State) : Route → Bool
+  | .udp l _ => l ∈ cfg.listeners
+  | .tcp key => s.connections.any fun c =>
+      c.key == key && !c.client && c.localEndpoint ∈ cfg.listeners
 
-/-- Every reply copies the query's ID, OPCODE and RD, sets QR, clears RA
-and Z, and echoes the question (RFC 1035 section 4.1.1). -/
-theorem fullReply_header (a : Asked) (dec : Decision) :
-    (fullReply a dec).header.id = a.id ∧ (fullReply a dec).header.qr = true ∧
-    (fullReply a dec).header.opcode = a.opcode ∧ (fullReply a dec).header.rd = a.rd ∧
-    (fullReply a dec).header.ra = false ∧ (fullReply a dec).header.z = 0 ∧
-    (fullReply a dec).question = [a.question] := by
-  cases dec <;> simp [fullReply, replyHeader]
+/-- RFC 6891 section 6.2.3 and RFC 1035 section 4.2.2: use this request's
+UDP offer, the local transport bound, or TCP's full framing capacity. -/
+def responseBudget (cfg : Config) (r : Route) (q : Message) : Nat :=
+  match r with
+  | .tcp _ => 65535
+  | .udp _ _ => min cfg.udpSendLimit (udpBudget q.opt?)
 
-/-- Every answer record is owned by the question's name, in class IN, with
-one TTL for the whole RRset (RFC 2181 section 5.2). -/
-theorem fullReply_rrset (a : Asked) (d : RRData) (ttl : Nat) :
-    ∀ r ∈ (fullReply a (.data d ttl)).answer,
-      r.owner = a.question.name ∧ r.rrClass = classIN ∧ r.ttl = ttl :=
-  RRData.records_fields d _ ttl
+/-- RFC 1035 section 4.2 and RFC 6891 section 6.2.4: legacy queries fit
+512; EDNS queries may use the responder's actual configured receive size.
+Response acceptance separately uses the saved per-attempt offer. -/
+def serverSizeOk (cfg : Config) (r : Route) (q : Message) (size : Nat) : Bool :=
+  match r with
+  | .tcp _ => size ≤ 65535
+  | .udp _ _ => size ≤ if q.opt?.isSome then cfg.udpReceive.val else 512
 
-/-- A name error is sent with AA set (RFC 1035 section 4.1.1: "Meaningful
-only for responses from an authoritative name server"). -/
-theorem nameError_authoritative (a : Asked) :
-    (fullReply a .nameError).header.aa = true ∧
-    (fullReply a .nameError).header.rcode = rcodeNameError := by
-  simp [fullReply, replyHeader]
+/-- RFC 1034 section 4.3.2 step 6 and RFC 2181 section 9: complete response
+and available local addresses, for protocol additional processing/packetization. -/
+def serverOutput (cfg : Config) (r : Route) (q : Message) (p : AnswerPlan)
+    (zs : List Zone) : Output :=
+  .respond r (responseMessage cfg q p) (responseBudget cfg r q) (availableAddresses zs)
 
-/-- Every query the resolver sends is a standard query with QR, OPCODE, Z
-and RCODE zero and one class IN question for the lookup (RFC 1035 sections
-4.1.1 and 4.1.2). -/
-theorem query_fields (l : Lookup) :
-    (queryMessage l).header.qr = false ∧ (queryMessage l).header.opcode = 0 ∧
-    (queryMessage l).header.z = 0 ∧ (queryMessage l).header.rcode = 0 ∧
-    (queryMessage l).header.id = l.id ∧
-    (queryMessage l).question = [⟨l.name, l.qtype, classIN⟩] := by
-  simp [queryMessage]
+/-- Mandatory error precedence is determined by parsed content. EDNS errors
+are handled even for an unsupported opcode. Normal queries must contain one
+question; transfer queries use their own operation, not ordinary QUERY data. -/
+def immediateError (m : Message) : Option Nat :=
+  if (m.additional.filter fun x => match x with | .opt _ => true | _ => false).length > 1
+    then some 1
+  else if m.opt?.any (fun o => o.version.val != 0) then some 16
+  else if m.header.opcode.val != 0 then some 4
+  else if m.question.length != 1 then some 1
+  else if m.question.any (fun q => q.qtype.val == 251 || q.qtype.val == 252) then some 5
+  else none
 
-/-- Liveness of a lookup, first half: at or after its deadline, every clock
-step ends a waiting lookup with `timeout` and sends nothing. -/
-theorem tick_after_deadline (cfg : ResolverConfig) (now : Nat) (l : Lookup)
-    (s : Option Nat) (sent removed : List Endpoint) (o : Option Datagram)
-    (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l s sent removed) o s') (late : l.deadline ≤ now) :
-    o = none ∧ s' = .complete ⟨l, .failed .timeout⟩ := by
-  cases h with
-  | expire => exact ⟨rfl, rfl⟩
-  | send _ _ _ hlt => omega
-  | resend _ _ _ _ hlt => omega
-  | hold hlt => omega
+/-- Malformed wire input is owned by the codec. If a header survived, it
+provides a safe partial message for FORMERR. optPresent is the codec's
+observation, including when the OPT body or multiplicity caused failure;
+the engine cannot choose it to evade RFC 6891 section 7. -/
+structure DecodeFailure where
+  header : Option Header
+  question : List Question
+  optPresent : Bool
+  knownOpt : Option Opt := none
+  deriving DecidableEq, Repr
 
-/-- Liveness of a lookup, second half: so does every arrival. -/
-theorem receive_after_deadline (now : Nat) (d : Datagram) (l : Lookup)
-    (s : Option Nat) (sent removed : List Endpoint) (s' : ResolverState)
-    (h : ResolverReceive now d (.waiting l s sent removed) s') (late : l.deadline ≤ now) :
-    s' = .complete ⟨l, .failed .timeout⟩ := by
-  cases h with
-  | late => rfl
-  | accept _ _ _ hlt => omega
-  | removeServer _ _ hlt => omega
-  | ignore hlt => omega
-  | otherPort hlt => omega
+/-- RFC 6891 section 7: processing errors retain evidence of OPT presence,
+including when the body could not be read. Only safely recovered fields echo. -/
+def failureMessage (f : DecodeFailure) (h : Header) : Message :=
+  ⟨h, f.question, [], [], if f.optPresent then
+    [.opt (f.knownOpt.getD ⟨512, 0, 0, false, 0, []⟩)] else []⟩
 
-/-- The resolver's wake time is never after the lookup's deadline, so a
-driver that steps at each wake time steps at the deadline at the latest,
-and the lemmas above then end the lookup. -/
-theorem wake_before_deadline (cfg : ResolverConfig) (l : Lookup) (s : Option Nat)
-    (sent removed : List Endpoint) :
-    ∃ t, resolverWake cfg (.waiting l s sent removed) = some t ∧ t ≤ l.deadline := by
-  cases s with
-  | none => exact ⟨0, rfl, Nat.zero_le _⟩
-  | some t => exact ⟨_, rfl, Nat.min_le_left _ _⟩
+/-- Admission keeps every complete TCP query independently. A server may
+return SERVFAIL under pressure; it cannot silently omit pipelined queries.
+This unbounded semantic queue does not impose an arbitrary implementation
+storage limit (RFC 7766 section 6.2.1.1). -/
+def keepQuestion (cfg : Config) (s : State) (r : Route) (m : Message) : State :=
+  { s with
+    asked := s.asked ++ [⟨s.nextHandle, r, m, s.zones, s.now + cfg.serverHold⟩]
+    nextHandle := s.nextHandle + 1 }
 
-/-- The resolver's wake time after a transmission is never later than the
-time the next transmission is due, so a driver that steps at each wake
-time steps the resolver when `tick_must_resend` applies. -/
-theorem wake_before_resend (cfg : ResolverConfig) (l : Lookup) (t : Nat)
-    (sent removed : List Endpoint) :
-    resolverWake cfg (.waiting l (some t) sent removed) =
-      some (min l.deadline (t + cfg.gap sent.length)) := rfl
+/-- Remove a failed upstream. Every affected live server is removed, even
+the last; exhausting the list is a temporary failure, never NODATA.
+Immediate transmission to another server is an allowed choice (RFC 1035 7.2). -/
+def removeServer (s : State) (p : Pending) (e : Endpoint) (immediate : Bool) : State :=
+  let remaining := (liveServers p).filter (· != e)
+  let tried := p.round.filter (· != e)
+  if remaining.isEmpty then finish s p (.failed .noServers)
+  else { s with lookups := s.lookups.map fun x =>
+    if x.request.handle = p.request.handle then
+      { p with
+        removed := e :: p.removed
+        preferred := none
+        round := if remaining.all (fun r => r ∈ tried) then [] else tried
+        next := if immediate then s.now else p.next
+        remaining := p.remaining - 1 }
+    else x }
 
-/-- Retransmission is required (RFC 1035 section 4.2.1): a step at or after
-`cfg.gap` past the last transmission, before the deadline, sends the query
-again, to a server allowed by `Lookup.NextServer`. -/
-theorem tick_must_resend (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
-    (sent removed : List Endpoint) (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) sent removed) o s')
-    (early : now < l.deadline) (due : t + cfg.gap sent.length ≤ now) :
-    ∃ e d, o = some d ∧ l.NextServer sent removed e ∧ QueryDatagram l e d ∧
-      s' = .waiting l (some now) (e :: sent) removed := by
-  cases h with
-  | expire hle => omega
-  | resend _ _ _ _ e d _ _ hn hq => exact ⟨e, d, rfl, hn, hq, rfl⟩
-  | hold _ _ _ _ _ hlt => omega
+/-- RFC 2181 section 4 and RFC 7766 section 7: identify the replying server
+from the actual packet or connection, never from DNS record content. -/
+def remoteFor (s : State) : Route → Option Endpoint
+  | .udp _ r => some r
+  | .tcp key => (s.connections.find? fun c => c.key == key).map (·.remote)
 
-/-- The first transmission's timeout is `firstInterval`: a step of a lookup
-that has sent once, at least `firstInterval` after that transmission and
-before the deadline, sends again. So every lookup whose deadline is more
-than `firstInterval` after its first transmission, stepped at its wake
-times, sends its query at least twice. -/
-theorem first_retransmission_due (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
-    (e0 : Endpoint) (removed : List Endpoint) (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) [e0] removed) o s')
-    (early : now < l.deadline) (due : t + cfg.firstInterval ≤ now) :
-    ∃ e d, o = some d ∧ l.NextServer [e0] removed e ∧ QueryDatagram l e d ∧
-      s' = .waiting l (some now) [e, e0] removed :=
-  tick_must_resend cfg now t l [e0] removed o s' h early
-    (by simpa [ResolverConfig.gap] using due)
+/-- RFC 2181 section 9 and RFC 7766 section 5: TCP retries the same question
+at the truncating server and preserves the original deadline and work limit. -/
+def retryTcp (s : State) (p : Pending) (e : Endpoint) : State :=
+  let s := clearQueries s p
+  { s with lookups := s.lookups.map fun x =>
+    if x.request.handle = p.request.handle then
+      { p with
+        tcp := true
+        preferred := some e
+        next := s.now
+        attempts := []
+        remaining := p.remaining - 1 }
+    else x }
 
-/-- A transmission that is due at once is not optional: before the
-deadline, a step of a lookup whose `lastSent` is `none` (no transmission
-yet, or a server just removed with an immediate transmission chosen)
-sends the query to a server allowed by `Lookup.NextServer`. -/
-theorem tick_must_send (cfg : ResolverConfig) (now : Nat) (l : Lookup)
-    (sent removed : List Endpoint) (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l none sent removed) o s')
-    (early : now < l.deadline) :
-    ∃ e d, o = some d ∧ l.NextServer sent removed e ∧ QueryDatagram l e d ∧
-      s' = .waiting l (some now) (e :: sent) removed := by
-  cases h with
-  | expire hle => omega
-  | send _ _ _ e d _ hn hq => exact ⟨e, d, rfl, hn, hq, rfl⟩
+/-- EDNS fallback may remove OPT only when optional. No packet-size offer
+is stored as server knowledge. Retry without OPT is a distinct transaction,
+so its attempts are cleared and its new size budget is 512. -/
+def retryClassic (s : State) (p : Pending) : State :=
+  let s := clearQueries s p
+  { s with lookups := s.lookups.map fun x =>
+    if x.request.handle = p.request.handle then
+      { p with
+        edns := false
+        attempts := []
+        next := s.now
+        remaining := p.remaining - 1
+        round := []
+        preferred := none }
+    else x }
 
-/-- Retransmission is never too aggressive (RFC 1035 section 4.2.1): a
-transmission after an earlier one is at least `minInterval` after it. The
-one exception is the immediate transmission RFC 1035 section 7.2 permits
-after a server is removed, which starts from `lastSent = none` and so is
-not a step from `some t`. -/
-theorem resend_spacing (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
-    (sent removed : List Endpoint) (d : Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) sent removed) (some d) s') :
-    t + cfg.minInterval ≤ now := by
-  cases h with
-  | resend _ _ _ _ _ _ _ hmin _ _ => exact hmin
+/-- RFC 1035 section 7.3, RFC 6891 sections 6-7 and RFC 7766 section 7:
+every accepted message has a constrained next action; mismatches cannot finish
+a lookup and an admitted server query cannot bypass ordinary processing. -/
+inductive Receive (cfg : Config) (route : Route) (m : Message) (size : Nat) : State → State → Prop
+  | unrelated (s : State) : m.header.qr = true →
+      (¬ ∃ p, ReplyMatches s route m p size) → Receive cfg route m size s s
+  | finish (s : State) (p : Pending) (r : Result) :
+      ReplyMatches s route m p size → classify cfg s.now p m = .finish r →
+      Receive cfg route m size s (DnsEngine.finish (recordRtt s p route) p r)
+  | canonical (s : State) (p : Pending) (n : Name) (seen : List Name) (rs : List RR) :
+      ReplyMatches s route m p size → classify cfg s.now p m = .canonical n seen rs →
+      Receive cfg route m size s (canonicalState (recordRtt s p route) p n seen rs)
+  | truncated (s : State) (p : Pending) (e : Endpoint) :
+      ReplyMatches s route m p size → classify cfg s.now p m = .tcp → remoteFor s route = some e →
+      Receive cfg route m size s (retryTcp (recordRtt s p route) p e)
+  | serverFault (s : State) (p : Pending) (e : Endpoint) (immediate : Bool) :
+      ReplyMatches s route m p size → classify cfg s.now p m = .serverFault →
+      remoteFor s route = some e →
+      Receive cfg route m size s (removeServer (recordRtt s p route) p e immediate)
+  | ednsFallback (s : State) (p : Pending) :
+      ReplyMatches s route m p size → classify cfg s.now p m = .ednsFailure →
+      p.request.edns = .optional →
+      Receive cfg route m size s (retryClassic (recordRtt s p route) p)
+  | ednsFail (s : State) (p : Pending) :
+      ReplyMatches s route m p size → classify cfg s.now p m = .ednsFailure →
+      Receive cfg route m size s (DnsEngine.finish (recordRtt s p route) p (.failed .ednsUnavailable))
+  | notForServer (s : State) : m.header.qr = false → listening cfg s route = false →
+      Receive cfg route m size s s
+  | serverOversize (s : State) : m.header.qr = false → serverSizeOk cfg route m size = false →
+      Receive cfg route m size s s
+  | error (s : State) (code : Nat) (reply : Route) :
+      m.header.qr = false → listening cfg s route = true → immediateError m = some code →
+      serverSizeOk cfg route m size = true →
+      ServerRoute cfg route reply →
+      Receive cfg route m size s (enqueue s (serverOutput cfg reply m ⟨false, code, [], []⟩ []))
+  | question (s : State) (reply : Route) :
+      m.header.qr = false → listening cfg s route = true → immediateError m = none →
+      serverSizeOk cfg route m size = true →
+      s.asked.length < cfg.maxPending →
+      ServerRoute cfg route reply →
+      Receive cfg route m size s (keepQuestion cfg s reply m)
+  | busy (s : State) (reply : Route) :
+      m.header.qr = false → listening cfg s route = true → immediateError m = none →
+      serverSizeOk cfg route m size = true →
+      cfg.maxPending ≤ s.asked.length →
+      ServerRoute cfg route reply →
+      Receive cfg route m size s (enqueue s (serverOutput cfg reply m ⟨false, 2, [], []⟩ []))
+  | busyUdpDrop (s : State) (l r : Endpoint) :
+      route = .udp l r → m.header.qr = false → listening cfg s route = true →
+      serverSizeOk cfg route m size = true → immediateError m = none →
+      cfg.maxPending ≤ s.asked.length → Receive cfg route m size s s
 
-/-- With the recommended configuration, two transmissions are at least 2
-seconds apart (RFC 1035 section 4.2.1: "the minimum retransmission
-interval should be 2-5 seconds"). -/
-theorem resend_spacing_recommended (cfg : ResolverConfig) (rec : cfg.Recommended)
-    (now t : Nat) (l : Lookup) (sent removed : List Endpoint)
-    (d : Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) sent removed) (some d) s') :
-    t + 2000 ≤ now := by
-  have := resend_spacing cfg now t l sent removed d s' h
-  have := rec.1
-  omega
+/-! ## Scheduling and expiry (RFC 1035 section 7.1; RFC 7766 section 6) -/
 
-/-- Every transmission goes to a listed server that has not been removed
-(RFC 1035 section 7.2: "remove it from SLIST") and that has not been sent
-to in the current round (RFC 1035 section 4.2.1, section 7.2). -/
-theorem send_other_server (cfg : ResolverConfig) (now : Nat) (l : Lookup) (s : Option Nat)
-    (sent removed : List Endpoint) (d : Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l s sent removed) (some d) s') :
-    d.destination ∈ l.servers ∧ d.destination ∉ removed ∧
-      d.destination ∉ l.round sent removed := by
-  cases h with
-  | send _ _ _ e _ _ hn hq => rw [hq.2.1]; exact hn
-  | resend _ _ _ _ e _ _ _ hn hq => rw [hq.2.1]; exact hn
+/-- Only an idle connection can be closed by the normal timer. Work already
+queued for TCP counts as outstanding, as does a pending server question.
+Client idle connections close immediately unless keepalive was negotiated;
+server idle timeout is reset only by complete messages/writes. -/
+def outstanding (s : State) (c : Connection) : Bool :=
+  s.asked.any (fun a => a.route == .tcp c.key) ||
+  s.lookups.any (fun p => p.attempts.any fun a => a.route == .tcp c.key) ||
+  s.output.any (Output.uses c.key)
 
-/-- A round never holds every server still in the list: each time the
-last of them is sent to, the round starts again empty. -/
-theorem round_not_full (live : List Endpoint) (hne : live ≠ []) (xs acc : List Endpoint)
-    (h : live.all (· ∈ acc) = false) :
-    live.all (· ∈ xs.foldl (roundStep live) acc) = false := by
-  induction xs generalizing acc with
-  | nil => exact h
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    apply ih
-    unfold roundStep
-    split
-    · split
-      · cases live with
-        | nil => exact absurd rfl hne
-        | cons y ys => simp
-      · rename_i hc
-        exact Bool.eq_false_iff.mpr hc
-    · exact h
+/-- RFC 7766 section 6.2.3: only idle sessions reach the idle-close deadline. -/
+def idleDue (cfg : Config) (s : State) (c : Connection) : Bool :=
+  !outstanding s c &&
+    c.activity + (if c.client then c.negotiatedIdle.getD 0
+      else s.serverIdleOverride.getD cfg.serverIdle) ≤ s.now
 
-/-- A server for the next transmission always exists while a server is
-still in the list: the round does not hold all of them. Every rule that
-removes a server leaves one (`ResolverReceive.removeServer`), and a new
-lookup has at least one server and none removed. With `send_possible`,
-the transmission obligations can always be met. -/
-theorem next_server_exists (l : Lookup) (sent removed : List Endpoint)
-    (hlive : ∃ e ∈ l.servers, e ∉ removed) :
-    ∃ e, l.NextServer sent removed e := by
-  obtain ⟨e0, he0, hr0⟩ := hlive
-  have hmem : e0 ∈ l.live removed := by
-    simp [Lookup.live, List.mem_filter, he0, hr0]
-  have hne : l.live removed ≠ [] := List.ne_nil_of_mem hmem
-  have hfull := round_not_full (l.live removed) hne sent.reverse [] (by
-    cases h : l.live removed with
-    | nil => exact absurd h hne
-    | cons y ys => simp)
-  simp only [List.all_eq_false] at hfull
-  obtain ⟨e, he, hnot⟩ := hfull
-  simp only [Lookup.live, List.mem_filter] at he
-  refine ⟨e, he.1, by simpa using he.2, ?_⟩
-  simpa [Lookup.round, Lookup.live] using hnot
+/-- RFC 7766 sections 6.2.3-6.2.4: release idle sessions after serving work. -/
+def closeIdle (cfg : Config) (s : State) : State :=
+  let due := s.connections.filter (idleDue cfg s)
+  due.foldl (fun acc c => enqueue (loseConnection acc c.key) (.close c.key)) s
 
-/-- Holding without a transmission is allowed only before the next
-transmission is due, so a resolver that stays silent past it has no
-step. -/
-theorem hold_bounded (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
-    (sent removed : List Endpoint)
-    (h : ResolverTick cfg now (.waiting l (some t) sent removed) none
-      (.waiting l (some t) sent removed)) :
-    now < t + cfg.gap sent.length := by
-  cases h with
-  | hold _ _ _ _ _ hlt => exact hlt
+/-- Application-held queries have finite lifetimes; expiry sends SERVFAIL
+over the same still-open transport. It never sends after TCP EOF. -/
+def expireAsked (cfg : Config) (s : State) : State :=
+  let expired := s.asked.filter fun a => a.deadline ≤ s.now
+  { s with
+    asked := s.asked.filter (fun a => s.now < a.deadline)
+    output := s.output ++ expired.filterMap fun a =>
+      if connected s a.route then
+        some (serverOutput cfg a.route a.query ⟨false, 2, [], []⟩ [])
+      else none }
 
-/-- An arrival that leaves the lookup waiting keeps a server in the list,
-so `next_server_exists` applies after it. -/
-theorem receive_keeps_server (now : Nat) (d : Datagram) (l : Lookup) (s s' : Option Nat)
-    (sent removed sent' removed' : List Endpoint)
-    (hlive : ∃ e ∈ l.servers, e ∉ removed)
-    (h : ResolverReceive now d (.waiting l s sent removed) (.waiting l s' sent' removed')) :
-    ∃ e ∈ l.servers, e ∉ removed' := by
-  cases h with
-  | removeServer _ _ _ _ _ _ _ _ _ _ _ _ hleft _ => exact hleft
-  | ignore => exact hlive
-  | otherPort => exact hlive
+/-- Expire all requests on every tick, irrespective of incoming traffic.
+Failed open attempts are removed so another connection attempt can proceed. -/
+def advance (cfg : Config) (s : State) (elapsed : Nat) : State :=
+  let timed := { s with now := s.now + elapsed }
+  let expired := timed.lookups.filter fun p =>
+    p.request.deadline ≤ timed.now || p.remaining == 0
+  let timed := expired.foldl (fun acc p =>
+    finish acc p (.failed (if p.request.deadline ≤ acc.now then .timeout else .exhausted))) timed
+  expireAsked cfg { timed with
+    opening := timed.opening.filter fun (_, _, deadline) => timed.now < deadline }
 
-/-- A server error or a reply without an answer from a server that did not
-recurse need not end the lookup: when another server is still in the
-list, the resolver may remove the replying server and send to the next
-one at once (RFC 1035 section 7.2). -/
-theorem fault_may_skip (now : Nat) (d : Datagram) (l : Lookup) (s : Option Nat)
-    (sent removed : List Endpoint) (msg : Message) (e : Endpoint)
-    (early : now < l.deadline) (acc : Accepts l sent d msg) (fault : ServerFault l msg)
-    (he : e ∈ sent) (ha : e.address = d.source.address)
-    (left : ∃ e' ∈ l.servers, e' ∉ e :: removed) :
-    ResolverReceive now d (.waiting l s sent removed) (.waiting l none sent (e :: removed)) :=
-  .removeServer l s none sent removed msg e early acc fault he ha left (Or.inl rfl)
+/-- Whether there is a connection to reuse, or an outstanding open to wait
+for. One connection per regular-query server is sufficient, and pipelining
+means other outstanding queries are not a reason to open more connections. -/
+def hasConnection (s : State) (e : Endpoint) : Bool :=
+  s.connections.any fun c => c.client && c.remote == e
 
-/-- A kept question is freed by its deadline: at or after it, a clock step
-empties the slot. -/
-theorem slot_expires (now h : Nat) (a : Asked) (shown : Bool) (o : Option Datagram)
-    (x' : Slot) (step : SlotExpire now (.pending h a shown) o x') (late : a.deadline ≤ now) :
-    x' = .empty := by
-  cases step with
-  | keep hlt => omega
-  | drop => rfl
-  | servFail => rfl
+/-- RFC 7766 section 6.2.2: share a pending connection attempt to each server. -/
+def hasOpening (s : State) (e : Endpoint) : Bool :=
+  s.opening.any fun (_, r, _) => r == e
 
-/-- The clock step keeps the number of slots. -/
-theorem expire_length (now : Nat) (s s' : List Slot) (out : List Datagram)
-    (h : AuthorityExpire now s out s') : s'.length = s.length := by
-  induction h with
-  | nil => rfl
-  | cons _ _ _ _ _ _ _ _ ih => simp [ih]
+/-- RFC 7766 sections 5-6: request a real TCP connection with a bounded
+establishment wait; connection failures consume the global work budget. -/
+def startOpen (cfg : Config) (s : State) (p : Pending) (l e : Endpoint) : State :=
+  enqueue { s with
+    opening := s.opening ++ [(l, e, s.now + cfg.tcpWait)]
+    lookups := s.lookups.map fun x =>
+      if x.request.handle = p.request.handle then
+        { x with remaining := x.remaining - 1 }
+      else x } (.connect l e)
 
-/-- Arrivals keep the number of slots. -/
-theorem receive_length (cfg : AuthorityConfig) (now : Nat) (d : Datagram)
-    (s s' : List Slot) (o : Option Datagram) (h : AuthorityReceive cfg now d s o s') :
-    s'.length = s.length := by
-  cases h <;> simp
+/-- A mandatory scheduling pass. A due request either sends, starts/waits
+for TCP, or returns a justified resource error. There is no unconstrained
+quiet transition for an overdue UDP retransmission. Other requests do not
+wait for this one's answer (RFC 7766 section 6.2.1.1). -/
+inductive ServiceOne (cfg : Config) (p : Pending) : State → State → Prop
+  | absent (s : State) : p ∉ s.lookups → ServiceOne cfg p s s
+  | early (s : State) : p ∈ s.lookups → s.now < p.next → ServiceOne cfg p s s
+  | send (s : State) (e : Endpoint) (a : Attempt) (delay : Nat) :
+      SendAllowed cfg s p e a delay →
+      ServiceOne cfg p s (sentState cfg s p a e delay)
+  | open (s : State) (l e : Endpoint) :
+      p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
+      l ∈ cfg.sources → hasConnection s e = false → hasOpening s e = false →
+      ServiceOne cfg p s (startOpen cfg s p l e)
+  | waitingOpen (s : State) (e : Endpoint) :
+      p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
+      hasConnection s e = false → hasOpening s e = true → ServiceOne cfg p s s
+  | exhaustedServers (s : State) : p ∈ s.lookups → p.next ≤ s.now →
+      (¬ ∃ e, NextServer cfg p e) →
+      ServiceOne cfg p s (finish s p (.failed .noServers))
+  | resourceFailure (s : State) : p ∈ s.lookups → p.next ≤ s.now →
+      (¬ ∃ e a d, SendAllowed cfg s p e a d) →
+      (p.tcp = false ∨ cfg.sources = []) →
+      ServiceOne cfg p s (finish s p (.failed .exhausted))
+  | busyConnection (s : State) (e : Endpoint) :
+      p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
+      hasConnection s e = true →
+      (¬ ∃ a d, SendAllowed cfg s p e a d) →
+      ServiceOne cfg p s (finish s p (.failed .exhausted))
 
-/-- Announcing keeps the number of slots. -/
-theorem announce_length (s s' : List Slot) (o : Option (Nat × Asked))
-    (h : AuthorityAnnounce s o s') : s'.length = s.length := by
-  cases h <;> simp
+/-- RFC 1035 section 7.1 and RFC 7766 section 6.2.1.1: independently service
+every pending lookup on each scheduling pass. -/
+inductive Service (cfg : Config) : List Pending → State → State → Prop
+  | nil (s : State) : Service cfg [] s s
+  | cons (p : Pending) (ps : List Pending) (s mid final : State) :
+      ServiceOne cfg p s mid → Service cfg ps mid final → Service cfg (p :: ps) s final
 
-/-- Answering keeps the number of slots. -/
-theorem answer_length (handle : Nat) (dec : Decision) (s s' : List Slot) (o : Option Datagram)
-    (h : AuthorityAnswer handle dec s o s') : s'.length = s.length := by
-  cases h <;> simp
+/-- RFC 1034 section 5.3.1: the caller supplies its configured recursive
+servers. No syntactic hostname restriction beyond DNS label/name lengths.
+Transfer operations have a separate API; all ordinary record types work. -/
+def Lookup.Valid (s : State) (l : Lookup) : Prop :=
+  ValidName l.question.qname ∧ l.servers ≠ [] ∧ l.servers.Nodup ∧
+  (∀ e ∈ l.servers, e.Valid) ∧
+  l.question.qtype.val ≠ 251 ∧ l.question.qtype.val ≠ 252 ∧
+  (∀ p ∈ s.lookups, p.request.handle ≠ l.handle)
 
-/-- A kept question's deadline is the arrival time plus the hold time, so
-the authority keeps a question no longer than `hold`. -/
-theorem keep_deadline (cfg : AuthorityConfig) (now : Nat) (d : Datagram)
-    (s s' : List Slot) (h : AuthorityReceive cfg now d s none s') (i handle : Nat)
-    (a : Asked) (shown : Bool) (hi : s'[i]? = some (.pending handle a shown))
-    (fresh : s[i]? = some .empty) : a.deadline = now + cfg.hold := by
-  cases h with
-  | elsewhere => simp [fresh] at hi
-  | oversize => simp [fresh] at hi
-  | noHeader => simp [fresh] at hi
-  | response => simp [fresh] at hi
-  | formatIgnored => simp [fresh] at hi
-  | full => simp [fresh] at hi
-  | truncatedIgnored => simp [fresh] at hi
-  | keep m q j hd _ _ _ _ hj _ =>
-    by_cases hij : j = i
-    · subst hij
-      have hlt : j < s.length := by
-        cases hs : s[j]? with
-        | none => simp [hs] at hj
-        | some _ => exact (List.getElem?_eq_some_iff.mp hs).1
-      simp [List.getElem?_set_self hlt] at hi
-      obtain ⟨_, rfl, _⟩ := hi
-      rfl
-    · simp [hij, fresh] at hi
+/-- RFC 1035 section 7.1: initialize a fresh per-request clock/work context. -/
+def beginLookup (cfg : Config) (s : State) (l : Lookup) : State :=
+  { s with lookups := s.lookups ++
+    [{ request := l, current := l.question, next := s.now, remaining := cfg.workLimit,
+       tcp := l.tcpFirst, edns := l.edns != .off, udpSize := cfg.udpReceive }] }
 
-/-! ## The query obligation can always be met
+/-- The standard service binds port 53 for both transports, while explicit
+additional listener ports remain possible (RFC 1035 section 4.2). Source
+endpoints are actual bound unicast endpoints supplied by UDP/TCP. -/
+def Config.Valid (cfg : Config) : Prop :=
+  (cfg.listeners ≠ [] → ∃ e ∈ cfg.listeners, e.port.val = 53) ∧
+  (∀ e ∈ cfg.sources, e.Valid ∧ e.addr ∈ cfg.unicastAddresses) ∧
+  (∀ e ∈ cfg.listeners, e.Valid)
 
-An engine must send the query of every accepted lookup. The lemmas below
-build an uncompressed encoding and show it decodes to the query and fits in
-512 octets, so `ResolverTick` always has a step for an accepted lookup. -/
+/-- Start with an empty clock, queues and connection table. A primary may
+start with no zones and install them through replaceZones. -/
+def Initial (cfg : Config) (s : State) : Prop :=
+  cfg.Valid ∧ s = ({} : State)
 
-/-- A 16 bit field, most significant octet first (RFC 1035 section 2.3.2). -/
-def be16 (v : Nat) : Bytes := [UInt8.ofNat (v / 256), UInt8.ofNat v]
+/-- RFC 1034 section 4.3.2: any complete query may be answered next, which
+permits out-of-order completion. No application-provided arbitrary response
+can bypass zone ownership, CNAME processing, negative SOAs or RRSet rules. -/
+def answerQuestion (cfg : Config) (s : State) (a : Asked) : State :=
+  let plan := match a.query.question with
+    | [q] => authorityPlan a.zones cfg.workLimit q
+    | _ => ⟨false, 1, [], []⟩
+  enqueue { s with asked := s.asked.filter fun x => x.handle != a.handle }
+    (serverOutput cfg a.route a.query plan a.zones)
 
-/-- A name without compression (RFC 1035 section 3.1). -/
-def encodeName : Name → Bytes
-  | [] => [0]
-  | l :: r => UInt8.ofNat l.length :: (l ++ encodeName r)
+/-- A scheduling pass completes every admitted query using its zone snapshot.
+The order is free; refusing to process any hard query is not a permitted
+service step (RFC 7766 sections 6.2.1.1 and 7). -/
+inductive AnswerAll (cfg : Config) : State → State → Prop
+  | done (s : State) : s.asked = [] → AnswerAll cfg s s
+  | answer (s final : State) (a : Asked) :
+      a ∈ s.asked → connected s a.route = true → s.now < a.deadline →
+      AnswerAll cfg (touch (answerQuestion cfg s a) a.route) final → AnswerAll cfg s final
 
-theorem u16At_append (pre post : Bytes) (v : Nat) (hv : v < 65536) :
-    u16At (pre ++ (be16 v ++ post)) pre.length = some v := by
-  have h1 : (pre ++ (be16 v ++ post))[pre.length]? = some (UInt8.ofNat (v / 256)) := by
-    rw [List.getElem?_append_right (Nat.le_refl _)]
-    simp [be16]
-  have h2 : (pre ++ (be16 v ++ post))[pre.length + 1]? = some (UInt8.ofNat v) := by
-    rw [List.getElem?_append_right (Nat.le_succ _)]
-    simp [be16]
-  simp only [u16At, h1, h2, UInt8.toNat_ofNat', Nat.reducePow, Option.some.injEq]
-  omega
+/-- Inputs from driver, codec and application. send/answer are engine service
+turns; a due send is also mandatory in the next tick's scheduling pass. -/
+inductive Input where
+  | lookup (request : Lookup)
+  | message (route : Route) (message : Message) (octets : Nat)
+  | malformed (route : Route) (failure : DecodeFailure)
+  | partialRead (connection : Nat)
+  | established (connection : Connection)
+  | closed (connection : Nat)
+  | connectFailed (localEndpoint remote : Endpoint)
+  /-- Administrative abort for unusual conditions (RFC 7766 section 6.2.4),
+  as distinct from the normal idle timer. -/
+  | abortConnection (connection : Nat)
+  | serverIdlePolicy (milliseconds : Nat)
+  | answer (handle : Nat)
+  | replaceZones (zones : List Zone)
+  | reduceUdp (handle : Nat) (size : Fin (2^16))
+  | tick (elapsed : Nat)
+  | drain
+  deriving DecidableEq, Repr
 
-theorem encodeName_length (n : Name) : (encodeName n).length = n.wireLength := by
-  induction n with
-  | nil => simp [encodeName, Name.wireLength]
-  | cons l r ih =>
-    simp only [Name.wireLength] at ih
-    simp only [encodeName, Name.wireLength, List.length_cons, List.length_append, ih,
-      List.map_cons, List.sum_cons]
-    omega
+/-- RFC 7766 section 6: establishment is confirmed by TCP, never fabricated
+by a DNS message. An accepted server connection is independent of all others.
+The driver uses fresh monotonically increasing keys across its lifetime. -/
+def Establishment (cfg : Config) (s : State) (c : Connection) : Prop :=
+  (∀ old ∈ s.connections, old.key ≠ c.key) ∧ c.activity = s.now ∧
+  c.negotiatedIdle = none ∧
+  (c.client = true ∧ (∃ t, (c.localEndpoint, c.remote, t) ∈ s.opening) ∨
+    c.client = false ∧ c.localEndpoint ∈ cfg.listeners)
 
-theorem nameAt_encode (n : Name) (hn : ∀ l ∈ n, ValidLabel l) (pre post : Bytes) :
-    NameAt (pre ++ (encodeName n ++ post)) pre.length n
-      (pre.length + (encodeName n).length) := by
-  induction n generalizing pre with
-  | nil =>
-    have h0 : (pre ++ (encodeName [] ++ post))[pre.length]? = some 0 := by
-      rw [List.getElem?_append_right (Nat.le_refl _)]
-      simp [encodeName]
-    have := NameAt.root (m := pre ++ (encodeName [] ++ post)) pre.length h0
-    simpa [encodeName] using this
-  | cons l r ih =>
-    have hl := hn l (by simp)
-    have hr : ∀ x ∈ r, ValidLabel x := fun x hx => hn x (by simp [hx])
-    have hlen : (UInt8.ofNat l.length).toNat = l.length := by
-      simp only [UInt8.toNat_ofNat']
-      have := hl.2
-      omega
-    have hm : pre ++ (encodeName (l :: r) ++ post) =
-        (pre ++ (UInt8.ofNat l.length :: l)) ++ (encodeName r ++ post) := by
-      simp [encodeName]
-    have hpos : (pre ++ (UInt8.ofNat l.length :: l)).length =
-        pre.length + 1 + (UInt8.ofNat l.length).toNat := by
-      simp only [List.length_append, List.length_cons, hlen]
-      omega
-    have key := ih hr (pre ++ (UInt8.ofNat l.length :: l))
-    rw [hpos] at key
-    have hfirst : ((pre ++ (UInt8.ofNat l.length :: l)) ++ (encodeName r ++ post))[pre.length]? =
-        some (UInt8.ofNat l.length) := by
-      rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _)]
-      simp
-    have hroom : pre.length + 1 + (UInt8.ofNat l.length).toNat ≤
-        ((pre ++ (UInt8.ofNat l.length :: l)) ++ (encodeName r ++ post)).length := by
-      rw [← hpos]
-      simp only [List.length_append]
-      omega
-    have step := NameAt.label pre.length (UInt8.ofNat l.length) r _ hfirst
-      (by rw [hlen]; exact hl.1) (by rw [hlen]; exact hl.2) hroom key
-    rw [hlen] at step
-    have hsplit : (pre ++ (UInt8.ofNat l.length :: l)) ++ (encodeName r ++ post) =
-        (pre ++ [UInt8.ofNat l.length]) ++ (l ++ (encodeName r ++ post)) := by
-      simp
-    have hslice : slice ((pre ++ (UInt8.ofNat l.length :: l)) ++ (encodeName r ++ post))
-        (pre.length + 1) l.length = l := by
-      rw [hsplit, slice, List.drop_left' (by simp), List.take_left' rfl]
-    rw [hslice] at step
-    rw [hm]
-    have hend : pre.length + 1 + l.length + (encodeName r).length =
-        pre.length + (encodeName (l :: r)).length := by
-      simp only [encodeName, List.length_cons, List.length_append]
-      omega
-    rw [hend] at step
-    exact step
+/-- RFC 7766 section 6: a confirmed connection satisfies its pending open. -/
+def established (s : State) (c : Connection) : State :=
+  { s with
+    connections := s.connections ++ [c]
+    opening := s.opening.filter fun (l, r, _) => l != c.localEndpoint || r != c.remote }
 
-/-- The query's octets: header, then the question, nothing else. -/
-def encodeQuery (l : Lookup) : Bytes :=
-  be16 l.id ++ (be16 (queryMessage l).header.flags ++ (be16 1 ++ (be16 0 ++ (be16 0 ++
-    (be16 0 ++ (encodeName l.name ++ (be16 l.qtype ++ (be16 classIN ++ []))))))))
+/-- RFC 1034 sections 4-5, RFC 1035 section 7, RFC 6891 sections 6-7 and
+RFC 7766 sections 5-8: the complete endpoint input/output transition relation.
+All time changes run expiry and mandatory scheduling before idle closing. -/
+inductive Transition (cfg : Config) : State → Input → Option Output → State → Prop
+  | lookup (s : State) (l : Lookup) : l.Valid s → s.now < l.deadline →
+      Transition cfg s (.lookup l) none (beginLookup cfg s l)
+  | expiredLookup (s : State) (l : Lookup) : l.Valid s → l.deadline ≤ s.now →
+      Transition cfg s (.lookup l) none (enqueue s (.result l.handle (.failed .timeout)))
+  | badLookup (s : State) (l : Lookup) : (¬ l.Valid s) →
+      (∀ p ∈ s.lookups, p.request.handle ≠ l.handle) →
+      Transition cfg s (.lookup l) none (enqueue s (.result l.handle (.failed .badRequest)))
+  | duplicateHandle (s : State) (l : Lookup) :
+      (∃ p ∈ s.lookups, p.request.handle = l.handle) →
+      Transition cfg s (.lookup l) none s
+  | receive (s final : State) (r : Route) (m : Message) (size : Nat) :
+      connected s r = true → Receive cfg r m size (touch s r) final →
+      Transition cfg s (.message r m size) none final
+  | staleMessage (s : State) (r : Route) (m : Message) (size : Nat) : connected s r = false →
+      Transition cfg s (.message r m size) none s
+  | malformed (s : State) (r reply : Route) (f : DecodeFailure) (h : Header) :
+      listening cfg s r = true → connected s r = true →
+      f.header = some h → h.qr = false → ServerRoute cfg r reply →
+      Transition cfg s (.malformed r f) none
+        (enqueue (touch s r) (serverOutput cfg reply (failureMessage f h) ⟨false, 1, [], []⟩ []))
+  | malformedIgnored (s : State) (r : Route) (f : DecodeFailure) :
+      (listening cfg s r = false ∨ connected s r = false ∨ f.header = none ∨
+        ∃ h, f.header = some h ∧ h.qr = true) →
+      Transition cfg s (.malformed r f) none s
+  | malformedClassicIgnored (s : State) (r : Route) (f : DecodeFailure) :
+      f.optPresent = false → Transition cfg s (.malformed r f) none s
+  | partialRead (s : State) (key : Nat) : Transition cfg s (.partialRead key) none s
+  | established (s : State) (c : Connection) : Establishment cfg s c →
+      Transition cfg s (.established c) none (DnsEngine.established s c)
+  | closed (s : State) (key : Nat) :
+      Transition cfg s (.closed key) none (loseConnection s key)
+  | connectFailed (s : State) (l r : Endpoint) :
+      Transition cfg s (.connectFailed l r) none
+        { s with opening := s.opening.filter fun (a, b, _) => a != l || b != r }
+  | abortConnection (s : State) (key : Nat) :
+      Transition cfg s (.abortConnection key) none
+        (if s.connections.any (fun c => c.key == key) then
+          enqueue (loseConnection s key) (.close key) else s)
+  | serverIdlePolicy (s : State) (milliseconds : Nat) :
+      Transition cfg s (.serverIdlePolicy milliseconds) none
+        { s with serverIdleOverride := some milliseconds }
+  | answer (s : State) (a : Asked) : a ∈ s.asked → connected s a.route = true →
+      s.now < a.deadline →
+      Transition cfg s (.answer a.handle) none (touch (answerQuestion cfg s a) a.route)
+  | staleAnswer (s : State) (handle : Nat) :
+      (¬ ∃ a ∈ s.asked, a.handle = handle ∧ connected s a.route = true ∧ s.now < a.deadline) →
+      Transition cfg s (.answer handle) none s
+  | replaceZones (s : State) (zs : List Zone) : ZonesValid zs →
+      Transition cfg s (.replaceZones zs) none { s with zones := zs }
+  | rejectZones (s : State) (zs : List Zone) : (¬ ZonesValid zs) →
+      Transition cfg s (.replaceZones zs) none s
+  | reduceUdp (s : State) (p : Pending) (size : Fin (2^16)) :
+      p ∈ s.lookups → p.edns = true → p.attempts ≠ [] → p.next ≤ s.now →
+      512 ≤ size.val → size.val < p.udpSize.val →
+      (size.val < 1280 → cfg.udpReceive.val < 1280 ∨ p.middleSizeTried = true) →
+      Transition cfg s (.reduceUdp p.request.handle size) none
+        { s with lookups := s.lookups.map fun x =>
+          if x.request.handle = p.request.handle then
+            { p with udpSize := size, remaining := p.remaining - 1 }
+          else x }
+  | tick (s mid final : State) (elapsed : Nat) :
+      Service cfg (advance cfg s elapsed).lookups (advance cfg s elapsed) mid →
+      AnswerAll cfg mid final →
+      Transition cfg s (.tick elapsed) none (closeIdle cfg final)
+  | drain (s : State) (o : Output) (rest : List Output) : s.output = o :: rest →
+      Transition cfg s .drain (some o) { s with output := rest }
+  | drainEmpty (s : State) : s.output = [] → Transition cfg s .drain none s
 
-theorem queryMessage_flags_lt (l : Lookup) : (queryMessage l).header.flags < 65536 := by
-  unfold queryMessage Header.flags bit
-  cases h : l.recursion <;> simp
+/-- Earliest mandatory driver wake. Waiting for TCP establishment uses the
+open deadline rather than a busy loop. A nonempty output queue is ready now.
+The driver must service wakes and drain outputs to obtain wire liveness. -/
+def wake (cfg : Config) (s : State) : Option Nat :=
+  let lookupTimes := s.lookups.map fun p =>
+    let openTimes := s.opening.filterMap fun (_, r, t) =>
+      if NextServer cfg p r then some t else none
+    let due := if p.tcp && !openTimes.isEmpty then openTimes.foldl min p.request.deadline
+      else p.next
+    min p.request.deadline due
+  let questionTimes := s.asked.map (fun _ => s.now)
+  let idleTimes := (s.connections.filter fun c => !outstanding s c).map fun c =>
+    c.activity + (if c.client then c.negotiatedIdle.getD 0
+      else s.serverIdleOverride.getD cfg.serverIdle)
+  let all := lookupTimes ++ questionTimes ++ idleTimes
+  if !s.output.isEmpty then some s.now else
+    match all with
+    | [] => none
+    | t :: rest => some (rest.foldl min t)
 
-/-- Every lookup the resolver accepts has a query of at most 512 octets
-that decodes to its query message. -/
-theorem query_encodable (l : Lookup) (hid : l.id < 65536) (hn : ValidName l.name)
-    (ht : l.qtype < 65536) :
-    UdpMessage (encodeQuery l) (queryMessage l) := by
-  have hname := encodeName_length l.name
-  have hwire := hn.2
-  constructor
-  · simp only [encodeQuery, be16, List.length_append, List.length_cons, List.length_nil, hname,
-      udpLimit]
-    omega
-  · have hf := queryMessage_flags_lt l
-    -- the header fields
-    have h0 : u16At (encodeQuery l) 0 = some l.id := by
-      simp [u16At, encodeQuery, be16] <;> omega
-    have h2 : u16At (encodeQuery l) 2 = some (queryMessage l).header.flags := by
-      simp [u16At, encodeQuery, be16] <;> omega
-    have h4 : u16At (encodeQuery l) 4 = some 1 := by
-      simp [u16At, encodeQuery, be16]
-    have h6 : u16At (encodeQuery l) 6 = some 0 := by
-      simp [u16At, encodeQuery, be16]
-    have h8 : u16At (encodeQuery l) 8 = some 0 := by
-      simp [u16At, encodeQuery, be16]
-    have h10 : u16At (encodeQuery l) 10 = some 0 := by
-      simp [u16At, encodeQuery, be16]
-    -- the question
-    let hdr : Bytes := be16 l.id ++ be16 (queryMessage l).header.flags ++ be16 1 ++ be16 0 ++
-      be16 0 ++ be16 0
-    have hhdr : hdr.length = 12 := by simp [hdr, be16]
-    have hq : encodeQuery l = hdr ++ (encodeName l.name ++ (be16 l.qtype ++ (be16 classIN ++ []))) :=
-      by simp [encodeQuery, hdr]
-    have hnm := nameAt_encode l.name hn.1 hdr (be16 l.qtype ++ (be16 classIN ++ []))
-    rw [← hq, hhdr] at hnm
-    have hty : u16At (encodeQuery l) (12 + (encodeName l.name).length) = some l.qtype := by
-      have := u16At_append (hdr ++ encodeName l.name) (be16 classIN ++ []) l.qtype ht
-      rw [List.append_assoc, ← hq] at this
-      simpa [hhdr] using this
-    have hcl : u16At (encodeQuery l) (12 + (encodeName l.name).length + 2) = some classIN := by
-      have := u16At_append (hdr ++ encodeName l.name ++ be16 l.qtype) [] classIN (by decide)
-      rw [List.append_assoc, List.append_assoc, ← hq] at this
-      simpa [hhdr, be16, Nat.add_assoc] using this
-    have hend : (encodeQuery l).length = 12 + (encodeName l.name).length + 4 := by
-      rw [hq]; simp [hhdr, be16]; omega
-    refine ⟨⟨h0, h2, ?_⟩, 12 + (encodeName l.name).length + 4,
-      (encodeQuery l).length, (encodeQuery l).length, ?_⟩
-    · simp only [Header.Valid, queryMessage]
-      exact ⟨hid, by decide, by decide, by decide⟩
-    · simp only [queryMessage, List.length_cons, List.length_nil]
-      refine ⟨h4, h6, h8, h10, ?_, ?_, ?_, ?_⟩
-      · exact QuestionsAt.cons 0 12 l.name _ l.qtype classIN [] _ ⟨hnm, hn⟩ hty hcl
-          (QuestionsAt.nil _)
-      · rw [hend]; exact RecordsAt.nil _
-      · exact RecordsAt.nil _
-      · exact RecordsAt.nil _
+/-! ## Executable boundary cases
 
-/-- So a step of a lookup that has not sent its query always exists. -/
-theorem send_possible (cfg : ResolverConfig) (now : Nat) (l : Lookup) (hl : l.WellTyped)
-    (hn : ValidName l.name) (ht : l.TypeOk) (early : now < l.deadline) :
-    ∃ e d, ResolverTick cfg now (.waiting l none [] []) (some d)
-      (.waiting l (some now) [e] []) := by
-  have hq : l.qtype < 65536 := by
-    rcases ht with h | h | h <;> simp [h, typeA, typeAAAA, typePTR]
-  obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil l.servers hl.2.2.1
-  exact ⟨e, ⟨l.client, e, encodeQuery l⟩,
-    .send l [] [] e _ early ⟨he, by simp, by simp [Lookup.round]⟩
-      ⟨rfl, rfl, query_encodable l hl.1 hn hq⟩⟩
+These examples exercise RFC 1034 sections 3.6.2 and 4.3.2-4.3.3,
+RFC 2181 sections 4-10, RFC 2308 section 3, RFC 6891 section 6 and
+RFC 7766 sections 6-8. They are checked by the standalone lake build.
+-/
 
-end DnsSpec
+section Examples
+
+private def apex : Name := [[101]]
+private def host : Name := [[104], [101]]
+private def aliasName : Name := [[97], [101]]
+private def middle : Name := [[109], [101]]
+private def child : Name := [[99], [101]]
+private def addr (n : Name) : RR := ⟨n, 1, 1, 120, .a 1⟩
+private def aliasRecord (a b : Name) : RR := ⟨a, 5, 1, 60, .cname b⟩
+private def exampleSoa : RR := ⟨apex, 6, 1, 3600, .soa host host 1 60 30 3600 90⟩
+private def exampleZone : Zone :=
+  ⟨apex, 1, host, [exampleSoa, ⟨apex, 2, 1, 60, .ns host⟩, addr host,
+    aliasRecord aliasName middle, aliasRecord middle host]⟩
+
+/-- Two aliases, rather than an artificial single-alias limit. -/
+example : (authorityPlan [exampleZone] 16 ⟨aliasName, 1, 1⟩).answer =
+    [aliasRecord aliasName middle, aliasRecord middle host, addr host] := by decide
+
+/-- Asking for CNAME returns that record without looking up its target. -/
+example : (authorityPlan [exampleZone] 16 ⟨aliasName, 5, 1⟩).answer =
+    [aliasRecord aliasName middle] := by decide
+
+/-- Authoritative NODATA carries the zone's SOA and the negative TTL cap. -/
+example : let p := authorityPlan [exampleZone] 16 ⟨host, 28, 1⟩
+    p.aa = true ∧ p.rcode = 0 ∧ p.answer = [] ∧
+    p.authority.map (fun r => r.ttlRaw.val) = [90] := by decide
+
+/-- A name below a cut gets a referral; glue is not authoritative data. -/
+example : let z := { exampleZone with records := exampleZone.records ++
+      [⟨child, 2, 1, 60, .ns child⟩, addr child] }
+    let p := authorityPlan [z] 16 ⟨child, 1, 1⟩
+    p.aa = false ∧ p.answer = [] ∧ p.authority.map (fun r => r.type.val) = [2] := by decide
+
+/-- Explicitly loaded child authority wins over the parent delegation. -/
+example : let parent := { exampleZone with records := exampleZone.records ++
+      [⟨child, 2, 1, 60, .ns child⟩] }
+    let subzone : Zone := ⟨child, 1, child, [addr child]⟩
+    let p := authorityPlan [parent, subzone] 16 ⟨child, 1, 1⟩
+    p.aa = true ∧ p.answer = [addr child] := by decide
+
+/-- Empty nonterminals suppress a higher wildcard and mean NODATA, not NXDOMAIN. -/
+example : let z := { exampleZone with records := exampleZone.records ++
+      [addr ([42] :: apex), addr ([[120]] ++ child)] }
+    let p := authorityPlan [z] 16 ⟨child, 1, 1⟩
+    p.rcode = 0 ∧ p.answer = [] ∧ p.authority.length = 1 := by decide
+
+/-- An existing intermediate node blocks wildcard synthesis farther below. -/
+example : let z := { exampleZone with records := exampleZone.records ++
+      [addr ([42] :: apex), addr child] }
+    (authorityPlan [z] 16 ⟨[[120]] ++ child, 1, 1⟩).rcode = 3 := by decide
+
+/-- Synthesized data uses the query's owner name, preserving the question. -/
+example : let z := { exampleZone with records := exampleZone.records ++ [addr ([42] :: apex)] }
+    (authorityPlan [z] 16 ⟨child, 1, 1⟩).answer = [addr child] := by decide
+
+/-- A target outside served zones is not falsely declared nonexistent. -/
+example : let z := { exampleZone with records := exampleZone.records ++
+      [aliasRecord child [[111]]] }
+    let p := authorityPlan [z] 16 ⟨child, 1, 1⟩
+    p.rcode = 0 ∧ p.answer = [aliasRecord child [[111]]] ∧ p.authority = [] := by decide
+
+/-- DNS labels are octets; ASCII folding does not modify high-bit bytes. -/
+example : sameName [[65, 255]] [[97, 255]] = true ∧
+    sameName [[65, 255]] [[97, 254]] = false := by decide
+
+/-- The high bit means TTL zero, and a mixed authoritative set uses its minimum. -/
+example : let high := { addr host with ttlRaw := 2^31 }
+    receivedTtl high = 0 ∧
+    (normalize (2^31-1) [addr host, { addr host with rdata := .a 2, ttlRaw := 30 }]).map
+      (fun r => r.ttlRaw.val) = [30, 30] := by decide
+
+/-- Loop history from an earlier packet still detects a returning alias. -/
+example : chase [aliasRecord middle aliasName] 1 1 8 middle [aliasName] [] = .loop := by decide
+
+/-- Alias-only answers return a new canonical question rather than NODATA. -/
+example : chase [aliasRecord aliasName middle] 1 1 8 aliasName [] [] =
+    .missing middle [aliasName] [aliasRecord aliasName middle] := by decide
+
+/-- Both reverse namespaces are built from the least significant part first. -/
+example : reverseName (.v4 16909060) =
+    [[52], [51], [50], [49], [105,110,45,97,100,100,114], [97,114,112,97]] ∧
+    (reverseName (.v6 1)).take 2 = [[49], [48]] := by decide
+
+private def client : Endpoint := ⟨[0,0,0,1], 53000⟩
+private def server : Endpoint := ⟨[0,0,0,2], 53⟩
+private def exampleConfig : Config :=
+  { listeners := [server], sources := [client], unicastAddresses := [client.addr, server.addr] }
+private def question : Question := ⟨host, 1, 1⟩
+private def attempt : Attempt := ⟨.tcp 7, 42, question, queryOpt 4096 true, 0⟩
+private def request : Lookup := ⟨1, question, [server], 100, true, .optional⟩
+private def pending : Pending :=
+  { request := request, current := question, attempts := [attempt], next := 50,
+    remaining := 8, tcp := true, edns := true, udpSize := 4096 }
+private def reply : Message :=
+  ⟨⟨42, true, 0, false, false, true, true, 0, 0⟩, [question], [addr host], [],
+    [.opt ⟨4096, 0, 0, false, 0, []⟩]⟩
+
+/-- Responses are completed by transaction rather than outstanding-list order. -/
+example : let earlier := { pending with
+      request := { request with handle := 2 }
+      attempts := [{ attempt with id := 41 }] }
+    let s : State := { lookups := [earlier, pending] }
+    (finish s pending (.data [addr host] [])).lookups = [earlier] ∧
+    (finish s pending (.data [addr host] [])).output = [.result 1 (.data [addr host] [])] := by decide
+
+/-- Reusing a still-in-flight ID on the same TCP connection is impossible. -/
+example : ¬ FreshAttempt { lookups := [pending] } pending attempt := by
+  intro h
+  exact h.1 pending (by simp) attempt (by simp [pending]) rfl rfl
+
+/-- Exhausting UDP's allowance leaves the independent TCP fallback allowance. -/
+example : let used := List.replicate exampleConfig.retryLimit (server, false)
+    eligibleServers exampleConfig { pending with tcp := false, sentTo := used } = [] ∧
+    eligibleServers exampleConfig { pending with tcp := true, sentTo := used } = [server] := by decide
+
+/-- Reconnecting cannot reset a server's retry count. -/
+example : let p := { pending with sentTo := [(server, true)] }
+    let s : State := { lookups := [p] }
+    (loseConnection s 7).lookups.map (·.sentTo) = [[(server, true)]] := by decide
+
+/-- A server removed by retry limits cannot trap a new round indefinitely. -/
+example : let other : Endpoint := ⟨[0,0,0,3], 53⟩
+    let p := { pending with
+      request := { request with servers := [server, other] }
+      sentTo := List.replicate exampleConfig.retryLimit (other, true)
+      round := [server] }
+    NextServer exampleConfig p server := by
+  unfold NextServer
+  decide
+
+/-- A TCP response with no question is matched by connection and ID. -/
+example : Matches attempt (.tcp 7) { reply with question := [] } := by
+  simp [Matches, attempt, reply]
+
+/-- An otherwise identical response on another connection cannot match. -/
+example : ¬ Matches attempt (.tcp 8) reply := by
+  simp [Matches, attempt]
+
+/-- TC at the full TCP framing limit is a terminal size failure, not an
+unbounded loop retrying the same inadequate capacity. -/
+example : classify exampleConfig 0 pending { reply with header := { reply.header with tc := true } } =
+    .finish (.failed .truncated) := by decide
+
+/-- Legacy UDP TC initiates TCP; no partial answer reaches the caller. -/
+example : classify exampleConfig 0 { pending with tcp := false }
+    { reply with header := { reply.header with tc := true } } = .tcp := by decide
+
+/-- EDNS extended RCODE is not mistaken for NOERROR by looking only at the header. -/
+example : immediateError { queryMessage attempt with
+      additional := [.opt ⟨4096, 0, 1, false, 0, []⟩] } = some 16 ∧
+    (responseMessage exampleConfig (queryMessage attempt) ⟨false, 16, [], []⟩).rcode = 16 := by decide
+
+/-- Unknown flags and options do not change the base response; an OPT is
+never added to a legacy query. Sub-512 payload offers read as 512. -/
+example : responseOpt exampleConfig (some ⟨128, 0, 0, false, 7, [⟨100, [255]⟩]⟩) 0 =
+      responseOpt exampleConfig (some ⟨512, 0, 0, false, 0, []⟩) 0 ∧
+    responseOpt exampleConfig none 0 = [] ∧
+    udpBudget (some ⟨128, 0, 0, false, 0, []⟩) = 512 := by decide
+
+/-- EOF cancels queued replies and held queries on exactly that connection. -/
+example : let asked : Asked := ⟨0, .tcp 7, queryMessage attempt, [], 100⟩
+    let s : State := { asked := [asked], output := [.respond (.tcp 7) reply 65535 []] }
+    (loseConnection s 7).asked = [] ∧ (loseConnection s 7).output = [] := by decide
+
+/-- Expiry removes queued transmissions instead of sending after timeout. -/
+example : let s : State := { lookups := [pending], output := [.query (.tcp 7) (queryMessage attempt)] }
+    (advance exampleConfig s 100).lookups = [] ∧
+    (advance exampleConfig s 100).output = [.result 1 (.failed .timeout)] := by decide
+
+/-- A legal unicast listener cannot arbitrarily switch its reply address. -/
+example : ¬ ServerRoute exampleConfig (.udp server client)
+    (.udp ⟨client.addr, 53⟩ client) := by
+  unfold ServerRoute
+  decide
+
+end Examples
+
+end DnsEngine
