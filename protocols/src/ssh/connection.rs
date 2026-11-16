@@ -398,7 +398,7 @@ macro_rules! named {
                     }
                     if self.value.is_none() {
                         self.head.step(Time(0), &mut Piece::new([]));
-                        if ending { self.head.end().map_err(Error::from)?; }
+                        if ending { self.head.end().map_err(|failure| Error::from(failure))?; }
                         match self.head.next() {
                             Some(Ok(Fed::Last(value))) => {
                                 self.value = Some(<$prefix as Layout<'static>>::shifted(value, self.name_used)?);
@@ -538,7 +538,7 @@ impl SM<u8> for Reader {
                         $( $choice::$variant(body) => {
                             let tag: &[u8] = $name;
                             (ServiceName::emitter(&Span { start: 0, end: tag.len() }, tag)?,
-                               PutBody::$variant(<$body as Layout<'a>>::emitter(body, bytes).map_err(Error::from)?))
+                               PutBody::$variant(<$body as Layout<'a>>::emitter(body, bytes).map_err(|failure| Error::from(failure))?))
                         }, )+
                         $choice::Other { name, data } => {
                             let tag = name.of(bytes).ok_or(Flaw::Span)?;
@@ -546,7 +546,7 @@ impl SM<u8> for Reader {
                             (ServiceName::emitter(name, bytes)?, PutBody::Other(PutBytes::new(data.of(bytes).ok_or(Flaw::Span)?)))
                         }
                     };
-                    Ok(Writer { name, head: <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(Error::from)?, body })
+                    Ok(Writer { name, head: <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(|failure| Error::from(failure))?, body })
                 }
                 fn size(value: &Self) -> usize {
                     let (name, body) = match &value.request {
