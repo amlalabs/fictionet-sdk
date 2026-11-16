@@ -399,6 +399,11 @@ fn add_address(sum: &mut Internet, address: &Address) {
     }
 }
 
+/// A 16-bit field from its two octets, high first (network order).
+fn word(high: u8, low: u8) -> u16 {
+    u16::from(high) * 256 + u16::from(low)
+}
+
 fn add_word(sum: &mut Internet, word: u16) {
     let [high, low] = word.to_be_bytes();
     sum.byte(high);
@@ -619,8 +624,8 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         if quoted.len() < 4 {
             return self.drop(DropReason::IcmpShort);
         }
-        let local_port = u16::from_be_bytes([quoted[0], quoted[1]]);
-        let remote_port = u16::from_be_bytes([quoted[2], quoted[3]]);
+        let local_port = word(quoted[0], quoted[1]);
+        let remote_port = word(quoted[2], quoted[3]);
         let at = match self.lookup(&e.local_address, local_port) {
             Some(at) => at,
             None => return self.drop(DropReason::IcmpNoPort),
