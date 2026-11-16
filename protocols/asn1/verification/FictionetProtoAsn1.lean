@@ -352,15 +352,6 @@ impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
     cmpPartialEqInst)
 }
 
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
-
 /-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::ge]:
     Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::ge]

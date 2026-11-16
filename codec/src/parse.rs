@@ -99,10 +99,10 @@ impl Span {
         bytes.get(self.start..self.end)
     }
     pub fn shifted(self, by: usize) -> Option<Self> {
-        Some(Self {
-            start: self.start.checked_add(by)?,
-            end: self.end.checked_add(by)?,
-        })
+        match (self.start.checked_add(by), self.end.checked_add(by)) {
+            (Some(start), Some(end)) => Some(Self { start, end }),
+            _ => None,
+        }
     }
 }
 
@@ -131,10 +131,12 @@ pub struct Be;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Le;
 
+/// The byte of `value` that has `bytes` bytes below it.
 fn shifted_down(value: u64, bytes: u32) -> u8 {
-    match value.checked_shr(bytes.saturating_mul(8)) {
-        Some(low) => low as u8,
-        None => 0,
+    if bytes < 8 {
+        (value >> (bytes * 8)) as u8
+    } else {
+        0
     }
 }
 
@@ -153,15 +155,66 @@ impl Endian for Be {
 impl Endian for Le {
     #[inline]
     fn push(so_far: u64, have: u32, byte: u8) -> u64 {
-        match u64::from(byte).checked_shl(have.saturating_mul(8)) {
-            Some(placed) => so_far | placed,
-            None => so_far,
+        if have < 8 {
+            so_far | u64::from(byte) << (have * 8)
+        } else {
+            so_far
         }
     }
 
     #[inline]
     fn byte(value: u64, index: u32, _: u32) -> u8 {
         shifted_down(value, index)
+    }
+}
+
+/// An unsigned number type a fixed-width field holds. The conversions are
+/// casts guarded by `MAX`, which the proofs read directly.
+pub trait Number: Copy {
+    /// The largest value of the type.
+    const MAX: u64;
+    /// `value` as this type. Only called with `value <= MAX`.
+    fn narrow(value: u64) -> Self;
+    /// The value as a `u64`.
+    fn wide(self) -> u64;
+}
+
+macro_rules! numbers {
+    ($($ty:ty),*) => {$(
+        impl Number for $ty {
+            const MAX: u64 = <$ty>::MAX as u64;
+
+            #[inline]
+            fn narrow(value: u64) -> $ty {
+                value as $ty
+            }
+
+            #[inline]
+            fn wide(self) -> u64 {
+                self as u64
+            }
+        }
+    )*};
+}
+numbers!(u8, u16, u32, u64);
+
+/// `value` as a `T`, if a `T` holds it.
+#[inline]
+pub fn narrow<T: Number>(value: u64) -> Option<T> {
+    if value <= T::MAX {
+        Some(T::narrow(value))
+    } else {
+        None
+    }
+}
+
+/// `value` as a count, if a `usize` holds it.
+#[inline]
+pub fn count_of(value: u64) -> Option<usize> {
+    if value <= usize::MAX as u64 {
+        Some(value as usize)
+    } else {
+        None
     }
 }
 
@@ -199,7 +252,7 @@ impl<const N: usize, E, T> Default for Uint<N, E, T> {
     }
 }
 
-impl<const N: usize, E: Endian, T: TryFrom<u64>> Bytewise for Uint<N, E, T> {
+impl<const N: usize, E: Endian, T: Number> Bytewise for Uint<N, E, T> {
     fn full(&self) -> bool {
         self.given || N == 0 || N > 8
     }
@@ -211,16 +264,15 @@ impl<const N: usize, E: Endian, T: TryFrom<u64>> Bytewise for Uint<N, E, T> {
         self.so_far = E::push(self.so_far, self.have as u32, byte);
         self.have = self.have.saturating_add(1);
         if self.have >= N {
-            self.out = Some(
-                T::try_from(self.so_far)
-                    .map(Fed::Last)
-                    .map_err(|_| UintError::Large),
-            );
+            self.out = Some(match narrow(self.so_far) {
+                Some(value) => Ok(Fed::Last(value)),
+                None => Err(UintError::Large),
+            });
             self.given = true;
         }
     }
 }
-impl<const N: usize, E: Endian, T: TryFrom<u64>> SM<u8> for Uint<N, E, T> {
+impl<const N: usize, E: Endian, T: Number> SM<u8> for Uint<N, E, T> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         pull(self, now, inputs)
     }
@@ -234,11 +286,7 @@ impl<const N: usize, E, T> Source<Result<Fed<T>, UintError>> for Uint<N, E, T> {
         self.out.take()
     }
 }
-impl<const N: usize, E: Endian, T> Parse for Uint<N, E, T>
-where
-    T: TryFrom<u64> + Copy,
-    u128: TryFrom<T>,
-{
+impl<const N: usize, E: Endian, T: Number> Parse for Uint<N, E, T> {
     type Out = T;
     type Error = UintError;
     fn end(&mut self) -> Result<(), UintError> {
@@ -252,10 +300,7 @@ where
         *self = Self::new();
     }
     fn show<V: View>(&self, found: &T, place: Place<'_>, output: &mut V) {
-        let value = match u128::try_from(*found) {
-            Ok(number) => Value::Number(number),
-            Err(_) => Value::Missing,
-        };
+        let value = Value::Number(u128::from(found.wide()));
         output.field(Name::Is("number"), place.at, value);
     }
 }
@@ -542,15 +587,16 @@ impl<A: Parse, B: Parse> Source<Result<Fed<Part<A::Out, B::Out>>, SeqError<A::Er
                 }
             }
         } else {
-            match self.first.next()? {
-                Ok(fed) => {
+            match self.first.next() {
+                Some(Ok(fed)) => {
                     self.on_second = fed.is_last();
                     Some(Ok(Fed::More(Part::First(fed.found()))))
                 }
-                Err(error) => {
+                Some(Err(error)) => {
                     self.given = true;
                     Some(Err(SeqError::First(error)))
                 }
+                None => None,
             }
         }
     }
@@ -643,8 +689,8 @@ impl<P: Parse> Source<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> for Repe
             self.given = true;
             return Some(Ok(Fed::Last(Item::End)));
         }
-        match self.part.next()? {
-            Ok(fed) => {
+        match self.part.next() {
+            Some(Ok(fed)) => {
                 let nth = self.done;
                 if fed.is_last() {
                     self.done = self.done.saturating_add(1);
@@ -652,10 +698,11 @@ impl<P: Parse> Source<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> for Repe
                 }
                 Some(Ok(Fed::More(Item::Nth(nth, fed.found()))))
             }
-            Err(error) => {
+            Some(Err(error)) => {
                 self.given = true;
                 Some(Err(RepeatError::Item(error)))
             }
+            None => None,
         }
     }
 }
