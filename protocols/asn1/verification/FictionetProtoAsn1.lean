@@ -26,14 +26,14 @@ noncomputable section
 namespace fictionet_proto_asn1
 
 /-- [core::char::methods::{char}::from_u32]:
-    Source: '/rustc/library/core/src/char/methods.rs', lines 202:4-202:49
+    Source: '/rustc/library/core/src/char/methods.rs'
     Name pattern: [core::char::methods::{char}::from_u32]
     Visibility: public -/
 @[rust_fun "core::char::methods::{char}::from_u32"]
 axiom core.char.methods.Char.from_u32 : Std.U32 → Result (Option Char)
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -42,7 +42,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -51,7 +51,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -59,7 +59,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -68,7 +68,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u128, core::num::error::TryFromIntError> for u32}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 480:0-480:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u128, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -79,7 +79,7 @@ axiom U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3127:4-3127:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
@@ -89,7 +89,7 @@ axiom Slice.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3126:0-3126:28
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<[@T]>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
 def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
@@ -98,14 +98,14 @@ def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
 }
 
 /-- [core::iter::sources::once::Once]
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 66:0-66:18
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::Once]
     Visibility: public -/
 @[rust_type "core::iter::sources::once::Once"]
 axiom core.iter.sources.once.Once (T : Type _) : Type
 
 /-- [core::iter::sources::once::once]:
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 56:0-56:35
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::once]
     Visibility: public -/
 @[rust_fun "core::iter::sources::once::once"]
@@ -113,7 +113,7 @@ axiom core.iter.sources.once.once
   {T : Type _} : T → Result (core.iter.sources.once.Once T)
 
 /-- [core::iter::sources::once::{impl core::iter::traits::iterator::Iterator<T> for core::iter::sources::once::Once<T>}::next]:
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 74:4-74:35
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::{core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>}::next]
     Visibility: public -/
 @[rust_fun
@@ -124,7 +124,7 @@ axiom core.iter.sources.once.Once.Insts.CoreIterTraitsIteratorIterator.next
     (core.iter.sources.once.Once T))
 
 /-- Trait implementation: [core::iter::sources::once::{impl core::iter::traits::iterator::Iterator<T> for core::iter::sources::once::Once<T>}]
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 71:0-71:28
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>] -/
 @[reducible, rust_trait_impl
   "core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>"]
@@ -135,42 +135,42 @@ def core.iter.sources.once.Once.Insts.CoreIterTraitsIteratorIterator (T :
 }
 
 /-- [core::num::{u8}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shl"]
 axiom core.num.U8.checked_shl : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::num::{u8}::is_ascii]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 632:4-632:40
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii"]
 axiom core.num.U8.is_ascii : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_alphanumeric]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 930:4-930:53
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
 axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_digit]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 964:4-964:46
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_digit]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
 /-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u32}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
 /-- [core::num::{u128}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1356:4-1382:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u128}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u128}::checked_shr"]
@@ -178,7 +178,7 @@ axiom core.num.U128.checked_shr
   : Std.U128 → Std.U32 → Result (Option Std.U128)
 
 /-- [core::num::{usize}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1454:4-1478:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{usize}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{usize}::checked_shr"]
@@ -186,7 +186,7 @@ axiom core.num.Usize.checked_shr
   : Std.Usize → Std.U32 → Result (Option Std.Usize)
 
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
+    Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
     Visibility: public -/
 @[rust_fun
@@ -198,7 +198,7 @@ axiom core.ops.range.RangeInclusive.contains
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -208,7 +208,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -217,7 +217,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
@@ -227,7 +227,7 @@ axiom core.option.Option.and_then
   Option T → F → Result (Option U)
 
 /-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs', lines 1576:4-1579:28
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::filter]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::filter"]
@@ -237,7 +237,7 @@ axiom core.option.Option.filter
   Option T → P → Result (Option T)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -246,7 +246,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{core::option::Option<core::result::Result<T, E>>}::transpose]:
-    Source: '/rustc/library/core/src/option.rs', lines 2239:4-2239:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<core::result::Result<@T, @E>>}::transpose]
     Visibility: public -/
 @[rust_fun
@@ -256,7 +256,7 @@ axiom core.option.OptionResult.transpose
   Option (core.result.Result T E) → Result (core.result.Result (Option T) E)
 
 /-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
-    Source: '/rustc/library/core/src/option.rs', lines 2278:4-2278:27
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -266,7 +266,7 @@ axiom core.option.Option.Insts.CoreCloneClone.clone
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -276,7 +276,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -286,7 +286,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -296,7 +296,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -308,7 +308,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -318,7 +318,7 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
-    Source: '/rustc/library/core/src/result.rs', lines 1896:4-1896:27
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -329,7 +329,7 @@ axiom core.result.Result.Insts.CoreCloneClone.clone
   core.result.Result T E → Result (core.result.Result T E)
 
 /-- Trait implementation: [core::result::{impl core::clone::Clone for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 1890:0-1893:13
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::clone::Clone<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl
   "core::clone::Clone<core::result::Result<@T, @E>>"]
@@ -341,7 +341,7 @@ def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
 }
 
 /-- Trait implementation: [core::slice::cmp::{impl core::cmp::PartialEq<[U]> for [T]}]
-    Source: '/rustc/library/core/src/slice/cmp.rs', lines 14:0-16:28
+    Source: '/rustc/library/core/src/slice/cmp.rs'
     Name pattern: [core::cmp::PartialEq<[@T], [@U]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T], [@U]>"]
 impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
@@ -353,7 +353,7 @@ impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
 }
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -362,7 +362,7 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::ge]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 81:16-81:55; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::ge]
     Visibility: public -/
 @[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::ge"]
@@ -372,7 +372,7 @@ axiom Pair.Insts.CoreCmpPartialOrdPair.ge
   (U × T) → (U × T) → Result Bool
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once]
     Visibility: public -/
 @[rust_fun
@@ -385,7 +385,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
   fictionet_codec.parse.Fed.found args
 
 /-- Trait implementation: [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}]
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>"]
@@ -396,38 +396,38 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT (T : Type _) :
 }
 
 /-- [fictionet_proto_asn1::asn1::MAX_INPUT]
-    Source: 'protocols/asn1/src/asn1.rs', lines 11:0-11:37
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.MAX_INPUT : Result Std.Usize := 1#usize <<< 20#i32
 
 /-- [fictionet_proto_asn1::asn1::MAX_DEPTH]
-    Source: 'protocols/asn1/src/asn1.rs', lines 12:0-12:32
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible] def asn1.MAX_DEPTH : Std.Usize := 32#usize
 
 /-- [fictionet_proto_asn1::asn1::MAX_LENGTH_OCTETS]
-    Source: 'protocols/asn1/src/asn1.rs', lines 13:0-13:39
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible] def asn1.MAX_LENGTH_OCTETS : Std.Usize := 4#usize
 
 /-- [fictionet_proto_asn1::asn1::MAX_OID_LEN]
-    Source: 'protocols/asn1/src/asn1.rs', lines 14:0-14:35
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible] def asn1.MAX_OID_LEN : Std.Usize := 255#usize
 
 /-- [fictionet_proto_asn1::asn1::MAX_TIME_LEN]
-    Source: 'protocols/asn1/src/asn1.rs', lines 15:0-15:35
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible] def asn1.MAX_TIME_LEN : Std.Usize := 64#usize
 
 /-- [fictionet_proto_asn1::asn1::HEADER_ROOM]
-    Source: 'protocols/asn1/src/asn1.rs', lines 16:0-16:34
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible] def asn1.HEADER_ROOM : Std.Usize := 16#usize
 
 /-- [fictionet_proto_asn1::asn1::Rules]
-    Source: 'protocols/asn1/src/asn1.rs', lines 20:0-23:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive asn1.Rules where
@@ -435,28 +435,28 @@ inductive asn1.Rules where
 | Der : asn1.Rules
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Rules}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:9-19:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Rules.Insts.CoreCloneClone.clone
   (self : asn1.Rules) : Result asn1.Rules := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Rules}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:9-19:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Rules.Insts.CoreCloneClone : core.clone.Clone asn1.Rules := {
   clone := asn1.Rules.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Rules}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:16-19:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Rules.Insts.CoreMarkerCopy : core.marker.Copy asn1.Rules := {
   cloneInst := asn1.Rules.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Rules}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:22-19:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Rules.Insts.CoreFmtDebug.fmt
   (self : asn1.Rules) (f : core.fmt.Formatter) :
@@ -467,21 +467,21 @@ def asn1.Rules.Insts.CoreFmtDebug.fmt
   | asn1.Rules.Der => core.fmt.Formatter.write_str f (toStr "Der")
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Rules}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:22-19:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Rules.Insts.CoreFmtDebug : core.fmt.Debug asn1.Rules := {
   fmt := asn1.Rules.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Rules}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:29-19:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Rules.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Rules := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Rules> for fictionet_proto_asn1::asn1::Rules}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:29-19:38
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Rules.Insts.CoreCmpPartialEqRules.eq
   (self : asn1.Rules) (other : asn1.Rules) : Result Bool := do
@@ -490,7 +490,7 @@ def asn1.Rules.Insts.CoreCmpPartialEqRules.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Rules> for fictionet_proto_asn1::asn1::Rules}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:29-19:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Rules.Insts.CoreCmpPartialEqRules : core.cmp.PartialEq asn1.Rules
   asn1.Rules := {
@@ -500,7 +500,7 @@ impl_def asn1.Rules.Insts.CoreCmpPartialEqRules : core.cmp.PartialEq asn1.Rules
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Rules}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 19:40-19:42 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Rules.Insts.CoreCmpEq : core.cmp.Eq asn1.Rules := {
   partialEqInst := asn1.Rules.Insts.CoreCmpPartialEqRules
@@ -509,7 +509,7 @@ impl_def asn1.Rules.Insts.CoreCmpEq : core.cmp.Eq asn1.Rules := {
 }
 
 /-- [fictionet_proto_asn1::asn1::Error]
-    Source: 'protocols/asn1/src/asn1.rs', lines 25:0-45:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive asn1.Error where
@@ -534,28 +534,28 @@ inductive asn1.Error where
 | SetOrder : asn1.Error
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Error}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:9-24:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Error.Insts.CoreCloneClone.clone
   (self : asn1.Error) : Result asn1.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:9-24:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Error.Insts.CoreCloneClone : core.clone.Clone asn1.Error := {
   clone := asn1.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:16-24:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Error.Insts.CoreMarkerCopy : core.marker.Copy asn1.Error := {
   cloneInst := asn1.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Error}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:22-24:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Error.Insts.CoreFmtDebug.fmt
   (self : asn1.Error) (f : core.fmt.Formatter) :
@@ -587,21 +587,21 @@ def asn1.Error.Insts.CoreFmtDebug.fmt
   | asn1.Error.SetOrder => core.fmt.Formatter.write_str f (toStr "SetOrder")
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:22-24:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Error.Insts.CoreFmtDebug : core.fmt.Debug asn1.Error := {
   fmt := asn1.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:29-24:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Error := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Error}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:29-24:38
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Error.Insts.CoreCmpPartialEqError.eq
   (self : asn1.Error) (other : asn1.Error) : Result Bool := do
@@ -610,7 +610,7 @@ def asn1.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:29-24:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq asn1.Error
   asn1.Error := {
@@ -620,7 +620,7 @@ impl_def asn1.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq asn1.Error
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 24:40-24:42 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Error.Insts.CoreCmpEq : core.cmp.Eq asn1.Error := {
   partialEqInst := asn1.Error.Insts.CoreCmpPartialEqError
@@ -629,7 +629,7 @@ impl_def asn1.Error.Insts.CoreCmpEq : core.cmp.Eq asn1.Error := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Display for fictionet_proto_asn1::asn1::Error}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 47:4-49:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Error.Insts.CoreFmtDisplay.fmt
   (self : asn1.Error) (f : core.fmt.Formatter) :
@@ -648,14 +648,14 @@ def asn1.Error.Insts.CoreFmtDisplay.fmt
   core.fmt.Formatter.write_fmt f a1
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Display for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 46:0-50:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Error.Insts.CoreFmtDisplay : core.fmt.Display asn1.Error := {
   fmt := asn1.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::error::Error for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 51:0-51:36 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Error.Insts.CoreErrorError : core.error.Error asn1.Error := {
   fmtDebugInst := asn1.Error.Insts.CoreFmtDebug
@@ -663,7 +663,7 @@ def asn1.Error.Insts.CoreErrorError : core.error.Error asn1.Error := {
 }
 
 /-- [fictionet_proto_asn1::asn1::Class]
-    Source: 'protocols/asn1/src/asn1.rs', lines 54:0-59:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive asn1.Class where
@@ -673,28 +673,28 @@ inductive asn1.Class where
 | Private : asn1.Class
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Class}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:9-53:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCloneClone.clone
   (self : asn1.Class) : Result asn1.Class := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:9-53:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Class.Insts.CoreCloneClone : core.clone.Clone asn1.Class := {
   clone := asn1.Class.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:16-53:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Class.Insts.CoreMarkerCopy : core.marker.Copy asn1.Class := {
   cloneInst := asn1.Class.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Class}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:22-53:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreFmtDebug.fmt
   (self : asn1.Class) (f : core.fmt.Formatter) :
@@ -709,21 +709,21 @@ def asn1.Class.Insts.CoreFmtDebug.fmt
   | asn1.Class.Private => core.fmt.Formatter.write_str f (toStr "Private")
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:22-53:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Class.Insts.CoreFmtDebug : core.fmt.Debug asn1.Class := {
   fmt := asn1.Class.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:29-53:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Class.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Class := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:29-53:38
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCmpPartialEqClass.eq
   (self : asn1.Class) (other : asn1.Class) : Result Bool := do
@@ -732,7 +732,7 @@ def asn1.Class.Insts.CoreCmpPartialEqClass.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:29-53:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Class.Insts.CoreCmpPartialEqClass : core.cmp.PartialEq asn1.Class
   asn1.Class := {
@@ -742,7 +742,7 @@ impl_def asn1.Class.Insts.CoreCmpPartialEqClass : core.cmp.PartialEq asn1.Class
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:40-53:42 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Class.Insts.CoreCmpEq : core.cmp.Eq asn1.Class := {
   partialEqInst := asn1.Class.Insts.CoreCmpPartialEqClass
@@ -751,7 +751,7 @@ impl_def asn1.Class.Insts.CoreCmpEq : core.cmp.Eq asn1.Class := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::Ord for fictionet_proto_asn1::asn1::Class}::cmp]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:56-53:59
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCmpOrd.cmp
   (self : asn1.Class) (other : asn1.Class) : Result Ordering := do
@@ -760,7 +760,7 @@ def asn1.Class.Insts.CoreCmpOrd.cmp
   ok (core.cmp.impls.OrdIsize.cmp self1 other1)
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialOrd<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}::partial_cmp]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:44-53:54
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCmpPartialOrdClass.partial_cmp
   (self : asn1.Class) (other : asn1.Class) : Result (Option Ordering) := do
@@ -768,7 +768,7 @@ def asn1.Class.Insts.CoreCmpPartialOrdClass.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialOrd<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:44-53:54 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Class.Insts.CoreCmpPartialOrdClass : core.cmp.PartialOrd
   asn1.Class asn1.Class := {
@@ -779,7 +779,7 @@ impl_def asn1.Class.Insts.CoreCmpPartialOrdClass : core.cmp.PartialOrd
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Ord for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 53:56-53:59 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Class.Insts.CoreCmpOrd : core.cmp.Ord asn1.Class := {
   eqInst := asn1.Class.Insts.CoreCmpEq
@@ -790,7 +790,7 @@ impl_def asn1.Class.Insts.CoreCmpOrd : core.cmp.Ord asn1.Class := {
 }
 
 /-- [fictionet_proto_asn1::asn1::Tag]
-    Source: 'protocols/asn1/src/asn1.rs', lines 61:0-65:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.Tag where
   «class» : asn1.Class
@@ -798,28 +798,28 @@ structure asn1.Tag where
   number : Std.U32
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Tag}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:9-60:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.Insts.CoreCloneClone.clone
   (self : asn1.Tag) : Result asn1.Tag := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:9-60:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Tag.Insts.CoreCloneClone : core.clone.Clone asn1.Tag := {
   clone := asn1.Tag.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:16-60:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Tag.Insts.CoreMarkerCopy : core.marker.Copy asn1.Tag := {
   cloneInst := asn1.Tag.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Tag}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:22-60:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.Insts.CoreFmtDebug.fmt
   (self : asn1.Tag) (f : core.fmt.Formatter) :
@@ -832,21 +832,21 @@ def asn1.Tag.Insts.CoreFmtDebug.fmt
     dyn (toStr "constructed") dyn1 (toStr "number") dyn2
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:22-60:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Tag.Insts.CoreFmtDebug : core.fmt.Debug asn1.Tag := {
   fmt := asn1.Tag.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:29-60:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Tag.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Tag := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_asn1::asn1::Tag}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:29-60:38
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.Insts.CoreCmpPartialEqTag.eq
   (self : asn1.Tag) (other : asn1.Tag) : Result Bool := do
@@ -858,7 +858,7 @@ def asn1.Tag.Insts.CoreCmpPartialEqTag.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:29-60:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Tag.Insts.CoreCmpPartialEqTag : core.cmp.PartialEq asn1.Tag
   asn1.Tag := {
@@ -867,14 +867,14 @@ impl_def asn1.Tag.Insts.CoreCmpPartialEqTag : core.cmp.PartialEq asn1.Tag
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Tag}::assert_fields_are_eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:40-60:42
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.Insts.CoreCmpEq.assert_fields_are_eq
   (self : asn1.Tag) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 60:40-60:42 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Tag.Insts.CoreCmpEq : core.cmp.Eq asn1.Tag := {
   partialEqInst := asn1.Tag.Insts.CoreCmpPartialEqTag
@@ -882,67 +882,67 @@ def asn1.Tag.Insts.CoreCmpEq : core.cmp.Eq asn1.Tag := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::universal]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 89:4-95:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.universal (number : Std.U32) : Result asn1.Tag := do
   ok { «class» := asn1.Class.Universal, constructed := false, number }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::BOOLEAN]
-    Source: 'protocols/asn1/src/asn1.rs', lines 67:4-67:49
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.BOOLEAN : Result asn1.Tag := asn1.Tag.universal 1#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::INTEGER]
-    Source: 'protocols/asn1/src/asn1.rs', lines 68:4-68:49
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.INTEGER : Result asn1.Tag := asn1.Tag.universal 2#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::BIT_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 69:4-69:52
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.BIT_STRING : Result asn1.Tag := asn1.Tag.universal 3#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::OCTET_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 70:4-70:54
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.OCTET_STRING : Result asn1.Tag := asn1.Tag.universal 4#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::NULL]
-    Source: 'protocols/asn1/src/asn1.rs', lines 71:4-71:46
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.NULL : Result asn1.Tag := asn1.Tag.universal 5#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::OID]
-    Source: 'protocols/asn1/src/asn1.rs', lines 72:4-72:45
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.OID : Result asn1.Tag := asn1.Tag.universal 6#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::ENUMERATED]
-    Source: 'protocols/asn1/src/asn1.rs', lines 73:4-73:53
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.ENUMERATED : Result asn1.Tag := asn1.Tag.universal 10#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::UTF8_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 74:4-74:54
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.UTF8_STRING : Result asn1.Tag := asn1.Tag.universal 12#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::as_constructed]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 114:4-119:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.as_constructed (self : asn1.Tag) : Result asn1.Tag := do
   ok { self with constructed := true }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::SEQUENCE]
-    Source: 'protocols/asn1/src/asn1.rs', lines 75:4-75:68
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.SEQUENCE : Result asn1.Tag := do
@@ -950,7 +950,7 @@ def asn1.Tag.SEQUENCE : Result asn1.Tag := do
   asn1.Tag.as_constructed t
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::SET]
-    Source: 'protocols/asn1/src/asn1.rs', lines 76:4-76:63
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.SET : Result asn1.Tag := do
@@ -958,100 +958,100 @@ def asn1.Tag.SET : Result asn1.Tag := do
   asn1.Tag.as_constructed t
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::NUMERIC_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 77:4-77:57
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.NUMERIC_STRING : Result asn1.Tag := asn1.Tag.universal 18#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::PRINTABLE_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 78:4-78:59
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.PRINTABLE_STRING : Result asn1.Tag := asn1.Tag.universal 19#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::TELETEX_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 79:4-79:57
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.TELETEX_STRING : Result asn1.Tag := asn1.Tag.universal 20#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::VIDEOTEX_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 80:4-80:58
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.VIDEOTEX_STRING : Result asn1.Tag := asn1.Tag.universal 21#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::IA5_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 81:4-81:53
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.IA5_STRING : Result asn1.Tag := asn1.Tag.universal 22#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::UTC_TIME]
-    Source: 'protocols/asn1/src/asn1.rs', lines 82:4-82:51
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.UTC_TIME : Result asn1.Tag := asn1.Tag.universal 23#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::GENERALIZED_TIME]
-    Source: 'protocols/asn1/src/asn1.rs', lines 83:4-83:59
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.GENERALIZED_TIME : Result asn1.Tag := asn1.Tag.universal 24#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::GRAPHIC_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 84:4-84:57
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.GRAPHIC_STRING : Result asn1.Tag := asn1.Tag.universal 25#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::VISIBLE_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 85:4-85:57
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.VISIBLE_STRING : Result asn1.Tag := asn1.Tag.universal 26#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::GENERAL_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 86:4-86:57
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.GENERAL_STRING : Result asn1.Tag := asn1.Tag.universal 27#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::UNIVERSAL_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 87:4-87:59
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.UNIVERSAL_STRING : Result asn1.Tag := asn1.Tag.universal 28#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::BMP_STRING]
-    Source: 'protocols/asn1/src/asn1.rs', lines 88:4-88:53
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.BMP_STRING : Result asn1.Tag := asn1.Tag.universal 30#u32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::application]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 96:4-101:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.application (number : Std.U32) : Result asn1.Tag := do
   let t ← asn1.Tag.universal number
   ok { t with «class» := asn1.Class.Application }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::context]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 102:4-107:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.context (number : Std.U32) : Result asn1.Tag := do
   let t ← asn1.Tag.universal number
   ok { t with «class» := asn1.Class.ContextSpecific }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::private]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 108:4-113:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.private (number : Std.U32) : Result asn1.Tag := do
   let t ← asn1.Tag.universal number
   ok { t with «class» := asn1.Class.Private }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::string]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 120:4-122:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Tag.string (self : asn1.Tag) : Result Bool := do
   let b ←
     asn1.Class.Insts.CoreCmpPartialEqClass.eq self.class asn1.Class.Universal
@@ -1071,7 +1071,7 @@ def asn1.Tag.string (self : asn1.Tag) : Result Bool := do
   else ok false
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::check]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 123:4-136:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Tag.check
   (self : asn1.Tag) (rules : asn1.Rules) :
   Result (core.result.Result Unit asn1.Error)
@@ -1139,35 +1139,35 @@ def asn1.Tag.check
   else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_asn1::asn1::Header]
-    Source: 'protocols/asn1/src/asn1.rs', lines 140:0-143:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.Header where
   tag : asn1.Tag
   length : fictionet_codec.ber.Extent
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Header}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:9-139:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.Insts.CoreCloneClone.clone
   (self : asn1.Header) : Result asn1.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:9-139:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Header.Insts.CoreCloneClone : core.clone.Clone asn1.Header := {
   clone := asn1.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:16-139:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Header.Insts.CoreMarkerCopy : core.marker.Copy asn1.Header := {
   cloneInst := asn1.Header.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Header}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:22-139:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.Insts.CoreFmtDebug.fmt
   (self : asn1.Header) (f : core.fmt.Formatter) :
@@ -1181,21 +1181,21 @@ def asn1.Header.Insts.CoreFmtDebug.fmt
     "tag") dyn (toStr "length") dyn1
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:22-139:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Header.Insts.CoreFmtDebug : core.fmt.Debug asn1.Header := {
   fmt := asn1.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:29-139:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Header := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Header> for fictionet_proto_asn1::asn1::Header}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:29-139:38
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : asn1.Header) (other : asn1.Header) : Result Bool := do
@@ -1207,7 +1207,7 @@ def asn1.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Header> for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:29-139:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
   asn1.Header asn1.Header := {
@@ -1217,14 +1217,14 @@ impl_def asn1.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Header}::assert_fields_are_eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:40-139:42
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : asn1.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 139:40-139:42 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Header.Insts.CoreCmpEq : core.cmp.Eq asn1.Header := {
   partialEqInst := asn1.Header.Insts.CoreCmpPartialEqHeader
@@ -1232,7 +1232,7 @@ def asn1.Header.Insts.CoreCmpEq : core.cmp.Eq asn1.Header := {
 }
 
 /-- [fictionet_proto_asn1::asn1::GetHeader]
-    Source: 'protocols/asn1/src/asn1.rs', lines 229:0-237:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.GetHeader where
   rules : asn1.Rules
@@ -1245,7 +1245,7 @@ structure asn1.GetHeader where
     asn1.Error)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::parser]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 145:4-155:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.parser (rules : asn1.Rules) : Result asn1.GetHeader := do
   let t ← asn1.Tag.universal 0#u32
@@ -1269,7 +1269,7 @@ def asn1.Header.parser (rules : asn1.Rules) : Result asn1.GetHeader := do
     }
 
 /-- [fictionet_proto_asn1::asn1::PutHeader]
-    Source: 'protocols/asn1/src/asn1.rs', lines 375:0-379:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.PutHeader where
   bytes : Array Std.U8 16#usize
@@ -1277,7 +1277,7 @@ structure asn1.PutHeader where
   «at» : Std.Usize
 
 /-- [fictionet_proto_asn1::asn1::put]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 219:0-226:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.put
   (bytes : Slice Std.U8) (used : Std.Usize) (byte : Std.U8) :
   Result ((core.result.Result Unit asn1.Error) × (Slice Std.U8) × Std.Usize)
@@ -1305,12 +1305,12 @@ def asn1.put
       ok (r1, bytes1, used)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 178:21-178:35 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Header.emitter.closure := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter::{impl core::ops::function::FnOnce<(fictionet_codec::ber::Base128Error,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter::{closure}}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 178:21-178:35 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.Header.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleBase128ErrorError.call_once
   (c : asn1.Header.emitter.closure)
@@ -1320,7 +1320,7 @@ def
   ok asn1.Error.Tag
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter::{impl core::ops::function::FnOnce<(fictionet_codec::ber::Base128Error,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter::{closure}}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 178:21-178:35 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def
   asn1.Header.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleBase128ErrorError
@@ -1331,7 +1331,7 @@ def
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop0
@@ -1363,7 +1363,7 @@ def asn1.Header.emitter_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 1:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop1
@@ -1395,7 +1395,7 @@ def asn1.Header.emitter_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 2:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop2
@@ -1427,7 +1427,7 @@ def asn1.Header.emitter_loop2
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 3:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop3
@@ -1459,7 +1459,7 @@ def asn1.Header.emitter_loop3
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 4:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop4
@@ -1491,7 +1491,7 @@ def asn1.Header.emitter_loop4
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 5:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop5
@@ -1523,7 +1523,7 @@ def asn1.Header.emitter_loop5
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 6:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop6
@@ -1555,7 +1555,7 @@ def asn1.Header.emitter_loop6
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]: loop 7:
-    Source: 'protocols/asn1/src/asn1.rs', lines 201:20-207:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Header.emitter_loop7
@@ -1587,7 +1587,7 @@ def asn1.Header.emitter_loop7
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::emitter]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 156:4-217:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.emitter
   (self : asn1.Header) (rules : asn1.Rules) :
@@ -2426,7 +2426,7 @@ def asn1.Header.emitter
           asn1.PutHeader (core.convert.FromSame asn1.Error) residual
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::GetHeader}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 228:9-228:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.CoreCloneClone.clone
   (self : asn1.GetHeader) : Result asn1.GetHeader := do
@@ -2454,14 +2454,14 @@ def asn1.GetHeader.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 228:9-228:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.Insts.CoreCloneClone : core.clone.Clone asn1.GetHeader := {
   clone := asn1.GetHeader.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::GetHeader}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 228:16-228:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.CoreFmtDebug.fmt
   (self : asn1.GetHeader) (f : core.fmt.Formatter) :
@@ -2493,19 +2493,19 @@ def asn1.GetHeader.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "GetHeader") s values
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 228:16-228:21 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.Insts.CoreFmtDebug : core.fmt.Debug asn1.GetHeader := {
   fmt := asn1.GetHeader.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#2}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 274:29-278:21 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.advance_byte.closure_2 := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::LengthError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#2}}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 274:29-278:21 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.GetHeader.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError.call_once
   (c : asn1.GetHeader.advance_byte.closure_2)
@@ -2520,7 +2520,7 @@ def
   | fictionet_codec.ber.LengthError.Cut => ok asn1.Error.Length
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::LengthError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#2}}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 274:29-278:21 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def
   asn1.GetHeader.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError
@@ -2531,12 +2531,12 @@ def
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 263:63-263:77 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.advance_byte.closure_1 := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 263:63-263:77 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : asn1.GetHeader.advance_byte.closure_1)
@@ -2546,7 +2546,7 @@ def
   ok asn1.Error.Tag
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 263:63-263:77 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def
   asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -2557,12 +2557,12 @@ def
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 259:42-259:56 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.advance_byte.closure := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::Base128Error,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 259:42-259:56 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.GetHeader.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleBase128ErrorError.call_once
   (c : asn1.GetHeader.advance_byte.closure)
@@ -2572,7 +2572,7 @@ def
   ok asn1.Error.Tag
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::Base128Error,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure}}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 259:42-259:56 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def
   asn1.GetHeader.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleBase128ErrorError
@@ -2583,7 +2583,7 @@ def
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 239:4-296:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.GetHeader.advance_byte
   (self : asn1.GetHeader) (byte : Std.U8) :
   Result ((core.result.Result (Option asn1.Header) asn1.Error) ×
@@ -2767,7 +2767,7 @@ def asn1.GetHeader.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::GetHeader}::full]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 299:4-301:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_codecParseBytewise.full
   (self : asn1.GetHeader) : Result Bool := do
@@ -2776,7 +2776,7 @@ def asn1.GetHeader.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::GetHeader}::byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 303:4-315:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte
   (self : asn1.GetHeader) (byte : Std.U8) : Result asn1.GetHeader := do
@@ -2809,7 +2809,7 @@ def asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 298:0-316:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise asn1.GetHeader := {
@@ -2819,7 +2819,7 @@ def asn1.GetHeader.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<u8> for fictionet_proto_asn1::asn1::GetHeader}::step]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 319:4-321:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -2830,7 +2830,7 @@ def asn1.GetHeader.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<u8> for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 318:0-322:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.Insts.Fictionet_coreSMU8 : fictionet_core.SM asn1.GetHeader
   Std.U8 := {
@@ -2840,7 +2840,7 @@ def asn1.GetHeader.Insts.Fictionet_coreSMU8 : fictionet_core.SM asn1.GetHeader
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Header>, fictionet_proto_asn1::asn1::Error>> for fictionet_proto_asn1::asn1::GetHeader}::next]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 324:4-326:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
   (self : asn1.GetHeader) :
@@ -2851,7 +2851,7 @@ def asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Header>, fictionet_proto_asn1::asn1::Error>> for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 323:0-327:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError :
   fictionet_core.Source asn1.GetHeader (core.result.Result
@@ -2864,7 +2864,7 @@ def asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError :
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Header, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::GetHeader}::show]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 341:4-372:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -2982,14 +2982,14 @@ def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.show
       fictionet_codecviewViewInst.close view5
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Header, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::GetHeader}::reset]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 338:4-340:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.reset
   (self : asn1.GetHeader) : Result asn1.GetHeader := do
   asn1.Header.parser self.rules
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Header, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::GetHeader}::end]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 331:4-337:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.end
   (self : asn1.GetHeader) :
@@ -3005,7 +3005,7 @@ def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.end
   else ok (core.result.Result.Err asn1.Error.Truncated, self)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Header, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 328:0-373:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse asn1.GetHeader asn1.Header asn1.Error := {
@@ -3021,7 +3021,7 @@ def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError :
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutHeader}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 374:9-374:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutHeader.Insts.CoreCloneClone.clone
   (self : asn1.PutHeader) : Result asn1.PutHeader := do
@@ -3031,14 +3031,14 @@ def asn1.PutHeader.Insts.CoreCloneClone.clone
   ok { bytes := a, len := i, «at» := i1 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 374:9-374:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.PutHeader.Insts.CoreCloneClone : core.clone.Clone asn1.PutHeader := {
   clone := asn1.PutHeader.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutHeader}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 374:16-374:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutHeader.Insts.CoreFmtDebug.fmt
   (self : asn1.PutHeader) (f : core.fmt.Formatter) :
@@ -3052,14 +3052,14 @@ def asn1.PutHeader.Insts.CoreFmtDebug.fmt
     "bytes") dyn (toStr "len") dyn1 (toStr "at") dyn2
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 374:16-374:21 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.PutHeader.Insts.CoreFmtDebug : core.fmt.Debug asn1.PutHeader := {
   fmt := asn1.PutHeader.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}::emit]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs', lines 384:8-395:9
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -3105,7 +3105,7 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}::emit]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 381:4-397:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   (self : asn1.PutHeader) (out : Slice Std.U8) :
@@ -3117,7 +3117,7 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, self1.at >= self1.len), self1, out1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 380:0-398:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   asn1.PutHeader := {
@@ -3125,7 +3125,7 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_asn1::asn1::Event]
-    Source: 'protocols/asn1/src/asn1.rs', lines 401:0-413:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive asn1.Event where
@@ -3138,28 +3138,28 @@ inductive asn1.Event where
 | End : asn1.Tag → fictionet_codec.parse.Span → Std.Usize → asn1.Event
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Event}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:9-400:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Event.Insts.CoreCloneClone.clone
   (self : asn1.Event) : Result asn1.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:9-400:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Event.Insts.CoreCloneClone : core.clone.Clone asn1.Event := {
   clone := asn1.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:16-400:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Event.Insts.CoreMarkerCopy : core.marker.Copy asn1.Event := {
   cloneInst := asn1.Event.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Event}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:22-400:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Event.Insts.CoreFmtDebug.fmt
   (self : asn1.Event) (f : core.fmt.Formatter) :
@@ -3189,21 +3189,21 @@ def asn1.Event.Insts.CoreFmtDebug.fmt
       __self_01 (toStr "span") __self_11 (toStr "depth") __self_21
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:22-400:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Event.Insts.CoreFmtDebug : core.fmt.Debug asn1.Event := {
   fmt := asn1.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:29-400:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Event.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Event := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Event> for fictionet_proto_asn1::asn1::Event}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:29-400:38
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : asn1.Event) (other : asn1.Event) : Result Bool := do
@@ -3252,7 +3252,7 @@ def asn1.Event.Insts.CoreCmpPartialEqEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Event> for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:29-400:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq asn1.Event
   asn1.Event := {
@@ -3262,14 +3262,14 @@ impl_def asn1.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq asn1.Event
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Event}::assert_fields_are_eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:40-400:42
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Event.Insts.CoreCmpEq.assert_fields_are_eq
   (self : asn1.Event) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 400:40-400:42 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Event.Insts.CoreCmpEq : core.cmp.Eq asn1.Event := {
   partialEqInst := asn1.Event.Insts.CoreCmpPartialEqEvent
@@ -3277,7 +3277,7 @@ def asn1.Event.Insts.CoreCmpEq : core.cmp.Eq asn1.Event := {
 }
 
 /-- [fictionet_proto_asn1::asn1::Check]
-    Source: 'protocols/asn1/src/asn1.rs', lines 417:0-435:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 structure asn1.Check where
   result : core.result.Result Unit asn1.Error
   tag : asn1.Tag
@@ -3298,28 +3298,28 @@ structure asn1.Check where
   offset_digits : Std.Usize
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Check}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 416:9-416:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Check.Insts.CoreCloneClone.clone
   (self : asn1.Check) : Result asn1.Check := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Check}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 416:9-416:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.Insts.CoreCloneClone : core.clone.Clone asn1.Check := {
   clone := asn1.Check.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Check}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 416:16-416:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.Insts.CoreMarkerCopy : core.marker.Copy asn1.Check := {
   cloneInst := asn1.Check.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Check}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 416:22-416:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Check.Insts.CoreFmtDebug.fmt
   (self : asn1.Check) (f : core.fmt.Formatter) :
@@ -3364,14 +3364,14 @@ def asn1.Check.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Check") s values
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Check}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 416:22-416:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.Insts.CoreFmtDebug : core.fmt.Debug asn1.Check := {
   fmt := asn1.Check.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::new]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 437:4-457:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.new (tag : asn1.Tag) : Result asn1.Check := do
   let a := Array.repeat 6#usize 0#u32
   ok
@@ -3396,7 +3396,7 @@ def asn1.Check.new (tag : asn1.Tag) : Result asn1.Check := do
     }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_mark]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 604:4-636:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.time_mark
   (self : asn1.Check) (byte : Std.U8) (rules : asn1.Rules) (utc : Bool) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -3444,12 +3444,12 @@ def asn1.Check.time_mark
   | _ => ok (core.result.Result.Err asn1.Error.Time, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{closure#1}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 591:30-591:54 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.time_digit.closure_1 := Std.U32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{closure#1}<'_0>}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 591:30-591:54 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.Check.time_digit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : asn1.Check.time_digit.closure_1) (tupled_args : Std.U32) :
@@ -3458,7 +3458,7 @@ def
   ok (U32.checked_add tupled_args c)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{closure#1}<'_0>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 591:30-591:54 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def
   asn1.Check.time_digit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32
@@ -3469,12 +3469,12 @@ def
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 582:30-582:54 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.time_digit.closure := Std.U32
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{closure}<'_0>}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 582:30-582:54 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.Check.time_digit.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : asn1.Check.time_digit.closure) (tupled_args : Std.U32) :
@@ -3483,7 +3483,7 @@ def
   ok (U32.checked_add tupled_args c)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit::{closure}<'_0>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 582:30-582:54 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.time_digit.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32
   : core.ops.function.FnOnce asn1.Check.time_digit.closure Std.U32 (Option
@@ -3493,7 +3493,7 @@ def asn1.Check.time_digit.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 567:4-601:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.time_digit
   (self : asn1.Check) (byte : Std.U8) (utc : Bool) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -3603,7 +3603,7 @@ def asn1.Check.time_digit
   | _ => ok (core.result.Result.Err asn1.Error.Time, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 557:4-566:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.time_byte
   (self : asn1.Check) (byte : Std.U8) (rules : asn1.Rules) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -3617,12 +3617,12 @@ def asn1.Check.time_byte
     else asn1.Check.time_mark self byte rules (self.tag.number = 23#u32)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::utf8::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 547:26-547:65 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.utf8.closure := Std.U8
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::utf8::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::utf8::{closure}<'_0>}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 547:26-547:65 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.Check.utf8.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : asn1.Check.utf8.closure) (tupled_args : Std.U32) :
@@ -3633,7 +3633,7 @@ def
   ok (U32.checked_add tupled_args i1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::utf8::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::utf8::{closure}<'_0>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 547:26-547:65 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.utf8.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
   core.ops.function.FnOnce asn1.Check.utf8.closure Std.U32 (Option Std.U32)
@@ -3643,7 +3643,7 @@ def asn1.Check.utf8.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::utf8]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 528:4-556:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.utf8
   (self : asn1.Check) (byte : Std.U8) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -3846,12 +3846,12 @@ def asn1.Check.utf8
         ok (r1, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{closure#1}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 502:30-502:64 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.advance_byte.closure_1 := Std.U8
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{closure#1}<'_0>}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 502:30-502:64 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.Check.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : asn1.Check.advance_byte.closure_1) (tupled_args : Std.U32) :
@@ -3861,7 +3861,7 @@ def
   ok (U32.checked_add tupled_args i)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{closure#1}<'_0>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 502:30-502:64 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def
   asn1.Check.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32
@@ -3872,12 +3872,12 @@ def
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 483:30-483:71 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.advance_byte.closure := Std.U8
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 483:30-483:71 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.Check.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : asn1.Check.advance_byte.closure) (tupled_args : Std.U128) :
@@ -3888,7 +3888,7 @@ def
   ok (U128.checked_add tupled_args i1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte::{closure}<'_0>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 483:30-483:71 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def
   asn1.Check.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
@@ -3899,7 +3899,7 @@ def
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::advance_byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 459:4-526:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.advance_byte
   (self : asn1.Check) (byte : Std.U8) (rules : asn1.Rules) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -4896,7 +4896,7 @@ def asn1.Check.advance_byte
         ok (r1, { self with first := i, last := byte })
 
 /-- [fictionet_proto_asn1::asn1::days_in_month]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 726:0-735:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.days_in_month
   (year : Std.U32) (month : Std.U32) :
   Result (core.result.Result Std.U32 asn1.Error)
@@ -4923,7 +4923,7 @@ def asn1.days_in_month
   | _ => ok (core.result.Result.Err asn1.Error.Time)
 
 /-- [fictionet_proto_asn1::asn1::full_year]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 719:0-725:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.full_year
   (year : Std.U32) (utc : Bool) :
   Result (core.result.Result Std.U32 asn1.Error)
@@ -4938,7 +4938,7 @@ def asn1.full_year
   else ok (core.result.Result.Ok year)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::calendar_finish]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 677:4-697:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.calendar_finish
   (self : asn1.Check) (utc : Bool) :
   Result (core.result.Result Unit asn1.Error)
@@ -4983,7 +4983,7 @@ def asn1.Check.calendar_finish
       Unit (core.convert.FromSame asn1.Error) residual
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digits_finish]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 661:4-676:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.time_digits_finish
   (self : asn1.Check) (rules : asn1.Rules) (utc : Bool) :
   Result (core.result.Result Unit asn1.Error)
@@ -5008,7 +5008,7 @@ def asn1.Check.time_digits_finish
         else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_finish]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 637:4-660:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.time_finish
   (self : asn1.Check) (rules : asn1.Rules) :
   Result (core.result.Result Unit asn1.Error)
@@ -5059,18 +5059,18 @@ def asn1.Check.time_finish
       Unit (core.convert.FromSame asn1.Error) residual
 
 /-- [fictionet_proto_asn1::asn1::mask::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 738:18-738:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.mask.closure := Unit
 
 /-- [fictionet_proto_asn1::asn1::mask::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_proto_asn1::asn1::mask::{closure}}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 738:18-738:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.mask.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
   (c : asn1.mask.closure) (tupled_args : Std.U8) : Result (Option Std.U8) := do
   ok (U8.checked_sub tupled_args 1#u8)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::mask::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_proto_asn1::asn1::mask::{closure}}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 738:18-738:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.mask.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8 :
   core.ops.function.FnOnce asn1.mask.closure Std.U8 (Option Std.U8) := {
@@ -5079,7 +5079,7 @@ def asn1.mask.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8 :
 }
 
 /-- [fictionet_proto_asn1::asn1::mask]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 736:0-740:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.mask
   (unused : Std.U8) : Result (core.result.Result Std.U8 asn1.Error) := do
   let i ← lift (core.convert.num.FromU32U8.from unused)
@@ -5090,7 +5090,7 @@ def asn1.mask
   core.option.Option.ok_or o1 asn1.Error.Bits
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::finish]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 698:4-716:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.finish
   (self : asn1.Check) (rules : asn1.Rules) :
   Result (core.result.Result Unit asn1.Error)
@@ -5189,7 +5189,7 @@ def asn1.Check.finish
     | _ => ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_asn1::asn1::Open]
-    Source: 'protocols/asn1/src/asn1.rs', lines 743:0-751:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 structure asn1.Open where
   tag : asn1.Tag
   start : Std.Usize
@@ -5200,28 +5200,28 @@ structure asn1.Open where
   unused : Std.U8
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Open}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 742:9-742:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Open.Insts.CoreCloneClone.clone
   (self : asn1.Open) : Result asn1.Open := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Open}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 742:9-742:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Open.Insts.CoreCloneClone : core.clone.Clone asn1.Open := {
   clone := asn1.Open.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Open}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 742:16-742:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Open.Insts.CoreMarkerCopy : core.marker.Copy asn1.Open := {
   cloneInst := asn1.Open.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Open}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 742:22-742:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Open.Insts.CoreFmtDebug.fmt
   (self : asn1.Open) (f : core.fmt.Formatter) :
@@ -5250,14 +5250,14 @@ def asn1.Open.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Open") s values
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Open}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 742:22-742:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Open.Insts.CoreFmtDebug : core.fmt.Debug asn1.Open := {
   fmt := asn1.Open.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Open}::EMPTY]
-    Source: 'protocols/asn1/src/asn1.rs', lines 753:4-761:6 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[global_simps, irreducible]
 def asn1.Open.EMPTY : Result asn1.Open := do
   let t ← asn1.Tag.NULL
@@ -5274,7 +5274,7 @@ def asn1.Open.EMPTY : Result asn1.Open := do
     }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Open}::admit]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 763:4-785:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Open.admit
   (self : asn1.Open) (tag : asn1.Tag) (rules : asn1.Rules) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Open)
@@ -5335,7 +5335,7 @@ def asn1.Open.admit
     else ok (core.result.Result.Ok (), { self with previous := (some tag1) })
 
 /-- [fictionet_proto_asn1::asn1::Value]
-    Source: 'protocols/asn1/src/asn1.rs', lines 788:0-796:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.Value (UNIVERSAL : Std.U32) (ORDERED : Bool) where
   rules : asn1.Rules
@@ -5348,7 +5348,7 @@ structure asn1.Value (UNIVERSAL : Std.U32) (ORDERED : Bool) where
     asn1.Error)
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 787:9-787:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.CoreCloneClone.clone
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
@@ -5380,7 +5380,7 @@ def asn1.Value.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 787:9-787:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.Insts.CoreCloneClone (UNIVERSAL : Std.U32) (ORDERED : Bool) :
   core.clone.Clone (asn1.Value UNIVERSAL ORDERED) := {
@@ -5388,7 +5388,7 @@ def asn1.Value.Insts.CoreCloneClone (UNIVERSAL : Std.U32) (ORDERED : Bool) :
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 787:16-787:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.CoreFmtDebug.fmt
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
@@ -5421,7 +5421,7 @@ def asn1.Value.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Value") s values
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 787:16-787:21 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.Insts.CoreFmtDebug (UNIVERSAL : Std.U32) (ORDERED : Bool) :
   core.fmt.Debug (asn1.Value UNIVERSAL ORDERED) := {
@@ -5429,7 +5429,7 @@ def asn1.Value.Insts.CoreFmtDebug (UNIVERSAL : Std.U32) (ORDERED : Bool) :
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::new]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 800:4-810:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.new
   (UNIVERSAL : Std.U32) (ORDERED : Bool) (rules : asn1.Rules) :
@@ -5450,7 +5450,7 @@ def asn1.Value.new
     }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::order_set]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 811:4-821:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.order_set
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
@@ -5510,7 +5510,7 @@ def asn1.Value.order_set
     ok (r1, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::bound]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs', lines 825:8-832:9 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.bound_loop
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
@@ -5539,7 +5539,7 @@ def asn1.Value.bound_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::bound]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 822:4-834:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.bound
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   :
@@ -5549,7 +5549,7 @@ def asn1.Value.bound
   asn1.Value.bound_loop self bound 0#usize
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs', lines 843:12-850:13 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop0
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -5589,7 +5589,7 @@ def asn1.Value.close_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 1:
-    Source: 'protocols/asn1/src/asn1.rs', lines 843:12-850:13 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop1
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -5629,7 +5629,7 @@ def asn1.Value.close_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 2:
-    Source: 'protocols/asn1/src/asn1.rs', lines 843:12-850:13 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop2
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -5669,7 +5669,7 @@ def asn1.Value.close_loop2
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 3:
-    Source: 'protocols/asn1/src/asn1.rs', lines 843:12-850:13 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop3
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -5709,7 +5709,7 @@ def asn1.Value.close_loop3
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 835:4-866:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.close
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   :
@@ -5919,7 +5919,7 @@ def asn1.Value.close
     ok (r1, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::ends_here]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 867:4-878:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.ends_here
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   :
@@ -5943,7 +5943,7 @@ def asn1.Value.ends_here
           core.cmp.PartialEqUsize frame.end (some self.position)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::pending]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 880:4-898:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.pending
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   :
@@ -5973,7 +5973,7 @@ def asn1.Value.pending
       else ok (core.result.Result.Ok none, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::admit]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 973:4-981:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.admit
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (tag : asn1.Tag) :
@@ -6001,7 +6001,7 @@ def asn1.Value.admit
       ok (r, { self with «open» := a })
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::contents_end]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 959:4-971:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.contents_end
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (length : fictionet_codec.ber.Extent) :
@@ -6028,7 +6028,7 @@ def asn1.Value.contents_end
   | fictionet_codec.ber.Extent.Indefinite => ok (core.result.Result.Ok none)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::start_header]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 982:4-1047:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.start_header
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (header : asn1.Header) (start : Std.Usize) (header_len : Std.Usize) :
@@ -6184,7 +6184,7 @@ def asn1.Value.start_header
       ok (r1, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::header_byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 945:4-957:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.header_byte
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (byte : Std.U8) :
@@ -6228,7 +6228,7 @@ def asn1.Value.header_byte
     ok (r1, { self with header := gh1 })
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<(u8, fictionet_proto_asn1::asn1::Rules)> for fictionet_proto_asn1::asn1::Check}::step]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1216:8-1222:9
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step_loop
@@ -6263,7 +6263,7 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<(u8, fictionet_proto_asn1::asn1::Rules)> for fictionet_proto_asn1::asn1::Check}::step]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1214:4-1224:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step
   {I : Type _} (fictionet_coreSourceIPairU8RulesInst : fictionet_core.Source I
@@ -6320,7 +6320,7 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step
       }, inputs1)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::contents_byte]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs', lines 930:8-941:9 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.contents_byte_loop
   (r : asn1.Rules) (a : Array asn1.Open 33#usize) (byte : Std.U8)
@@ -6374,7 +6374,7 @@ def asn1.Value.contents_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::contents_byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 919:4-944:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.contents_byte
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (byte : Std.U8) (top : Std.Usize) :
@@ -6423,7 +6423,7 @@ def asn1.Value.contents_byte
       ok (r, { self with «open» := a })
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::advance_byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 899:4-918:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.advance_byte
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (byte : Std.U8) :
@@ -6486,7 +6486,7 @@ def asn1.Value.advance_byte
         ok (r1, self)
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>, fictionet_proto_asn1::asn1::Error>> for fictionet_proto_asn1::asn1::Value<U, O>}::next]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1123:4-1135:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next
   {U : Std.U32} {O : Bool} (self : asn1.Value U O) :
@@ -6531,7 +6531,7 @@ def asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next
     })
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::Value<U, O>}::full]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1098:4-1100:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_codecParseBytewise.full
   {U : Std.U32} {O : Bool} (self : asn1.Value U O) : Result Bool := do
@@ -6549,7 +6549,7 @@ def asn1.Value.Insts.Fictionet_codecParseBytewise.full
            ok (self.position >= i)
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::Value<U, O>}::byte]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1102:4-1114:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_codecParseBytewise.byte
   {U : Std.U32} {O : Bool} (self : asn1.Value U O) (byte : Std.U8) :
@@ -6575,7 +6575,7 @@ def asn1.Value.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::Value<U, O>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1097:0-1115:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.Insts.Fictionet_codecParseBytewise (U : Std.U32) (O : Bool) :
   fictionet_codec.parse.Bytewise (asn1.Value U O) := {
@@ -6585,7 +6585,7 @@ def asn1.Value.Insts.Fictionet_codecParseBytewise (U : Std.U32) (O : Bool) :
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<u8> for fictionet_proto_asn1::asn1::Value<U, O>}::step]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1118:4-1120:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_coreSMU8.step
   {I : Type _} {U : Std.U32} {O : Bool} (fictionet_coreSourceIU8Inst :
@@ -6597,12 +6597,12 @@ def asn1.Value.Insts.Fictionet_coreSMU8.step
     O) fictionet_coreSourceIU8Inst self now inputs
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1063:50-1063:56 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.validate.closure (UNIVERSAL : Std.U32) (ORDERED : Bool) := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}<UNIVERSAL, ORDERED>}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1063:50-1063:56 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def
   asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple.call_once
   {UNIVERSAL : Std.U32} {ORDERED : Bool}
@@ -6613,7 +6613,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}<UNIVERSAL, ORDERED>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1063:50-1063:56 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple
   (UNIVERSAL : Std.U32) (ORDERED : Bool) : core.ops.function.FnOnce
@@ -6624,7 +6624,7 @@ def asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1052:8-1067:9 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.validate_loop
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
@@ -6671,7 +6671,7 @@ def asn1.Value.validate_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1048:4-1069:5 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Value.validate
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (input : Slice Std.U8) :
@@ -6684,7 +6684,7 @@ def asn1.Value.validate
   asn1.Value.validate_loop self piece false (core.result.Result.Ok ())
 
 /-- [fictionet_proto_asn1::asn1::PutElement]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1192:0-1196:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.PutElement where
   header : asn1.PutHeader
@@ -6692,7 +6692,7 @@ structure asn1.PutElement where
   ending : fictionet_codec.emit.PutBytes
 
 /-- [fictionet_proto_asn1::asn1::Element]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1181:0-1185:1
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.Element where
   tag : asn1.Tag
@@ -6700,7 +6700,7 @@ structure asn1.Element where
   indefinite : Bool
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}::end]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1140:4-1146:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_codecParseParseEventError.end
   {U : Std.U32} {O : Bool} (self : asn1.Value U O) :
@@ -6714,7 +6714,7 @@ def asn1.Value.Insts.Fictionet_codecParseParseEventError.end
     else ok (core.result.Result.Err asn1.Error.Truncated, self)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::emitter]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1070:4-1095:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.emitter
   (UNIVERSAL : Std.U32) (ORDERED : Bool) (element : asn1.Element)
@@ -6816,7 +6816,7 @@ def asn1.Value.emitter
       asn1.PutElement (core.convert.FromSame asn1.Error) residual
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<u8> for fictionet_proto_asn1::asn1::Value<U, O>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1117:0-1121:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.Insts.Fictionet_coreSMU8 (U : Std.U32) (O : Bool) :
   fictionet_core.SM (asn1.Value U O) Std.U8 := {
@@ -6826,7 +6826,7 @@ def asn1.Value.Insts.Fictionet_coreSMU8 (U : Std.U32) (O : Bool) :
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>, fictionet_proto_asn1::asn1::Error>> for fictionet_proto_asn1::asn1::Value<U, O>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1122:0-1136:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.Insts.Fictionet_coreSourceResultFedEventError (U : Std.U32) (O :
   Bool) : fictionet_core.Source (asn1.Value U O) (core.result.Result
@@ -6839,7 +6839,7 @@ def asn1.Value.Insts.Fictionet_coreSourceResultFedEventError (U : Std.U32) (O :
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}::show]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1150:4-1177:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_codecParseParseEventError.show
   {V : Type _} {U : Std.U32} {O : Bool} (fictionet_codecviewViewInst :
@@ -6872,7 +6872,7 @@ def asn1.Value.Insts.Fictionet_codecParseParseEventError.show
   | asn1.Event.End _ _ _ => fictionet_codecviewViewInst.close view
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}::reset]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1147:4-1149:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_codecParseParseEventError.reset
   {U : Std.U32} {O : Bool} (self : asn1.Value U O) :
@@ -6881,7 +6881,7 @@ def asn1.Value.Insts.Fictionet_codecParseParseEventError.reset
   asn1.Value.new U O self.rules
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1137:0-1178:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Value.Insts.Fictionet_codecParseParseEventError (U : Std.U32) (O :
   Bool) : fictionet_codec.parse.Parse (asn1.Value U O) asn1.Event asn1.Error
@@ -6898,28 +6898,28 @@ def asn1.Value.Insts.Fictionet_codecParseParseEventError (U : Std.U32) (O :
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Element<'a>}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:9-1180:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Element.Insts.CoreCloneClone.clone
   (self : asn1.Element) : Result asn1.Element := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Element<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:9-1180:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Element.Insts.CoreCloneClone : core.clone.Clone asn1.Element := {
   clone := asn1.Element.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Element<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:16-1180:20 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Element.Insts.CoreMarkerCopy : core.marker.Copy asn1.Element := {
   cloneInst := asn1.Element.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Element<'a>}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:22-1180:27
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Element.Insts.CoreFmtDebug.fmt
   (self : asn1.Element) (f : core.fmt.Formatter) :
@@ -6935,21 +6935,21 @@ def asn1.Element.Insts.CoreFmtDebug.fmt
     "tag") dyn (toStr "contents") dyn1 (toStr "indefinite") dyn2
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::Element<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:22-1180:27 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Element.Insts.CoreFmtDebug : core.fmt.Debug asn1.Element := {
   fmt := asn1.Element.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Element<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:29-1180:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Element.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Element := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Element<'a>> for fictionet_proto_asn1::asn1::Element<'a>}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:29-1180:38
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Element.Insts.CoreCmpPartialEqElement.eq
   (self : asn1.Element) (other : asn1.Element) : Result Bool := do
@@ -6964,7 +6964,7 @@ def asn1.Element.Insts.CoreCmpPartialEqElement.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Element<'a>> for fictionet_proto_asn1::asn1::Element<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:29-1180:38 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Element.Insts.CoreCmpPartialEqElement : core.cmp.PartialEq
   asn1.Element asn1.Element := {
@@ -6974,14 +6974,14 @@ impl_def asn1.Element.Insts.CoreCmpPartialEqElement : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Element<'a>}::assert_fields_are_eq]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:40-1180:42
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Element.Insts.CoreCmpEq.assert_fields_are_eq
   (self : asn1.Element) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Element<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1180:40-1180:42 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Element.Insts.CoreCmpEq : core.cmp.Eq asn1.Element := {
   partialEqInst := asn1.Element.Insts.CoreCmpPartialEqElement
@@ -6989,7 +6989,7 @@ def asn1.Element.Insts.CoreCmpEq : core.cmp.Eq asn1.Element := {
 }
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Element<'a>}::emitter]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1187:4-1189:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Element.emitter
   (self : asn1.Element) (rules : asn1.Rules) :
@@ -6998,7 +6998,7 @@ def asn1.Element.emitter
   asn1.Value.emitter 4294967295#u32 false self rules
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutElement<'a>}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1191:9-1191:14
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutElement.Insts.CoreCloneClone.clone
   (self : asn1.PutElement) : Result asn1.PutElement := do
@@ -7010,7 +7010,7 @@ def asn1.PutElement.Insts.CoreCloneClone.clone
   ok { header := ph, contents := pb, ending := pb1 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutElement<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1191:9-1191:14 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.PutElement.Insts.CoreCloneClone : core.clone.Clone asn1.PutElement
   := {
@@ -7018,7 +7018,7 @@ def asn1.PutElement.Insts.CoreCloneClone : core.clone.Clone asn1.PutElement
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutElement<'a>}::fmt]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1191:16-1191:21
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutElement.Insts.CoreFmtDebug.fmt
   (self : asn1.PutElement) (f : core.fmt.Formatter) :
@@ -7034,14 +7034,14 @@ def asn1.PutElement.Insts.CoreFmtDebug.fmt
     "header") dyn (toStr "contents") dyn1 (toStr "ending") dyn2
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::fmt::Debug for fictionet_proto_asn1::asn1::PutElement<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1191:16-1191:21 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.PutElement.Insts.CoreFmtDebug : core.fmt.Debug asn1.PutElement := {
   fmt := asn1.PutElement.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutElement<'_0>}::emit]:
-    Source: 'protocols/asn1/src/asn1.rs', lines 1198:4-1210:5
+    Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutElement.Insts.Fictionet_codecEmitEmit.emit
   (self : asn1.PutElement) (out : Slice Std.U8) :
@@ -7072,7 +7072,7 @@ def asn1.PutElement.Insts.Fictionet_codecEmitEmit.emit
   else ok ((head, false), { self with header := ph }, out1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutElement<'_0>}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1197:0-1211:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.PutElement.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   asn1.PutElement := {
@@ -7080,7 +7080,7 @@ def asn1.PutElement.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<(u8, fictionet_proto_asn1::asn1::Rules)> for fictionet_proto_asn1::asn1::Check}]
-    Source: 'protocols/asn1/src/asn1.rs', lines 1213:0-1225:1 -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
 def asn1.Check.Insts.Fictionet_coreSMPairU8Rules : fictionet_core.SM asn1.Check
   (Std.U8 × asn1.Rules) := {

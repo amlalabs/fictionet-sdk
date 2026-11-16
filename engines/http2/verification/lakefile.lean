@@ -1,10 +1,7 @@
 import Lake
 open Lake DSL
 
-require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
-
-package httpStreamProofs where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+package http2Spec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Spec

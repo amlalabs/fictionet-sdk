@@ -29,14 +29,14 @@ noncomputable section
 namespace fictionet_proto_qpack
 
 /-- [core::cmp::impls::{impl core::cmp::PartialEq<bool> for bool}::ne]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 2188:16-2188:50; this code is generated from a macro invocation at: '/rustc/library/core/src/cmp.rs', lines 2193:4-2195:5
+    Source: '/rustc/library/core/src/cmp.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne]
     Visibility: public -/
 @[rust_fun "core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne"]
 axiom Bool.Insts.CoreCmpPartialEqBool.ne : Bool → Bool → Result Bool
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -45,7 +45,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -54,7 +54,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -62,7 +62,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -71,7 +71,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 562:4-562:48
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -82,7 +82,7 @@ axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -93,7 +93,7 @@ axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::fmt::{impl core::fmt::Display for &'_0 T}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2872:12-2872:58; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 2882:0-2882:83
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Display<&'0 @T>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Display<&'0 @T>}::fmt"]
@@ -103,7 +103,7 @@ axiom Shared0T.Insts.CoreFmtDisplay.fmt
     × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Display for &'_0 T}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2871:8-2871:46; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 2882:0-2882:83
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Display<&'0 @T>] -/
 @[reducible, rust_trait_impl "core::fmt::Display<&'0 @T>"]
 def Shared0T.Insts.CoreFmtDisplay {T : Type _} (DisplayInst : core.fmt.Display
@@ -112,7 +112,7 @@ def Shared0T.Insts.CoreFmtDisplay {T : Type _} (DisplayInst : core.fmt.Display
 }
 
 /-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3127:4-3127:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
@@ -122,7 +122,7 @@ axiom Slice.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3126:0-3126:28
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<[@T]>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
 def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
@@ -131,7 +131,7 @@ def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
 }
 
 /-- Trait implementation: [core::fmt::num::imp::{impl core::fmt::Display for u64}]
-    Source: '/rustc/library/core/src/fmt/num.rs', lines 134:8-134:39; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/num.rs', lines 606:4-606:94
+    Source: '/rustc/library/core/src/fmt/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/num.rs'
     Name pattern: [core::fmt::Display<u64>] -/
 @[reducible, rust_trait_impl "core::fmt::Display<u64>"]
 def U64.Insts.CoreFmtDisplay : core.fmt.Display Std.U64 := {
@@ -139,21 +139,21 @@ def U64.Insts.CoreFmtDisplay : core.fmt.Display Std.U64 := {
 }
 
 /-- [core::num::{u8}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shl"]
 axiom core.num.U8.checked_shl : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::num::{u8}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shr"]
 axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -163,7 +163,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -172,14 +172,14 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::as_ref]:
-    Source: '/rustc/library/core/src/option.rs', lines 743:4-743:44
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::as_ref"]
 axiom core.option.Option.as_ref {T : Type _} : Option T → Result (Option T)
 
 /-- [core::option::{core::option::Option<T>}::unwrap_or_default]:
-    Source: '/rustc/library/core/src/option.rs', lines 1093:4-1095:27
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::unwrap_or_default]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::unwrap_or_default"]
@@ -188,7 +188,7 @@ axiom core.option.Option.unwrap_or_default
   Option T → Result T
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
@@ -198,7 +198,7 @@ axiom core.option.Option.and_then
   Option T → F → Result (Option U)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -207,7 +207,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{core::option::Option<core::result::Result<T, E>>}::transpose]:
-    Source: '/rustc/library/core/src/option.rs', lines 2239:4-2239:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<core::result::Result<@T, @E>>}::transpose]
     Visibility: public -/
 @[rust_fun
@@ -217,7 +217,7 @@ axiom core.option.OptionResult.transpose
   Option (core.result.Result T E) → Result (core.result.Result (Option T) E)
 
 /-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
-    Source: '/rustc/library/core/src/option.rs', lines 2278:4-2278:27
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -227,7 +227,7 @@ axiom core.option.Option.Insts.CoreCloneClone.clone
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -237,7 +237,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -247,7 +247,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -259,7 +259,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -269,7 +269,7 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
@@ -277,7 +277,7 @@ axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
 /-- [core::result::{core::result::Result<T, E>}::or]:
-    Source: '/rustc/library/core/src/result.rs', lines 1525:4-1529:28
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::or]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::or"]
@@ -287,7 +287,7 @@ axiom core.result.Result.or
     (core.result.Result T F)
 
 /-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
-    Source: '/rustc/library/core/src/result.rs', lines 1896:4-1896:27
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -298,7 +298,7 @@ axiom core.result.Result.Insts.CoreCloneClone.clone
   core.result.Result T E → Result (core.result.Result T E)
 
 /-- Trait implementation: [core::result::{impl core::clone::Clone for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 1890:0-1893:13
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::clone::Clone<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl
   "core::clone::Clone<core::result::Result<@T, @E>>"]
@@ -310,7 +310,7 @@ def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
 }
 
 /-- Trait implementation: [core::slice::cmp::{impl core::cmp::PartialEq<[U]> for [T]}]
-    Source: '/rustc/library/core/src/slice/cmp.rs', lines 14:0-16:28
+    Source: '/rustc/library/core/src/slice/cmp.rs'
     Name pattern: [core::cmp::PartialEq<[@T], [@U]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T], [@U]>"]
 impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
@@ -322,7 +322,7 @@ impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
 }
 
 /-- [core::slice::{[T]}::split_first]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 200:4-200:57
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_first"]
@@ -330,7 +330,7 @@ axiom core.slice.Slice.split_first
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
 /-- [core::slice::{[T]}::split_last]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 242:4-242:56
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_last]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_last"]
@@ -338,7 +338,7 @@ axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -347,7 +347,7 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [core::slice::{impl core::default::Default for &'_0 [T]}::default]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 5655:4-5655:24
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{core::default::Default<&'0 [@T]>}::default]
     Visibility: public -/
 @[rust_fun "core::slice::{core::default::Default<&'0 [@T]>}::default"]
@@ -355,7 +355,7 @@ axiom Shared0Slice.Insts.CoreDefaultDefault.default
   (T : Type _) : Result (Slice T)
 
 /-- Trait implementation: [core::slice::{impl core::default::Default for &'_0 [T]}]
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 5653:0-5653:30
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::default::Default<&'0 [@T]>] -/
 @[reducible, rust_trait_impl "core::default::Default<&'0 [@T]>"]
 def Shared0Slice.Insts.CoreDefaultDefault (T : Type _) : core.default.Default
@@ -364,21 +364,21 @@ def Shared0Slice.Insts.CoreDefaultDefault (T : Type _) : core.default.Default
 }
 
 /-- [alloc::collections::TryReserveError]
-    Source: '/rustc/library/alloc/src/collections/mod.rs', lines 71:0-71:26
+    Source: '/rustc/library/alloc/src/collections/mod.rs'
     Name pattern: [alloc::collections::TryReserveError]
     Visibility: public -/
 @[rust_type "alloc::collections::TryReserveError"]
 axiom alloc.collections.TryReserveError : Type
 
 /-- [alloc::collections::vec_deque::VecDeque]
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 104:0-107:1
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::VecDeque]
     Visibility: public -/
 @[rust_type "alloc::collections::vec_deque::VecDeque"]
 axiom alloc.collections.vec_deque.VecDeque (T : Type _) (A : Type _) : Type
 
 /-- [alloc::collections::vec_deque::{impl core::clone::Clone for alloc::collections::vec_deque::VecDeque<T, A>}::clone]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 120:4-120:27
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{core::clone::Clone<alloc::collections::vec_deque::VecDeque<@T, @A>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -390,7 +390,7 @@ axiom alloc.collections.vec_deque.VecDeque.Insts.CoreCloneClone.clone
     (alloc.collections.vec_deque.VecDeque T A)
 
 /-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, alloc::alloc::Global>}::new]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 851:4-851:37
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, alloc::alloc::Global>}::new]
     Visibility: public -/
 @[rust_fun
@@ -400,7 +400,7 @@ axiom alloc.collections.vec_deque.VecDequeTGlobal.new
   Result (alloc.collections.vec_deque.VecDeque T alloc.alloc.Global)
 
 /-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::get]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 996:4-996:49
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::get]
     Visibility: public -/
 @[rust_fun
@@ -410,7 +410,7 @@ axiom alloc.collections.vec_deque.VecDeque.get
   alloc.collections.vec_deque.VecDeque T A → Std.Usize → Result (Option T)
 
 /-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::try_reserve]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 1243:4-1243:83
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::try_reserve]
     Visibility: public -/
 @[rust_fun
@@ -422,7 +422,7 @@ axiom alloc.collections.vec_deque.VecDeque.try_reserve
     (alloc.collections.vec_deque.VecDeque T A))
 
 /-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::len]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 1808:4-1808:30
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::len]
     Visibility: public -/
 @[rust_fun
@@ -432,7 +432,7 @@ axiom alloc.collections.vec_deque.VecDeque.len
   alloc.collections.vec_deque.VecDeque T A → Result Std.Usize
 
 /-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::is_empty]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 1825:4-1825:34
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::is_empty]
     Visibility: public -/
 @[rust_fun
@@ -442,7 +442,7 @@ axiom alloc.collections.vec_deque.VecDeque.is_empty
   alloc.collections.vec_deque.VecDeque T A → Result Bool
 
 /-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::pop_front]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 2242:4-2242:44
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::pop_front]
     Visibility: public -/
 @[rust_fun
@@ -453,7 +453,7 @@ axiom alloc.collections.vec_deque.VecDeque.pop_front
     (alloc.collections.vec_deque.VecDeque T A))
 
 /-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::push_back]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 2385:4-2385:41
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::push_back]
     Visibility: public -/
 @[rust_fun
@@ -464,7 +464,7 @@ axiom alloc.collections.vec_deque.VecDeque.push_back
     (alloc.collections.vec_deque.VecDeque T A)
 
 /-- [alloc::collections::vec_deque::{impl core::fmt::Debug for alloc::collections::vec_deque::VecDeque<T, A>}::fmt]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 4048:4-4048:60
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [alloc::collections::vec_deque::{core::fmt::Debug<alloc::collections::vec_deque::VecDeque<@T, @A>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -475,7 +475,7 @@ axiom alloc.collections.vec_deque.VecDeque.Insts.CoreFmtDebug.fmt
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [alloc::collections::vec_deque::{impl core::fmt::Debug for alloc::collections::vec_deque::VecDeque<T, A>}]
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 4047:0-4047:63
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
     Name pattern: [core::fmt::Debug<alloc::collections::vec_deque::VecDeque<@T, @A>>] -/
 @[reducible, rust_trait_impl
   "core::fmt::Debug<alloc::collections::vec_deque::VecDeque<@T, @A>>"]
@@ -487,7 +487,7 @@ def alloc.collections.vec_deque.VecDeque.Insts.CoreFmtDebug {T : Type _} (A :
 }
 
 /-- [alloc::vec::{alloc::vec::Vec<T>}::try_reserve]:
-    Source: '/rustc/library/alloc/src/vec/mod.rs', lines 1535:4-1535:83
+    Source: '/rustc/library/alloc/src/vec/mod.rs'
     Name pattern: [alloc::vec::{alloc::vec::Vec<@T>}::try_reserve]
     Visibility: public -/
 @[rust_fun "alloc::vec::{alloc::vec::Vec<@T>}::try_reserve"]
@@ -497,7 +497,7 @@ axiom alloc.vec.Vec.try_reserve
     alloc.collections.TryReserveError) × (alloc.vec.Vec T))
 
 /-- [alloc::vec::{alloc::vec::Vec<T>}::try_reserve_exact]:
-    Source: '/rustc/library/alloc/src/vec/mod.rs', lines 1578:4-1578:89
+    Source: '/rustc/library/alloc/src/vec/mod.rs'
     Name pattern: [alloc::vec::{alloc::vec::Vec<@T>}::try_reserve_exact]
     Visibility: public -/
 @[rust_fun "alloc::vec::{alloc::vec::Vec<@T>}::try_reserve_exact"]
@@ -507,7 +507,7 @@ axiom alloc.vec.Vec.try_reserve_exact
     alloc.collections.TryReserveError) × (alloc.vec.Vec T))
 
 /-- [alloc::vec::{alloc::vec::Vec<T>}::as_slice]:
-    Source: '/rustc/library/alloc/src/vec/mod.rs', lines 1856:4-1856:40
+    Source: '/rustc/library/alloc/src/vec/mod.rs'
     Name pattern: [alloc::vec::{alloc::vec::Vec<@T>}::as_slice]
     Visibility: public -/
 @[rust_fun "alloc::vec::{alloc::vec::Vec<@T>}::as_slice"]
@@ -515,7 +515,7 @@ axiom alloc.vec.Vec.as_slice
   {T : Type _} (A : Type _) : alloc.vec.Vec T → Result (Slice T)
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once]
     Visibility: public -/
 @[rust_fun
@@ -528,7 +528,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
   fictionet_codec.parse.Fed.found args
 
 /-- Trait implementation: [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}]
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>"]
@@ -539,34 +539,34 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT (T : Type _) :
 }
 
 /-- [fictionet_proto_qpack::qpack::ENTRY_OVERHEAD]
-    Source: 'protocols/qpack/src/qpack.rs', lines 17:0-17:35
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[global_simps, irreducible] def qpack.ENTRY_OVERHEAD : Std.U64 := 32#u64
 
 /-- [fictionet_proto_qpack::qpack::error_code::DECOMPRESSION_FAILED]
-    Source: 'protocols/qpack/src/qpack.rs', lines 22:4-22:48
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def qpack.error_code.DECOMPRESSION_FAILED : Std.U64 := 512#u64
 
 /-- [fictionet_proto_qpack::qpack::error_code::ENCODER_STREAM_ERROR]
-    Source: 'protocols/qpack/src/qpack.rs', lines 24:4-24:48
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def qpack.error_code.ENCODER_STREAM_ERROR : Std.U64 := 513#u64
 
 /-- [fictionet_proto_qpack::qpack::error_code::DECODER_STREAM_ERROR]
-    Source: 'protocols/qpack/src/qpack.rs', lines 26:4-26:48
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def qpack.error_code.DECODER_STREAM_ERROR : Std.U64 := 514#u64
 
 /-- [fictionet_proto_qpack::qpack::STATIC_ENTRIES]
-    Source: 'protocols/qpack/src/qpack.rs', lines 30:0-30:31 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[global_simps, irreducible] def qpack.STATIC_ENTRIES : Std.U64 := 99#u64
 
 /-- [fictionet_proto_qpack::qpack::STATIC_BYTES]
-    Source: 'protocols/qpack/src/qpack.rs', lines 32:0-32:2064 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[global_simps, irreducible]
 def qpack.STATIC_BYTES : Array Std.U8 2026#usize :=
   Array.make 2026#usize [
@@ -791,7 +791,7 @@ def qpack.STATIC_BYTES : Array Std.U8 2026#usize :=
     ]
 
 /-- [fictionet_proto_qpack::qpack::STATIC_ROWS]
-    Source: 'protocols/qpack/src/qpack.rs', lines 34:0-134:2 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[global_simps, irreducible]
 def qpack.STATIC_ROWS
   : Array (Std.U16 × Std.U16 × Std.U16 × Std.U16) 99#usize :=
@@ -848,7 +848,7 @@ def qpack.STATIC_ROWS
     ]
 
 /-- [fictionet_proto_qpack::qpack::static_entry]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 138:0-148:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.static_entry
   (index : Std.U64) : Result (Option ((Slice Std.U8) × (Slice Std.U8))) := do
@@ -913,7 +913,7 @@ def qpack.static_entry
       ((Slice Std.U8) × (Slice Std.U8)) residual
 
 /-- [fictionet_proto_qpack::qpack::static_matches]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 184:0-189:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.static_matches
   (index : Std.U64) («name» : Slice Std.U8) (value : Slice Std.U8) :
   Result Bool
@@ -931,7 +931,7 @@ def qpack.static_matches
     else ok false
 
 /-- [fictionet_proto_qpack::qpack::static_find]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs', lines 153:4-155:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[rust_loop]
 def qpack.static_find_loop
@@ -950,7 +950,7 @@ def qpack.static_find_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::static_find]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 151:0-161:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.static_find
   («name» : Slice Std.U8) (value : Slice Std.U8) :
@@ -962,7 +962,7 @@ def qpack.static_find
   else ok none
 
 /-- [fictionet_proto_qpack::qpack::static_name_matches]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 191:0-196:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.static_name_matches
   (index : Std.U64) («name» : Slice Std.U8) : Result Bool := do
   let o ← qpack.static_entry index
@@ -973,7 +973,7 @@ def qpack.static_name_matches
     core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 entry_name «name»
 
 /-- [fictionet_proto_qpack::qpack::static_find_name]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs', lines 166:4-168:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[rust_loop]
 def qpack.static_find_name_loop
@@ -990,7 +990,7 @@ def qpack.static_find_name_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::static_find_name]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 164:0-174:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.static_find_name
   («name» : Slice Std.U8) : Result (Option Std.U64) := do
@@ -1000,7 +1000,7 @@ def qpack.static_find_name
   else ok none
 
 /-- [fictionet_proto_qpack::qpack::Error]
-    Source: 'protocols/qpack/src/qpack.rs', lines 205:0-235:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.Error where
@@ -1019,7 +1019,7 @@ inductive qpack.Error where
 | Memory : qpack.Error
 
 /-- [fictionet_proto_qpack::qpack::fixed]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 176:0-178:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.fixed
   (index : Std.U64) :
   Result (core.result.Result ((Slice Std.U8) × (Slice Std.U8)) qpack.Error)
@@ -1028,7 +1028,7 @@ def qpack.fixed
   core.option.Option.ok_or o (qpack.Error.StaticIndex index)
 
 /-- [fictionet_proto_qpack::qpack::below]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 180:0-182:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.below
   (base : Std.U64) (index : Std.U64) : Result (Option Std.U64) := do
   let o ← lift (U64.checked_sub base 1#u64)
@@ -1041,28 +1041,28 @@ def qpack.below
       Std.U64 residual
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Error}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:9-204:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreCloneClone.clone
   (self : qpack.Error) : Result qpack.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:9-204:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreCloneClone : core.clone.Clone qpack.Error := {
   clone := qpack.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:16-204:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreMarkerCopy : core.marker.Copy qpack.Error := {
   cloneInst := qpack.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Error}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:22-204:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreFmtDebug.fmt
   (self : qpack.Error) (f : core.fmt.Formatter) :
@@ -1095,21 +1095,21 @@ def qpack.Error.Insts.CoreFmtDebug.fmt
   | qpack.Error.Memory => core.fmt.Formatter.write_str f (toStr "Memory")
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:22-204:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreFmtDebug : core.fmt.Debug qpack.Error := {
   fmt := qpack.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:29-204:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Error := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Error}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:29-204:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreCmpPartialEqError.eq
   (self : qpack.Error) (other : qpack.Error) : Result Bool := do
@@ -1179,7 +1179,7 @@ def qpack.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:29-204:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   qpack.Error qpack.Error := {
@@ -1189,14 +1189,14 @@ impl_def qpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Error}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:40-204:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.Error) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 204:40-204:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreCmpEq : core.cmp.Eq qpack.Error := {
   partialEqInst := qpack.Error.Insts.CoreCmpPartialEqError
@@ -1204,7 +1204,7 @@ def qpack.Error.Insts.CoreCmpEq : core.cmp.Eq qpack.Error := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_qpack::qpack::Error}::from]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 238:4-243:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_prefix_int.prefix_int.Error) :
@@ -1217,7 +1217,7 @@ def qpack.Error.Insts.CoreConvertFromError.from
   | fictionet_proto_prefix_int.prefix_int.Error.Flags => ok qpack.Error.Integer
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 237:0-244:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreConvertFromError : core.convert.From qpack.Error
   fictionet_proto_prefix_int.prefix_int.Error := {
@@ -1225,7 +1225,7 @@ def qpack.Error.Insts.CoreConvertFromError : core.convert.From qpack.Error
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Display for fictionet_proto_qpack::qpack::Error}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 247:4-263:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreFmtDisplay.fmt
   (self : qpack.Error) (f : core.fmt.Formatter) :
@@ -1296,14 +1296,14 @@ def qpack.Error.Insts.CoreFmtDisplay.fmt
     core.fmt.Formatter.write_str f (toStr "no memory for the table to grow")
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Display for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 246:0-264:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreFmtDisplay : core.fmt.Display qpack.Error := {
   fmt := qpack.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::error::Error for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 266:0-266:36 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Error.Insts.CoreErrorError : core.error.Error qpack.Error := {
   fmtDebugInst := qpack.Error.Insts.CoreFmtDebug
@@ -1311,7 +1311,7 @@ def qpack.Error.Insts.CoreErrorError : core.error.Error qpack.Error := {
 }
 
 /-- [fictionet_proto_qpack::qpack::Words]
-    Source: 'protocols/qpack/src/qpack.rs', lines 269:0-280:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 structure qpack.Words where
   length : fictionet_proto_prefix_int.prefix_int.Integer
   decode : fictionet_proto_huffman.huffman.Decode
@@ -1326,28 +1326,28 @@ structure qpack.Words where
     fictionet_proto_hpack.hpack.Literal) qpack.Error)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Words}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 268:9-268:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.CoreCloneClone.clone
   (self : qpack.Words) : Result qpack.Words := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 268:9-268:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.Insts.CoreCloneClone : core.clone.Clone qpack.Words := {
   clone := qpack.Words.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 268:16-268:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.Insts.CoreMarkerCopy : core.marker.Copy qpack.Words := {
   cloneInst := qpack.Words.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Words}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 268:22-268:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.CoreFmtDebug.fmt
   (self : qpack.Words) (f : core.fmt.Formatter) :
@@ -1387,14 +1387,14 @@ def qpack.Words.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Words") s values
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 268:22-268:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.Insts.CoreFmtDebug : core.fmt.Debug qpack.Words := {
   fmt := qpack.Words.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::new]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 282:4-295:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Words.new («prefix» : Std.U8) : Result qpack.Words := do
   let i ← fictionet_proto_prefix_int.prefix_int.Integer.new «prefix»
   let d ← fictionet_proto_huffman.huffman.Decode.new
@@ -1413,12 +1413,12 @@ def qpack.Words.new («prefix» : Std.U8) : Result qpack.Words := do
     }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#2}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 323:57-323:63 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.advance_byte.closure_2 := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#2}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 323:57-323:63 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Words.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
   (c : qpack.Words.advance_byte.closure_2) (tupled_args : Std.U8) :
@@ -1427,7 +1427,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#2}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 323:57-323:63 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
   : core.ops.function.FnOnce qpack.Words.advance_byte.closure_2 Std.U8 Unit
@@ -1437,12 +1437,12 @@ def qpack.Words.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#1}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 313:65-313:83 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.advance_byte.closure_1 := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#1}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 313:65-313:83 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Words.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : qpack.Words.advance_byte.closure_1)
@@ -1452,7 +1452,7 @@ def
   ok qpack.Error.TooLong
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#1}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 313:65-313:83 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.Words.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -1463,12 +1463,12 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 302:33-302:56 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.advance_byte.closure := Std.U8
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 302:33-302:56 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Words.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
   (c : qpack.Words.advance_byte.closure) (tupled_args : Std.U8) :
@@ -1478,7 +1478,7 @@ def
   ok (i != 0#u8)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure}<'_0>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 302:33-302:56 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool :
   core.ops.function.FnOnce qpack.Words.advance_byte.closure Std.U8 Bool := {
@@ -1487,7 +1487,7 @@ def qpack.Words.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool :
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs', lines 321:16-326:17 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[rust_loop]
 def qpack.Words.advance_byte_loop
   (d : fictionet_proto_huffman.huffman.Decode)
@@ -1517,7 +1517,7 @@ def qpack.Words.advance_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 296:4-344:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Words.advance_byte
   (self : qpack.Words) (byte : Std.U8) :
   Result ((core.result.Result (Option fictionet_proto_hpack.hpack.Literal)
@@ -1850,7 +1850,7 @@ def qpack.Words.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::Words}::full]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 348:4-350:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseBytewise.full
   (self : qpack.Words) : Result Bool := do
@@ -1859,7 +1859,7 @@ def qpack.Words.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::Words}::byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 352:4-368:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseBytewise.byte
   (self : qpack.Words) (byte : Std.U8) : Result qpack.Words := do
@@ -1890,7 +1890,7 @@ def qpack.Words.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::Words}::run]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 370:4-392:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseBytewise.run
   (self : qpack.Words) (bytes : Slice Std.U8) :
@@ -1937,7 +1937,7 @@ def qpack.Words.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, self)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 347:0-393:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise qpack.Words := {
@@ -1947,7 +1947,7 @@ def qpack.Words.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::Words}::step]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 395:4-397:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1958,7 +1958,7 @@ def qpack.Words.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 394:0-398:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.Insts.Fictionet_coreSMU8 : fictionet_core.SM qpack.Words Std.U8
   := {
@@ -1968,7 +1968,7 @@ def qpack.Words.Insts.Fictionet_coreSMU8 : fictionet_core.SM qpack.Words Std.U8
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_hpack::hpack::Literal>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::Words}::next]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 400:4-402:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next
   (self : qpack.Words) :
@@ -1979,7 +1979,7 @@ def qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_hpack::hpack::Literal>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 399:0-403:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError :
   fictionet_core.Source qpack.Words (core.result.Result
@@ -1995,12 +1995,12 @@ def qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError :
 }
 
 /-- [fictionet_proto_qpack::qpack::owned_text::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1891:30-1891:65 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.owned_text.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::owned_text::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u64>> for fictionet_proto_qpack::qpack::owned_text::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1891:30-1891:65 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.owned_text.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU64.call_once
   (c : qpack.owned_text.closure) (tupled_args : Std.Usize) :
@@ -2011,7 +2011,7 @@ def
   core.result.Result.ok r
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::owned_text::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u64>> for fictionet_proto_qpack::qpack::owned_text::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1891:30-1891:65 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.owned_text.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU64 :
   core.ops.function.FnOnce qpack.owned_text.closure Std.Usize (Option Std.U64)
@@ -2021,12 +2021,12 @@ def qpack.owned_text.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU64 :
 }
 
 /-- [fictionet_proto_qpack::qpack::copy_text::{closure#1}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1870:17-1870:34 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.copy_text.closure_1 := Unit
 
 /-- [fictionet_proto_qpack::qpack::copy_text::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::copy_text::{closure#1}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1870:17-1870:34 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.copy_text.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
   (c : qpack.copy_text.closure_1)
@@ -2036,7 +2036,7 @@ def
   ok qpack.Error.Memory
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::copy_text::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::copy_text::{closure#1}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1870:17-1870:34 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.copy_text.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
@@ -2047,12 +2047,12 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::copy_text::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1865:42-1865:66 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.copy_text.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::copy_text::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::copy_text::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1865:42-1865:66 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.copy_text.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : qpack.copy_text.closure) (tupled_args : core.num.error.TryFromIntError)
@@ -2062,7 +2062,7 @@ def
   ok qpack.Error.EntryTooLarge
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::copy_text::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::copy_text::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1865:42-1865:66 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.copy_text.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -2073,7 +2073,7 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::copy_text]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1864:0-1873:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.copy_text
   (bytes : Slice Std.U8) (capacity : Std.U64) :
   Result (core.result.Result (alloc.vec.Vec Std.U8) qpack.Error)
@@ -2112,7 +2112,7 @@ def qpack.copy_text
       (alloc.vec.Vec Std.U8) (core.convert.FromSame qpack.Error) residual
 
 /-- [fictionet_proto_qpack::qpack::text_in]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1333:0-1335:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.text_in
   (text : fictionet_proto_hpack.hpack.Literal) (bytes : Slice Std.U8) :
   Result (core.result.Result (Slice Std.U8) qpack.Error)
@@ -2121,7 +2121,7 @@ def qpack.text_in
   core.option.Option.ok_or o qpack.Error.Text
 
 /-- [fictionet_proto_qpack::qpack::owned_text]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1884:4-1903:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[rust_loop]
 def qpack.owned_text_loop
   (capacity : Std.U64) (decoder : fictionet_proto_huffman.huffman.Decode)
@@ -2185,7 +2185,7 @@ def qpack.owned_text_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::owned_text]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1874:0-1909:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.owned_text
   (literal : fictionet_proto_hpack.hpack.Literal) (wire : Slice Std.U8)
   (capacity : Std.U64) :
@@ -2223,7 +2223,7 @@ def qpack.owned_text
       (alloc.vec.Vec Std.U8) (core.convert.FromSame qpack.Error) residual
 
 /-- [fictionet_proto_qpack::qpack::show_text]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1829:0-1863:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.show_text
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (literal : fictionet_proto_hpack.hpack.Literal)
@@ -2277,7 +2277,7 @@ def qpack.show_text
     "Huffman")) displayed (fictionet_codec.view.Value.Flag literal.huffman)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}::show]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 417:4-419:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -2288,14 +2288,14 @@ def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.show
   qpack.show_text fictionet_codecviewViewInst (toStr "string") found place view
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}::reset]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 414:4-416:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.reset
   (self : qpack.Words) : Result qpack.Words := do
   qpack.Words.new self.prefix
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}::end]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 407:4-413:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.end
   (self : qpack.Words) :
@@ -2309,7 +2309,7 @@ def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.end
     else ok (core.result.Result.Err qpack.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 404:0-420:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse qpack.Words fictionet_proto_hpack.hpack.Literal
@@ -2326,7 +2326,7 @@ def qpack.Words.Insts.Fictionet_codecParseParseLiteralError :
 }
 
 /-- [fictionet_proto_qpack::qpack::EncoderInstruction]
-    Source: 'protocols/qpack/src/qpack.rs', lines 424:0-447:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.EncoderInstruction where
@@ -2343,14 +2343,14 @@ inductive qpack.EncoderInstruction where
 | Duplicate : Std.U64 → qpack.EncoderInstruction
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderInstruction}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:9-423:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.Insts.CoreCloneClone.clone
   (self : qpack.EncoderInstruction) : Result qpack.EncoderInstruction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:9-423:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderInstruction.Insts.CoreCloneClone : core.clone.Clone
   qpack.EncoderInstruction := {
@@ -2358,7 +2358,7 @@ def qpack.EncoderInstruction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:16-423:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.EncoderInstruction := {
@@ -2366,7 +2366,7 @@ def qpack.EncoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderInstruction}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:22-423:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.Insts.CoreFmtDebug.fmt
   (self : qpack.EncoderInstruction) (f : core.fmt.Formatter) :
@@ -2401,7 +2401,7 @@ def qpack.EncoderInstruction.Insts.CoreFmtDebug.fmt
       __self_01
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:22-423:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderInstruction.Insts.CoreFmtDebug : core.fmt.Debug
   qpack.EncoderInstruction := {
@@ -2409,14 +2409,14 @@ def qpack.EncoderInstruction.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:29-423:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderInstruction.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.EncoderInstruction := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:29-423:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction.eq
   (self : qpack.EncoderInstruction) (other : qpack.EncoderInstruction) :
@@ -2475,7 +2475,7 @@ def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:29-423:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction :
   core.cmp.PartialEq qpack.EncoderInstruction qpack.EncoderInstruction := {
@@ -2485,14 +2485,14 @@ impl_def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::EncoderInstruction}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:40-423:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.EncoderInstruction) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 423:40-423:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderInstruction.Insts.CoreCmpEq : core.cmp.Eq
   qpack.EncoderInstruction := {
@@ -2503,7 +2503,7 @@ def qpack.EncoderInstruction.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_qpack::qpack::Encoding]
-    Source: 'protocols/qpack/src/qpack.rs', lines 450:0-458:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[discriminant isize]
 inductive qpack.Encoding where
 | Start : qpack.Encoding
@@ -2515,28 +2515,28 @@ inductive qpack.Encoding where
 | Value : qpack.Encoding
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Encoding}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:9-449:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Encoding.Insts.CoreCloneClone.clone
   (self : qpack.Encoding) : Result qpack.Encoding := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:9-449:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Encoding.Insts.CoreCloneClone : core.clone.Clone qpack.Encoding := {
   clone := qpack.Encoding.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:16-449:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Encoding.Insts.CoreMarkerCopy : core.marker.Copy qpack.Encoding := {
   cloneInst := qpack.Encoding.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Encoding}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:22-449:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Encoding.Insts.CoreFmtDebug.fmt
   (self : qpack.Encoding) (f : core.fmt.Formatter) :
@@ -2556,21 +2556,21 @@ def qpack.Encoding.Insts.CoreFmtDebug.fmt
   | qpack.Encoding.Value => core.fmt.Formatter.write_str f (toStr "Value")
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:22-449:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Encoding.Insts.CoreFmtDebug : core.fmt.Debug qpack.Encoding := {
   fmt := qpack.Encoding.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:29-449:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Encoding.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Encoding := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Encoding> for fictionet_proto_qpack::qpack::Encoding}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:29-449:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Encoding.Insts.CoreCmpPartialEqEncoding.eq
   (self : qpack.Encoding) (other : qpack.Encoding) : Result Bool := do
@@ -2579,7 +2579,7 @@ def qpack.Encoding.Insts.CoreCmpPartialEqEncoding.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Encoding> for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:29-449:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Encoding.Insts.CoreCmpPartialEqEncoding : core.cmp.PartialEq
   qpack.Encoding qpack.Encoding := {
@@ -2589,7 +2589,7 @@ impl_def qpack.Encoding.Insts.CoreCmpPartialEqEncoding : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 449:40-449:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Encoding.Insts.CoreCmpEq : core.cmp.Eq qpack.Encoding := {
   partialEqInst := qpack.Encoding.Insts.CoreCmpPartialEqEncoding
@@ -2598,7 +2598,7 @@ impl_def qpack.Encoding.Insts.CoreCmpEq : core.cmp.Eq qpack.Encoding := {
 }
 
 /-- [fictionet_proto_qpack::qpack::EncoderStream]
-    Source: 'protocols/qpack/src/qpack.rs', lines 461:0-472:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.EncoderStream where
   words : qpack.Words
@@ -2614,14 +2614,14 @@ structure qpack.EncoderStream where
     qpack.EncoderInstruction) qpack.Error)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderStream}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 460:9-460:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.CoreCloneClone.clone
   (self : qpack.EncoderStream) : Result qpack.EncoderStream := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 460:9-460:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderStream.Insts.CoreCloneClone : core.clone.Clone
   qpack.EncoderStream := {
@@ -2629,7 +2629,7 @@ def qpack.EncoderStream.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 460:16-460:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderStream.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.EncoderStream := {
@@ -2637,7 +2637,7 @@ def qpack.EncoderStream.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderStream}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 460:22-460:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.CoreFmtDebug.fmt
   (self : qpack.EncoderStream) (f : core.fmt.Formatter) :
@@ -2678,7 +2678,7 @@ def qpack.EncoderStream.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 460:22-460:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderStream.Insts.CoreFmtDebug : core.fmt.Debug qpack.EncoderStream
   := {
@@ -2686,7 +2686,7 @@ def qpack.EncoderStream.Insts.CoreFmtDebug : core.fmt.Debug qpack.EncoderStream
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::EncoderStream}::new]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 474:4-487:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.new : Result qpack.EncoderStream := do
   let w ← qpack.Words.new 7#u8
@@ -2706,7 +2706,7 @@ def qpack.EncoderStream.new : Result qpack.EncoderStream := do
     }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::EncoderStream}::advance_byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 488:4-559:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.EncoderStream.advance_byte
   (self : qpack.EncoderStream) (byte : Std.U8) :
   Result ((core.result.Result (Option qpack.EncoderInstruction) qpack.Error) ×
@@ -3187,14 +3187,14 @@ def qpack.EncoderStream.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::EncoderStream}::default]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 562:4-564:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.CoreDefaultDefault.default
   : Result qpack.EncoderStream := do
   qpack.EncoderStream.new
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 561:0-565:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderStream.Insts.CoreDefaultDefault : core.default.Default
   qpack.EncoderStream := {
@@ -3202,7 +3202,7 @@ def qpack.EncoderStream.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::EncoderStream}::full]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 568:4-570:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.full
   (self : qpack.EncoderStream) : Result Bool := do
@@ -3211,7 +3211,7 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::EncoderStream}::run]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 590:4-610:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.run
   (self : qpack.EncoderStream) (bytes : Slice Std.U8) :
@@ -3259,7 +3259,7 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, { self with state := e })
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::EncoderStream}::byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 572:4-588:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.byte
   (self : qpack.EncoderStream) (byte : Std.U8) :
@@ -3292,7 +3292,7 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 567:0-611:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise qpack.EncoderStream := {
@@ -3302,7 +3302,7 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::EncoderStream}::step]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 613:4-615:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -3314,7 +3314,7 @@ def qpack.EncoderStream.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 612:0-616:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderStream.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   qpack.EncoderStream Std.U8 := {
@@ -3324,7 +3324,7 @@ def qpack.EncoderStream.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_qpack::qpack::EncoderInstruction>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::EncoderStream}::next]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 618:4-620:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.EncoderStream.Insts.Fictionet_coreSourceResultFedEncoderInstructionError.next
@@ -3336,7 +3336,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_qpack::qpack::EncoderInstruction>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 617:0-621:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.EncoderStream.Insts.Fictionet_coreSourceResultFedEncoderInstructionError
@@ -3351,7 +3351,7 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::show_index]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1805:0-1827:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.show_index
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (is_static : Bool) (index : Std.U64) (both : Bool) («prefix» : Std.U8)
@@ -3404,7 +3404,7 @@ def qpack.show_index
   else ok view2
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::EncoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::EncoderStream}::show]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 635:4-662:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError.show
@@ -3447,7 +3447,7 @@ def
       "duplicate")) place.at (fictionet_codec.view.Value.Number i)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::EncoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::EncoderStream}::reset]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 632:4-634:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError.reset
@@ -3455,7 +3455,7 @@ def
   qpack.EncoderStream.new
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::EncoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::EncoderStream}::end]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 625:4-631:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError.end
@@ -3470,7 +3470,7 @@ def
     else ok (core.result.Result.Err qpack.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::EncoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 622:0-663:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError
   : fictionet_codec.parse.Parse qpack.EncoderStream qpack.EncoderInstruction
@@ -3489,7 +3489,7 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError
 }
 
 /-- [fictionet_proto_qpack::qpack::DecoderInstruction]
-    Source: 'protocols/qpack/src/qpack.rs', lines 667:0-677:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.DecoderInstruction where
@@ -3498,14 +3498,14 @@ inductive qpack.DecoderInstruction where
 | InsertCountIncrement : Std.U64 → qpack.DecoderInstruction
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::DecoderInstruction}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:9-666:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderInstruction.Insts.CoreCloneClone.clone
   (self : qpack.DecoderInstruction) : Result qpack.DecoderInstruction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:9-666:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderInstruction.Insts.CoreCloneClone : core.clone.Clone
   qpack.DecoderInstruction := {
@@ -3513,7 +3513,7 @@ def qpack.DecoderInstruction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:16-666:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.DecoderInstruction := {
@@ -3521,7 +3521,7 @@ def qpack.DecoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderInstruction}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:22-666:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderInstruction.Insts.CoreFmtDebug.fmt
   (self : qpack.DecoderInstruction) (f : core.fmt.Formatter) :
@@ -3542,7 +3542,7 @@ def qpack.DecoderInstruction.Insts.CoreFmtDebug.fmt
       "InsertCountIncrement") __self_01
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:22-666:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderInstruction.Insts.CoreFmtDebug : core.fmt.Debug
   qpack.DecoderInstruction := {
@@ -3550,14 +3550,14 @@ def qpack.DecoderInstruction.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:29-666:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderInstruction.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.DecoderInstruction := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::DecoderInstruction> for fictionet_proto_qpack::qpack::DecoderInstruction}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:29-666:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderInstruction.Insts.CoreCmpPartialEqDecoderInstruction.eq
   (self : qpack.DecoderInstruction) (other : qpack.DecoderInstruction) :
@@ -3589,7 +3589,7 @@ def qpack.DecoderInstruction.Insts.CoreCmpPartialEqDecoderInstruction.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::DecoderInstruction> for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:29-666:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.DecoderInstruction.Insts.CoreCmpPartialEqDecoderInstruction :
   core.cmp.PartialEq qpack.DecoderInstruction qpack.DecoderInstruction := {
@@ -3599,14 +3599,14 @@ impl_def qpack.DecoderInstruction.Insts.CoreCmpPartialEqDecoderInstruction :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::DecoderInstruction}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:40-666:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderInstruction.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.DecoderInstruction) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 666:40-666:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderInstruction.Insts.CoreCmpEq : core.cmp.Eq
   qpack.DecoderInstruction := {
@@ -3617,7 +3617,7 @@ def qpack.DecoderInstruction.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_qpack::qpack::DecoderStream]
-    Source: 'protocols/qpack/src/qpack.rs', lines 680:0-685:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.DecoderStream where
   number : fictionet_proto_prefix_int.prefix_int.Integer
@@ -3627,14 +3627,14 @@ structure qpack.DecoderStream where
     qpack.DecoderInstruction) qpack.Error)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::DecoderStream}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 679:9-679:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderStream.Insts.CoreCloneClone.clone
   (self : qpack.DecoderStream) : Result qpack.DecoderStream := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 679:9-679:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderStream.Insts.CoreCloneClone : core.clone.Clone
   qpack.DecoderStream := {
@@ -3642,7 +3642,7 @@ def qpack.DecoderStream.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 679:16-679:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderStream.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.DecoderStream := {
@@ -3650,7 +3650,7 @@ def qpack.DecoderStream.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderStream}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 679:22-679:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderStream.Insts.CoreFmtDebug.fmt
   (self : qpack.DecoderStream) (f : core.fmt.Formatter) :
@@ -3674,7 +3674,7 @@ def qpack.DecoderStream.Insts.CoreFmtDebug.fmt
     dyn3
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 679:22-679:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderStream.Insts.CoreFmtDebug : core.fmt.Debug qpack.DecoderStream
   := {
@@ -3682,14 +3682,14 @@ def qpack.DecoderStream.Insts.CoreFmtDebug : core.fmt.Debug qpack.DecoderStream
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::DecoderStream}::new]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 687:4-694:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderStream.new : Result qpack.DecoderStream := do
   let i ← fictionet_proto_prefix_int.prefix_int.Integer.new 6#u8
   ok { number := i, first := none, done := false, out := none }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::DecoderStream}::advance_byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 695:4-720:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.DecoderStream.advance_byte
   (self : qpack.DecoderStream) (byte : Std.U8) :
   Result ((core.result.Result (Option qpack.DecoderInstruction) qpack.Error) ×
@@ -3753,14 +3753,14 @@ def qpack.DecoderStream.advance_byte
     ok (r1, { self with number := parser2, first := (some i) })
 
 /-- [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::DecoderStream}::default]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 723:4-725:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderStream.Insts.CoreDefaultDefault.default
   : Result qpack.DecoderStream := do
   qpack.DecoderStream.new
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 722:0-726:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderStream.Insts.CoreDefaultDefault : core.default.Default
   qpack.DecoderStream := {
@@ -3768,7 +3768,7 @@ def qpack.DecoderStream.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::DecoderStream}::full]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 729:4-731:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderStream.Insts.Fictionet_codecParseBytewise.full
   (self : qpack.DecoderStream) : Result Bool := do
@@ -3777,7 +3777,7 @@ def qpack.DecoderStream.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::DecoderStream}::byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 733:4-749:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderStream.Insts.Fictionet_codecParseBytewise.byte
   (self : qpack.DecoderStream) (byte : Std.U8) :
@@ -3810,7 +3810,7 @@ def qpack.DecoderStream.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 728:0-750:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderStream.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise qpack.DecoderStream := {
@@ -3820,7 +3820,7 @@ def qpack.DecoderStream.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::DecoderStream}::step]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 752:4-754:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderStream.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -3832,7 +3832,7 @@ def qpack.DecoderStream.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 751:0-755:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderStream.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   qpack.DecoderStream Std.U8 := {
@@ -3842,7 +3842,7 @@ def qpack.DecoderStream.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_qpack::qpack::DecoderInstruction>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::DecoderStream}::next]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 757:4-759:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.DecoderStream.Insts.Fictionet_coreSourceResultFedDecoderInstructionError.next
@@ -3854,7 +3854,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_qpack::qpack::DecoderInstruction>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 756:0-760:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.DecoderStream.Insts.Fictionet_coreSourceResultFedDecoderInstructionError
@@ -3869,7 +3869,7 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::DecoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::DecoderStream}::show]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 774:4-781:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.DecoderStream.Insts.Fictionet_codecParseParseDecoderInstructionError.show
@@ -3891,7 +3891,7 @@ def
     «name») place.at (fictionet_codec.view.Value.Number i)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::DecoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::DecoderStream}::reset]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 771:4-773:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.DecoderStream.Insts.Fictionet_codecParseParseDecoderInstructionError.reset
@@ -3899,7 +3899,7 @@ def
   qpack.DecoderStream.new
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::DecoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::DecoderStream}::end]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 764:4-770:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.DecoderStream.Insts.Fictionet_codecParseParseDecoderInstructionError.end
@@ -3915,7 +3915,7 @@ def
     else ok (core.result.Result.Err qpack.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::DecoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 761:0-782:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.DecoderStream.Insts.Fictionet_codecParseParseDecoderInstructionError
   : fictionet_codec.parse.Parse qpack.DecoderStream qpack.DecoderInstruction
@@ -3934,7 +3934,7 @@ def qpack.DecoderStream.Insts.Fictionet_codecParseParseDecoderInstructionError
 }
 
 /-- [fictionet_proto_qpack::qpack::Prefix]
-    Source: 'protocols/qpack/src/qpack.rs', lines 787:0-795:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.Prefix where
   insert_count : Std.U64
@@ -3942,28 +3942,28 @@ structure qpack.Prefix where
   delta_base : Std.U64
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Prefix}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:9-786:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Prefix.Insts.CoreCloneClone.clone
   (self : qpack.Prefix) : Result qpack.Prefix := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:9-786:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Prefix.Insts.CoreCloneClone : core.clone.Clone qpack.Prefix := {
   clone := qpack.Prefix.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:16-786:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Prefix.Insts.CoreMarkerCopy : core.marker.Copy qpack.Prefix := {
   cloneInst := qpack.Prefix.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Prefix}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:22-786:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Prefix.Insts.CoreFmtDebug.fmt
   (self : qpack.Prefix) (f : core.fmt.Formatter) :
@@ -3976,21 +3976,21 @@ def qpack.Prefix.Insts.CoreFmtDebug.fmt
     "insert_count") dyn (toStr "sign") dyn1 (toStr "delta_base") dyn2
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:22-786:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Prefix.Insts.CoreFmtDebug : core.fmt.Debug qpack.Prefix := {
   fmt := qpack.Prefix.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:29-786:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Prefix.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Prefix := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Prefix> for fictionet_proto_qpack::qpack::Prefix}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:29-786:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Prefix.Insts.CoreCmpPartialEqPrefix.eq
   (self : qpack.Prefix) (other : qpack.Prefix) : Result Bool := do
@@ -4002,7 +4002,7 @@ def qpack.Prefix.Insts.CoreCmpPartialEqPrefix.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Prefix> for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:29-786:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Prefix.Insts.CoreCmpPartialEqPrefix : core.cmp.PartialEq
   qpack.Prefix qpack.Prefix := {
@@ -4012,14 +4012,14 @@ impl_def qpack.Prefix.Insts.CoreCmpPartialEqPrefix : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Prefix}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:40-786:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Prefix.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.Prefix) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 786:40-786:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Prefix.Insts.CoreCmpEq : core.cmp.Eq qpack.Prefix := {
   partialEqInst := qpack.Prefix.Insts.CoreCmpPartialEqPrefix
@@ -4027,35 +4027,35 @@ def qpack.Prefix.Insts.CoreCmpEq : core.cmp.Eq qpack.Prefix := {
 }
 
 /-- [fictionet_proto_qpack::qpack::Base]
-    Source: 'protocols/qpack/src/qpack.rs', lines 800:0-806:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.Base where
   required : Std.U64
   base : Std.U64
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Base}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:9-799:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Base.Insts.CoreCloneClone.clone
   (self : qpack.Base) : Result qpack.Base := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:9-799:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Base.Insts.CoreCloneClone : core.clone.Clone qpack.Base := {
   clone := qpack.Base.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:16-799:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Base.Insts.CoreMarkerCopy : core.marker.Copy qpack.Base := {
   cloneInst := qpack.Base.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Base}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:22-799:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Base.Insts.CoreFmtDebug.fmt
   (self : qpack.Base) (f : core.fmt.Formatter) :
@@ -4067,21 +4067,21 @@ def qpack.Base.Insts.CoreFmtDebug.fmt
     "required") dyn (toStr "base") dyn1
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:22-799:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Base.Insts.CoreFmtDebug : core.fmt.Debug qpack.Base := {
   fmt := qpack.Base.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:29-799:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Base.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Base := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Base> for fictionet_proto_qpack::qpack::Base}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:29-799:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Base.Insts.CoreCmpPartialEqBase.eq
   (self : qpack.Base) (other : qpack.Base) : Result Bool := do
@@ -4090,7 +4090,7 @@ def qpack.Base.Insts.CoreCmpPartialEqBase.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Base> for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:29-799:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Base.Insts.CoreCmpPartialEqBase : core.cmp.PartialEq qpack.Base
   qpack.Base := {
@@ -4100,14 +4100,14 @@ impl_def qpack.Base.Insts.CoreCmpPartialEqBase : core.cmp.PartialEq qpack.Base
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Base}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:40-799:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Base.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.Base) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 799:40-799:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Base.Insts.CoreCmpEq : core.cmp.Eq qpack.Base := {
   partialEqInst := qpack.Base.Insts.CoreCmpPartialEqBase
@@ -4115,12 +4115,12 @@ def qpack.Base.Insts.CoreCmpEq : core.cmp.Eq qpack.Base := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::base::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 842:26-842:52 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Prefix.base.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::base::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::base::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 842:26-842:52 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
   (c : qpack.Prefix.base.closure) (tupled_args : Std.U64) :
@@ -4129,7 +4129,7 @@ def
   ok (U64.checked_sub tupled_args 1#u64)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::base::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::base::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 842:26-842:52 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
   core.ops.function.FnOnce qpack.Prefix.base.closure Std.U64 (Option Std.U64)
@@ -4139,7 +4139,7 @@ def qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::base]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 812:4-850:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Prefix.base
   (self : qpack.Prefix) (max_entries : Std.U64) (inserted : Std.U64) :
@@ -4263,7 +4263,7 @@ def qpack.Prefix.base
         qpack.Base (core.convert.FromSame qpack.Error) residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Prefix}::of]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 854:4-874:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Prefix.of
   («at» : qpack.Base) (max_entries : Std.U64) :
@@ -4312,7 +4312,7 @@ def qpack.Prefix.of
         qpack.Prefix (core.convert.FromSame qpack.Error) residual
 
 /-- [fictionet_proto_qpack::qpack::Section]
-    Source: 'protocols/qpack/src/qpack.rs', lines 881:0-927:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.Section where
@@ -4338,28 +4338,28 @@ inductive qpack.Section where
 | End : qpack.Section
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Section}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:9-880:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Section.Insts.CoreCloneClone.clone
   (self : qpack.Section) : Result qpack.Section := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:9-880:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Section.Insts.CoreCloneClone : core.clone.Clone qpack.Section := {
   clone := qpack.Section.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:16-880:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Section.Insts.CoreMarkerCopy : core.marker.Copy qpack.Section := {
   cloneInst := qpack.Section.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Section}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:22-880:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Section.Insts.CoreFmtDebug.fmt
   (self : qpack.Section) (f : core.fmt.Formatter) :
@@ -4412,21 +4412,21 @@ def qpack.Section.Insts.CoreFmtDebug.fmt
   | qpack.Section.End => core.fmt.Formatter.write_str f (toStr "End")
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:22-880:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Section.Insts.CoreFmtDebug : core.fmt.Debug qpack.Section := {
   fmt := qpack.Section.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:29-880:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Section.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Section := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Section> for fictionet_proto_qpack::qpack::Section}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:29-880:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Section.Insts.CoreCmpPartialEqSection.eq
   (self : qpack.Section) (other : qpack.Section) : Result Bool := do
@@ -4535,7 +4535,7 @@ def qpack.Section.Insts.CoreCmpPartialEqSection.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Section> for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:29-880:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Section.Insts.CoreCmpPartialEqSection : core.cmp.PartialEq
   qpack.Section qpack.Section := {
@@ -4545,14 +4545,14 @@ impl_def qpack.Section.Insts.CoreCmpPartialEqSection : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Section}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:40-880:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Section.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.Section) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 880:40-880:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Section.Insts.CoreCmpEq : core.cmp.Eq qpack.Section := {
   partialEqInst := qpack.Section.Insts.CoreCmpPartialEqSection
@@ -4560,7 +4560,7 @@ def qpack.Section.Insts.CoreCmpEq : core.cmp.Eq qpack.Section := {
 }
 
 /-- [fictionet_proto_qpack::qpack::Kind]
-    Source: 'protocols/qpack/src/qpack.rs', lines 931:0-946:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[discriminant isize]
 inductive qpack.Kind where
 | Indexed : Bool → qpack.Kind
@@ -4570,28 +4570,28 @@ inductive qpack.Kind where
 | LiteralName : Bool → qpack.Kind
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Kind}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:9-930:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Kind.Insts.CoreCloneClone.clone
   (self : qpack.Kind) : Result qpack.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:9-930:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Kind.Insts.CoreCloneClone : core.clone.Clone qpack.Kind := {
   clone := qpack.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:16-930:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Kind.Insts.CoreMarkerCopy : core.marker.Copy qpack.Kind := {
   cloneInst := qpack.Kind.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Kind}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:22-930:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Kind.Insts.CoreFmtDebug.fmt
   (self : qpack.Kind) (f : core.fmt.Formatter) :
@@ -4622,21 +4622,21 @@ def qpack.Kind.Insts.CoreFmtDebug.fmt
       (toStr "never_indexed") __self_01
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:22-930:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Kind.Insts.CoreFmtDebug : core.fmt.Debug qpack.Kind := {
   fmt := qpack.Kind.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:29-930:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Kind := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Kind> for fictionet_proto_qpack::qpack::Kind}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:29-930:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : qpack.Kind) (other : qpack.Kind) : Result Bool := do
@@ -4684,7 +4684,7 @@ def qpack.Kind.Insts.CoreCmpPartialEqKind.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Kind> for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:29-930:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq qpack.Kind
   qpack.Kind := {
@@ -4694,14 +4694,14 @@ impl_def qpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq qpack.Kind
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Kind}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:40-930:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Kind.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.Kind) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 930:40-930:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Kind.Insts.CoreCmpEq : core.cmp.Eq qpack.Kind := {
   partialEqInst := qpack.Kind.Insts.CoreCmpPartialEqKind
@@ -4709,7 +4709,7 @@ def qpack.Kind.Insts.CoreCmpEq : core.cmp.Eq qpack.Kind := {
 }
 
 /-- [fictionet_proto_qpack::qpack::Reading]
-    Source: 'protocols/qpack/src/qpack.rs', lines 950:0-971:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[discriminant isize]
 inductive qpack.Reading where
 | Start : qpack.Reading
@@ -4724,28 +4724,28 @@ inductive qpack.Reading where
 | Given : qpack.Reading
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Reading}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:9-949:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Reading.Insts.CoreCloneClone.clone
   (self : qpack.Reading) : Result qpack.Reading := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:9-949:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Reading.Insts.CoreCloneClone : core.clone.Clone qpack.Reading := {
   clone := qpack.Reading.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:16-949:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Reading.Insts.CoreMarkerCopy : core.marker.Copy qpack.Reading := {
   cloneInst := qpack.Reading.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Reading}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:22-949:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Reading.Insts.CoreFmtDebug.fmt
   (self : qpack.Reading) (f : core.fmt.Formatter) :
@@ -4765,21 +4765,21 @@ def qpack.Reading.Insts.CoreFmtDebug.fmt
   | qpack.Reading.Given => core.fmt.Formatter.write_str f (toStr "Given")
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:22-949:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Reading.Insts.CoreFmtDebug : core.fmt.Debug qpack.Reading := {
   fmt := qpack.Reading.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:29-949:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Reading.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Reading := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Reading> for fictionet_proto_qpack::qpack::Reading}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:29-949:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Reading.Insts.CoreCmpPartialEqReading.eq
   (self : qpack.Reading) (other : qpack.Reading) : Result Bool := do
@@ -4788,7 +4788,7 @@ def qpack.Reading.Insts.CoreCmpPartialEqReading.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Reading> for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:29-949:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Reading.Insts.CoreCmpPartialEqReading : core.cmp.PartialEq
   qpack.Reading qpack.Reading := {
@@ -4798,7 +4798,7 @@ impl_def qpack.Reading.Insts.CoreCmpPartialEqReading : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 949:40-949:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Reading.Insts.CoreCmpEq : core.cmp.Eq qpack.Reading := {
   partialEqInst := qpack.Reading.Insts.CoreCmpPartialEqReading
@@ -4807,7 +4807,7 @@ impl_def qpack.Reading.Insts.CoreCmpEq : core.cmp.Eq qpack.Reading := {
 }
 
 /-- [fictionet_proto_qpack::qpack::FieldSection]
-    Source: 'protocols/qpack/src/qpack.rs', lines 974:0-986:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.FieldSection where
   words : qpack.Words
@@ -4824,14 +4824,14 @@ structure qpack.FieldSection where
     qpack.Error)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::FieldSection}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 973:9-973:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.CoreCloneClone.clone
   (self : qpack.FieldSection) : Result qpack.FieldSection := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 973:9-973:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.CoreCloneClone : core.clone.Clone
   qpack.FieldSection := {
@@ -4839,7 +4839,7 @@ def qpack.FieldSection.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 973:16-973:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.FieldSection := {
@@ -4847,7 +4847,7 @@ def qpack.FieldSection.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::FieldSection}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 973:22-973:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.CoreFmtDebug.fmt
   (self : qpack.FieldSection) (f : core.fmt.Formatter) :
@@ -4889,7 +4889,7 @@ def qpack.FieldSection.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 973:22-973:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.CoreFmtDebug : core.fmt.Debug qpack.FieldSection
   := {
@@ -4897,7 +4897,7 @@ def qpack.FieldSection.Insts.CoreFmtDebug : core.fmt.Debug qpack.FieldSection
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::new]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 988:4-1002:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.new : Result qpack.FieldSection := do
   let w ← qpack.Words.new 7#u8
@@ -4918,7 +4918,7 @@ def qpack.FieldSection.new : Result qpack.FieldSection := do
     }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::kind]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1005:4-1028:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.FieldSection.impl.kind
   (first : Std.U8) : Result (qpack.Kind × Std.U8) := do
   let i ← lift (first &&& 64#u8)
@@ -4947,7 +4947,7 @@ def qpack.FieldSection.impl.kind
           ok (qpack.Kind.PostBaseName (i5 != 0#u8), 3#u8)
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::line]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1031:4-1067:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.FieldSection.line
   (self : qpack.FieldSection) (value : fictionet_proto_hpack.hpack.Literal) :
   Result qpack.Section
@@ -4970,7 +4970,7 @@ def qpack.FieldSection.line
       ok (qpack.Section.LiteralWithLiteralName never_indexed «name» value)
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::advance_byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1071:4-1158:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.FieldSection.advance_byte
   (self : qpack.FieldSection) (byte : Std.U8) :
   Result ((core.result.Result Unit qpack.Error) × qpack.FieldSection)
@@ -5591,14 +5591,14 @@ def qpack.FieldSection.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::FieldSection}::default]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1161:4-1163:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.CoreDefaultDefault.default
   : Result qpack.FieldSection := do
   qpack.FieldSection.new
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1160:0-1164:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.CoreDefaultDefault : core.default.Default
   qpack.FieldSection := {
@@ -5606,7 +5606,7 @@ def qpack.FieldSection.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::FieldSection}::full]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1166:4-1168:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.full
   (self : qpack.FieldSection) : Result Bool := do
@@ -5618,7 +5618,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.full
       qpack.Reading.Given
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::FieldSection}::run]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1184:4-1202:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.run
   (self : qpack.FieldSection) (bytes : Slice Std.U8) :
@@ -5669,7 +5669,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, { self with state := r })
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::FieldSection}::byte]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1170:4-1182:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.byte
   (self : qpack.FieldSection) (byte : Std.U8) : Result qpack.FieldSection := do
@@ -5695,7 +5695,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.byte
     else ok self2
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1165:0-1203:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise qpack.FieldSection := {
@@ -5705,7 +5705,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::FieldSection}::step]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1205:4-1207:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -5717,7 +5717,7 @@ def qpack.FieldSection.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<u8> for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1204:0-1208:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   qpack.FieldSection Std.U8 := {
@@ -5727,7 +5727,7 @@ def qpack.FieldSection.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_qpack::qpack::Section>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::FieldSection}::next]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1210:4-1212:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_coreSourceResultFedSectionError.next
   (self : qpack.FieldSection) :
@@ -5738,7 +5738,7 @@ def qpack.FieldSection.Insts.Fictionet_coreSourceResultFedSectionError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_qpack::qpack::Section>, fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1209:0-1213:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.Fictionet_coreSourceResultFedSectionError :
   fictionet_core.Source qpack.FieldSection (core.result.Result
@@ -5752,12 +5752,12 @@ def qpack.FieldSection.Insts.Fictionet_coreSourceResultFedSectionError :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1233:20-1242:9 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.ParseFieldSectionSectionError.show.closure (V : Type _) := Std.Usize
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{impl core::ops::function::Fn<(bool, &'_1 mut V), ()> for fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{closure}<'_0, V>}::call]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1233:20-1242:9 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.ParseFieldSectionSectionError.show.closure.Insts.CoreOpsFunctionFnPairBoolMut1VTuple.call
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -5771,7 +5771,7 @@ def
     (fictionet_codec.view.Value.Flag never_indexed)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1231:4-1306:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -5861,14 +5861,14 @@ def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.show
   | qpack.Section.End => ok view
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::reset]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1228:4-1230:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.reset
   (self : qpack.FieldSection) : Result qpack.FieldSection := do
   qpack.FieldSection.new
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::end]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1217:4-1227:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.end
   (self : qpack.FieldSection) :
@@ -5913,7 +5913,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.end
           })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1214:0-1307:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError :
   fictionet_codec.parse.Parse qpack.FieldSection qpack.Section qpack.Error := {
@@ -5929,7 +5929,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError :
 }
 
 /-- [fictionet_proto_qpack::qpack::put_text]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1315:0-1330:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.put_text
   («prefix» : Std.U8) (flags : Std.U8) (bytes : Slice Std.U8) (coded : Bool)
   :
@@ -5974,7 +5974,7 @@ def qpack.put_text
       qpack.Error.Insts.CoreConvertFromError residual
 
 /-- [fictionet_proto_qpack::qpack::Put]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1339:0-1350:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.Put where
@@ -5998,28 +5998,28 @@ inductive qpack.Put where
   qpack.Put
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Put<'a>}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1338:9-1338:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Put.Insts.CoreCloneClone.clone
   (self : qpack.Put) : Result qpack.Put := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Put<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1338:9-1338:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Put.Insts.CoreCloneClone : core.clone.Clone qpack.Put := {
   clone := qpack.Put.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Put<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1338:16-1338:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Put.Insts.CoreMarkerCopy : core.marker.Copy qpack.Put := {
   cloneInst := qpack.Put.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::debug_put]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1358:0-1382:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.debug_put
   (value : qpack.Put) (out : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
@@ -6126,7 +6126,7 @@ def qpack.debug_put
       ok (r1, out1)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Put<'_0>}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1353:4-1355:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Put.Insts.CoreFmtDebug.fmt
   (self : qpack.Put) (out : core.fmt.Formatter) :
@@ -6135,14 +6135,14 @@ def qpack.Put.Insts.CoreFmtDebug.fmt
   qpack.debug_put self out
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Put<'_0>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1352:0-1356:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Put.Insts.CoreFmtDebug : core.fmt.Debug qpack.Put := {
   fmt := qpack.Put.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::emit::Emit for fictionet_proto_qpack::qpack::Put<'_0>}::emit]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1386:4-1394:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : qpack.Put) (out : Slice Std.U8) :
@@ -6184,7 +6184,7 @@ def qpack.Put.Insts.Fictionet_codecEmitEmit.emit
     ok (p, qpack.Put.Literal s1, out1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::emit::Emit for fictionet_proto_qpack::qpack::Put<'_0>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1384:0-1395:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   qpack.Put := {
@@ -6192,12 +6192,12 @@ def qpack.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_qpack::qpack::put_literal::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1508:50-1508:68 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.put_literal.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::put_literal::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::put_literal::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1508:50-1508:68 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.put_literal.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : qpack.put_literal.closure)
@@ -6207,7 +6207,7 @@ def
   ok qpack.Error.TooLong
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::put_literal::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::put_literal::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1508:50-1508:68 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.put_literal.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -6218,7 +6218,7 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::put_literal]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1494:0-1515:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.put_literal
   («prefix» : Std.U8) (flags : Std.U8)
   (literal : fictionet_proto_hpack.hpack.Literal) (bytes : Slice Std.U8)
@@ -6287,7 +6287,7 @@ def qpack.put_literal
       residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::EncoderInstruction}::emitter]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1401:4-1423:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.emitter
   (self : qpack.EncoderInstruction) (bytes : Slice Std.U8) (coded : Bool) :
@@ -6354,7 +6354,7 @@ def qpack.EncoderInstruction.emitter
         qpack.Put qpack.Error.Insts.CoreConvertFromError residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::DecoderInstruction}::emitter]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1429:4-1436:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderInstruction.emitter
   (self : qpack.DecoderInstruction) :
@@ -6396,7 +6396,7 @@ def qpack.DecoderInstruction.emitter
           qpack.Put qpack.Error.Insts.CoreConvertFromError residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Section}::emitter]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1443:4-1491:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Section.emitter
   (self : qpack.Section) (bytes : Slice Std.U8) (coded : Bool) :
@@ -6520,7 +6520,7 @@ def qpack.Section.emitter
   | qpack.Section.End => ok (core.result.Result.Ok qpack.Put.Nothing)
 
 /-- [fictionet_proto_qpack::qpack::Field]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1518:0-1526:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.Field where
   «name» : Slice Std.U8
@@ -6528,28 +6528,28 @@ structure qpack.Field where
   never_indexed : Bool
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Field<'a>}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:9-1517:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Field.Insts.CoreCloneClone.clone
   (self : qpack.Field) : Result qpack.Field := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Field<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:9-1517:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Field.Insts.CoreCloneClone : core.clone.Clone qpack.Field := {
   clone := qpack.Field.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Field<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:16-1517:20 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Field.Insts.CoreMarkerCopy : core.marker.Copy qpack.Field := {
   cloneInst := qpack.Field.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Field<'a>}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:22-1517:27
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Field.Insts.CoreFmtDebug.fmt
   (self : qpack.Field) (f : core.fmt.Formatter) :
@@ -6567,21 +6567,21 @@ def qpack.Field.Insts.CoreFmtDebug.fmt
     "name") dyn (toStr "value") dyn1 (toStr "never_indexed") dyn2
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Field<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:22-1517:27 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Field.Insts.CoreFmtDebug : core.fmt.Debug qpack.Field := {
   fmt := qpack.Field.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Field<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:29-1517:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Field.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Field := {
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Field<'a>> for fictionet_proto_qpack::qpack::Field<'a>}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:29-1517:38
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Field.Insts.CoreCmpPartialEqField.eq
   (self : qpack.Field) (other : qpack.Field) : Result Bool := do
@@ -6598,7 +6598,7 @@ def qpack.Field.Insts.CoreCmpPartialEqField.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Field<'a>> for fictionet_proto_qpack::qpack::Field<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:29-1517:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
   qpack.Field qpack.Field := {
@@ -6608,14 +6608,14 @@ impl_def qpack.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Field<'a>}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:40-1517:42
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Field.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.Field) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Field<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1517:40-1517:42 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Field.Insts.CoreCmpEq : core.cmp.Eq qpack.Field := {
   partialEqInst := qpack.Field.Insts.CoreCmpPartialEqField
@@ -6623,13 +6623,13 @@ def qpack.Field.Insts.CoreCmpEq : core.cmp.Eq qpack.Field := {
 }
 
 /-- [fictionet_proto_qpack::qpack::Slot]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1530:0-1533:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 structure qpack.Slot where
   «name» : alloc.vec.Vec Std.U8
   value : alloc.vec.Vec Std.U8
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Slot}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1529:9-1529:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Slot.Insts.CoreCloneClone.clone
   (self : qpack.Slot) : Result qpack.Slot := do
@@ -6638,14 +6638,14 @@ def qpack.Slot.Insts.CoreCloneClone.clone
   ok { «name» := v, value := v1 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Slot}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1529:9-1529:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Slot.Insts.CoreCloneClone : core.clone.Clone qpack.Slot := {
   clone := qpack.Slot.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Slot}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1529:16-1529:21
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Slot.Insts.CoreFmtDebug.fmt
   (self : qpack.Slot) (f : core.fmt.Formatter) :
@@ -6659,19 +6659,19 @@ def qpack.Slot.Insts.CoreFmtDebug.fmt
     dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Slot}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1529:16-1529:21 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Slot.Insts.CoreFmtDebug : core.fmt.Debug qpack.Slot := {
   fmt := qpack.Slot.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure#2}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1555:21-1555:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Slot.new.closure_2 := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure#2}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1555:21-1555:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
   (c : qpack.Slot.new.closure_2)
@@ -6681,7 +6681,7 @@ def
   ok qpack.Error.Memory
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure#2}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1555:21-1555:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
@@ -6692,12 +6692,12 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure#1}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1552:21-1552:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Slot.new.closure_1 := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure#1}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1552:21-1552:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
   (c : qpack.Slot.new.closure_1)
@@ -6707,7 +6707,7 @@ def
   ok qpack.Error.Memory
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure#1}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1552:21-1552:38 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
@@ -6718,12 +6718,12 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1541:49-1541:73 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Slot.new.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1541:49-1541:73 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : qpack.Slot.new.closure) (tupled_args : core.num.error.TryFromIntError) :
@@ -6732,7 +6732,7 @@ def
   ok qpack.Error.EntryTooLarge
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1541:49-1541:73 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
   : core.ops.function.FnOnce qpack.Slot.new.closure
@@ -6742,7 +6742,7 @@ def qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1536:4-1562:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Slot.new
   («name» : Slice Std.U8) (value : Slice Std.U8) (capacity : Std.U64) :
   Result (core.result.Result qpack.Slot qpack.Error)
@@ -6817,7 +6817,7 @@ def qpack.Slot.new
       qpack.Slot (core.convert.FromSame qpack.Error) residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::size]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1564:4-1568:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Slot.size (self : qpack.Slot) : Result Std.U64 := do
   let i := alloc.vec.Vec.len self.name
   let i1 ← lift (UScalar.cast .U64 i)
@@ -6827,7 +6827,7 @@ def qpack.Slot.size (self : qpack.Slot) : Result Std.U64 := do
   ok (core.num.U64.saturating_add i4 qpack.ENTRY_OVERHEAD)
 
 /-- [fictionet_proto_qpack::qpack::Table]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1574:0-1581:1
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.Table where
   out : Option (core.result.Result Unit qpack.Error)
@@ -6838,7 +6838,7 @@ structure qpack.Table where
   inserted : Std.U64
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Table}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1573:9-1573:14
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.Insts.CoreCloneClone.clone
   (self : qpack.Table) : Result qpack.Table := do
@@ -6864,14 +6864,14 @@ def qpack.Table.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Table}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1573:9-1573:14 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.Insts.CoreCloneClone : core.clone.Clone qpack.Table := {
   clone := qpack.Table.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Table}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1573:16-1573:21
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.Insts.CoreFmtDebug.fmt
   (self : qpack.Table) (f : core.fmt.Formatter) :
@@ -6899,19 +6899,19 @@ def qpack.Table.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Table") s values
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Table}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1573:16-1573:21 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.Insts.CoreFmtDebug : core.fmt.Debug qpack.Table := {
   fmt := qpack.Table.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure#2}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1724:29-1724:35 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.place_text.closure_2 := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{impl core::ops::function::FnOnce<(u64,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure#2}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1724:29-1724:35 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Table.place_text.closure_2.Insts.CoreOpsFunctionFnOnceTupleU64Tuple.call_once
   (c : qpack.Table.place_text.closure_2) (tupled_args : Std.U64) :
@@ -6920,7 +6920,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{impl core::ops::function::FnOnce<(u64,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure#2}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1724:29-1724:35 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.place_text.closure_2.Insts.CoreOpsFunctionFnOnceTupleU64Tuple :
   core.ops.function.FnOnce qpack.Table.place_text.closure_2 Std.U64 Unit := {
@@ -6929,12 +6929,12 @@ def qpack.Table.place_text.closure_2.Insts.CoreOpsFunctionFnOnceTupleU64Tuple :
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure#1}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1715:64-1715:88 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.place_text.closure_1 := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure#1}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1715:64-1715:88 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Table.place_text.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : qpack.Table.place_text.closure_1)
@@ -6944,7 +6944,7 @@ def
   ok qpack.Error.EntryTooLarge
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure#1}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1715:64-1715:88 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.Table.place_text.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -6955,12 +6955,12 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1714:62-1714:86 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.place_text.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1714:62-1714:86 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Table.place_text.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : qpack.Table.place_text.closure)
@@ -6970,7 +6970,7 @@ def
   ok qpack.Error.EntryTooLarge
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1714:62-1714:86 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.Table.place_text.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -6981,12 +6981,12 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1703:42-1703:59 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.place.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1703:42-1703:59 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
   (c : qpack.Table.place.closure)
@@ -6996,7 +6996,7 @@ def
   ok qpack.Error.Memory
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1703:42-1703:59 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
@@ -7007,7 +7007,7 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::evict_to]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1691:8-1698:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[rust_loop]
 def qpack.Table.evict_to_loop
   (self : qpack.Table) (room : Std.U64) :
@@ -7031,7 +7031,7 @@ def qpack.Table.evict_to_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::evict_to]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1690:4-1698:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.evict_to
   (self : qpack.Table) (room : Std.U64) : Result qpack.Table := do
   let (o, vd, i, i1, i2, i3) ← qpack.Table.evict_to_loop self room
@@ -7046,7 +7046,7 @@ def qpack.Table.evict_to
     }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1700:4-1710:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.place
   (self : qpack.Table) (slot : qpack.Slot) :
   Result ((core.result.Result Std.U64 qpack.Error) × qpack.Table)
@@ -7085,7 +7085,7 @@ def qpack.Table.place
     ok (r1, self)
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1712:4-1725:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.place_text
   (self : qpack.Table) («name» : alloc.vec.Vec Std.U8)
   (value : alloc.vec.Vec Std.U8) :
@@ -7150,7 +7150,7 @@ def qpack.Table.place_text
     ok (r2, self)
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::slot]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1681:4-1688:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.slot
   (self : qpack.Table) (absolute : Std.U64) : Result (Option qpack.Slot) := do
   let i ← alloc.collections.vec_deque.VecDeque.len self.slots
@@ -7176,7 +7176,7 @@ def qpack.Table.slot
       qpack.Slot residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::back]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1677:4-1679:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.back
   (self : qpack.Table) (relative : Std.U64) : Result (Option Std.U64) := do
@@ -7190,7 +7190,7 @@ def qpack.Table.back
       Std.U64 residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::get]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1671:4-1674:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.get
   (self : qpack.Table) (absolute : Std.U64) :
@@ -7208,19 +7208,19 @@ def qpack.Table.get
       ((Slice Std.U8) × (Slice Std.U8)) residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::apply::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1598:37-1598:43 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.apply.closure := Unit
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::apply::{impl core::ops::function::FnOnce<(u64,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::apply::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1598:37-1598:43 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.Table.apply.closure.Insts.CoreOpsFunctionFnOnceTupleU64Tuple.call_once
   (c : qpack.Table.apply.closure) (tupled_args : Std.U64) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::apply::{impl core::ops::function::FnOnce<(u64,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::apply::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1598:37-1598:43 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.apply.closure.Insts.CoreOpsFunctionFnOnceTupleU64Tuple :
   core.ops.function.FnOnce qpack.Table.apply.closure Std.U64 Unit := {
@@ -7229,7 +7229,7 @@ def qpack.Table.apply.closure.Insts.CoreOpsFunctionFnOnceTupleU64Tuple :
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::apply]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1584:4-1621:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.apply
   (self : qpack.Table) (instruction : qpack.EncoderInstruction)
   (wire : Slice Std.U8) :
@@ -7376,7 +7376,7 @@ def qpack.Table.apply
       ok (r1, self)
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::new]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1624:4-1633:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.new (maximum : Std.U64) : Result qpack.Table := do
   let vd ← alloc.collections.vec_deque.VecDequeTGlobal.new qpack.Slot
@@ -7391,49 +7391,49 @@ def qpack.Table.new (maximum : Std.U64) : Result qpack.Table := do
     }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::maximum]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1636:4-1638:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.impl.maximum (self : qpack.Table) : Result Std.U64 := do
   ok self.maximum
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::capacity]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1641:4-1643:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.impl.capacity (self : qpack.Table) : Result Std.U64 := do
   ok self.capacity
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::size]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1646:4-1648:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.impl.size (self : qpack.Table) : Result Std.U64 := do
   ok self.size
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::len]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1651:4-1653:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.len (self : qpack.Table) : Result Std.Usize := do
   alloc.collections.vec_deque.VecDeque.len self.slots
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::is_empty]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1656:4-1658:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.is_empty (self : qpack.Table) : Result Bool := do
   alloc.collections.vec_deque.VecDeque.is_empty self.slots
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::insert_count]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1661:4-1663:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.insert_count (self : qpack.Table) : Result Std.U64 := do
   ok self.inserted
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::max_entries]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1666:4-1668:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.max_entries (self : qpack.Table) : Result Std.U64 := do
   self.maximum / qpack.ENTRY_OVERHEAD
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::dynamic]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1726:4-1737:5 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.dynamic
   (self : qpack.Table) (required : Std.U64) (absolute : Option Std.U64)
   (index : Std.U64) :
@@ -7454,7 +7454,7 @@ def qpack.Table.dynamic
       residual
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::field]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1741:4-1799:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.field
   (self : qpack.Table) («at» : qpack.Base) (line : qpack.Section)
@@ -7578,7 +7578,7 @@ def qpack.Table.field
   | qpack.Section.End => ok (core.result.Result.Ok none)
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a fictionet_proto_qpack::qpack::EncoderInstruction, &'a [u8])> for fictionet_proto_qpack::qpack::Table}::step]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1912:4-1923:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.Table.Insts.Fictionet_coreSMPairSharedAEncoderInstructionSharedASliceU8.step
@@ -7608,7 +7608,7 @@ def
       ok (o1, self, inputs1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a fictionet_proto_qpack::qpack::EncoderInstruction, &'a [u8])> for fictionet_proto_qpack::qpack::Table}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1911:0-1924:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.Table.Insts.Fictionet_coreSMPairSharedAEncoderInstructionSharedASliceU8
@@ -7622,13 +7622,13 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a [u8], &'a [u8])> for fictionet_proto_qpack::qpack::Table}::step::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1932:45-1932:51 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.SMTablePairSharedASliceU8SharedASliceU8.step.closure (I : Type _) :=
 Unit
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a [u8], &'a [u8])> for fictionet_proto_qpack::qpack::Table}::step::{impl core::ops::function::FnOnce<(u64,), ()> for fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a [u8], &'a [u8])> for fictionet_proto_qpack::qpack::Table}::step::{closure}<'a, '_1, I>}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1932:45-1932:51 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 def
   qpack.SMTablePairSharedASliceU8SharedASliceU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleU64Tuple.call_once
   {I : Type _} (fictionet_coreSourceIPairSharedASliceU8SharedASliceU8Inst :
@@ -7640,7 +7640,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a [u8], &'a [u8])> for fictionet_proto_qpack::qpack::Table}::step::{impl core::ops::function::FnOnce<(u64,), ()> for fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a [u8], &'a [u8])> for fictionet_proto_qpack::qpack::Table}::step::{closure}<'a, '_1, I>}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1932:45-1932:51 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def
   qpack.SMTablePairSharedASliceU8SharedASliceU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleU64Tuple
@@ -7655,7 +7655,7 @@ def
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a [u8], &'a [u8])> for fictionet_proto_qpack::qpack::Table}::step]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1926:4-1937:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.Insts.Fictionet_coreSMPairSharedASliceU8SharedASliceU8.step
   {I : Type _} (fictionet_coreSourceIPairSharedASliceU8SharedASliceU8Inst :
@@ -7692,7 +7692,7 @@ def qpack.Table.Insts.Fictionet_coreSMPairSharedASliceU8SharedASliceU8.step
       ok (o1, self, inputs1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::SM<(&'a [u8], &'a [u8])> for fictionet_proto_qpack::qpack::Table}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1925:0-1938:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.Insts.Fictionet_coreSMPairSharedASliceU8SharedASliceU8 :
   fictionet_core.SM qpack.Table ((Slice Std.U8) × (Slice Std.U8)) := {
@@ -7704,7 +7704,7 @@ def qpack.Table.Insts.Fictionet_coreSMPairSharedASliceU8SharedASliceU8 :
 }
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<(), fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::Table}::next]:
-    Source: 'protocols/qpack/src/qpack.rs', lines 1940:4-1942:5
+    Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.Insts.Fictionet_coreSourceResultTupleError.next
   (self : qpack.Table) :
@@ -7714,7 +7714,7 @@ def qpack.Table.Insts.Fictionet_coreSourceResultTupleError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_core::Source<core::result::Result<(), fictionet_proto_qpack::qpack::Error>> for fictionet_proto_qpack::qpack::Table}]
-    Source: 'protocols/qpack/src/qpack.rs', lines 1939:0-1943:1 -/
+    Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
 def qpack.Table.Insts.Fictionet_coreSourceResultTupleError :
   fictionet_core.Source qpack.Table (core.result.Result Unit qpack.Error) := {
