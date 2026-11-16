@@ -36,7 +36,11 @@ implementation. Each definition cites the section it comes from.
 * Part 3, where messages go: IP and UDP destinations of client and server
   messages (§4.1, §4.3.2, §4.3.5, §4.4.4).
 * Part 4, behavior: the server's response and binding updates per request
-  (§3.1, §3.2, §4.3), and the client state machine of Figure 5 (§3.1,
+  (§3.1, §3.2, §4.3), with leases that expire, the §4.3.1 selection of
+  parameters from the server's configuration (`ServerConfig.select`), the
+  lease expiration rules (`OfferLeaseMust`, `AckCommits`), the whole
+  reply checked by `ServerStepOk` and the SHOULDs by `ServerStepShould`;
+  and the client state machine of Figure 5 (§3.1,
   §3.2, §4.4), with T1, T2 and lease rules (§3.3, §4.4.5) and the
   retransmission recommendations (§4.1).
 
@@ -44,10 +48,18 @@ implementation. Each definition cites the section it comes from.
 
 * Repeated options (§4.1): the sender rule is "Options may appear only
   once, unless otherwise specified" and the receiver rule is "The client
-  concatenates the values of multiple instances". `decode` concatenates
-  the instances in interpretation order (options field, then 'file', then
+  concatenates the values of multiple instances". The same paragraph
+  opens with "The values to be passed in an 'option' tag may be too long
+  to fit in the 255 octets available to a single option", so a value
+  longer than 255 octets is sent split. `decode` concatenates the
+  instances in interpretation order (options field, then 'file', then
   'sname', §4.1) and judges the joined value; a repeat is a `duplicate`
-  deviation (RFC 2132 defines no option that may repeat).
+  deviation when the joined value would fit in one option (255 octets
+  or fewer).
+* 'op' (§3): "The 'op' field of each DHCP message sent from a client to a
+  server contains BOOTREQUEST. BOOTREPLY is used in the 'op' field of each
+  DHCP message sent from a server to a client." An 'op' that does not
+  match the message type's direction is the deviation `opMismatch`.
 * Length rules in RFC 2132 constrain each length octet, so they are
   checked per instance (`instanceShape`); value rules are checked on the
   joined value (`badValue`).
@@ -64,17 +76,74 @@ implementation. Each definition cites the section it comes from.
   copied. The §4.3.2 rule overrides the copy for that case only.
 * DHCPACK to DHCPINFORM through a relay: §4.1 says send to the relay,
   §4.3.5 says send directly to 'ciaddr'. Both are allowed.
-* Table 3 gives server 'htype' and 'hlen' only as "(From 'Assigned
-  Numbers' RFC)" and "(Hardware address length in octets)", and DHCPNAK
-  'sname'/'file' as "(unused)", with no value: they are left free (the
-  NAK may not overload them, Table 3 options row).
+* Table 3 gives server 'htype' and 'hlen' as "(From 'Assigned Numbers'
+  RFC)" and "(Hardware address length in octets)" and copies 'chaddr'
+  from the client: they describe the client's hardware address, so they
+  equal the request's 'htype' and 'hlen'. DHCPNAK 'sname'/'file' are
+  "(unused)", with no value: they are left free (the NAK may not
+  overload them, Table 3 options row).
 * 'parameter request list' (RFC 2132 §9.8): "each octet is a valid DHCP
-  option code". Read as a code from 1 to 254 (0 and 255 are pad and end,
-  not parameters).
+  option code as defined in this document". Read as a code RFC 2132
+  defines a meaning for: 1 to 61, 64 to 76, and the site-specific range
+  128 to 254 (§2). Any other octet (0, 255, 62, 63, 77 to 127) is the
+  deviation `badValue 55`; the requested codes are still the octets of
+  the option, so a receiver that accepts the message knows what was
+  asked.
 * Maximum DHCP message size (RFC 2132 §9.10) bounds the length of the
-  DHCP message (Figure 1, from 'op' to the end of 'options').
+  DHCP message (Figure 1, from 'op' to the end of 'options'). Without it
+  a server's reply is no longer than 548 octets, the 236-octet header and
+  a 312-octet 'options' field: §2, a client "must be prepared to receive
+  DHCP messages with an 'options' field of at least length 312 octets",
+  and "may negotiate the use of larger DHCP messages through the
+  'maximum DHCP message size' option".
 * An infinite lease (0xffffffff, §3.3) may come with no T1 and T2 at all;
-  otherwise T1 < T2 < expiry (§4.4.5).
+  otherwise T1 < T2 < expiry (§4.4.5). The same rule binds the times a
+  server sends: the T1 and T2 the client will use (option 58 and 59, or
+  the defaults 0.5 and 0.875 of the lease, §4.4.5) are each earlier than
+  the next. A time of "infinity" is earlier only than an infinite lease.
+* RFC 2131 §4.3.1 lists what a server returns "in the order given below"
+  and says the parameters "MUST be selected by applying the following
+  rules in the order given". Read as precedence: for each parameter the
+  value comes from the first rule that supplies one (requested: explicit
+  configuration, then Host Requirements default; then the existing
+  binding, the client, the client's class, the subnet). "MUST NOT return
+  a value for that parameter" applies when no rule supplies one ("MUST
+  omit any parameters it cannot provide").
+* "The server MUST supply as many of the requested parameters as
+  possible" with the size limit: a selected parameter may be left out
+  only when no reply with more of the selected parameters would fit.
+  The same allowance covers the unrequested parameters §4.3.1 says the
+  server "MUST return", since the size limit is also a MUST.
+* Lease expiration (§4.3.1) is stated for DHCPDISCOVER, so it binds the
+  DHCPOFFER; with §3.3 ("the server may return a shorter lease duration
+  to the client than the server commits to its local database") the
+  duration sent is at most the one the rule gives. A DHCPACK sends at
+  most the time the server committed in the new binding.
+* §4.3.2 limits extending a lease to a server with "local administrative
+  authority" for REBINDING. A RENEWING and a REBINDING request carry the
+  same fields (Table 4), so the limit applies to both; the server that
+  issued a lease has that authority.
+* §4.3.2 INIT-REBOOT: "If the DHCP server has no record of this client,
+  then it MUST remain silent" sits under "If the network is correct", so
+  it binds when the requested address is on the client's network.
+* §3.4 says the DHCPACK to a DHCPINFORM is built "without ... including
+  lease time parameters", with no requirement word; Table 3 and §4.3.5
+  forbid only the lease time (option 51). Options 58 and 59 there are
+  SHOULD NOT.
+* Host name (RFC 2132 §3.14): "See RFC 1035 for character set
+  restrictions": the preferred name syntax of RFC 1035 §2.3.1 (labels of
+  letters, digits and hyphen, starting with a letter, ending with a
+  letter or digit, at most 63 octets; or the single space of
+  `<domain> ::= <subdomain> | " "`), after trailing NULs are removed
+  (RFC 2132 §2).
+* Broadcast address (RFC 2132 §5.3): "Legal values for broadcast
+  addresses are specified in section 3.2.1.3 of [4]" (RFC 1122): the
+  limited broadcast {-1, -1}, the directed broadcasts {net, -1} and
+  {net, -1, -1}, and {net, subnet, -1} on the subnet given by the
+  message's subnet mask option, where no network or subnet number is 0
+  or -1 and the network is not 127 (loopback). Classes are those of
+  RFC 1122 §3.2.1.3; class D and E addresses other than {-1, -1} are not
+  legal.
 * 'hlen' greater than 16 cannot describe an address held in the 16-octet
   'chaddr' (Figure 1), so such a datagram has no reading.
 * 'sname' and 'file' not used for options are "null terminated" strings
@@ -92,19 +161,23 @@ implementation. Each definition cites the section it comes from.
 * The inside of option 43 (encapsulated vendor-specific options, RFC 2132
   §8.4): only SHOULD-level syntax, and its codes are vendor-defined; the
   option is carried as opaque octets.
-* Character-set rules delegated to other documents: host name and NetBIOS
-  scope (RFC 1035, RFC 1001/1002), legal broadcast addresses (RFC 1122
-  §3.2.1.3), the Host Requirements default values a server returns
-  (RFC 1122, RFC 1123). The server's resolved value of each parameter is
-  an input (`param`) instead.
-* Options defined after RFC 2132 (codes 77 to 127 not assigned there):
-  carried as raw octets without length or value rules.
-* Rules that cannot be judged from messages: uniqueness of 'xid' and
-  'client identifier' across clients (§4.1, §4.2), choosing a 'server
-  identifier' "reachable from the client" (§4.1), ICMP and ARP probing
-  (§2.2, §3.1), notifying users and administrators. Address and lease
-  choice policy (§4.3.1) is given only as the allowed set; the RFC leaves
-  it to the server.
+* The syntax of the NetBIOS scope option (RFC 2132 §8.8, defined in
+  RFC 1001 and RFC 1002): NetBIOS is not part of a Fictionet DHCP stack;
+  the option is carried as octets.
+* The Host Requirements default values themselves (RFC 1122, RFC 1123):
+  they are a table of other documents' values; the server's table is an
+  input (`ServerConfig.hostReq`), and every rule that uses it is stated.
+* Options defined after RFC 2132 (codes 62, 63, 77 to 127 are not
+  assigned there): carried as raw octets without length or value rules.
+* Rules that cannot be judged from messages and state: uniqueness of
+  'xid' and 'client identifier' across clients (§4.1, §4.2), choosing a
+  'server identifier' "reachable from the client" (§4.1), ICMP and ARP
+  probing (§2.2, §3.1), notifying users and administrators. The parts of
+  address and lease choice §4.3.1 leaves to the server ("a server MAY,
+  for administrative reasons, assign an address other than the one
+  requested"; "the server may choose either to return the requested
+  lease ... or select another lease") are free choices; the rest of
+  §4.3.1 is stated (`OfferLeaseMust`, `OfferAddrShould`).
 * Wall-clock jitter of retransmission is stated as a recommendation on
   each delay (`BackoffShould`), not as a probability law.
 -/
@@ -262,6 +335,9 @@ inductive Kind
   | clientId
   /-- §9.8: option codes, minimum length 1. -/
   | codes
+  /-- §3.14 host name: minimum length 1, "See RFC 1035 for character set
+  restrictions". -/
+  | hostName
   deriving DecidableEq, Repr
 
 /-- The rule of each option code defined in RFC 2132. Codes 0 (pad) and 255
@@ -273,7 +349,7 @@ def kindOf (c : UInt8) : Option Kind :=
   | 1 => some .addr                        -- §3.3 subnet mask
   | 2 => some .i32                         -- §3.4 time offset
   | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => some (.addrs 4)  -- §3.5 to §3.13
-  | 12 => some (.text false)               -- §3.14 host name
+  | 12 => some .hostName                   -- §3.14 host name
   | 13 => some (.u16Min 0)                 -- §3.15 boot file size
   | 14 => some (.text true)                -- §3.16 merit dump file
   | 15 => some (.text false)               -- §3.17 domain name
@@ -344,6 +420,39 @@ def Kind.lengthOk : Kind → Nat → Bool
   | .nodeType, n => n == 1
   | .clientId, n => 2 ≤ n
   | .codes, n => 1 ≤ n
+  | .hostName, n => 1 ≤ n
+
+/-! ### RFC 1035 §2.3.1 preferred name syntax (for RFC 2132 §3.14) -/
+
+/-- `<letter>`: "any one of the 52 alphabetic characters A through Z in
+upper case and a through z in lower case". -/
+def isLetter (x : UInt8) : Bool :=
+  (65 ≤ x.toNat && x.toNat ≤ 90) || (97 ≤ x.toNat && x.toNat ≤ 122)
+
+/-- `<digit>`: "any one of the ten digits 0 through 9". -/
+def isDigit (x : UInt8) : Bool := 48 ≤ x.toNat && x.toNat ≤ 57
+
+/-- `<label> ::= <letter> [ [ <ldh-str> ] <let-dig> ]`; "Labels must be 63
+characters or less." -/
+def labelOk (l : Bytes) : Bool :=
+  match l.head?, l.getLast? with
+  | some f, some e =>
+    l.length ≤ 63 && isLetter f && (isLetter e || isDigit e) &&
+      l.all (fun x => isLetter x || isDigit x || x == 45)
+  | _, _ => false
+
+/-- The pieces of `s` between '.' (46) octets. -/
+def splitDots : Bytes → List Bytes
+  | [] => [[]]
+  | x :: rest =>
+    match splitDots rest with
+    | [] => [[x]]
+    | cur :: more => if x == 46 then [] :: cur :: more else (x :: cur) :: more
+
+/-- `<domain> ::= <subdomain> | " "`, `<subdomain> ::= <label> |
+<subdomain> "." <label>`. -/
+def preferredName (s : Bytes) : Bool :=
+  s == [32] || (splitDots s).all labelOk
 
 /-- The typed value of a (joined) option value, or `none` if it breaks the
 option's length rule or value rule. -/
@@ -395,7 +504,12 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
     | _ => none
   | .clientId => some (.clientId (byteAt v 0) (v.drop 1))
   | .codes =>
-    if v.all (fun x => 1 ≤ x.toNat && x.toNat ≤ 254) then some (.codes v) else none
+    -- §9.8: "each octet is a valid DHCP option code as defined in this
+    -- document".
+    if v.all (fun x => (kindOf x).isSome) then some (.codes v) else none
+  | .hostName =>
+    let s := stripTrailingNul v
+    if preferredName s then some (.text s) else none
 
 /-! ### Scanning an option area
 
@@ -520,11 +634,13 @@ def Message.u16Opt (m : Message) (c : UInt8) : Option UInt16 :=
   | some (.u16 x) => some x
   | _ => none
 
-/-- RFC 2132 §9.8: the requested codes. -/
-def Message.prl (m : Message) : Option (List UInt8) :=
-  match m.value 55 with
-  | some (.codes l) => some l
-  | _ => none
+/-- RFC 2132 §9.8: the requested codes, the octets of option 55 (whether or
+not each is a code RFC 2132 defines). -/
+def Message.prl (m : Message) : Option (List UInt8) := m.opts 55
+
+/-- Whether the message requests code `c` in its 'parameter request
+list'. -/
+def Message.requests (m : Message) (c : UInt8) : Bool := (m.prl.getD []).contains c
 
 /-- RFC 2132 §9.7. -/
 def Message.serverId (m : Message) : Option IPv4 := m.addrOpt 54
@@ -583,9 +699,16 @@ inductive Deviation
   | instanceShape (code : UInt8)
   /-- The joined value breaks the option's length or value rule. -/
   | badValue (code : UInt8)
-  /-- The option appears more than once: "Options may appear only once,
-  unless otherwise specified in the options document" (§4.1). -/
+  /-- The option appears more than once although its joined value fits in
+  one option: "Options may appear only once, unless otherwise specified in
+  the options document" (§4.1); only a value too long "to fit in the 255
+  octets available to a single option" is split. -/
   | duplicate (code : UInt8)
+  /-- 'op' does not match the direction of the message type (§3): client
+  messages (DHCPDISCOVER, DHCPREQUEST, DHCPDECLINE, DHCPRELEASE,
+  DHCPINFORM) carry BOOTREQUEST, server messages (DHCPOFFER, DHCPACK,
+  DHCPNAK) carry BOOTREPLY. -/
+  | opMismatch
   deriving DecidableEq, Repr
 
 /-- RFC 2131 §3: the magic cookie. -/
@@ -639,7 +762,68 @@ def optionDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
       | some v, some k => if (k.decode v).isSome then none else some (Deviation.badValue c)
       | _, _ => none) ++
   (allCodes.filterMap fun c =>
-      if 1 < (insts.filter (fun p => p.1 == c)).length then some (Deviation.duplicate c) else none)
+      if 1 < (insts.filter (fun p => p.1 == c)).length &&
+          ((collect insts c).map List.length).getD 0 ≤ 255
+      then some (Deviation.duplicate c) else none)
+
+/-- RFC 2131 §3: the message types a client sends. -/
+def MessageType.fromClient : MessageType → Bool
+  | .discover | .request | .decline | .release | .inform => true
+  | .offer | .ack | .nak => false
+
+/-! ### Legal broadcast addresses (RFC 2132 §5.3, RFC 1122 §3.2.1.3) -/
+
+/-- The class network mask of a class A, B or C address; `none` for class D
+and E (RFC 1122 §3.2.1.3). -/
+def classMask (a : IPv4) : Option IPv4 :=
+  if a < 0x80000000 then some 0xFF000000
+  else if a < 0xC0000000 then some 0xFFFF0000
+  else if a < 0xE0000000 then some 0xFFFFFF00
+  else none
+
+/-- The class bits (leading 0, 10, 110) inside the class mask. -/
+def classBits (a : IPv4) : IPv4 :=
+  if a < 0x80000000 then 0x80000000
+  else if a < 0xC0000000 then 0xC0000000
+  else 0xE0000000
+
+/-- RFC 1122 §3.2.1.3: the legal broadcast addresses are (c) {-1, -1},
+(d) {<Network-number>, -1}, (e) {<Network-number>, <Subnet-number>, -1}
+and (f) {<Network-number>, -1, -1}; "IP addresses are not permitted to
+have the value 0 or -1 for any of the <Host-number>, <Network-number>, or
+<Subnet-number> fields (except in the special cases listed above)", and
+{127, <any>} "MUST NOT appear outside a host". `mask` is the subnet mask
+in the same message (option 1), which names the subnet field. -/
+def legalBroadcast (mask : Option IPv4) (a : IPv4) : Bool :=
+  a == 0xFFFFFFFF ||
+  match classMask a with
+  | none => false
+  | some cm =>
+    let netField := cm &&& ~~~(classBits a)
+    let net := a &&& netField
+    net != 0 && net != netField &&
+    ((a ||| cm) == 0xFFFFFFFF ||
+      match mask with
+      | some sm =>
+        let subField := sm &&& ~~~cm
+        let sub := a &&& subField
+        (sm &&& cm) == cm && subField != 0 && sm != 0xFFFFFFFF && (a ||| sm) == 0xFFFFFFFF &&
+          sub != 0 && sub != subField
+      | none => false)
+
+/-- Value rules that depend on two options of one message: the broadcast
+address (option 28) is legal for the subnet mask (option 1). -/
+def crossDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
+  let addrOf (c : UInt8) : Option IPv4 :=
+    match collect insts c with
+    | some v =>
+      match Kind.addr.decode v with
+      | some (.addr x) => some x
+      | _ => none
+    | none => none
+  match addrOf 28 with
+  | some b => if legalBroadcast (addrOf 1) b then [] else [Deviation.badValue 28]
+  | none => []
 
 /-- The reading of a datagram. -/
 structure Reading where
@@ -679,9 +863,14 @@ def decode (b : Bytes) : Except Reject Reading := do
   if (fs.insts ++ ss.insts).any (fun p => p.1 == 52) then throw .overloadOutsideOptions
   let insts := os.insts ++ fs.insts ++ ss.insts
   let opts := collect insts
-  match opts 53 with
-  | none => throw .noMessageType
-  | some v => if (Kind.messageType.decode v).isNone then throw .badMessageType
+  let t ← match opts 53 with
+    | none => throw Reject.noMessageType
+    | some v =>
+      match Kind.messageType.decode v with
+      | some (.messageType t) => pure t
+      | _ => throw Reject.badMessageType
+  -- §3: BOOTREQUEST from clients, BOOTREPLY from servers.
+  let opDevs := if (op == Op.bootRequest) == t.fromClient then [] else [Deviation.opMismatch]
   let flagsHi := byteAt b 10
   let broadcast := decide (128 ≤ flagsHi.toNat)
   let reserved := UInt16.ofNat ((flagsHi.toNat % 128) * 256 + (byteAt b 11).toNat)
@@ -708,8 +897,8 @@ def decode (b : Bytes) : Except Reject Reading := do
       file := fileC
       opts := opts }
     instances := insts
-    deviations := optDevs ++ fs.devs ++ ss.devs ++ snameDevs ++ fileDevs ++
-      optionDeviations insts }
+    deviations := opDevs ++ optDevs ++ fs.devs ++ ss.devs ++ snameDevs ++ fileDevs ++
+      optionDeviations insts ++ crossDeviations insts }
 
 /-! ### Which reject reasons an input actually has
 
@@ -769,12 +958,14 @@ def DecoderCorrect (dec : Bytes → Except DecodeError Message) : Prop :=
     | .error (.deviation d) => ∃ rd, decode b = .ok rd ∧ d ∈ rd.deviations
 
 /-- The encoder contract (Part 1): whatever an encoder emits for `m`
-conforms and means `m`. The free choices are the ones the format leaves
-open: option order, pads, splitting nothing (no repeats), use of 'file'
-and 'sname' for options, octets after 'end' in the options field and after
-the NUL of 'sname'/'file' text. -/
+conforms and means `m`, and every message that has a conforming encoding
+gets one. The free choices are the ones the format leaves open: option
+order, pads, how a value longer than 255 octets is split (§4.1), use of
+'file' and 'sname' for options, octets after 'end' in the options field
+and after the NUL of 'sname'/'file' text. -/
 def EncoderCorrect (enc : Message → Option Bytes) : Prop :=
-  ∀ m b, enc m = some b → Conforms b m
+  (∀ m b, enc m = some b → Conforms b m) ∧
+  (∀ m, (∃ b, Conforms b m) → (enc m).isSome)
 
 /-- RFC 2132 §2 and §3.2, recommendations on an encoding: octets after the
 options field's 'end' are pads, and NVT ASCII options carry no trailing
@@ -804,12 +995,14 @@ def Req.shouldHold : Req → Bool → Prop
 /-- A message a client sends, with the data its rules refer to
 (RFC 2131 §4.3.2 Table 4, §4.4 Table 5). -/
 inductive ClientSend
-  | discover
+  /-- §4.4.1, §4.4.4: `dst` is the IP destination the client chose, the
+  limited broadcast or a DHCP server it knows. -/
+  | discover (dst : IPv4)
   /-- §4.4.3: `addr` is the externally configured address. -/
   | inform (addr : IPv4)
-  /-- §4.3.2 SELECTING: the chosen DHCPOFFER and the 'secs' of the
-  DHCPDISCOVER (§3.1 step 3). -/
-  | requestSelecting (offer : Message) (discoverSecs : UInt16)
+  /-- §4.3.2 SELECTING: the chosen DHCPOFFER, and the 'secs' and IP
+  destination of the DHCPDISCOVER (§3.1 step 3). -/
+  | requestSelecting (offer : Message) (discoverSecs : UInt16) (discoverDst : IPv4)
   /-- §4.3.2 INIT-REBOOT: the remembered address. -/
   | requestInitReboot (known : IPv4)
   /-- §4.3.2 RENEWING (also a renewal from BOUND before T1, §4.4.5): the
@@ -823,7 +1016,7 @@ inductive ClientSend
   | release (addr server : IPv4)
 
 def ClientSend.type : ClientSend → MessageType
-  | .discover => .discover
+  | .discover _ => .discover
   | .inform _ => .inform
   | .requestSelecting .. | .requestInitReboot _ | .requestRenewing .. | .requestRebinding _ => .request
   | .decline .. => .decline
@@ -835,7 +1028,7 @@ def ClientSend.declineOrRelease : ClientSend → Bool
 
 /-- RFC 2131 Table 5 'ciaddr', Table 4. -/
 def ClientSend.ciaddr : ClientSend → IPv4
-  | .discover => 0
+  | .discover _ => 0
   | .inform a => a
   | .requestSelecting .. => 0
   | .requestInitReboot _ => 0
@@ -852,7 +1045,7 @@ def clientOptionRule (s : ClientSend) (c : UInt8) : Req :=
   match c.toNat with
   | 50 =>
     match s with
-    | .discover => .may
+    | .discover _ => .may
     | .inform _ => .mustNot
     | .requestSelecting .. => .must
     | .requestInitReboot _ => .must
@@ -891,7 +1084,7 @@ def ClientSendMust (htype : UInt8) (hw : Bytes) (s : ClientSend) (m : Message) :
   m.msgType = some s.type ∧                               -- §3, Table 5
   (∀ c, (clientOptionRule s c).mustHold (m.has c)) ∧       -- Table 5
   (match s with
-   | .requestSelecting offer secs =>
+   | .requestSelecting offer secs _ =>
      -- §4.3.2, §4.4.1: server identifier of the chosen server, requested IP
      -- = its 'yiaddr', same 'xid' as the DHCPOFFER; §3.1 step 3: same 'secs'.
      m.serverId = offer.serverId ∧ m.serverId.isSome ∧
@@ -950,8 +1143,10 @@ def ServerSend.reqType : ServerSend → MessageType
   | .ackRequest _ | .nak _ => .request
   | .ackInform _ => .inform
 
-/-- RFC 2131 Table 3 (options); §3.4 and §4.3.5 for DHCPACK to DHCPINFORM:
-no lease time parameters (51, 58, 59). -/
+/-- RFC 2131 Table 3 (options). For a DHCPACK to a DHCPINFORM, §4.3.5 "The
+server MUST NOT send a lease expiration time" (51) and §3.4 "without ...
+including lease time parameters" (58 and 59, no requirement word: SHOULD
+NOT). -/
 def serverOptionRule (s : ServerSend) (c : UInt8) : Req :=
   let isNak := match s with | .nak _ => true | _ => false
   match c.toNat with
@@ -968,7 +1163,8 @@ def serverOptionRule (s : ServerSend) (c : UInt8) : Req :=
   | 57 => .mustNot
   | 58 | 59 =>
     match s with
-    | .ackInform _ | .nak _ => .mustNot
+    | .nak _ => .mustNot
+    | .ackInform _ => .shouldNot
     | _ => .may
   | 60 => .may
   | 61 => if isNak then .may else .mustNot
@@ -979,6 +1175,11 @@ requested IP present, 'ciaddr' zero). -/
 def Message.isInitRebootRequest (m : Message) : Bool :=
   m.msgType == some .request && !m.has 54 && m.has 50 && m.ciaddr == 0
 
+/-- The address a DHCPREQUEST asks for (Table 4): 'ciaddr' in RENEWING and
+REBINDING, else the 'requested IP address' (SELECTING, INIT-REBOOT). -/
+def Message.requestAddr (m : Message) : Option IPv4 :=
+  if m.ciaddr ≠ 0 then some m.ciaddr else m.requestedIp
+
 /-- The MUSTs on a server reply (RFC 2131 Table 3, §4.1, §4.3), as the
 allowed set. `self` holds the server's own addresses: §4.1 "A DHCP server
 always returns its own address in the 'server identifier' option". -/
@@ -986,6 +1187,9 @@ def ServerSendMust (self : IPv4 → Prop) (s : ServerSend) (m : Message) : Prop 
   let req := s.req
   req.msgType = some s.reqType ∧
   m.op = .bootReply ∧
+  -- Table 3 'htype', 'hlen' with 'chaddr' copied: the client's hardware
+  -- address type and length.
+  m.htype = req.htype ∧ m.hlen = req.hlen ∧
   m.hops = 0 ∧ m.xid = req.xid ∧ m.secs = 0 ∧
   (match s with
    | .offer _ => m.ciaddr = 0
@@ -993,6 +1197,9 @@ def ServerSendMust (self : IPv4 → Prop) (s : ServerSend) (m : Message) : Prop 
    | .nak _ => m.ciaddr = 0) ∧
   (match s with
    | .nak _ => m.yiaddr = 0 ∧ m.siaddr = 0
+   -- §3.1 step 4: "The 'yiaddr' field in the DHCPACK messages is filled in
+   -- with the selected network address": the address the request names.
+   | .ackRequest _ => req.requestAddr = some m.yiaddr
    | _ => True) ∧
   m.reservedFlags = req.reservedFlags ∧
   (if (match s with | .nak _ => true | _ => false) && req.giaddr != 0 && req.isInitRebootRequest
@@ -1006,47 +1213,91 @@ def ServerSendMust (self : IPv4 → Prop) (s : ServerSend) (m : Message) : Prop 
    | .offer _ | .ackRequest _ => (m.durationOpt 51).isSome
    | _ => True)
 
-/-- Option codes that are configuration parameters for the 4.3.1 rule (not
-the DHCP control options of RFC 2132 §9.1 to §9.3, §9.6 to §9.10, §9.13,
-§9.14). -/
+/-- Option codes that are configuration parameters for the §4.3.1 rules:
+not the DHCP control options of RFC 2132 §9.1 to §9.3 and §9.6 to §9.14
+(50 to 61), whose rules are Table 3 and the lease rules. -/
 def isConfigParam (c : UInt8) : Bool :=
-  !([50, 51, 52, 53, 54, 55, 56, 57, 60, 61] : List UInt8).contains c && c != 0 && c != 255
+  !(50 ≤ c.toNat && c.toNat ≤ 61) && c != 0 && c != 255
 
-/-- RFC 2131 §4.3.1 (and §4.3.5 for DHCPINFORM): for each parameter the
-client requested, a server with a value for it "MUST include that value",
-and otherwise "MUST NOT return a value for that parameter". `param c` is
-the server's resolved value for this client (explicit configuration, Host
-Requirements default, client- or class-specific value, in the §4.3.1
-order). -/
-def ServerParamsMust (param : UInt8 → Option Bytes) (s : ServerSend) (m : Message) : Prop :=
-  match s with
-  | .nak _ => True
-  | .ackInform _ =>
-    -- §3.4: no lease time parameters in a DHCPACK to DHCPINFORM, even when
-    -- requested.
-    ∀ l, s.req.prl = some l → ∀ c ∈ l, isConfigParam c → c ≠ 58 → c ≠ 59 →
-      m.opts c = param c
-  | _ => ∀ l, s.req.prl = some l → ∀ c ∈ l, isConfigParam c → m.opts c = param c
+/-- Durations ordered as times: "infinity" is later than every number of
+seconds, and earlier than nothing but itself. -/
+def durBefore : Duration → Duration → Bool
+  | .seconds a, .seconds b => a < b
+  | _, .infinity => true
+  | .infinity, .seconds _ => false
+
+def durLe : Duration → Duration → Bool
+  | .seconds a, .seconds b => a ≤ b
+  | _, .infinity => true
+  | .infinity, .seconds _ => false
+
+def Duration.scale (k : Nat) : Duration → Duration
+  | .seconds n => .seconds (k * n)
+  | .infinity => .infinity
+
+/-- RFC 2131 §4.4.5 on the times a server sends: "T1 MUST be earlier than
+T2, which, in turn, MUST be earlier than the time at which the client's
+lease will expire", where "T1 defaults to (0.5 * duration_of_lease). T2
+defaults to (0.875 * duration_of_lease)". Times are multiplied by 8 so the
+defaults are exact. -/
+def ServerTimesMust (m : Message) : Prop :=
+  let t1 := (m.durationOpt 58).map (Duration.scale 8)
+  let t2 := (m.durationOpt 59).map (Duration.scale 8)
+  match m.durationOpt 51 with
+  | some lease =>
+    let e1 := t1.getD (lease.scale 4)
+    let e2 := t2.getD (lease.scale 7)
+    durBefore e1 e2 = true ∧ durBefore e2 (lease.scale 8) = true
+  | none =>
+    ∀ a b, t1 = some a → t2 = some b → durBefore a b = true
 
 /-- Byte-level MUSTs on a server reply: RFC 2132 §3.3 "If both the subnet
 mask and the router option are specified in a DHCP reply, the subnet mask
 option MUST be first"; RFC 2131 §3.5 and RFC 2132 §9.10, the reply is no
-longer than the client's 'maximum DHCP message size'. -/
+longer than the client's 'maximum DHCP message size', and without that
+option no longer than 548 octets (§2: an 'options' field "of at least
+length 312 octets"). -/
 def ServerBytesMust (s : ServerSend) (b : Bytes) : Prop :=
   (∀ rd, decode b = .ok rd →
     ∀ i j (hi : i < rd.instances.length) (hj : j < rd.instances.length),
       rd.instances[i].1 = 1 → rd.instances[j].1 = 3 → i < j) ∧
-  (∀ n, s.req.u16Opt 57 = some n → b.length ≤ n.toNat)
+  (match s.req.u16Opt 57 with
+   | some n => b.length ≤ n.toNat
+   | none => b.length ≤ optionsOffset + 312)
 
-/-- All server MUSTs on one reply datagram. -/
-def ServerEncodeMust (self : IPv4 → Prop) (param : UInt8 → Option Bytes)
-    (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
-  Conforms b m ∧ ServerSendMust self s m ∧ ServerParamsMust param s m ∧ ServerBytesMust s b
+/-- The number of codes in `cs` for which `m` carries the selected value. -/
+def carried (want : UInt8 → Option Bytes) (m : Message) (cs : List UInt8) : Nat :=
+  (cs.filter (fun c => (want c).isSome && m.opts c == want c)).length
+
+/-- RFC 2131 §4.3.1 (and §4.3.5 for DHCPINFORM): the parameters a server
+returns. `want c` is the value the §4.3.1 rules select for code `c` (see
+`ServerConfig.select`), `none` when no rule supplies one. A requested
+parameter with no value "MUST NOT" be returned; a selected value is
+returned exactly, or left out only when "as many of the requested
+parameters as possible" do not fit: no reply that differs only in which
+selected values it carries, carries more of them, and still meets the
+encoding and size rules. Unrequested parameters with no selected value
+are "All others: MAY" (Table 3). -/
+def ServerParamsMust (want : UInt8 → Option Bytes) (s : ServerSend) (m : Message) : Prop :=
+  match s with
+  | .nak _ => True
+  | _ =>
+    let sel := fun c => isConfigParam c && (want c).isSome
+    (∀ c, isConfigParam c = true → s.req.requests c = true → want c = none →
+      m.has c = false) ∧
+    (∀ c v, isConfigParam c = true → want c = some v → m.opts c = some v ∨ m.opts c = none) ∧
+    (∀ m', { m' with opts := m.opts } = m →
+      (∀ c, sel c = false → m'.opts c = m.opts c) →
+      (∀ c, sel c = true → m'.opts c = want c ∨ m'.opts c = none) →
+      (∃ b', Conforms b' m' ∧ ServerBytesMust s b') →
+      carried want m' allCodes ≤ carried want m allCodes)
 
 /-- RFC 2131 SHOULDs on server replies: 'message' option (Table 3); no
 'yiaddr' in DHCPACK to DHCPINFORM (§4.3.5); a DHCPACK's parameters do not
 conflict with the DHCPOFFER it follows (§3.1 step 4, §4.3.2); requested
-options in the client's order (RFC 2132 §9.8, "MUST try"). -/
+options in the client's order (RFC 2132 §9.8, "MUST try"); §4.4.5 "The
+server SHOULD return T1 and T2" in a DHCPOFFER and a DHCPACK to a
+DHCPREQUEST (their values are in `ServerStepShould`). -/
 def ServerSendShould (s : ServerSend) (priorOffer : Option Message) (m : Message)
     (instances : List (UInt8 × Bytes)) : Prop :=
   (∀ c, (serverOptionRule s c).shouldHold (m.has c)) ∧
@@ -1057,7 +1308,10 @@ def ServerSendShould (s : ServerSend) (priorOffer : Option Message) (m : Message
   (∀ l, s.req.prl = some l →
     let sent := (instances.map (·.1)).filter (fun c => l.contains c)
     let order := l.filter (fun c => sent.contains c)
-    sent.eraseDups = order.eraseDups)
+    sent.eraseDups = order.eraseDups) ∧
+  (match s with
+   | .offer _ | .ackRequest _ => m.has 58 = true ∧ m.has 59 = true
+   | _ => True)
 
 /-! ## Part 3: where messages go -/
 
@@ -1085,8 +1339,12 @@ def ClientDestOk (s : ClientSend) (known : Option IPv4) (d : Dest) : Prop :=
   let toKnown := ∃ a, known = some a ∧ d.dstIp = a
   d.dstPort = serverPort ∧
   match s with
-  | .discover => (bcast ∨ toKnown) ∧ d.srcIp = some 0
-  | .requestSelecting .. => bcast ∧ d.srcIp = some 0
+  | .discover dst =>
+    d.dstIp = dst ∧ (bcast ∨ toKnown) ∧ d.srcIp = some 0
+  | .requestSelecting _ _ dst =>
+    -- §3.1 step 3: "sent to the same IP broadcast address as the original
+    -- DHCPDISCOVER message"; §4.4.4 lets that be a known server.
+    d.dstIp = dst ∧ (dst = limitedBroadcast → d.linkBroadcast = true) ∧ d.srcIp = some 0
   | .requestInitReboot _ => (bcast ∨ toKnown) ∧ d.srcIp = some 0
   | .requestRenewing _ srv => d.dstIp = srv          -- unicast to 'server identifier'
   | .requestRebinding _ => bcast                     -- "MUST be broadcast to 0xffffffff"
@@ -1129,71 +1387,277 @@ def Message.key (m : Message) : ClientKey :=
   | some id => .clientId id
   | none => .hw m.htype m.hwAddr
 
+/-- Times are seconds on one clock; `none` is never (infinity). -/
+def ltT : Option Nat → Option Nat → Bool
+  | some x, some y => x < y
+  | some _, none => true
+  | none, _ => false
+
+/-- The time from `now` to the moment `t`, as a message carries it
+(§3.3: "times are represented in DHCP messages as relative times"). -/
+def relTo (now : Nat) : Option Nat → Duration
+  | some t => .seconds (t - now)
+  | none => .infinity
+
+/-- A binding (RFC 2131 §2.1, §4.3): the client's address, the expiry and
+T1 and T2 the server committed (moments on the server's clock, `none` =
+infinity), the configuration parameters recorded for the client, and
+whether the client released it (§4.3.4: the address is "not allocated";
+"The server SHOULD retain a record of the client's initialization
+parameters"). A binding past its expiry, or released, is the client's
+"previous address" of §4.3.1. -/
+structure Binding where
+  addr : IPv4
+  expiry : Option Nat
+  t1 : Option Nat
+  t2 : Option Nat
+  params : UInt8 → Option Bytes
+  released : Bool
+
 /-- The server's binding database (RFC 2131 §2.1, §4). -/
 structure ServerDb where
-  binding : ClientKey → Option IPv4
+  binding : ClientKey → Option Binding
+  /-- Addresses marked "not available" (§4.3.3). -/
   unavailable : IPv4 → Prop
 
-/-- An address may be given to `k`: not marked unavailable (§4.3.3) and not
-bound to another client (§1.6: "Guarantee that any specific network
-address will not be in use by more than one DHCP client at a time"). -/
-def ServerDb.mayGive (db : ServerDb) (k : ClientKey) (a : IPv4) : Prop :=
-  ¬ db.unavailable a ∧ ∀ k', k' ≠ k → db.binding k' ≠ some a
+/-- The client's current binding at `now`: recorded, not released, not
+expired. -/
+def ServerDb.active (db : ServerDb) (now : Nat) (k : ClientKey) : Option Binding :=
+  match db.binding k with
+  | some b => if !b.released && ltT (some now) b.expiry then some b else none
+  | none => none
 
-/-- One server step on receiving `req` (RFC 2131 §3.1, §3.2, §3.4, §4.2,
-§4.3): the reply it may send (or none) and the new database. The reply
-must also satisfy `ServerEncodeMust` and `ReplyDestOk`. Servers "are not
-required to respond to every DHCPDISCOVER and DHCPREQUEST" (§4.2). -/
-def ServerStep (self : IPv4 → Prop) (db : ServerDb) (req : Message)
-    (reply : Option (ServerSend × Message)) (db' : ServerDb) : Prop :=
+/-- §4.3.1: "The client's previous address as recorded in the client's (now
+expired or released) binding". -/
+def ServerDb.previous (db : ServerDb) (now : Nat) (k : ClientKey) : Option IPv4 :=
+  match db.binding k, db.active now k with
+  | some b, none => some b.addr
+  | _, _ => none
+
+/-- An address may be given to `k` at `now`: not marked unavailable
+(§4.3.3) and not allocated to another client by a current binding (§1.6:
+"Guarantee that any specific network address will not be in use by more
+than one DHCP client at a time"; an expired lease frees its address). -/
+def ServerDb.mayGive (db : ServerDb) (now : Nat) (k : ClientKey) (a : IPv4) : Prop :=
+  ¬ db.unavailable a ∧ ∀ k', k' ≠ k → ∀ b, db.active now k' = some b → b.addr ≠ a
+
+/-- What a server is configured with (RFC 2131 §4.3.1). Subnets are named
+by an address on them: 'giaddr' when not 0, else the address of the
+interface the message arrived on (`netOf`). -/
+structure ServerConfig where
+  /-- "the server has been explicitly configured with a default value for
+  the parameter". -/
+  explicit : UInt8 → Option Bytes
+  /-- The Host Requirements default of each parameter the server
+  "recognizes ... as a parameter defined in the Host Requirements
+  Document". -/
+  hostReq : UInt8 → Option Bytes
+  /-- "parameters specific to this client (as identified by the contents of
+  'chaddr' or 'client identifier' ...)". -/
+  perClient : ClientKey → UInt8 → Option Bytes
+  /-- "parameters specific to this client's class", keyed by the class
+  identifier octets, so the lookup is the "exact match between the client's
+  vendor class identifiers and the client's classes identified in the
+  server". -/
+  perClass : Bytes → UInt8 → Option Bytes
+  /-- "Parameters with non-default values on the client's subnet". -/
+  perSubnet : IPv4 → UInt8 → Option Bytes
+  /-- "the server's pool of available addresses" for a subnet. -/
+  pool : IPv4 → IPv4 → Prop
+  /-- Whether an address is on a subnet ("applying the local subnet mask or
+  remote subnet mask ... doesn't match reality", §4.3.2). -/
+  onSubnet : IPv4 → IPv4 → Prop
+  /-- "a locally configured default lease time". -/
+  defaultLease : Duration
+  /-- §4.3.2: addresses whose leases the server has "local administrative
+  authority" to extend. -/
+  authority : IPv4 → Prop
+
+/-- §4.3.1: the subnet of the request, by "the subnet from which the
+message was received (if 'giaddr' is 0) or ... the address of the relay
+agent that forwarded the message ('giaddr' when not 0)". -/
+def netOf (req : Message) (rxIface : IPv4) : IPv4 :=
+  if req.giaddr ≠ 0 then req.giaddr else rxIface
+
+/-- RFC 2131 §4.3.1: the value the server returns for parameter `c`, by
+"applying the following rules in the order given": for a requested
+parameter the explicitly configured default, else the Host Requirements
+default; then "Any parameters from the existing binding that differ from
+the Host Requirements Document defaults", "Any parameters specific to this
+client", "Any parameters specific to this client's class", "Parameters
+with non-default values on the client's subnet". `binding` is the
+client's existing binding (`none` for DHCPINFORM, where the server "MUST
+NOT check for an existing lease", §3.4). -/
+def ServerConfig.select (cfg : ServerConfig) (binding : Option Binding) (net : IPv4)
+    (req : Message) (c : UInt8) : Option Bytes :=
+  let differs : Option Bytes → Option Bytes := fun v =>
+    match v with
+    | some x => if cfg.hostReq c = some x then none else some x
+    | none => none
+  let fromBinding := differs (binding.bind (fun b => b.params c))
+  let fromClient := cfg.perClient req.key c
+  let fromClass := (req.opts 60).bind (fun cls => cfg.perClass cls c)
+  let fromSubnet := differs (cfg.perSubnet net c)
+  let later := fromBinding <|> fromClient <|> fromClass <|> fromSubnet
+  if req.requests c then cfg.explicit c <|> cfg.hostReq c <|> later else later
+
+/-- RFC 2131 §4.3.1, the lease expiration in a DHCPOFFER: with no lease
+requested and a current address, "the lease expiration time previously
+assigned to that address"; with no lease requested and no address, "a
+locally configured default lease time"; with a lease requested, the
+server's choice. §3.3: "the server may return a shorter lease duration to
+the client than the server commits". -/
+def OfferLeaseMust (cfg : ServerConfig) (db : ServerDb) (now : Nat) (req m : Message) : Prop :=
+  ∃ d, m.durationOpt 51 = some d ∧
+    (req.has 51 = false →
+      match db.active now req.key with
+      | some b => durLe d (relTo now b.expiry) = true
+      | none => durLe d cfg.defaultLease = true)
+
+/-- A DHCPACK to a DHCPREQUEST commits the binding (§3.1 step 4: "commits
+the binding for the client to persistent storage"): the acknowledged
+address may be given to the client, the new binding holds it unexpired,
+the lease sent is at most the one committed (§3.3), and an extension of a
+lease named by 'ciaddr' needs "local administrative authority" (§4.3.2). -/
+def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (req m : Message) : Prop :=
   let k := req.key
+  db.mayGive now k m.yiaddr ∧
+  (∃ b', db'.binding k = some b' ∧ b'.addr = m.yiaddr ∧ b'.released = false ∧
+    ltT (some now) b'.expiry = true ∧
+    (∃ d, m.durationOpt 51 = some d ∧ durLe d (relTo now b'.expiry) = true) ∧
+    (req.ciaddr ≠ 0 → ¬ cfg.authority req.ciaddr →
+      ∃ b, db.binding k = some b ∧ b.expiry = b'.expiry)) ∧
+  db'.unavailable = db.unavailable ∧
+  (∀ k', k' ≠ k → db'.binding k' = db.binding k')
+
+/-- One server step at time `now` on receiving `req` on the interface with
+address `rxIface` (RFC 2131 §3.1, §3.2, §3.4, §4.2, §4.3): the reply it
+may send (or none) and the new database. Servers "are not required to
+respond to every DHCPDISCOVER and DHCPREQUEST" (§4.2). -/
+def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface : IPv4)
+    (db : ServerDb) (req : Message) (reply : Option (ServerSend × Message)) (db' : ServerDb) :
+    Prop :=
+  let k := req.key
+  let net := netOf req rxIface
   match req.op, req.msgType with
   | .bootRequest, some .discover =>
     -- §3.1 step 2, §4.3.1: an OFFER of an available address, or nothing.
-    -- Offered addresses need not be reserved.
-    db'.unavailable = db.unavailable ∧ db'.binding = db.binding ∧
-    (reply = none ∨ ∃ m, reply = some (.offer req, m) ∧ db.mayGive k m.yiaddr)
+    -- "servers have not committed any network address assignments on the
+    -- basis of a DHCPOFFER" (§4.3.2).
+    db' = db ∧
+    (reply = none ∨ ∃ m, reply = some (.offer req, m) ∧ db.mayGive now k m.yiaddr ∧
+      OfferLeaseMust cfg db now req m)
   | .bootRequest, some .request =>
-    db'.unavailable = db.unavailable ∧
-    (match req.serverId with
-     | some sid =>
-       -- §3.1 step 4: the selected server commits the binding and ACKs,
-       -- or NAKs if it cannot satisfy the request.
-       (self sid →
-         (reply = none ∧ db'.binding = db.binding) ∨
-         (∃ m, reply = some (.nak req, m) ∧ db'.binding = db.binding) ∨
-         (∃ m, reply = some (.ackRequest req, m) ∧ db.mayGive k m.yiaddr ∧
-           db'.binding k = some m.yiaddr ∧ ∀ k', k' ≠ k → db'.binding k' = db.binding k')) ∧
-       -- §3.1 step 4: a server not selected takes it as a decline of its
-       -- offer and does not answer.
-       (¬ self sid → reply = none ∧ db'.binding = db.binding)
-     | none =>
-       -- §4.3.2 INIT-REBOOT: "If the DHCP server has no record of this
-       -- client, then it MUST remain silent".
-       (req.isInitRebootRequest = true → db.binding k = none → reply = none) ∧
-       ((reply = none ∧ db'.binding = db.binding) ∨
-        (∃ m, reply = some (.nak req, m) ∧ db'.binding = db.binding) ∨
-        (∃ m, reply = some (.ackRequest req, m) ∧ db.mayGive k m.yiaddr ∧
-          db'.binding k = some m.yiaddr ∧ ∀ k', k' ≠ k → db'.binding k' = db.binding k')))
+    match req.serverId with
+    | some sid =>
+      -- §3.1 step 4: the selected server commits the binding and ACKs, or
+      -- NAKs if it cannot satisfy the request.
+      (self sid →
+        (reply = none ∧ db' = db) ∨
+        (∃ m, reply = some (.nak req, m) ∧ db' = db) ∨
+        (∃ m, reply = some (.ackRequest req, m) ∧ AckCommits cfg db db' now req m)) ∧
+      -- §3.1 step 4: a server not selected takes it as a decline of its
+      -- offer and does not answer.
+      (¬ self sid → reply = none ∧ db' = db)
+    | none =>
+      -- §4.3.2 INIT-REBOOT: with the network correct, "If the DHCP server
+      -- has no record of this client, then it MUST remain silent".
+      (req.isInitRebootRequest = true → db.binding k = none →
+        (∀ r, req.requestedIp = some r → cfg.onSubnet net r) → reply = none) ∧
+      ((reply = none ∧ db' = db) ∨
+       (∃ m, reply = some (.nak req, m) ∧ db' = db) ∨
+       (∃ m, reply = some (.ackRequest req, m) ∧ AckCommits cfg db db' now req m))
   | .bootRequest, some .decline =>
     -- §4.3.3: "The server MUST mark the network address as not available".
     reply = none ∧
     (∀ a, db'.unavailable a ↔ (db.unavailable a ∨ req.requestedIp = some a)) ∧
     (∀ k', k' ≠ k → db'.binding k' = db.binding k')
   | .bootRequest, some .release =>
-    -- §4.3.4: "the server marks the network address as not allocated".
+    -- §4.3.4: "the server marks the network address as not allocated" and
+    -- keeps the record (the lease is named by the client and 'ciaddr',
+    -- §3.1 step 6).
     reply = none ∧ db'.unavailable = db.unavailable ∧
-    (db'.binding k = if db.binding k = some req.ciaddr then none else db.binding k) ∧
+    db'.binding k =
+      (match db.active now k with
+       | some b => if b.addr = req.ciaddr then some { b with released := true } else db.binding k
+       | none => db.binding k) ∧
     (∀ k', k' ≠ k → db'.binding k' = db.binding k')
   | .bootRequest, some .inform =>
     -- §3.4, §4.3.5: an ACK with local parameters, no address allocation;
-    -- the server "MUST NOT check for an existing lease" (the reply depends
-    -- on nothing in `db`).
+    -- the server "MUST NOT check for an existing lease".
     db' = db ∧ (reply = none ∨ ∃ m, reply = some (.ackInform req, m))
   | _, _ =>
     -- §4.3: a server receives DHCPDISCOVER, DHCPREQUEST, DHCPDECLINE,
     -- DHCPRELEASE and DHCPINFORM from clients only.
     reply = none ∧ db' = db
+
+/-- All server MUSTs on one reply datagram, with `want` the §4.3.1
+selection. -/
+def ServerEncodeMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes)
+    (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
+  Conforms b m ∧ ServerSendMust self s m ∧ ServerTimesMust m ∧ ServerParamsMust want s m ∧
+    ServerBytesMust s b
+
+/-- A whole server step is correct when the step is allowed and its reply
+(message, datagram and addressing) meets every MUST. -/
+def ServerStepOk (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface : IPv4)
+    (db : ServerDb) (req : Message) (reply : Option (ServerSend × Message × Bytes × Dest))
+    (db' : ServerDb) : Prop :=
+  ServerStep self cfg now rxIface db req (reply.map fun x => (x.1, x.2.1)) db' ∧
+  ∀ x, reply = some x →
+    let binding := match x.1 with
+      | .ackInform _ => none
+      | _ => db.binding req.key
+    ServerEncodeMust self (cfg.select binding (netOf req rxIface) req) x.1 x.2.1 x.2.2.1 ∧
+      ReplyDestOk x.1 x.2.1 x.2.2.2
+
+/-- RFC 2131 §4.3.1: the new address "SHOULD be chosen as follows: The
+client's current address as recorded in the client's current binding,
+ELSE The client's previous address as recorded in the client's (now
+expired or released) binding, if that address is in the server's pool of
+available addresses and not already allocated, ELSE The address requested
+in the 'Requested IP Address' option, if that address is valid and not
+already allocated, ELSE A new address allocated from the server's pool of
+available addresses" on the request's subnet. -/
+def OfferAddrShould (cfg : ServerConfig) (db : ServerDb) (now : Nat) (net : IPv4)
+    (req : Message) (a : IPv4) : Prop :=
+  let k := req.key
+  let usable := fun p => cfg.pool net p ∧ db.mayGive now k p
+  let prevUnusable := ∀ p, db.previous now k = some p → ¬ usable p
+  let reqUnusable := ∀ r, req.requestedIp = some r → ¬ usable r
+  (∀ b, db.active now k = some b → a = b.addr) ∧
+  (db.active now k = none → ∀ p, db.previous now k = some p → usable p → a = p) ∧
+  (db.active now k = none → prevUnusable → ∀ r, req.requestedIp = some r → usable r → a = r) ∧
+  (db.active now k = none → prevUnusable → reqUnusable → cfg.pool net a)
+
+/-- RFC 2131 SHOULDs on a server step: the address choice of §4.3.1; T1 and
+T2 "adjusted from their original values to take account of the time
+remaining on the lease" (§4.4.5): they name the same moments as the
+binding's; a NAK when the selected server "is unable to satisfy the
+DHCPREQUEST" (§3.1 step 4); for INIT-REBOOT a NAK when the client "is on
+the wrong net" or "the client's notion of its IP address" is not correct
+(§4.3.2); for RENEWING "should return a DHCPACK message regardless"
+(§4.3.2); for REBINDING "SHOULD check 'ciaddr' for correctness before
+replying" (§4.3.2). -/
+def ServerStepShould (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface : IPv4)
+    (db : ServerDb) (req : Message) (reply : Option (ServerSend × Message)) (db' : ServerDb) :
+    Prop :=
+  let k := req.key
+  let net := netOf req rxIface
+  (∀ m, reply = some (.offer req, m) → OfferAddrShould cfg db now net req m.yiaddr) ∧
+  (∀ m b, reply = some (.offer req, m) → req.has 51 = false → db.active now k = some b →
+    m.durationOpt 58 = some (relTo now b.t1) ∧ m.durationOpt 59 = some (relTo now b.t2)) ∧
+  (∀ m b', reply = some (.ackRequest req, m) → db'.binding k = some b' →
+    m.durationOpt 58 = some (relTo now b'.t1) ∧ m.durationOpt 59 = some (relTo now b'.t2)) ∧
+  (∀ sid r, req.msgType = some .request → req.serverId = some sid → self sid →
+    req.requestedIp = some r → ¬ db.mayGive now k r → ∃ m, reply = some (.nak req, m)) ∧
+  (req.isInitRebootRequest = true → ∀ r, req.requestedIp = some r →
+    (¬ cfg.onSubnet net r ∨ ∃ b, db.binding k = some b ∧ b.addr ≠ r) →
+    ∃ m, reply = some (.nak req, m)) ∧
+  (req.msgType = some .request → req.has 54 = false → req.ciaddr ≠ 0 →
+    (∃ b, db.active now k = some b ∧ b.addr = req.ciaddr) →
+    ∃ m, reply = some (.ackRequest req, m)) ∧
+  (∀ m, reply = some (.ackRequest req, m) → req.ciaddr ≠ 0 → cfg.onSubnet net req.ciaddr)
 
 /-! ### Client (RFC 2131 Figure 5, §3.1, §3.2, §4.4) -/
 
@@ -1202,12 +1666,8 @@ inductive ClientPhase
   | informing | informed
   deriving DecidableEq, Repr
 
-/-- Times are seconds on the client's clock; `none` is never (infinity). -/
-def ltT : Option Nat → Option Nat → Prop
-  | some x, some y => x < y
-  | some _, none => True
-  | none, _ => False
-
+/-- A lease as the client records it; times are seconds on the client's
+clock (`ltT`). -/
 structure Lease where
   addr : IPv4
   server : IPv4
@@ -1224,10 +1684,15 @@ structure ClientState where
   sentAt : Nat
   /-- 'secs' of the DHCPDISCOVER (§3.1 step 3). -/
   discoverSecs : UInt16
+  /-- IP destination of the DHCPDISCOVER (§3.1 step 3). -/
+  discoverDst : IPv4
   offers : List Message
   /-- The DHCPOFFER selected in SELECTING. -/
   chosen : Option Message
   lease : Option Lease
+  /-- The lease remembered from before, verified from INIT-REBOOT (§3.2,
+  §4.4.2). -/
+  remembered : Option Lease
 
 /-- §4.4.5: "T1 MUST be earlier than T2, which, in turn, MUST be earlier
 than the time at which the client's lease will expire." -/
@@ -1264,9 +1729,9 @@ def ClientState.matches (s : ClientState) (m : Message) : Prop :=
   m.op = .bootReply ∧ m.xid = s.xid
 
 inductive ClientEvent
-  /-- Start, or restart from INIT, with no remembered address (INIT) or
+  /-- Start, or restart from INIT, with no remembered lease (INIT) or
   with one (INIT-REBOOT). -/
-  | boot (remembered : Option IPv4) (now : Nat)
+  | boot (remembered : Option Lease) (now : Nat)
   /-- Start with an externally configured address (§4.4.3). -/
   | startInform (addr : IPv4) (now : Nat)
   /-- A message arrives. `inUse`: the client's check of the address in a
@@ -1278,8 +1743,8 @@ inductive ClientEvent
   | timeT2 (now : Nat)
   | expire (now : Nat)
   | retransmit (now : Nat)
-  /-- Retransmissions gave no answer (§3.1 step 5, §3.2 step 3). -/
-  | giveUp
+  /-- Retransmissions gave no answer (§3.1 step 5, §3.2 step 3, §4.4.3). -/
+  | giveUp (now : Nat)
   | release
 
 /-- One client step: from `s` on event `e` to `s'`, sending `out` (each a
@@ -1288,18 +1753,19 @@ satisfy `ClientSendMust` and `ClientDestOk`. `hw` and `htype` identify the
 interface. -/
 inductive ClientStep : ClientState → ClientEvent → ClientState → List (ClientSend × Message) → Prop
   /-- INIT: send DHCPDISCOVER with a fresh 'xid', go to SELECTING (§4.4.1). -/
-  | discover (s : ClientState) (now : Nat) (m : Message) :
+  | discover (s : ClientState) (now : Nat) (dst : IPv4) (m : Message) :
       ClientStep s (.boot none now)
         { s with phase := .selecting, xid := m.xid, sentAt := now, discoverSecs := m.secs,
-                 offers := [], chosen := none, lease := none }
-        [(.discover, m)]
+                 discoverDst := dst, offers := [], chosen := none, lease := none,
+                 remembered := none }
+        [(.discover dst, m)]
   /-- INIT-REBOOT: send DHCPREQUEST with the remembered address, go to
   REBOOTING (§4.4.2). -/
-  | reboot (s : ClientState) (a : IPv4) (now : Nat) (m : Message) :
-      ClientStep s (.boot (some a) now)
+  | reboot (s : ClientState) (l : Lease) (now : Nat) (m : Message) :
+      ClientStep s (.boot (some l) now)
         { s with phase := .rebooting, xid := m.xid, sentAt := now, offers := [], chosen := none,
-                 lease := none }
-        [(.requestInitReboot a, m)]
+                 lease := none, remembered := some l }
+        [(.requestInitReboot l.addr, m)]
   /-- §4.4.3: send DHCPINFORM. -/
   | inform (s : ClientState) (a : IPv4) (now : Nat) (m : Message) :
       ClientStep s (.startInform a now)
@@ -1319,7 +1785,7 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       s.phase = .selecting → o ∈ s.offers → o.serverId.isSome →
       ClientStep s (.select o now)
         { s with phase := .requesting, chosen := some o, xid := m.xid }
-        [(.requestSelecting o s.discoverSecs, m)]
+        [(.requestSelecting o s.discoverSecs s.discoverDst, m)]
   /-- REQUESTING or REBOOTING: a matching DHCPACK whose address is not in
   use: record the lease, go to BOUND (§4.4.1, §4.4.2). -/
   | ackBound (s : ClientState) (m : Message) (now : Nat) (l : Lease) :
@@ -1385,16 +1851,21 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       l.expiry = some now →
       ClientStep s (.expire now) { s with phase := .init, lease := none, chosen := none } []
   /-- Retransmission of the outstanding message (§4.1, §3.1 step 5, §4.4.5):
-  same kind of message; a DHCPDISCOVER may take a new 'xid' (§4.1). -/
-  | retransmitDiscover (s : ClientState) (now : Nat) (m : Message) :
+  same kind of message; a DHCPDISCOVER may take a new 'xid' (§4.1), and a
+  new destination: "If the client receives
+  no response to DHCP messages sent to the IP address of a known DHCP
+  server, the DHCP client reverts to using the IP broadcast address"
+  (§4.4.4). -/
+  | retransmitDiscover (s : ClientState) (now : Nat) (dst : IPv4) (m : Message) :
       s.phase = .selecting →
-      ClientStep s (.retransmit now) { s with xid := m.xid } [(.discover, m)]
+      ClientStep s (.retransmit now) { s with xid := m.xid, discoverDst := dst }
+        [(.discover dst, m)]
   | retransmitRequest (s : ClientState) (o : Message) (now : Nat) (m : Message) :
       s.phase = .requesting → s.chosen = some o →
-      ClientStep s (.retransmit now) s [(.requestSelecting o s.discoverSecs, m)]
-  | retransmitReboot (s : ClientState) (a : IPv4) (now : Nat) (m : Message) :
-      s.phase = .rebooting →
-      ClientStep s (.retransmit now) { s with xid := m.xid } [(.requestInitReboot a, m)]
+      ClientStep s (.retransmit now) s [(.requestSelecting o s.discoverSecs s.discoverDst, m)]
+  | retransmitReboot (s : ClientState) (l : Lease) (now : Nat) (m : Message) :
+      s.phase = .rebooting → s.remembered = some l →
+      ClientStep s (.retransmit now) { s with xid := m.xid } [(.requestInitReboot l.addr, m)]
   | retransmitRenew (s : ClientState) (l : Lease) (now : Nat) (m : Message) :
       s.phase = .renewing → s.lease = some l →
       ClientStep s (.retransmit now) { s with xid := m.xid, sentAt := now }
@@ -1408,15 +1879,23 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       ClientStep s (.retransmit now) { s with xid := m.xid } [(.inform a, m)]
   /-- No DHCPACK or DHCPNAK after retransmitting: back to INIT (§3.1 step 5,
   §3.2 step 3). -/
-  | giveUp (s : ClientState) :
+  | giveUp (s : ClientState) (now : Nat) :
       (s.phase = .requesting ∨ s.phase = .rebooting) →
-      ClientStep s .giveUp { s with phase := .init, lease := none, chosen := none, offers := [] } []
+      ClientStep s (.giveUp now)
+        { s with phase := .init, lease := none, chosen := none, offers := [] } []
   /-- §3.2 step 3: after REBOOTING gets no answer, the client "MAY choose to
   use the previously allocated network address and configuration
-  parameters for the remainder of the unexpired lease" (BOUND). -/
-  | giveUpKeep (s : ClientState) (l : Lease) :
-      s.phase = .rebooting → LeaseTimesOk l.t1 l.t2 l.expiry →
-      ClientStep s .giveUp { s with phase := .bound, lease := some l } []
+  parameters for the remainder of the unexpired lease" (BOUND): the
+  remembered lease, before its expiry. -/
+  | giveUpKeep (s : ClientState) (l : Lease) (now : Nat) :
+      s.phase = .rebooting → s.remembered = some l → ltT (some now) l.expiry = true →
+      ClientStep s (.giveUp now) { s with phase := .bound, lease := some l } []
+  /-- §4.4.3: with no DHCPACK to its DHCPINFORM "within a reasonable period
+  of time", the client "SHOULD begin network processing using suitable
+  defaults" (`InformGiveUpDue` says when). -/
+  | informGiveUp (s : ClientState) (now : Nat) :
+      s.phase = .informing →
+      ClientStep s (.giveUp now) { s with phase := .informed } []
   /-- §3.1 step 6, §4.4.6: relinquish the lease with a DHCPRELEASE. -/
   | release (s : ClientState) (l : Lease) (m : Message) :
       (s.phase = .bound ∨ s.phase = .renewing ∨ s.phase = .rebinding) → s.lease = some l →
@@ -1461,5 +1940,19 @@ def BackoffMust (delays : List Nat) : Prop :=
 minimum of ten seconds before restarting the configuration process". -/
 def DeclineRestartShould (declineAt restartAt : Nat) : Prop :=
   declineAt + 10 ≤ restartAt
+
+/-- §4.4.1: "The client SHOULD wait a random time between one and ten
+seconds to desynchronize the use of DHCP at startup": the first
+DHCPDISCOVER goes out between 1 and 10 seconds after the start. -/
+def StartDelayShould (startAt firstDiscoverAt : Nat) : Prop :=
+  startAt + 1 ≤ firstDiscoverAt ∧ firstDiscoverAt ≤ startAt + 10
+
+/-- §4.4.3: "If the client does not receive a DHCPACK within a reasonable
+period of time (60 seconds or 4 tries if using timeout suggested in
+section 4.1), then it ... SHOULD begin network processing using suitable
+defaults": once this holds for the DHCPINFORM first sent at `sentAt` and
+sent `tries` times, the client SHOULD take `ClientStep.informGiveUp`. -/
+def InformGiveUpDue (sentAt now tries : Nat) : Prop :=
+  sentAt + 60 ≤ now ∨ 4 ≤ tries
 
 end Dhcp
