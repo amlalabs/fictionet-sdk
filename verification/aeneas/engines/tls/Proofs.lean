@@ -1,12 +1,12 @@
-import TlsState
+import FictionetEngines
 import Spec
 
 open Aeneas Aeneas.Std Result
-open tls_state
+open fictionet_engines.tls.state
 
 namespace TlsProofs
 
-def abstractState : tls_state.State → Rfc8446.State
+def abstractState : fictionet_engines.tls.state.State → Rfc8446.State
   | .Start => .start
   | .Negotiated => .sendServerHello
   | .ServerHello => .sendEncryptedExtensions
@@ -18,7 +18,7 @@ def abstractState : tls_state.State → Rfc8446.State
   | .Closed => .closed
   | .Failed => .failed
 
-def abstractMessage (s : tls_state.State) : Event → Rfc8446.Message
+def abstractMessage (s : fictionet_engines.tls.state.State) : Event → Rfc8446.Message
   | .ClientHello => .clientHello
   | .ServerHello => .serverHello
   | .EncryptedExtensions => .encryptedExtensions
@@ -28,14 +28,13 @@ def abstractMessage (s : tls_state.State) : Event → Rfc8446.Message
       | .CertificateVerify => .serverFinished
       | _ => .clientFinished
   | .KeyUpdate => .keyUpdate
-  | .Application => .application
   | .ChangeCipherSpec => .changeCipherSpec
   | .Close => .close
   | .Invalid => .invalid
 
 /-- Every translated Rust transition terminates without panic and is a
 permitted RFC server transition, including fatal rejection. -/
-theorem transition_refines (s : tls_state.State) (e : Event) (v b : Bool) :
+theorem transition_refines (s : fictionet_engines.tls.state.State) (e : Event) (v b : Bool) :
     ∃ t, transition s e v b = ok t ∧
       Rfc8446.Step (abstractState s) (abstractMessage s e) v b (abstractState t) := by
   cases s <;> cases e <;> cases v <;> cases b <;>
@@ -57,13 +56,13 @@ theorem transition_refines (s : tls_state.State) (e : Event) (v b : Bool) :
     | exact .changeCipherSpec (by simp)
 
 /-- The translated application gate is total and opens exactly in Connected. -/
-theorem application_gate (s : tls_state.State) :
+theorem application_gate (s : fictionet_engines.tls.state.State) :
     application_allowed s = ok true ↔ s = .Connected := by
   cases s <;> simp [application_allowed]
 
 /-- Entering Connected from any other state requires the received Finished,
 successful verification and the end of its record. -/
-theorem entering_connected (s : tls_state.State) (e : Event) (v b : Bool)
+theorem entering_connected (s : fictionet_engines.tls.state.State) (e : Event) (v b : Bool)
     (different : s ≠ .Connected) (step : transition s e v b = ok .Connected) :
     s = .WaitFinished ∧ e = .Finished ∧ v = true ∧ b = true := by
   cases s <;> cases e <;> cases v <;> cases b <;> simp_all [transition]
@@ -76,19 +75,19 @@ theorem key_changes_require_boundary (v : Bool) :
     transition .Connected .KeyUpdate v false = ok .Failed := by
   cases v <;> simp [transition]
 
-def checkedFinished (s : tls_state.State) (e : Event) (v b : Bool) : Bool :=
+def checkedFinished (s : fictionet_engines.tls.state.State) (e : Event) (v b : Bool) : Bool :=
   match s, e with
   | .WaitFinished, .Finished => v && b
   | _, _ => false
 
 /-- An arbitrary finite history of actual translated transitions, recording
 whether the peer's Finished has been checked at its record boundary. -/
-inductive Run : tls_state.State → Bool → tls_state.State → Bool → Prop where
+inductive Run : fictionet_engines.tls.state.State → Bool → fictionet_engines.tls.state.State → Bool → Prop where
   | initial : Run s seen s seen
   | next : Run s seen t checked → transition t e v b = ok u →
       Run s seen u (checked || checkedFinished t e v b)
 
-private theorem authentication_preserved (s t : tls_state.State) (e : Event)
+private theorem authentication_preserved (s t : fictionet_engines.tls.state.State) (e : Event)
     (v b seen : Bool) (safe : s = .Connected → seen = true)
     (step : transition s e v b = ok t) :
     t = .Connected → (seen || checkedFinished s e v b) = true := by
@@ -128,7 +127,7 @@ theorem run_refines (run : Run s seen t checked)
 
 /-- The deliberately permissive early-release control has a counterexample
 before peer authentication, so the safety property distinguishes it. -/
-def releaseEarlyData (s : tls_state.State) : Bool :=
+def releaseEarlyData (s : fictionet_engines.tls.state.State) : Bool :=
   match s with
   | .WaitFinished | .Connected => true
   | _ => false
@@ -139,22 +138,22 @@ theorem early_release_counterexample :
   constructor <;> rfl
 
 /-- The actual scheduling predicates refine the direct server's two sides. -/
-theorem flight_gate (s : tls_state.State) :
+theorem flight_gate (s : fictionet_engines.tls.state.State) :
     flight_pending s = ok true ↔ Rfc8446.SendsHandshake (abstractState s) := by
   cases s <;> simp [flight_pending, Rfc8446.SendsHandshake, abstractState]
 
-theorem receive_gate (s : tls_state.State) :
+theorem receive_gate (s : fictionet_engines.tls.state.State) :
     receiving_allowed s = ok true ↔ Rfc8446.ReceivesNetwork (abstractState s) := by
   cases s <;> simp [receiving_allowed, Rfc8446.ReceivesNetwork, abstractState]
 
 /-- Unpulled handshake output prevents further record processing. -/
-theorem flight_blocks_receive (s : tls_state.State)
+theorem flight_blocks_receive (s : fictionet_engines.tls.state.State)
     (pending : flight_pending s = ok true) :
     receiving_allowed s = ok false := by
   cases s <;> simp_all [flight_pending, receiving_allowed]
 
 /-- Application pulling needs both retained data and an authenticated session. -/
-theorem delivery_gate (s : tls_state.State) (ready : Bool) :
+theorem delivery_gate (s : fictionet_engines.tls.state.State) (ready : Bool) :
     delivery_allowed s ready = ok true ↔ s = .Connected ∧ ready = true := by
   cases s <;> cases ready <;> simp [delivery_allowed, application_allowed]
 

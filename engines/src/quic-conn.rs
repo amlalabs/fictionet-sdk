@@ -32,6 +32,7 @@ pub enum Error {
     CryptoBuffer,
     Credit,
     Keys,
+    TransportParameter,
     Exhausted,
 }
 
@@ -39,6 +40,7 @@ impl Error {
     fn code(self) -> u64 {
         match self {
             Self::Encoding => 7,
+            Self::TransportParameter => 8,
             Self::Protocol => 10,
             Self::CryptoBuffer => 13,
             Self::Keys | Self::Protection => 0x100 + 80,
@@ -73,37 +75,7 @@ pub struct Datagram<B> {
 }
 
 /// TLS exchanges raw handshake messages and traffic secrets, never records.
-pub enum Handshake<B, H: Hash> {
-    Secrets {
-        space: Space,
-        read: H::Out,
-        write: H::Out,
-    },
-    Write {
-        space: Space,
-        bytes: Piece<B>,
-    },
-    Read {
-        space: Space,
-        more: usize,
-    },
-    Buffer(B),
-    Complete,
-    Alert(u8),
-}
-
-pub enum HandshakeEvent<B> {
-    Writable {
-        space: Space,
-        more: usize,
-    },
-    Crypto {
-        space: Space,
-        offset: u64,
-        bytes: B,
-        length: usize,
-    },
-}
+pub use crate::tls::handshake::{Input as HandshakeEvent, Output as Handshake};
 
 pub enum Command {
     Close { error: u64 },
@@ -122,7 +94,8 @@ struct Receive<B> {
 }
 
 struct Transmit<B> {
-    bytes: Piece<B>,
+    bytes: B,
+    length: usize,
     offset: u64,
     sent: Vec<bool>,
     acked: Vec<bool>,
@@ -203,6 +176,8 @@ pub struct Connection<B, A: Aead, H: Hash> {
     sent: Vec<Sent>,
     network_buffer: Option<B>,
     handshake_buffer: Option<B>,
+    peer_parameters: Option<(B, usize)>,
+    ack_delay_exponent: u8,
     now: Time,
     deadline: Option<Time>,
     recovery_deadline: Option<Time>,
@@ -294,6 +269,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             sent: Vec::new(),
             network_buffer: None,
             handshake_buffer: None,
+            peer_parameters: None,
+            ack_delay_exponent: 3,
             now: Time(0),
             deadline: None,
             recovery_deadline: None,
@@ -369,6 +346,107 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
     }
     pub fn dropped(&self) -> u64 {
         self.drops
+    }
+
+    /// Local transport parameters for the TLS extension. Retry is not used.
+    pub fn parameters(&self, bytes: &mut [u8]) -> Result<usize, Error> {
+        let mut at = 0usize;
+        let original = if self.settings.role == Role::Server {
+            &self.settings.initial_id[..]
+        } else {
+            &[][..]
+        };
+        let header = if original.is_empty() {
+            &[][..]
+        } else {
+            &[0, 8][..]
+        };
+        for part in [
+            header,
+            original,
+            &[15, 8],
+            &self.settings.local_id,
+            &[12, 0],
+        ] {
+            let end = at.checked_add(part.len()).ok_or(Error::Capacity)?;
+            bytes
+                .get_mut(at..end)
+                .ok_or(Error::Capacity)?
+                .copy_from_slice(part);
+            at = end;
+        }
+        Ok(at)
+    }
+
+    pub fn peer_parameters(&self) -> Option<&[u8]> {
+        if !matches!(self.state, State::Active | State::Confirmed) {
+            return None;
+        }
+        let (bytes, length) = self.peer_parameters.as_ref()?;
+        bytes.as_ref().get(..*length)
+    }
+
+    fn check_parameters(&self, bytes: &[u8]) -> Result<u8, Error> {
+        let mut at = 0usize;
+        let mut exponent = 3u8;
+        let mut source_id = false;
+        let mut original_id = false;
+        let mut identifiers = Vec::new();
+        while at < bytes.len() {
+            let rest = bytes.get(at..).ok_or(Error::TransportParameter)?;
+            let (parameter, used) = parse(wire::TransportParameter::parser(), rest)
+                .or(Err(Error::TransportParameter))?;
+            if used == 0 {
+                return Err(Error::TransportParameter);
+            }
+            let id = parameter.id.value;
+            identifiers.try_reserve(1).or(Err(Error::Capacity))?;
+            identifiers.push(id);
+            if self.settings.role == Role::Server && matches!(id, 0 | 2 | 13 | 16) {
+                return Err(Error::TransportParameter);
+            }
+            if id == 16 {
+                return Err(Error::TransportParameter);
+            }
+            if id == 10
+                && let wire::ParameterValue::Number(value) = parameter.value
+            {
+                exponent = u8::try_from(value.value).or(Err(Error::TransportParameter))?;
+            }
+            if id == 0 || id == 15 {
+                let data = match parameter.value {
+                    wire::ParameterValue::Bytes(span) => {
+                        span.of(rest).ok_or(Error::TransportParameter)?
+                    }
+                    _ => return Err(Error::TransportParameter),
+                };
+                let expected = if id == 0 {
+                    &self.settings.initial_id
+                } else {
+                    &self.settings.peer_id
+                };
+                if data != expected {
+                    return Err(Error::TransportParameter);
+                }
+                source_id |= id == 15;
+                original_id |= id == 0;
+            }
+            at = at.checked_add(used).ok_or(Error::TransportParameter)?;
+        }
+        if !source_id || self.settings.role == Role::Client && !original_id {
+            return Err(Error::TransportParameter);
+        }
+        identifiers.sort_unstable();
+        let mut previous = None;
+        let mut unique = true;
+        for id in identifiers {
+            unique &= previous != Some(id);
+            previous = Some(id);
+        }
+        if !unique {
+            return Err(Error::TransportParameter);
+        }
+        Ok(exponent)
     }
 
     fn space_ref(&self, space: Space) -> Result<&NumberSpace<B, A>, Error> {
@@ -469,9 +547,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         result
     }
 
-    fn write_crypto(&mut self, space: Space, bytes: Piece<B>) -> Result<(), Error> {
+    fn write_crypto(&mut self, space: Space, bytes: B, length: usize) -> Result<(), Error> {
         let slot = self.space_mut(space)?;
-        let length = bytes.len();
+        if length > bytes.as_ref().len() {
+            return Err(Error::Encoding);
+        }
         if length > slot.credit {
             return Err(Error::Credit);
         }
@@ -486,6 +566,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             slot.transmit.try_reserve(1).or(Err(Error::Capacity))?;
             slot.transmit.push(Transmit {
                 bytes,
+                length,
                 offset: slot.offset,
                 sent: flags(length)?,
                 acked: flags(length)?,
@@ -536,12 +617,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             }
         }
         result?;
+        let exponent = self.ack_delay_exponent;
         let slot = self.space_mut(space)?;
         slot.ack_largest = Some(match slot.ack_largest {
             Some(n) => n.max(ack.head.largest.value),
             None => ack.head.largest.value,
         });
-        slot.ack_delay = ack.head.delay.value.saturating_mul(8000);
+        slot.ack_delay = ack.head.delay.value.saturating_mul(
+            1000u64
+                .checked_shl(u32::from(exponent))
+                .ok_or(Error::TransportParameter)?,
+        );
         slot.ack_ce = ce;
         Ok(())
     }
@@ -644,13 +730,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 if space == Space::Initial {
                     return Err(Error::Keys);
                 }
+                let read = read.ok_or(Error::Keys)?;
+                let write = write.ok_or(Error::Keys)?;
                 self.install(space, &read, &write)?;
                 if space == Space::Handshake {
                     self.handshake_keys_pending = true;
                 }
             }
-            Handshake::Write { space, bytes } => self.write_crypto(space, bytes)?,
-            Handshake::Read { space, more } => {
+            Handshake::Write {
+                space,
+                bytes,
+                length,
+            } => self.write_crypto(space, bytes, length)?,
+            Handshake::Read {
+                space,
+                more,
+                boundary: _,
+            } => {
                 let receive = &mut self.space_mut(space)?.receive;
                 receive.credit = receive.credit.saturating_add(more);
             }
@@ -659,7 +755,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     self.handshake_buffer = Some(buffer);
                 }
             }
+            Handshake::Parameters { bytes, length } => {
+                let parameters = bytes
+                    .as_ref()
+                    .get(..length)
+                    .ok_or(Error::TransportParameter)?;
+                self.ack_delay_exponent = self.check_parameters(parameters)?;
+                if self.peer_parameters.is_some() {
+                    return Err(Error::TransportParameter);
+                }
+                self.peer_parameters = Some((bytes, length));
+            }
             Handshake::Complete => {
+                if self.peer_parameters.is_none() {
+                    return Err(Error::TransportParameter);
+                }
                 if self.state != State::Handshaking
                     || self.space_ref(Space::Application)?.write.is_none()
                     || self.space_ref(Space::Handshake)?.write.is_none()
@@ -675,7 +785,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     self.discard(Space::Handshake)?;
                 }
             }
-            Handshake::Alert(alert) => self.close(0x100u64.saturating_add(u64::from(alert))),
+            Handshake::Alert(error) => {
+                self.close(0x100u64.saturating_add(u64::from(error.alert())))
+            }
         }
         Ok(())
     }
@@ -734,7 +846,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                             offset = offset.saturating_add(1);
                         }
                     }
-                    let mut at = 0;
+                    let mut at = 0usize;
                     let mut result = Ok(());
                     while at < slot.transmit.len() && result.is_ok() {
                         let complete = match slot.transmit.get(at) {
@@ -743,7 +855,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                         };
                         if complete {
                             let transmit = slot.transmit.remove(at);
-                            match slot.grant.checked_add(transmit.bytes.len()) {
+                            match slot.grant.checked_add(transmit.length) {
                                 Some(grant) => slot.grant = grant,
                                 None => result = Err(Error::Capacity),
                             }
@@ -914,7 +1026,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     space,
                     offset: u64::try_from(start).ok()?,
                     bytes: self.handshake_buffer.take()?,
+                    start: 0,
                     length,
+                    boundary: true,
                 });
             }
         }
