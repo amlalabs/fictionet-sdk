@@ -1542,6 +1542,28 @@ fn x11_request<R: Random>(
     single: bool,
     accepted: bool,
 ) -> Result<channel::Message, Error> {
+    send_x11_request(server, peer, id, single)?;
+    let Event::Request {
+        pending,
+        channel,
+        request: channel::SessionRequest::X11(x11),
+    } = event(server)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(channel == id && (x11.single.value != 0) == single && x11.screen == 3);
+    assert!(server.bytes(x11.protocol)? == b"MIT-MAGIC-COOKIE-1");
+    assert!(server.bytes(x11.cookie)? == b"0123456789abcdef");
+    command(server, Command::RequestResult { pending, accepted })?;
+    Ok(message(server, peer)?.2)
+}
+
+fn send_x11_request<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    id: u32,
+    single: bool,
+) -> Result<(), Error> {
     let mut source = [0; 64];
     let protocol = string(&mut source, 0, b"MIT-MAGIC-COOKIE-1")?;
     let cookie = string(&mut source, protocol, b"0123456789abcdef")?;
@@ -1570,20 +1592,55 @@ fn x11_request<R: Random>(
             },
         }),
         &source,
+    )
+}
+
+#[test]
+fn only_session_channels_take_requests_x11_grants_and_exits() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (pending, id) = direct(&mut server, &mut peer, 5)?;
+    command(
+        &mut server,
+        Command::RequestResult {
+            pending,
+            accepted: true,
+        },
     )?;
-    let Event::Request {
-        pending,
-        channel,
-        request: channel::SessionRequest::X11(x11),
-    } = event(server)?
-    else {
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::ChannelOpenConfirmation(_)
+    ));
+    assert!(matches!(event(&mut server)?, Event::Opened { channel } if channel == id));
+    // An x11-req on a direct-tcpip channel is refused without a decision.
+    send_x11_request(&mut server, &mut peer, id, false)?;
+    let channel::Message::ChannelFailure(failure) = message(&mut server, &mut peer)?.2 else {
         return Err(Error::State);
     };
-    assert!(channel == id && (x11.single.value != 0) == single && x11.screen == 3);
-    assert!(server.bytes(x11.protocol)? == b"MIT-MAGIC-COOKIE-1");
-    assert!(server.bytes(x11.cookie)? == b"0123456789abcdef");
-    command(server, Command::RequestResult { pending, accepted })?;
-    Ok(message(server, peer)?.2)
+    assert!(failure.recipient == 5);
+    assert!(!matches!(event(&mut server)?, Event::Request { .. }));
+    command(&mut server, x11(4)?)?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused {
+            token: 4,
+            reason: PROHIBITED
+        }
+    ));
+    // Exit notices belong to sessions; the channel stays open for data.
+    command(
+        &mut server,
+        Command::ExitStatus {
+            channel: id,
+            status: 0,
+        },
+    )?;
+    assert!(Source::<u8>::next(&mut server).is_none());
+    command(&mut server, data_command(id, b"hi")?)?;
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::Data(_)
+    ));
+    Ok(())
 }
 
 fn x11(token: u64) -> Result<Command<Vec<u8>>, Error> {
