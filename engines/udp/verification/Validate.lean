@@ -1,5 +1,6 @@
 import Receive
 import Outputs
+import ProtoBridge
 
 /-! # Validating a datagram
 
@@ -308,7 +309,71 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
                 · simp at hx; subst hx; exact hdok⟩
             (by rw [hused']; omega)
 
+/-- Protocol and engine joined, for receiving: on every datagram from IP,
+the engine's validation takes an outcome the UDP protocol spec allows
+(`Udp.Receive`, RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 to 4.1.3.6). A
+datagram it accepts is accepted there with the meaning the engine delivers;
+one it discards may be discarded there. `ha` says the IP header's addresses
+are of one family; `hsd` is IP's fact about the specific destination. -/
+theorem validate_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (s : Udp P B N M) (p : Datagram B) (addrs : Udp.IpAddrs)
+    (ha : UdpBridge.addrsOf (addr p.source) (addr p.destination) = some addrs)
+    (hsd : Udp.SpecificDestinationValid
+      (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)) :
+    ∃ r, Udp.validate ipI asRef s p = ok r ∧
+      match r with
+      | .Ok v => Udp.Receive (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
+          ((bytes p.bytes).map UdpBridge.toU)
+          (.accept (UdpBridge.delivered (datagram bytes p) (hdr v) addrs))
+      | .Err _ => ∃ re, Udp.Receive
+          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
+          ((bytes p.bytes).map UdpBridge.toU) (.reject re false false) := by
+  obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
+  refine ⟨r, hr, ?_⟩
+  cases r with
+  | Ok v =>
+    exact UdpBridge.validate_accepts _ (datagram bytes p) (hdr v) hrv.symm addrs ha hsd
+  | Err e =>
+    exact UdpBridge.validate_rejects _ (datagram bytes p) (reason e) hrv.symm addrs ha
+
+/-- A datagram is delivered to at most one endpoint, the one the spec's
+`lookup` names for its specific destination and Destination Port; every
+other endpoint's deliveries are unchanged. -/
+theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) (c : Binding)
+    (hc : ∀ hd, UdpSpec.validate a.requireChecksum (datagram bytes p) = .ok hd →
+      UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort ≠ some (binding c)) :
+    ∃ s', Udp.receive ipI asRef s p = ok s' ∧ Holding bytes s' c (a.inbox (binding c)) := by
+  obtain ⟨s', hs', hrel⟩ := receive_refines bytes ipI asRef hasRef s a h p
+  refine ⟨s', hs', ?_⟩
+  have := holding_of_rel bytes s' _ hrel c
+  suffices he : (UdpSpec.receive a (datagram bytes p)).inbox (binding c) = a.inbox (binding c) by
+    rwa [he] at this
+  unfold UdpSpec.receive
+  split
+  · rfl
+  · rename_i hd hv
+    have hl := hc hd hv
+    split
+    · rename_i k hk
+      dsimp only
+      split
+      · rfl
+      · simp only [UdpSpec.enqueue]
+        have : binding c ≠ k := fun e' => hl (by
+          have hk' : UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort = some k := hk
+          rw [hk', e'])
+        simp [this]
+    · unfold UdpSpec.unreachable
+      split
+      · split <;> rfl
+      · rfl
+
 #print axioms validate_refines
+#print axioms validate_wire
+#print axioms receive_isolation
 #print axioms receive_refines
 
 end UdpValidate
