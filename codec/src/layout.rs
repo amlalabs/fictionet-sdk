@@ -1731,11 +1731,14 @@ macro_rules! layout {
             }
             impl $crate::parse::Bytewise for Parser {
                 fn full(&self) -> bool {
-                    self.at == DONE || self.out.is_some()
-                        || (self.at == At::Tag as usize && self.head.full())
-                        $( || (self.at == At::$choice as usize && self.parts.$choice.full()) )+
-                        $( || (self.at == At::$flagged as usize && self.parts.$flagged.full()) )?
-                        $( || (self.at == At::$other as usize && self.parts.$other.full()) )?
+                    if self.at == DONE || self.out.is_some() { return true; }
+                    match self.at {
+                        at if at == At::Tag as usize => self.head.full(),
+                        $( at if at == At::$choice as usize => self.parts.$choice.full(), )+
+                        $( at if at == At::$flagged as usize => self.parts.$flagged.full(), )?
+                        $( at if at == At::$other as usize => self.parts.$other.full(), )?
+                        _ => false,
+                    }
                 }
 
                 fn byte(&mut self, byte: u8) {
