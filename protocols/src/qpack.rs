@@ -8,7 +8,7 @@ use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 extern crate alloc;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
@@ -335,6 +335,27 @@ impl Bytewise for Words {
             }
         }
     }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || !self.body || self.coded {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.left) else {
+            return 0;
+        };
+        let count = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped as u64);
+        self.byte(*last);
+        count
+    }
 }
 impl SM<u8> for Words {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
@@ -532,6 +553,28 @@ impl Bytewise for EncoderStream {
                 return;
             }
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full()
+            || !matches!(self.state, Encoding::Name | Encoding::Value)
+            || self.words.coded
+        {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.words.left.saturating_sub(1)) else {
+            return 0;
+        };
+        let available = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.words.run(bytes);
+        self.used = self.used.saturating_add(count);
+        count
     }
 }
 impl SM<u8> for EncoderStream {
@@ -1106,6 +1149,26 @@ impl Bytewise for FieldSection {
         if self.out.is_some() {
             return;
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || !matches!(self.state, Reading::Name | Reading::Value) || self.words.coded
+        {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.words.left.saturating_sub(1)) else {
+            return 0;
+        };
+        let available = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.words.run(bytes);
+        self.used = self.used.saturating_add(count);
+        count
     }
 }
 impl SM<u8> for FieldSection {

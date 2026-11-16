@@ -16,7 +16,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 use crate::quic::{Integer, PutInteger, VarInt};
 
@@ -495,6 +495,27 @@ impl Bytewise for ReadFrame {
                 return;
             }
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full()
+            || self.at != FrameAt::Bytes
+            || matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+        {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
     }
 }
 impl SM<u8> for ReadFrame {

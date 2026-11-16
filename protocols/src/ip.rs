@@ -621,6 +621,45 @@ impl Bytewise for ReadExtension {
             self.out = Some(Err(error));
         }
     }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let plain = match self.kind {
+            ExtensionKind::Routing => self.at >= 4,
+            ExtensionKind::Authentication => self.at >= 12,
+            ExtensionKind::HopByHop | ExtensionKind::DestinationOptions => {
+                self.at >= 2 && !self.option_length && self.option_left != 0
+            }
+            ExtensionKind::Fragment => false,
+        };
+        if !plain {
+            return 0;
+        }
+        let options = matches!(
+            self.kind,
+            ExtensionKind::HopByHop | ExtensionKind::DestinationOptions
+        );
+        let count = bytes
+            .len()
+            .min(self.length.saturating_sub(self.at))
+            .min(if options {
+                self.option_left
+            } else {
+                bytes.len()
+            });
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.at = self.at.saturating_add(skipped);
+        if options {
+            self.option_left = self.option_left.saturating_sub(skipped);
+        }
+        self.byte(*last);
+        count
+    }
 }
 impl SM<u8> for ReadExtension {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {

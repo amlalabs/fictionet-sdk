@@ -9,7 +9,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name as FieldName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 pub const ENTRY_OVERHEAD: usize = 32;
 pub const STATIC_TABLE: [(&str, &str); 61] = [
@@ -238,6 +238,27 @@ impl Bytewise for LiteralParser {
         if self.out.is_some() {
             return;
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.state != TextState::Body || self.coded {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.left) else {
+            return 0;
+        };
+        let count = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.position));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.position = self.position.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped as u64);
+        self.byte(*last);
+        count
     }
 }
 impl SM<u8> for LiteralParser {
@@ -488,6 +509,25 @@ impl Default for Representations {
     }
 }
 impl Bytewise for Representations {
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || !matches!(self.state, State::Name | State::Value) || self.strings.coded {
+            return 0;
+        }
+        let Ok(left) = usize::try_from(self.strings.left.saturating_sub(1)) else {
+            return 0;
+        };
+        let available = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.position));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.strings.run(bytes);
+        self.position = self.position.saturating_add(count);
+        count
+    }
+
     fn full(&self) -> bool {
         (self.state == State::Given || self.out.is_some()) || self.out.is_some()
     }

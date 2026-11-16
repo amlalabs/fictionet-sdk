@@ -15,7 +15,9 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+#[cfg(test)]
+use fictionet_core::Piece;
+use fictionet_core::{SM, Source, Time};
 
 pub mod authentication;
 pub mod exchange;
@@ -301,6 +303,23 @@ impl Bytewise for ReadOctets {
             self.done = true;
             self.out = Some(Err(error));
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.header != 4 || self.state.kind != Content::Binary {
+            return 0;
+        }
+        let Ok(length) = usize::try_from(self.length) else {
+            return 0;
+        };
+        let count = bytes.len().min(length.saturating_sub(self.state.count));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.state.count = self.state.count.saturating_add(skipped);
+        self.byte(*last);
+        count
     }
 }
 impl SM<u8> for ReadOctets {
@@ -632,6 +651,23 @@ impl Bytewise for ReadPacket {
             self.done = true;
             self.out = Some(Err(error));
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let Some(value) = self.value else {
+            return 0;
+        };
+        let count = bytes.len().min(value.padding.end.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.byte(*last);
+        count
     }
 }
 impl SM<u8> for ReadPacket {

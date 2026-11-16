@@ -5,7 +5,6 @@
 
 use crate::asn1::{self, Class, Header, Length, Rules, Tag};
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};

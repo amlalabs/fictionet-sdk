@@ -654,6 +654,29 @@ impl<T: Layout> Bytewise for Listed<T> {
             }
         }
     }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let available = bytes
+            .len()
+            .min(usize::MAX.saturating_sub(self.used))
+            .min(usize::MAX.saturating_sub(self.inside));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.part.run(bytes);
+        if count != 0 {
+            self.used = self.used.saturating_add(count);
+            self.inside = self.inside.saturating_add(count);
+            if let Err(error) = self.settle() {
+                self.given = true;
+                self.out = Some(Err(error));
+            }
+        }
+        count
+    }
 }
 
 impl<T: Layout> SM<u8> for Listed<T> {
@@ -1072,6 +1095,30 @@ macro_rules! layout {
                         self.out = Some(Err(error));
                     }
                 }
+
+                fn run(&mut self, bytes: &[u8]) -> usize {
+                    if self.full() { return 0; }
+                    $(
+                        if self.at == At::$field as usize {
+                            let available = bytes.len().min(usize::MAX.saturating_sub(self.used));
+                            let available = $crate::layout!(@available $role self available);
+                            let Some(bytes) = bytes.get(..available) else { return 0; };
+                            let count = self.parts.$field.run(bytes);
+                            if count == 0 { return 0; }
+                            self.used = self.used.saturating_add(count);
+                            let result: Result<(), $error> = (|| {
+                                $crate::layout!(@spend $role self count);
+                                self.settle(false)
+                            })();
+                            if let Err(error) = result {
+                                self.at = DONE;
+                                self.out = Some(Err(error));
+                            }
+                            return count;
+                        }
+                    )+
+                    0
+                }
             }
 
             impl $crate::layout::SM<u8> for Parser {
@@ -1251,6 +1298,10 @@ macro_rules! layout {
     (@boundary plain $this:ident) => { false };
     (@boundary opens $this:ident) => { false };
     (@boundary $covered:ident $this:ident) => { $this.left == 0 };
+
+    (@available plain $this:ident $count:ident) => { $count };
+    (@available opens $this:ident $count:ident) => { $count };
+    (@available $covered:ident $this:ident $count:ident) => { $count.min($this.left) };
 
     (@spend plain $this:ident $count:ident) => {};
     (@spend opens $this:ident $count:ident) => {};
@@ -1682,6 +1733,21 @@ macro_rules! layout {
                         self.at = DONE;
                         self.out = Some(Err(error));
                     }
+                }
+
+                fn run(&mut self, bytes: &[u8]) -> usize {
+                    if self.full() { return 0; }
+                    let mut count = 0;
+                    $( if self.at == At::$choice as usize { count = self.parts.$choice.run(bytes); } )+
+                    $( if self.at == At::$flagged as usize { count = self.parts.$flagged.run(bytes); } )?
+                    $( if self.at == At::$other as usize { count = self.parts.$other.run(bytes); } )?
+                    if count != 0 {
+                        if let Err(error) = self.settle(false) {
+                            self.at = DONE;
+                            self.out = Some(Err(error));
+                        }
+                    }
+                    count
                 }
             }
 

@@ -8,7 +8,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, layout};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -792,6 +792,25 @@ impl Bytewise for ReadMessage {
         if self.out.is_some() {
             return;
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full()
+            || !matches!(self.stage, Stage::Data)
+            || !matches!(self.data, DataRule::Opaque)
+        {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.record.data.end.saturating_sub(self.offset));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.offset = self.offset.saturating_add(skipped);
+        self.byte(*last);
+        count
     }
 }
 impl SM<u8> for ReadMessage {
