@@ -595,7 +595,9 @@ inductive Out where
 
 /-- An input that holds a list. -/
 def listSource (T : Type) : fictionet_core.Source (List T) T :=
-  ⟨fun l => ok (l.head?, l.tail)⟩
+  { next := fun l => ok (l.head?, l.tail)
+    ready := fun _ => ok (Slice.from [] (by simp))
+    skip := fun l _ => ok l }
 
 theorem list_fifo (T : Type) : Fifo (listSource T) id (fun _ => True) where
   next_eq i _ := by
