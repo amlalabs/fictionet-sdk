@@ -665,7 +665,10 @@ impl Bytewise for ReadExtension {
             } else {
                 bytes.len()
             });
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();

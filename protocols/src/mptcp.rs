@@ -999,8 +999,12 @@ impl Emit for Encoder {
             return (0, true);
         };
         let count = remaining.len().min(out.len());
-        for (to, from) in out.iter_mut().zip(remaining) {
-            *to = *from;
+        let mut copied = 0;
+        while copied < count {
+            if let (Some(to), Some(from)) = (out.get_mut(copied), remaining.get(copied)) {
+                *to = *from;
+            }
+            copied += 1;
         }
         self.at = self.at.saturating_add(count as u8);
         (count, self.at == self.length)

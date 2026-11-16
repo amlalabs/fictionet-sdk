@@ -161,7 +161,10 @@ impl ReadSettings {
             {
                 return Err(Error::DuplicateSetting(entry.id.value));
             }
-            *self.ids.get_mut(self.count).ok_or(Error::Limit)? = entry.id.value;
+            let Some(slot) = self.ids.get_mut(self.count) else {
+                return Err(Error::Limit);
+            };
+            *slot = entry.id.value;
             self.count = self.count.checked_add(1).ok_or(Error::Limit)?;
             self.boundary = self.used;
             self.entry.reset();
@@ -429,7 +432,10 @@ impl ReadFrame {
                     if self.at == FrameAt::Id {
                         return Err(Error::Length);
                     }
-                    return self.finish().map(Some);
+                    return match self.finish() {
+                        Ok(value) => Ok(Some(value)),
+                        Err(error) => Err(error),
+                    };
                 }
             }
             return Ok(None);
@@ -477,7 +483,10 @@ impl ReadFrame {
             _ => return Err(Error::Length),
         }
         if self.left == 0 {
-            self.finish().map(Some)
+            match self.finish() {
+                Ok(value) => Ok(Some(value)),
+                Err(error) => Err(error),
+            }
         } else {
             Ok(None)
         }
@@ -518,7 +527,10 @@ impl Bytewise for ReadFrame {
             .len()
             .min(self.left)
             .min(usize::MAX.saturating_sub(self.used));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -680,8 +692,10 @@ impl Frame {
                 view.field(
                     Name::Is("payload"),
                     span_at(at, s.len()),
-                    s.of(bytes)
-                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                    match s.of(bytes) {
+                        Some(bytes) => Value::Bytes(bytes),
+                        None => Value::Missing,
+                    },
                 );
                 view.close();
                 return;
@@ -829,16 +843,12 @@ impl<'a> Layout<'a> for StreamHeader {
         if (value.kind.value == 1) != value.push_id.is_some() {
             return Err(Flaw::Size);
         }
-        Ok(Seq::new(
-            VarInt::emitter(&value.kind, &[])?,
-            Each::new(
-                value
-                    .push_id
-                    .map(|id| VarInt::emitter(&id, &[]))
-                    .transpose()?
-                    .into_iter(),
-            ),
-        ))
+        let kind = VarInt::emitter(&value.kind, &[])?;
+        let push_id = match value.push_id {
+            Some(id) => Some(VarInt::emitter(&id, &[])?),
+            None => None,
+        };
+        Ok(Seq::new(kind, Each::new(push_id.into_iter())))
     }
 
     fn size(value: &Self) -> usize {
@@ -1226,15 +1236,13 @@ impl Bytewise for ReadPriority {
             return;
         }
 
-        let result = self
-            .used
-            .checked_add(1)
-            .filter(|used| *used <= MAX_PRIORITY_BYTES)
-            .ok_or(Error::Limit)
-            .and_then(|used| {
+        let result = match self.used.checked_add(1) {
+            Some(used) if used <= MAX_PRIORITY_BYTES => {
                 self.used = used;
                 self.advance_byte(byte)
-            });
+            }
+            _ => Err(Error::Limit),
+        };
         if let Err(error) = result {
             self.at = DictAt::Done;
             self.out = Some(Err(error));
@@ -1309,7 +1317,9 @@ pub struct PutPriority {
 
 impl Emit for PutPriority {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        let remaining = self.bytes.get(self.at..self.len).map_or(&[][..], |s| s);
+        let Some(remaining) = self.bytes.get(self.at..self.len) else {
+            return (0, true);
+        };
         let (n, done) = PutBytes::new(remaining).emit(out);
         self.at = self.at.saturating_add(n);
         (n, done)

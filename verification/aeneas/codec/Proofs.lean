@@ -974,14 +974,14 @@ end Unsigned
 
 section Counted
 
-variable {P V R W LE CE : Type} (L : layout.Layout P V error.Flaw R W LE)
-  (into : core.convert.Into V U64) (convert : core.convert.TryFrom V U64 CE)
+variable {P V R W LE : Type} (L : layout.Layout P V error.Flaw R W LE)
+  (into : core.convert.Into V U64)
 
-local notation "BC" => layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise L into convert
-local notation "countedFull" => layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full L into convert
-local notation "countedByte" => layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.byte L into convert
-local notation "countedSettle" => layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle L into convert
-local notation "CountedState" => layout.Counted P V error.Flaw R W LE
+local notation "BC" => layout.Counted.Insts.Fictionet_codecParseBytewise L.parseParseInst L.coreconvertIntoInst L.parseBytewiseInst L.coremarkerCopyInst into
+local notation "countedFull" => layout.Counted.Insts.Fictionet_codecParseBytewise.full L.parseParseInst L.coreconvertIntoInst L.parseBytewiseInst L.coremarkerCopyInst into
+local notation "countedByte" => layout.Counted.Insts.Fictionet_codecParseBytewise.byte L.parseParseInst L.coreconvertIntoInst L.parseBytewiseInst L.coremarkerCopyInst into
+local notation "countedSettle" => layout.Counted.settle L.parseParseInst L.coreconvertIntoInst L.parseBytewiseInst L.coremarkerCopyInst into
+local notation "CountedState" => layout.Counted R
 
 variable (option_zero : ∀ o : Option Usize,
   core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqUsize o (some 0#usize) =
@@ -993,7 +993,7 @@ theorem counted_full_payload (s : CountedState) (left : Usize)
     (hg : s.given = false) (hl : s.left = some left) (hp : left.val > 0) :
     countedFull s = ok false := by
   have hz : left ≠ 0#usize := by scalar_tac
-  simp [layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full,
+  simp [layout.Counted.Insts.Fictionet_codecParseBytewise.full,
     hg, hl, option_zero, hz, core.option.Option.is_none]
 
 theorem counted_settle_positive (s : CountedState) (left : Usize)
@@ -1001,13 +1001,13 @@ theorem counted_settle_positive (s : CountedState) (left : Usize)
     countedSettle s = ok s := by
   have hz : left ≠ 0#usize := by scalar_tac
   cases s
-  simp_all [layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle,
+  simp_all [layout.Counted.settle,
     core.option.Option.is_none]
 
 theorem counted_settle_payload_total (s : CountedState) (left : Usize)
     (hl : s.left = some left) :
     ∃ t, countedSettle s = ok t := by
-  unfold layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle
+  unfold layout.Counted.settle
   repeat' first
     | exact ⟨_, rfl⟩
     | contradiction
@@ -1028,7 +1028,7 @@ theorem counted_feed_payload (s : CountedState) (left n : Usize) (l : List U8)
     have hs : { s with left := some left } = s := by rw [← hl]
     refine ⟨s, rfl, ?_⟩
     rw [he, hs]
-    exact counted_settle_positive L into convert option_zero s left hg hl hp
+    exact counted_settle_positive L into option_zero s left hg hl hp
   | cons b rest ih =>
     let left1 := core.num.Usize.saturating_sub left 1#usize
     let n1 := core.num.Usize.saturating_sub n 1#usize
@@ -1038,18 +1038,18 @@ theorem counted_feed_payload (s : CountedState) (left n : Usize) (l : List U8)
       simp [n1, usize_sat_sub_val, hn]
     have hs2 : s2.given = false := hg
     have hb : countedByte s b = countedSettle s2 := by
-      simp [layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.byte,
-        counted_full_payload L into convert option_zero s left hg hl hp, hl, lift, s2, left1]
+      simp [layout.Counted.Insts.Fictionet_codecParseBytewise.byte,
+        counted_full_payload L into option_zero s left hg hl hp, hl, lift, s2, left1]
     have hfull : fullMeaning BC s = false :=
       fullMeaning_of_eq BC s false
-        (counted_full_payload L into convert option_zero s left hg hl hp)
+        (counted_full_payload L into option_zero s left hg hl hp)
     cases rest with
     | nil =>
       have he : core.num.Usize.saturating_sub left n = left1 := by
         have := usize_sat_sub_val left n
         simp only [List.length_cons, List.length_nil] at hn
         scalar_tac
-      obtain ⟨t, ht⟩ := counted_settle_payload_total L into convert option_zero s2 left1 rfl
+      obtain ⟨t, ht⟩ := counted_settle_payload_total L into option_zero s2 left1 rfl
       have hstep := byteMeaning_of_eq BC s t b (hb.trans ht)
       refine ⟨t, by simp [feed, hfull, hstep], ?_⟩
       simpa only [he] using ht
@@ -1057,7 +1057,7 @@ theorem counted_feed_payload (s : CountedState) (left n : Usize) (l : List U8)
       have hp1 : left1.val > 0 := by
         simp only [List.length_cons] at hn
         omega
-      have hset := counted_settle_positive L into convert option_zero s2 left1 hs2 rfl hp1
+      have hset := counted_settle_positive L into option_zero s2 left1 hs2 rfl hp1
       have hstep := byteMeaning_of_eq BC s s2 b (hb.trans hset)
       obtain ⟨t, ht, hsettle⟩ := ih s2 left1 n1 hs2 rfl hp1 hn1 (by
         simp only [List.length_cons] at hn hn1
@@ -1075,34 +1075,30 @@ variable (fullP : R → Bool) (byteP : R → U8 → R)
   (lawP : Lawful L.parseBytewiseInst fullP byteP)
   (next_total : ∀ s, ∃ v,
     L.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next s = ok v)
-  (empty_total : ∃ v, L.EMPTY = ok v)
-  (size_total : ∀ s, ∃ v, L.size s = ok v)
   (into_total : ∀ s, ∃ v, into.into s = ok v)
   (usize_convert_total : ∀ s, ∃ v,
     Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from s = ok v)
   (error_into_total : ∀ e, ∃ v, L.coreconvertIntoInst.into e = ok v)
 
-include lawP next_total empty_total size_total into_total usize_convert_total error_into_total
+include lawP next_total into_total usize_convert_total error_into_total
 
 omit lawP in
 theorem counted_settle_total (s : CountedState) :
     ∃ t, countedSettle s = ok t := by
-  unfold layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.settle
+  unfold layout.Counted.settle
   repeat' first
     | exact ⟨_, rfl⟩
     | apply bind_total _ _ (next_total _); rintro ⟨o, r⟩
-    | apply bind_total _ _ empty_total; intro v
-    | apply bind_total _ _ (size_total _); intro v
     | apply bind_total _ _ (into_total _); intro v
     | apply bind_total _ _ (usize_convert_total _); intro v
     | apply bind_total _ _ (error_into_total _); intro v
     | simp only [option_zero, lift, bind_ok, Std.bind_assoc, uncurry]
     | split
 
-omit next_total empty_total size_total into_total usize_convert_total error_into_total in
+omit next_total into_total usize_convert_total error_into_total in
 theorem counted_full_total (s : CountedState) :
     ∃ b, countedFull s = ok b := by
-  unfold layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full
+  unfold layout.Counted.Insts.Fictionet_codecParseBytewise.full
   repeat' first
     | exact ⟨_, rfl⟩
     | simp only [option_zero, lawP.full_eq, bind_ok]
@@ -1110,32 +1106,31 @@ theorem counted_full_total (s : CountedState) :
 
 theorem counted_byte_total (s : CountedState) (b : U8) :
     ∃ t, countedByte s b = ok t := by
-  unfold layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.byte
-  obtain ⟨f, hf⟩ := counted_full_total L into convert option_zero fullP byteP lawP s
+  unfold layout.Counted.Insts.Fictionet_codecParseBytewise.byte
+  obtain ⟨f, hf⟩ := counted_full_total L into option_zero fullP byteP lawP s
   simp only [hf, bind_ok]
   cases f
   · simp only [Bool.false_eq_true, ↓reduceIte]
     cases hl : s.left with
     | none =>
       simp only [lawP.byte_eq, bind_ok]
-      exact counted_settle_total L into convert option_zero
-        next_total empty_total size_total into_total usize_convert_total error_into_total _
+      exact counted_settle_total L into option_zero
+        next_total into_total usize_convert_total error_into_total _
     | some left =>
       simp only [lift, bind_ok]
-      exact counted_settle_total L into convert option_zero
-        next_total empty_total size_total into_total usize_convert_total error_into_total _
+      exact counted_settle_total L into option_zero
+        next_total into_total usize_convert_total error_into_total _
   · exact ⟨_, rfl⟩
 
 
-omit next_total empty_total size_total into_total usize_convert_total error_into_total in
+omit next_total into_total usize_convert_total error_into_total in
 theorem counted_run_eq_byte (s : CountedState) (r : Slice U8) :
     ∃ n t, (BC).run s r = ok (n, t) ∧ n.val ≤ r.val.length ∧
       feed (fullMeaning BC) (byteMeaning BC) s (r.val.take n.val) = (t, []) := by
-  obtain ⟨f, hf⟩ := counted_full_total L into convert option_zero fullP byteP lawP s
+  obtain ⟨f, hf⟩ := counted_full_total L into option_zero fullP byteP lawP s
   have hfull : (BC).full s = ok f := hf
-  change ∃ n t, layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.run
-    L into convert s r = ok (n, t) ∧ _ ∧ _
-  rw [layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.run]
+  change ∃ n t, layout.Counted.Insts.Fictionet_codecParseBytewise.run L.parseParseInst L.coreconvertIntoInst L.parseBytewiseInst L.coremarkerCopyInst into s r = ok (n, t) ∧ _ ∧ _
+  rw [layout.Counted.Insts.Fictionet_codecParseBytewise.run]
   simp only [hf, bind_ok]
   cases f
   · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -1144,18 +1139,18 @@ theorem counted_run_eq_byte (s : CountedState) (r : Slice U8) :
     | some left =>
       have hg : s.given = false := by
         by_cases hg : s.given = true
-        · simp [layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full, hg] at hf
+        · simp [layout.Counted.Insts.Fictionet_codecParseBytewise.full, hg] at hf
         · simpa using hg
       have hp : left.val > 0 := by
         have hn : left ≠ 0#usize := by
           intro hz
-          simp [layout.CountedAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_Error.Insts.Fictionet_codecParseBytewise.full,
+          simp [layout.Counted.Insts.Fictionet_codecParseBytewise.full,
             hg, hl, hz, option_zero] at hf
         scalar_tac
       let n := core.cmp.impls.OrdUsize.min (Slice.len r) left
       have hnv : n.val = min r.val.length left.val := by simp [n, Slice.len]
       have hn : n.val ≤ r.val.length := by omega
-      obtain ⟨t, hfeed, ht⟩ := counted_feed_payload L into convert option_zero s left n
+      obtain ⟨t, hfeed, ht⟩ := counted_feed_payload L into option_zero s left n
         (r.val.take n.val) hg hl hp (by simp [List.length_take, Nat.min_eq_left hn]) (by omega)
       refine ⟨n, t, ?_, hn, hfeed⟩
       simpa only [n, lift, bind_ok] using congrArg
@@ -1164,11 +1159,11 @@ theorem counted_run_eq_byte (s : CountedState) (r : Slice U8) :
 
 theorem counted_lawful :
     Lawful BC (fullMeaning BC) (byteMeaning BC) where
-  full_eq := fullMeaning_spec BC (counted_full_total L into convert option_zero
+  full_eq := fullMeaning_spec BC (counted_full_total L into option_zero
     fullP byteP lawP)
-  byte_eq := byteMeaning_spec BC (counted_byte_total L into convert option_zero
-    fullP byteP lawP next_total empty_total size_total into_total usize_convert_total error_into_total)
-  run_eq s r _ := counted_run_eq_byte L into convert option_zero fullP byteP lawP s r
+  byte_eq := byteMeaning_spec BC (counted_byte_total L into option_zero
+    fullP byteP lawP next_total into_total usize_convert_total error_into_total)
+  run_eq s r _ := counted_run_eq_byte L into option_zero fullP byteP lawP s r
 
 #print axioms counted_run_eq_byte
 
@@ -1180,7 +1175,7 @@ variable {T V E R W LE : Type} (L : layout.Layout T V E R W LE)
   (fullP : R → Bool) (byteP : R → U8 → R) (lawP : Lawful L.parseBytewiseInst fullP byteP)
 
 local notation "BL" => layout.Listed.Insts.Fictionet_codecParseBytewise L
-local notation "ListedState" => layout.Listed T V E R W LE
+local notation "ListedState" => layout.Listed T R E
 
 include lawP
 

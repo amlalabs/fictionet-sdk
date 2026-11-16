@@ -9,7 +9,7 @@ use fictionet_codec::ascii::{hex_value, is_tchar, is_uri_reg_name_char};
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse};
-use fictionet_core::{FromIter, Piece, SM, Source, Time};
+use fictionet_core::{Piece, SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -362,8 +362,7 @@ impl Target {
                 }
                 3 => {
                     let words: &[[u8; 5]] = &[*b"http\0", *b"https"];
-                    let mut input = FromIter(core::iter::once((words, byte, true)));
-                    self.scheme.step(Time(0), &mut input);
+                    self.scheme.byte(words, byte, true);
                 }
                 4 | 5 if byte == b'/' => self.state = self.state.saturating_add(1),
                 4 | 5 => return Err(Error::StartLine),
@@ -427,6 +426,11 @@ enum State {
     ToEnd,
     Ending,
     Done,
+}
+impl State {
+    fn in_body(self) -> bool {
+        matches!(self, Self::Length(_) | Self::ChunkData(_) | Self::ToEnd)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Line {
@@ -664,8 +668,7 @@ impl<const CAP: usize> Message<CAP> {
                     });
                 }
                 let words: &[[u8; 10]] = &[*b"chunked\0\0\0", *b"close\0\0\0\0\0", *b"keep-alive"];
-                let mut input = FromIter(core::iter::once((words, byte, true)));
-                self.member.step(Time(0), &mut input);
+                self.member.byte(words, byte, true);
             }
             Field::Host if ows => {
                 if self.authority.count != 0 {
@@ -729,8 +732,7 @@ impl<const CAP: usize> Message<CAP> {
     fn method_bytes(&mut self, bytes: &[u8]) {
         let words: &[[u8; 7]] = &[*b"CONNECT", *b"OPTIONS"];
         for &byte in bytes {
-            let mut input = FromIter(core::iter::once((words, byte, false)));
-            self.matched.step(Time(0), &mut input);
+            self.matched.byte(words, byte, false);
         }
     }
     fn name_bytes(&mut self, bytes: &[u8]) {
@@ -741,8 +743,7 @@ impl<const CAP: usize> Message<CAP> {
             *b"host\0\0\0\0\0\0\0\0\0\0\0\0\0",
         ];
         for &byte in bytes {
-            let mut input = FromIter(core::iter::once((words, byte, true)));
-            self.matched.step(Time(0), &mut input);
+            self.matched.byte(words, byte, true);
         }
     }
     /// Places the value's span for field bytes that start at `at`.
@@ -1127,12 +1128,6 @@ impl<const CAP: usize> Message<CAP> {
         }
         (take, Ok(()))
     }
-    fn in_body(&self) -> bool {
-        matches!(
-            self.state,
-            State::Length(_) | State::ChunkData(_) | State::ToEnd
-        )
-    }
     fn fail(&mut self, result: Result<(), Error>) {
         if let Err(error) = result {
             self.state = State::Done;
@@ -1170,13 +1165,13 @@ impl<const CAP: usize> fictionet_codec::parse::Bytewise for Message<CAP> {
                 self.state,
                 State::Ending | State::Done | State::Length(0) | State::ChunkData(0)
             )
-            || (self.body_span.is_some() && !self.in_body())
+            || (self.body_span.is_some() && !self.state.in_body())
     }
     fn byte(&mut self, byte: u8) {
         if self.full() {
             return;
         }
-        let result = if self.in_body() {
+        let result = if self.state.in_body() {
             self.body(1).1
         } else {
             self.one(byte)
@@ -1187,7 +1182,7 @@ impl<const CAP: usize> fictionet_codec::parse::Bytewise for Message<CAP> {
         if self.full() {
             return 0;
         }
-        if self.in_body() {
+        if self.state.in_body() {
             let (taken, result) = self.body(bytes.len());
             self.fail(result);
             taken
@@ -1354,32 +1349,23 @@ impl SM<u8> for Target {
     }
 }
 
-impl<'a, const N: usize> SM<(&'a [[u8; N]], u8, bool)> for Matches {
-    fn step<I: Source<(&'a [[u8; N]], u8, bool)>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
-        let mut did = false;
-        while let Some((words, byte, insensitive)) = inputs.next() {
-            for (i, word) in words.iter().enumerate() {
-                let bit = u32::try_from(i).ok().and_then(|i| 1u16.checked_shl(i));
-                if let Some(bit) = bit
-                    && self.bits & bit != 0
-                {
-                    let same = match word.get(self.len).copied() {
-                        Some(0) | None => false,
-                        Some(expected) => same_byte(Some(&expected), Some(&byte), insensitive),
-                    };
-                    if !same {
-                        self.bits &= !bit;
-                    }
+impl Matches {
+    fn byte<const N: usize>(&mut self, words: &[[u8; N]], byte: u8, insensitive: bool) {
+        for (i, word) in words.iter().enumerate() {
+            let bit = u32::try_from(i).ok().and_then(|i| 1u16.checked_shl(i));
+            if let Some(bit) = bit
+                && self.bits & bit != 0
+            {
+                let same = match word.get(self.len).copied() {
+                    Some(0) | None => false,
+                    Some(expected) => same_byte(Some(&expected), Some(&byte), insensitive),
+                };
+                if !same {
+                    self.bits &= !bit;
                 }
             }
-            self.len = self.len.saturating_add(1);
-            did = true;
         }
-        if did { Some(now) } else { None }
+        self.len = self.len.saturating_add(1);
     }
 }
 

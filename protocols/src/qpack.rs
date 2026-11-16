@@ -26,134 +26,135 @@ pub mod error_code {
     pub const DECODER_STREAM_ERROR: u64 = 0x202;
 }
 
-/// The static table (RFC 9204 Appendix A): name and value by index.
-pub const STATIC_TABLE: [(&str, &str); 99] = [
-    (":authority", ""),
-    (":path", "/"),
-    ("age", "0"),
-    ("content-disposition", ""),
-    ("content-length", "0"),
-    ("cookie", ""),
-    ("date", ""),
-    ("etag", ""),
-    ("if-modified-since", ""),
-    ("if-none-match", ""),
-    ("last-modified", ""),
-    ("link", ""),
-    ("location", ""),
-    ("referer", ""),
-    ("set-cookie", ""),
-    (":method", "CONNECT"),
-    (":method", "DELETE"),
-    (":method", "GET"),
-    (":method", "HEAD"),
-    (":method", "OPTIONS"),
-    (":method", "POST"),
-    (":method", "PUT"),
-    (":scheme", "http"),
-    (":scheme", "https"),
-    (":status", "103"),
-    (":status", "200"),
-    (":status", "304"),
-    (":status", "404"),
-    (":status", "503"),
-    ("accept", "*/*"),
-    ("accept", "application/dns-message"),
-    ("accept-encoding", "gzip, deflate, br"),
-    ("accept-ranges", "bytes"),
-    ("access-control-allow-headers", "cache-control"),
-    ("access-control-allow-headers", "content-type"),
-    ("access-control-allow-origin", "*"),
-    ("cache-control", "max-age=0"),
-    ("cache-control", "max-age=2592000"),
-    ("cache-control", "max-age=604800"),
-    ("cache-control", "no-cache"),
-    ("cache-control", "no-store"),
-    ("cache-control", "public, max-age=31536000"),
-    ("content-encoding", "br"),
-    ("content-encoding", "gzip"),
-    ("content-type", "application/dns-message"),
-    ("content-type", "application/javascript"),
-    ("content-type", "application/json"),
-    ("content-type", "application/x-www-form-urlencoded"),
-    ("content-type", "image/gif"),
-    ("content-type", "image/jpeg"),
-    ("content-type", "image/png"),
-    ("content-type", "text/css"),
-    ("content-type", "text/html; charset=utf-8"),
-    ("content-type", "text/plain"),
-    ("content-type", "text/plain;charset=utf-8"),
-    ("range", "bytes=0-"),
-    ("strict-transport-security", "max-age=31536000"),
-    (
-        "strict-transport-security",
-        "max-age=31536000; includesubdomains",
-    ),
-    (
-        "strict-transport-security",
-        "max-age=31536000; includesubdomains; preload",
-    ),
-    ("vary", "accept-encoding"),
-    ("vary", "origin"),
-    ("x-content-type-options", "nosniff"),
-    ("x-xss-protection", "1; mode=block"),
-    (":status", "100"),
-    (":status", "204"),
-    (":status", "206"),
-    (":status", "302"),
-    (":status", "400"),
-    (":status", "403"),
-    (":status", "421"),
-    (":status", "425"),
-    (":status", "500"),
-    ("accept-language", ""),
-    ("access-control-allow-credentials", "FALSE"),
-    ("access-control-allow-credentials", "TRUE"),
-    ("access-control-allow-headers", "*"),
-    ("access-control-allow-methods", "get"),
-    ("access-control-allow-methods", "get, post, options"),
-    ("access-control-allow-methods", "options"),
-    ("access-control-expose-headers", "content-length"),
-    ("access-control-request-headers", "content-type"),
-    ("access-control-request-method", "get"),
-    ("access-control-request-method", "post"),
-    ("alt-svc", "clear"),
-    ("authorization", ""),
-    (
-        "content-security-policy",
-        "script-src 'none'; object-src 'none'; base-uri 'none'",
-    ),
-    ("early-data", "1"),
-    ("expect-ct", ""),
-    ("forwarded", ""),
-    ("if-range", ""),
-    ("origin", ""),
-    ("purpose", "prefetch"),
-    ("server", ""),
-    ("timing-allow-origin", "*"),
-    ("upgrade-insecure-requests", "1"),
-    ("user-agent", ""),
-    ("x-forwarded-for", ""),
-    ("x-frame-options", "deny"),
-    ("x-frame-options", "sameorigin"),
+/// How many entries the static table has.
+const STATIC_ENTRIES: u64 = 99;
+
+const STATIC_BYTES: [u8; 2026] = *b":authority:path/age0content-dispositioncontent-length0cookiedateetagif-modified-sinceif-none-matchlast-modifiedlinklocationrefererset-cookie:methodCONNECT:methodDELETE:methodGET:methodHEAD:methodOPTIONS:methodPOST:methodPUT:schemehttp:schemehttps:status103:status200:status304:status404:status503accept*/*acceptapplication/dns-messageaccept-encodinggzip, deflate, braccept-rangesbytesaccess-control-allow-headerscache-controlaccess-control-allow-headerscontent-typeaccess-control-allow-origin*cache-controlmax-age=0cache-controlmax-age=2592000cache-controlmax-age=604800cache-controlno-cachecache-controlno-storecache-controlpublic, max-age=31536000content-encodingbrcontent-encodinggzipcontent-typeapplication/dns-messagecontent-typeapplication/javascriptcontent-typeapplication/jsoncontent-typeapplication/x-www-form-urlencodedcontent-typeimage/gifcontent-typeimage/jpegcontent-typeimage/pngcontent-typetext/csscontent-typetext/html; charset=utf-8content-typetext/plaincontent-typetext/plain;charset=utf-8rangebytes=0-strict-transport-securitymax-age=31536000strict-transport-securitymax-age=31536000; includesubdomainsstrict-transport-securitymax-age=31536000; includesubdomains; preloadvaryaccept-encodingvaryoriginx-content-type-optionsnosniffx-xss-protection1; mode=block:status100:status204:status206:status302:status400:status403:status421:status425:status500accept-languageaccess-control-allow-credentialsFALSEaccess-control-allow-credentialsTRUEaccess-control-allow-headers*access-control-allow-methodsgetaccess-control-allow-methodsget, post, optionsaccess-control-allow-methodsoptionsaccess-control-expose-headerscontent-lengthaccess-control-request-headerscontent-typeaccess-control-request-methodgetaccess-control-request-methodpostalt-svcclearauthorizationcontent-security-policyscript-src 'none'; object-src 'none'; base-uri 'none'early-data1expect-ctforwardedif-rangeoriginpurposeprefetchservertiming-allow-origin*upgrade-insecure-requests1user-agentx-forwarded-forx-frame-optionsdenyx-frame-optionssameorigin";
+
+const STATIC_ROWS: [(u16, u16, u16, u16); 99] = [
+    (0, 10, 10, 0),
+    (10, 5, 15, 1),
+    (16, 3, 19, 1),
+    (20, 19, 39, 0),
+    (39, 14, 53, 1),
+    (54, 6, 60, 0),
+    (60, 4, 64, 0),
+    (64, 4, 68, 0),
+    (68, 17, 85, 0),
+    (85, 13, 98, 0),
+    (98, 13, 111, 0),
+    (111, 4, 115, 0),
+    (115, 8, 123, 0),
+    (123, 7, 130, 0),
+    (130, 10, 140, 0),
+    (140, 7, 147, 7),
+    (154, 7, 161, 6),
+    (167, 7, 174, 3),
+    (177, 7, 184, 4),
+    (188, 7, 195, 7),
+    (202, 7, 209, 4),
+    (213, 7, 220, 3),
+    (223, 7, 230, 4),
+    (234, 7, 241, 5),
+    (246, 7, 253, 3),
+    (256, 7, 263, 3),
+    (266, 7, 273, 3),
+    (276, 7, 283, 3),
+    (286, 7, 293, 3),
+    (296, 6, 302, 3),
+    (305, 6, 311, 23),
+    (334, 15, 349, 17),
+    (366, 13, 379, 5),
+    (384, 28, 412, 13),
+    (425, 28, 453, 12),
+    (465, 27, 492, 1),
+    (493, 13, 506, 9),
+    (515, 13, 528, 15),
+    (543, 13, 556, 14),
+    (570, 13, 583, 8),
+    (591, 13, 604, 8),
+    (612, 13, 625, 24),
+    (649, 16, 665, 2),
+    (667, 16, 683, 4),
+    (687, 12, 699, 23),
+    (722, 12, 734, 22),
+    (756, 12, 768, 16),
+    (784, 12, 796, 33),
+    (829, 12, 841, 9),
+    (850, 12, 862, 10),
+    (872, 12, 884, 9),
+    (893, 12, 905, 8),
+    (913, 12, 925, 24),
+    (949, 12, 961, 10),
+    (971, 12, 983, 24),
+    (1007, 5, 1012, 8),
+    (1020, 25, 1045, 16),
+    (1061, 25, 1086, 35),
+    (1121, 25, 1146, 44),
+    (1190, 4, 1194, 15),
+    (1209, 4, 1213, 6),
+    (1219, 22, 1241, 7),
+    (1248, 16, 1264, 13),
+    (1277, 7, 1284, 3),
+    (1287, 7, 1294, 3),
+    (1297, 7, 1304, 3),
+    (1307, 7, 1314, 3),
+    (1317, 7, 1324, 3),
+    (1327, 7, 1334, 3),
+    (1337, 7, 1344, 3),
+    (1347, 7, 1354, 3),
+    (1357, 7, 1364, 3),
+    (1367, 15, 1382, 0),
+    (1382, 32, 1414, 5),
+    (1419, 32, 1451, 4),
+    (1455, 28, 1483, 1),
+    (1484, 28, 1512, 3),
+    (1515, 28, 1543, 18),
+    (1561, 28, 1589, 7),
+    (1596, 29, 1625, 14),
+    (1639, 30, 1669, 12),
+    (1681, 29, 1710, 3),
+    (1713, 29, 1742, 4),
+    (1746, 7, 1753, 5),
+    (1758, 13, 1771, 0),
+    (1771, 23, 1794, 53),
+    (1847, 10, 1857, 1),
+    (1858, 9, 1867, 0),
+    (1867, 9, 1876, 0),
+    (1876, 8, 1884, 0),
+    (1884, 6, 1890, 0),
+    (1890, 7, 1897, 8),
+    (1905, 6, 1911, 0),
+    (1911, 19, 1930, 1),
+    (1931, 25, 1956, 1),
+    (1957, 10, 1967, 0),
+    (1967, 15, 1982, 0),
+    (1982, 15, 1997, 4),
+    (2001, 15, 2016, 10),
 ];
 
-const STATIC_ENTRIES: usize = STATIC_TABLE.len();
-
-/// The static entry at `index`, if there is one.
-pub fn static_entry(index: u64) -> Option<(&'static str, &'static str)> {
+/// The static table (RFC 9204 Appendix A): the name and value at `index`,
+/// if there is one.
+pub fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
     let index = usize::try_from(index).ok()?;
-    STATIC_TABLE.get(index).copied()
+    let &(name_start, name_len, value_start, value_len) = STATIC_ROWS.get(index)?;
+    let name_start = usize::from(name_start);
+    let name_end = name_start.checked_add(usize::from(name_len))?;
+    let value_start = usize::from(value_start);
+    let value_end = value_start.checked_add(usize::from(value_len))?;
+    let name = STATIC_BYTES.get(name_start..name_end)?;
+    let value = STATIC_BYTES.get(value_start..value_end)?;
+    Some((name, value))
 }
 
 /// The index of the static entry with this name and value.
 pub fn static_find(name: &[u8], value: &[u8]) -> Option<u64> {
-    let mut index = 0usize;
+    let mut index = 0u64;
     while index < STATIC_ENTRIES && !static_matches(index, name, value) {
         index = index.saturating_add(1);
     }
     if index < STATIC_ENTRIES {
-        Some(index as u64)
+        Some(index)
     } else {
         None
     }
@@ -161,41 +162,37 @@ pub fn static_find(name: &[u8], value: &[u8]) -> Option<u64> {
 
 /// The index of the first static entry with this name.
 pub fn static_find_name(name: &[u8]) -> Option<u64> {
-    let mut index = 0usize;
+    let mut index = 0u64;
     while index < STATIC_ENTRIES && !static_name_matches(index, name) {
         index = index.saturating_add(1);
     }
     if index < STATIC_ENTRIES {
-        Some(index as u64)
+        Some(index)
     } else {
         None
     }
 }
 
 fn fixed(index: u64) -> Result<(&'static [u8], &'static [u8]), Error> {
-    let (name, value) = static_entry(index).ok_or(Error::StaticIndex(index))?;
-    Ok((name.as_bytes(), value.as_bytes()))
+    static_entry(index).ok_or(Error::StaticIndex(index))
 }
 
 fn below(base: u64, index: u64) -> Option<u64> {
     base.checked_sub(1)?.checked_sub(index)
 }
 
-fn static_matches(index: usize, name: &[u8], value: &[u8]) -> bool {
-    let Some(&(entry_name, entry_value)) = STATIC_TABLE.get(index) else {
-        return false;
-    };
-    if !(entry_name.as_bytes() == name) {
-        return false;
+fn static_matches(index: u64, name: &[u8], value: &[u8]) -> bool {
+    match static_entry(index) {
+        Some((entry_name, entry_value)) => entry_name == name && entry_value == value,
+        None => false,
     }
-    entry_value.as_bytes() == value
 }
 
-fn static_name_matches(index: usize, name: &[u8]) -> bool {
-    let Some(&(entry_name, _)) = STATIC_TABLE.get(index) else {
-        return false;
-    };
-    entry_name.as_bytes() == name
+fn static_name_matches(index: u64, name: &[u8]) -> bool {
+    match static_entry(index) {
+        Some((entry_name, _)) => entry_name == name,
+        None => false,
+    }
 }
 
 /// Why bytes are not what a QPACK reader reads, why an instruction cannot
@@ -243,12 +240,6 @@ impl From<prefix_int::Error> for Error {
             prefix_int::Error::Cut => Error::Cut,
             prefix_int::Error::Overflow | prefix_int::Error::Flags => Error::Integer,
         }
-    }
-}
-
-impl From<huffman::Error> for Error {
-    fn from(_: huffman::Error) -> Error {
-        Error::Huffman
     }
 }
 
@@ -333,13 +324,13 @@ impl Words {
                         None => reading = false,
                     }
                 }
-                valid?;
+                valid.or(Err(Error::Huffman))?;
             }
             self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
         }
         if self.body && self.left == 0 {
             if self.coded {
-                self.decode.end()?;
+                self.decode.end().or(Err(Error::Huffman))?;
             }
             return Ok(Some(Literal {
                 value: Span {
@@ -387,7 +378,10 @@ impl Bytewise for Words {
             .len()
             .min(left)
             .min(usize::MAX.saturating_sub(self.used));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -1614,10 +1608,7 @@ impl Table {
                 value,
             } => {
                 let source = if is_static {
-                    static_entry(index)
-                        .ok_or(Error::StaticIndex(index))?
-                        .0
-                        .as_bytes()
+                    static_entry(index).ok_or(Error::StaticIndex(index))?.0
                 } else {
                     let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
                     self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
@@ -1828,9 +1819,9 @@ fn show_index<V: View>(
     view.field(Name::Is("static"), span, Value::Flag(is_static));
     view.field(Name::Is("index"), span, Value::Number(index.into()));
     if is_static && let Some((name, value)) = static_entry(index) {
-        view.field(Name::Is("name"), span, Value::Text(name.as_bytes()));
+        view.field(Name::Is("name"), span, Value::Text(name));
         if both {
-            view.field(Name::Is("value"), span, Value::Text(value.as_bytes()));
+            view.field(Name::Is("value"), span, Value::Text(value));
         }
     }
 }
@@ -1854,8 +1845,8 @@ fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, vi
         None => place.at,
     };
     if literal.huffman {
-        match decoded.as_deref() {
-            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes)),
+        match decoded.as_ref() {
+            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes.as_slice())),
             None => view.field(Name::Is(name), displayed, Value::Missing),
         }
     } else {
@@ -1906,14 +1897,14 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
                     _ => failure = Some(Error::EntryTooLarge),
                 }
             }
-            Some(Err(error)) => failure = Some(error.into()),
+            Some(Err(_)) => failure = Some(Error::Huffman),
             None => running = progress,
         }
     }
     if let Some(error) = failure {
         return Err(error);
     }
-    decoder.end()?;
+    decoder.end().or(Err(Error::Huffman))?;
     Ok(out)
 }
 
@@ -2529,7 +2520,7 @@ mod tests {
                         &[]
                     )
                     .is_ok()
-                    == (index < STATIC_TABLE.len() as u64)
+                    == (index < STATIC_ENTRIES)
             );
         }
         {
@@ -2718,10 +2709,8 @@ mod tests {
                     index,
                     ..
                 } => {
-                    let (name, _) = STATIC_TABLE
-                        .get(index as usize)
-                        .ok_or(Error::StaticIndex(index))?;
-                    Some((name.as_bytes().to_vec(), source.clone()))
+                    let (name, _) = static_entry(index).ok_or(Error::StaticIndex(index))?;
+                    Some((name.to_vec(), source.clone()))
                 }
                 EncoderInstruction::InsertWithNameRef { index, .. } => {
                     relative(index).map(|(name, _)| (name, source.clone()))

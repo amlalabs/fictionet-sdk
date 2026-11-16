@@ -132,10 +132,7 @@ pub(super) fn decode_field(
         } => {
             let (name, value) =
                 qpack::static_entry(index).ok_or(code::QPACK_DECOMPRESSION_FAILED)?;
-            (
-                Vec::<u8>::copy(name.as_bytes())?,
-                Vec::<u8>::copy(value.as_bytes())?,
-            )
+            (Vec::<u8>::copy(name)?, Vec::<u8>::copy(value)?)
         }
         qpack::Section::LiteralWithNameRef {
             is_static: true,
@@ -144,10 +141,7 @@ pub(super) fn decode_field(
             ..
         } => {
             let (name, _) = qpack::static_entry(index).ok_or(code::QPACK_DECOMPRESSION_FAILED)?;
-            (
-                Vec::<u8>::copy(name.as_bytes())?,
-                text(value, wire, capacity)?,
-            )
+            (Vec::<u8>::copy(name)?, text(value, wire, capacity)?)
         }
         qpack::Section::LiteralWithLiteralName { name, value, .. } => {
             (text(name, wire, capacity)?, text(value, wire, capacity)?)

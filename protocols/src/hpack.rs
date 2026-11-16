@@ -12,69 +12,87 @@ use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{SM, Source, Time};
 
 pub const ENTRY_OVERHEAD: usize = 32;
-pub const STATIC_TABLE: [(&str, &str); 61] = [
-    (":authority", ""),
-    (":method", "GET"),
-    (":method", "POST"),
-    (":path", "/"),
-    (":path", "/index.html"),
-    (":scheme", "http"),
-    (":scheme", "https"),
-    (":status", "200"),
-    (":status", "204"),
-    (":status", "206"),
-    (":status", "304"),
-    (":status", "400"),
-    (":status", "404"),
-    (":status", "500"),
-    ("accept-charset", ""),
-    ("accept-encoding", "gzip, deflate"),
-    ("accept-language", ""),
-    ("accept-ranges", ""),
-    ("accept", ""),
-    ("access-control-allow-origin", ""),
-    ("age", ""),
-    ("allow", ""),
-    ("authorization", ""),
-    ("cache-control", ""),
-    ("content-disposition", ""),
-    ("content-encoding", ""),
-    ("content-language", ""),
-    ("content-length", ""),
-    ("content-location", ""),
-    ("content-range", ""),
-    ("content-type", ""),
-    ("cookie", ""),
-    ("date", ""),
-    ("etag", ""),
-    ("expect", ""),
-    ("expires", ""),
-    ("from", ""),
-    ("host", ""),
-    ("if-match", ""),
-    ("if-modified-since", ""),
-    ("if-none-match", ""),
-    ("if-range", ""),
-    ("if-unmodified-since", ""),
-    ("last-modified", ""),
-    ("link", ""),
-    ("location", ""),
-    ("max-forwards", ""),
-    ("proxy-authenticate", ""),
-    ("proxy-authorization", ""),
-    ("range", ""),
-    ("referer", ""),
-    ("refresh", ""),
-    ("retry-after", ""),
-    ("server", ""),
-    ("set-cookie", ""),
-    ("strict-transport-security", ""),
-    ("transfer-encoding", ""),
-    ("user-agent", ""),
-    ("vary", ""),
-    ("via", ""),
-    ("www-authenticate", ""),
+
+const STATIC_BYTES: [u8; 684] = *b":authority:methodGET:methodPOST:path/:path/index.html:schemehttp:schemehttps:status200:status204:status206:status304:status400:status404:status500accept-charsetaccept-encodinggzip, deflateaccept-languageaccept-rangesacceptaccess-control-allow-originageallowauthorizationcache-controlcontent-dispositioncontent-encodingcontent-languagecontent-lengthcontent-locationcontent-rangecontent-typecookiedateetagexpectexpiresfromhostif-matchif-modified-sinceif-none-matchif-rangeif-unmodified-sincelast-modifiedlinklocationmax-forwardsproxy-authenticateproxy-authorizationrangerefererrefreshretry-afterserverset-cookiestrict-transport-securitytransfer-encodinguser-agentvaryviawww-authenticate";
+
+const STATIC_ROWS: [(u16, u16, u16, u16); 61] = [
+    (0, 10, 10, 0),
+    (10, 7, 17, 3),
+    (20, 7, 27, 4),
+    (31, 5, 36, 1),
+    (37, 5, 42, 11),
+    (53, 7, 60, 4),
+    (64, 7, 71, 5),
+    (76, 7, 83, 3),
+    (86, 7, 93, 3),
+    (96, 7, 103, 3),
+    (106, 7, 113, 3),
+    (116, 7, 123, 3),
+    (126, 7, 133, 3),
+    (136, 7, 143, 3),
+    (146, 14, 160, 0),
+    (160, 15, 175, 13),
+    (188, 15, 203, 0),
+    (203, 13, 216, 0),
+    (216, 6, 222, 0),
+    (222, 27, 249, 0),
+    (249, 3, 252, 0),
+    (252, 5, 257, 0),
+    (257, 13, 270, 0),
+    (270, 13, 283, 0),
+    (283, 19, 302, 0),
+    (302, 16, 318, 0),
+    (318, 16, 334, 0),
+    (334, 14, 348, 0),
+    (348, 16, 364, 0),
+    (364, 13, 377, 0),
+    (377, 12, 389, 0),
+    (389, 6, 395, 0),
+    (395, 4, 399, 0),
+    (399, 4, 403, 0),
+    (403, 6, 409, 0),
+    (409, 7, 416, 0),
+    (416, 4, 420, 0),
+    (420, 4, 424, 0),
+    (424, 8, 432, 0),
+    (432, 17, 449, 0),
+    (449, 13, 462, 0),
+    (462, 8, 470, 0),
+    (470, 19, 489, 0),
+    (489, 13, 502, 0),
+    (502, 4, 506, 0),
+    (506, 8, 514, 0),
+    (514, 12, 526, 0),
+    (526, 18, 544, 0),
+    (544, 19, 563, 0),
+    (563, 5, 568, 0),
+    (568, 7, 575, 0),
+    (575, 7, 582, 0),
+    (582, 11, 593, 0),
+    (593, 6, 599, 0),
+    (599, 10, 609, 0),
+    (609, 25, 634, 0),
+    (634, 17, 651, 0),
+    (651, 10, 661, 0),
+    (661, 4, 665, 0),
+    (665, 3, 668, 0),
+    (668, 16, 684, 0),
 ];
+
+/// The static table (RFC 7541 Appendix A): the name and value at `index`,
+/// which counts from 1, if there is one.
+fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
+    let index = index.checked_sub(1)?;
+    let index = usize::try_from(index).ok()?;
+    let &(name_start, name_len, value_start, value_len) = STATIC_ROWS.get(index)?;
+    let name_start = usize::from(name_start);
+    let name_end = name_start.checked_add(usize::from(name_len))?;
+    let value_start = usize::from(value_start);
+    let value_end = value_start.checked_add(usize::from(value_len))?;
+    let name = STATIC_BYTES.get(name_start..name_end)?;
+    let value = STATIC_BYTES.get(value_start..value_end)?;
+    Some((name, value))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -92,11 +110,6 @@ impl From<prefix_int::Error> for Error {
             prefix_int::Error::Cut => Self::Cut,
             _ => Self::Integer,
         }
-    }
-}
-impl From<huffman::Error> for Error {
-    fn from(_: huffman::Error) -> Self {
-        Self::Huffman
     }
 }
 impl core::fmt::Display for Error {
@@ -257,7 +270,10 @@ impl Bytewise for LiteralParser {
             .len()
             .min(left)
             .min(usize::MAX.saturating_sub(self.position));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -642,22 +658,10 @@ fn show_index<V: View>(index: u64, both: bool, place: Place<'_>, view: &mut V) {
         place.at,
         Value::Number(index.into()),
     );
-    if let Some((name, value)) = index
-        .checked_sub(1)
-        .and_then(|i| usize::try_from(i).ok())
-        .and_then(|i| STATIC_TABLE.get(i))
-    {
-        view.field(
-            FieldName::Is("name"),
-            place.at,
-            Value::Text(name.as_bytes()),
-        );
+    if let Some((name, value)) = static_entry(index) {
+        view.field(FieldName::Is("name"), place.at, Value::Text(name));
         if both {
-            view.field(
-                FieldName::Is("value"),
-                place.at,
-                Value::Text(value.as_bytes()),
-            );
+            view.field(FieldName::Is("value"), place.at, Value::Text(value));
         }
     }
 }
