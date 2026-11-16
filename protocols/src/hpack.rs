@@ -189,9 +189,15 @@ impl LiteralParser {
             TextState::Body => {
                 if self.coded {
                     self.decode.byte(byte);
-                    while let Some(found) = self.decode.next() {
-                        found.map_err(|_| Error::Huffman)?;
+                    let mut valid = Ok(());
+                    let mut reading = true;
+                    while reading && valid.is_ok() {
+                        match self.decode.next() {
+                            Some(found) => valid = found.map(|_| ()).map_err(|_| Error::Huffman),
+                            None => reading = false,
+                        }
                     }
+                    valid?;
                 }
                 self.left = match self.left.checked_sub(1) {
                     Some(left) => left,
