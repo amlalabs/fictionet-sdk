@@ -8,9 +8,9 @@ mod state;
 use fictionet_codec::Parse;
 #[cfg(test)]
 use fictionet_codec::layout::Layout;
+use front::{contains_algorithm, first_algorithm, put, string};
 #[cfg(test)]
 use front::{emit, read};
-use front::{put, string};
 pub use state::State;
 
 use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, offer, sweep};
@@ -578,18 +578,6 @@ fn next_iv(iv: &mut [u8; 12]) -> Result<(), Error> {
     Ok(())
 }
 
-fn contains_algorithm(list: &[u8], name: &[u8]) -> bool {
-    let mut found = false;
-    for item in list.split(comma) {
-        found |= item == name;
-    }
-    found
-}
-
-fn comma(byte: &u8) -> bool {
-    *byte == b','
-}
-
 impl<K, S, H, A, R, const N: usize> Server<K, S, H, A, R, N>
 where
     K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
@@ -738,20 +726,14 @@ where
         if !agreed? {
             return Err(Error::Algorithm);
         }
-        let guessed = value
-            .kex_algorithms
-            .of(payload)
-            .ok_or(Error::Limit)?
-            .split(comma)
-            .next()
-            == Some(KEX)
-            && value
-                .server_host_key_algorithms
-                .of(payload)
-                .ok_or(Error::Limit)?
-                .split(comma)
-                .next()
-                == Some(HOST);
+        let guessed = first_algorithm(value.kex_algorithms.of(payload).ok_or(Error::Limit)?, KEX)
+            && first_algorithm(
+                value
+                    .server_host_key_algorithms
+                    .of(payload)
+                    .ok_or(Error::Limit)?,
+                HOST,
+            );
         self.discard_guess = value.first_kex_packet_follows.value != 0 && !guessed;
         self.transcript = H::new();
         hash_string(
