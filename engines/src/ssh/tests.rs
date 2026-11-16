@@ -611,7 +611,9 @@ fn connection_messages_are_unavailable_before_authentication() {
         State::Authentication,
         State::Closed,
     ] {
-        assert!(transition(state, Message::Connection).is_none());
+        for resume in [State::Service, State::Authentication, State::Connection] {
+            assert!(transition(state, Message::Connection, resume).is_none());
+        }
     }
 }
 
