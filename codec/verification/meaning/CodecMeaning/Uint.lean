@@ -108,7 +108,7 @@ theorem uint_narrow (hn : NumberReads number max ofNat) (v : U64) :
 
 /-- A `Uint` that has taken the bytes `pre` and is still filling: its
 number so far is the number of `pre`. -/
-structure Filling (wire : Bytes → Nat) (s : parse.Uint E T N) (pre : Bytes) : Prop where
+structure UintFilling (wire : Bytes → Nat) (s : parse.Uint E T N) (pre : Bytes) : Prop where
   given : s.given = false
   out : s.out = none
   have_eq : s.have.val = pre.length
@@ -119,7 +119,7 @@ structure Filling (wire : Bytes → Nat) (s : parse.Uint E T N) (pre : Bytes) : 
 the number of the bytes so far, and when the `N`th byte comes the value is
 given. -/
 theorem uint_step (he : PushReads endian wire) (hn : NumberReads number max ofNat)
-    (hN : N.val ≤ 8) (s : parse.Uint E T N) (pre : Bytes) (hs : Filling N wire s pre)
+    (hN : N.val ≤ 8) (s : parse.Uint E T N) (pre : Bytes) (hs : UintFilling N wire s pre)
     (b : U8) :
     ∃ t, parse.Uint.Insts.Fictionet_codecParseBytewise.byte endian number s b = ok t ∧
       t.so_far.val = wire (pre ++ [b]) ∧ t.have.val = pre.length + 1 ∧
@@ -160,9 +160,9 @@ theorem uint_step (he : PushReads endian wire) (hn : NumberReads number max ofNa
 
 theorem uint_feed (he : PushReads endian wire) (hn : NumberReads number max ofNat)
     (hN : N.val ≤ 8) (l : Bytes) : ∀ (s : parse.Uint E T N) (pre : Bytes),
-    Filling N wire s pre →
+    UintFilling N wire s pre →
     if pre.length + l.length < N.val then
-      ∃ t, (uintParser N endian number).feed s l = (t, []) ∧ Filling N wire t (pre ++ l)
+      ∃ t, (uintParser N endian number).feed s l = (t, []) ∧ UintFilling N wire t (pre ++ l)
     else
       ∃ t, (uintParser N endian number).feed s l = (t, l.drop (N.val - pre.length)) ∧
         t.given = true ∧
@@ -189,7 +189,7 @@ theorem uint_feed (he : PushReads endian wire) (hn : NumberReads number max ofNa
       have := hs.short; omega
     by_cases hlast : pre.length + 1 < N.val
     · obtain ⟨hg, ho⟩ := hopen (by rw [hta]; exact hlast)
-      have ht : Filling N wire t (pre ++ [b]) :=
+      have ht : UintFilling N wire t (pre ++ [b]) :=
         ⟨hg, ho, by rw [hta]; simp, by simpa using hlast, hts⟩
       have hi := ih t (pre ++ [b]) ht
       rw [show (pre ++ [b]).length = pre.length + 1 by simp] at hi
@@ -250,7 +250,7 @@ theorem uint_reads (he : PushReads endian wire) (hn : NumberReads number max ofN
       simp [h0, h8]
   · have hN : N.val ≤ 8 := by omega
     have hN0 : N.val ≠ 0 := by omega
-    have hstart : Filling N wire
+    have hstart : UintFilling N wire
         ({ so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () } :
           parse.Uint E T N) [] :=
       ⟨rfl, rfl, by simp, by simp; omega, by rw [he.nil]; rfl⟩
