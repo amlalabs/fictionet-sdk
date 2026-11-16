@@ -354,6 +354,53 @@ axiom core.slice.Slice.split_at_checked
   {T : Type _} :
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
+/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
+@[rust_fun
+  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
+  :
+  Result (fictionet_codec.parse.Fed T)
+  := do
+  fictionet_codec.parse.Fed.Last.constructor args
+
+/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
+  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
+  (fictionet_codec.parse.Fed T) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+}
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
+  {T : Type _} (state : fictionet_codec.parse.Fed T → Result T)
+  (args : fictionet_codec.parse.Fed T) :
+  Result T
+  := do
+  fictionet_codec.parse.Fed.found args
+
+/-- Trait implementation: [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}]
+    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Name pattern: [core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleFedT (T : Type _) :
+  core.ops.function.FnOnce (fictionet_codec.parse.Fed T → Result T)
+  (fictionet_codec.parse.Fed T) T := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
+}
+
 /-- [fictionet_proto_quic::quic::route::Route]
     Source: 'protocols/quic/src/quic/route.rs', lines 12:0-19:1
     Visibility: public -/
@@ -556,16 +603,15 @@ def quic.route.ReadRoute.new
   if short_length > 20#u8
   then ok (core.result.Result.Err quic.Error.ConnectionId)
   else
-    let s ← fictionet_codec.parse.Span.EMPTY
     ok (core.result.Result.Ok
       {
         route :=
           {
             first := 0#u8,
             version := 0#u32,
-            destination := s,
-            source := s,
-            token := s,
+            destination := fictionet_codec.parse.Span.EMPTY,
+            source := fictionet_codec.parse.Span.EMPTY,
+            token := fictionet_codec.parse.Span.EMPTY,
             «end» := 0#usize
           },
         «at» := quic.route.At.First,
@@ -3144,9 +3190,8 @@ def
 @[global_simps, irreducible]
 def
   quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  : Result quic.Octets := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  ok { data := s, width := 1#u8 }
+  : quic.Octets :=
+  { data := fictionet_codec.parse.Span.EMPTY, width := 1#u8 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Octets, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::ReadOctets, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Octets}]
     Source: 'protocols/quic/src/quic.rs', lines 480:0-515:1 -/
@@ -3157,7 +3202,7 @@ def
   fictionet_codec.error.Flaw quic.ReadOctets (fictionet_codec.parse.Seq
   quic.varint.PutInteger fictionet_codec.emit.PutBytes)
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
   coremarkerCopyInst := quic.Octets.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -10867,22 +10912,19 @@ def quic.Crypto.CODEC.Parser.Insts.Fictionet_codecParseParseCryptoError.show
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Crypto}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 783:0-788:1 -/
 @[global_simps, irreducible]
-def quic.Crypto.CODEC.NOTHING : Result quic.Crypto.CODEC.Seen := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      offset :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := o
-    }
+def quic.Crypto.CODEC.NOTHING : quic.Crypto.CODEC.Seen :=
+  {
+    offset :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Crypto}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::Crypto, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Crypto}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 783:0-788:1
     Visibility: public -/
 def quic.Crypto.CODEC.Parser.Insts.Fictionet_codecParseParseCryptoError.reset
   (self : quic.Crypto.CODEC.Parser) : Result quic.Crypto.CODEC.Parser := do
-  let s ← quic.Crypto.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.offset
@@ -10895,7 +10937,7 @@ def quic.Crypto.CODEC.Parser.Insts.Fictionet_codecParseParseCryptoError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.Crypto.CODEC.NOTHING,
       parts := { offset := i, data := ro },
       out := none
     }
@@ -10935,15 +10977,13 @@ def quic.Crypto.CODEC.Parser.Insts.Fictionet_codecParseParseCryptoError :
 @[global_simps, irreducible]
 def
   quic.Crypto.Insts.Fictionet_codecLayoutLayoutACryptoErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
-  : Result quic.Crypto := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      offset :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := o
-    }
+  : quic.Crypto :=
+  {
+    offset :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Crypto}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Crypto, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Crypto}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Crypto}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 783:0-788:1
@@ -11004,7 +11044,6 @@ def
     (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes)) quic.Error)
   := do
-  let _ ← quic.Crypto.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data.data
   let b ← quic.end_fits value.offset.value i
   if b
@@ -11039,14 +11078,13 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let ro ←
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.parser
-  let s ← quic.Crypto.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.Crypto.CODEC.NOTHING,
       parts := { offset := i, data := ro },
       out := none
     }
@@ -11060,7 +11098,7 @@ def
   quic.Crypto.CODEC.Parser (fictionet_codec.parse.Seq quic.varint.PutInteger
   (fictionet_codec.parse.Seq quic.varint.PutInteger
   fictionet_codec.emit.PutBytes)) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.Crypto.Insts.Fictionet_codecLayoutLayoutACryptoErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
   coremarkerCopyInst := quic.Crypto.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -11652,10 +11690,11 @@ def
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewToken}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 789:0-789:118 -/
 @[global_simps, irreducible]
-def quic.NewToken.CODEC.NOTHING : Result quic.NewToken.CODEC.Seen := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok { token := o }
+def quic.NewToken.CODEC.NOTHING : quic.NewToken.CODEC.Seen :=
+  {
+    token :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewToken}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::NewToken, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewToken}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 789:0-789:118
@@ -11663,7 +11702,6 @@ def quic.NewToken.CODEC.NOTHING : Result quic.NewToken.CODEC.Seen := do
 def
   quic.NewToken.CODEC.Parser.Insts.Fictionet_codecParseParseNewTokenError.reset
   (self : quic.NewToken.CODEC.Parser) : Result quic.NewToken.CODEC.Parser := do
-  let s ← quic.NewToken.CODEC.NOTHING
   let ro ←
     quic.ReadOctets.Insts.Fictionet_codecParseParseOctetsFlaw.reset
       self.parts.token
@@ -11673,7 +11711,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.NewToken.CODEC.NOTHING,
       parts := { token := ro },
       out := none
     }
@@ -11713,10 +11751,11 @@ def quic.NewToken.CODEC.Parser.Insts.Fictionet_codecParseParseNewTokenError :
 @[global_simps, irreducible]
 def
   quic.NewToken.Insts.Fictionet_codecLayoutLayoutANewTokenErrorParserSeqPutIntegerPutBytesError.EMPTY
-  : Result quic.NewToken := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok { token := o }
+  : quic.NewToken :=
+  {
+    token :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewToken}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::NewToken, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewToken}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::NewToken}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 789:0-789:118
@@ -11767,7 +11806,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes) quic.Error)
   := do
-  let _ ← quic.NewToken.CODEC.NOTHING
   let b ← fictionet_codec.parse.Span.is_empty value.token.data
   if b
   then ok (core.result.Result.Err quic.Error.EmptyToken)
@@ -11789,14 +11827,13 @@ def
   : Result quic.NewToken.CODEC.Parser := do
   let ro ←
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.parser
-  let s ← quic.NewToken.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.NewToken.CODEC.NOTHING,
       parts := { token := ro },
       out := none
     }
@@ -11809,7 +11846,7 @@ def
   : fictionet_codec.layout.Layout quic.NewToken quic.NewToken quic.Error
   quic.NewToken.CODEC.Parser (fictionet_codec.parse.Seq quic.varint.PutInteger
   fictionet_codec.emit.PutBytes) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.NewToken.Insts.Fictionet_codecLayoutLayoutANewTokenErrorParserSeqPutIntegerPutBytesError.EMPTY
   coremarkerCopyInst := quic.NewToken.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -12514,22 +12551,19 @@ def quic.Stream.CODEC.Parser.Insts.Fictionet_codecParseParseStreamError.show
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 790:0-790:122 -/
 @[global_simps, irreducible]
-def quic.Stream.CODEC.NOTHING : Result quic.Stream.CODEC.Seen := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := s
-    }
+def quic.Stream.CODEC.NOTHING : quic.Stream.CODEC.Seen :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 790:0-790:122
     Visibility: public -/
 def quic.Stream.CODEC.Parser.Insts.Fictionet_codecParseParseStreamError.reset
   (self : quic.Stream.CODEC.Parser) : Result quic.Stream.CODEC.Parser := do
-  let s ← quic.Stream.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.id
@@ -12542,7 +12576,7 @@ def quic.Stream.CODEC.Parser.Insts.Fictionet_codecParseParseStreamError.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.Stream.CODEC.NOTHING,
       parts := { id := i, data := t },
       out := none
     }
@@ -12582,15 +12616,13 @@ def quic.Stream.CODEC.Parser.Insts.Fictionet_codecParseParseStreamError :
 @[global_simps, irreducible]
 def
   quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorParserSeqPutIntegerPutBytesError.EMPTY
-  : Result quic.Stream := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := s
-    }
+  : quic.Stream :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Stream}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 790:0-790:122
@@ -12650,7 +12682,6 @@ def
   Result (core.result.Result (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes) quic.Error)
   := do
-  let _ ← quic.Stream.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   let b ← quic.end_fits 0#u64 i
   if b
@@ -12685,14 +12716,13 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← quic.Stream.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.Stream.CODEC.NOTHING,
       parts := { id := i, data := t },
       out := none
     }
@@ -12705,7 +12735,7 @@ def
   : fictionet_codec.layout.Layout quic.Stream quic.Stream quic.Error
   quic.Stream.CODEC.Parser (fictionet_codec.parse.Seq quic.varint.PutInteger
   fictionet_codec.emit.PutBytes) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorParserSeqPutIntegerPutBytesError.EMPTY
   coremarkerCopyInst := quic.Stream.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -13544,17 +13574,15 @@ def
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffset}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 791:0-797:1 -/
 @[global_simps, irreducible]
-def quic.StreamOffset.CODEC.NOTHING : Result quic.StreamOffset.CODEC.Seen := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      offset :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := s
-    }
+def quic.StreamOffset.CODEC.NOTHING : quic.StreamOffset.CODEC.Seen :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    offset :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffset}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::StreamOffset, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffset}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 791:0-797:1
@@ -13564,7 +13592,6 @@ def
   (self : quic.StreamOffset.CODEC.Parser) :
   Result quic.StreamOffset.CODEC.Parser
   := do
-  let s ← quic.StreamOffset.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.id
@@ -13580,7 +13607,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.StreamOffset.CODEC.NOTHING,
       parts := { id := i, offset := i1, data := t },
       out := none
     }
@@ -13623,17 +13650,15 @@ def
 @[global_simps, irreducible]
 def
   quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
-  : Result quic.StreamOffset := do
-  let s ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      offset :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := s
-    }
+  : quic.StreamOffset :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    offset :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffset}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamOffset, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffset}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamOffset}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 791:0-797:1
@@ -13706,7 +13731,6 @@ def
     (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes)) quic.Error)
   := do
-  let _ ← quic.StreamOffset.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data
   let b ← quic.end_fits value.offset.value i
   if b
@@ -13750,14 +13774,13 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let t ←
     fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  let s ← quic.StreamOffset.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.StreamOffset.CODEC.NOTHING,
       parts := { id := i, offset := i, data := t },
       out := none
     }
@@ -13771,7 +13794,7 @@ def
   quic.Error quic.StreamOffset.CODEC.Parser (fictionet_codec.parse.Seq
   quic.varint.PutInteger (fictionet_codec.parse.Seq quic.varint.PutInteger
   fictionet_codec.emit.PutBytes)) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
   coremarkerCopyInst := quic.StreamOffset.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -14495,15 +14518,13 @@ def
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamLength}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 798:0-798:134 -/
 @[global_simps, irreducible]
-def quic.StreamLength.CODEC.NOTHING : Result quic.StreamLength.CODEC.Seen := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := o
-    }
+def quic.StreamLength.CODEC.NOTHING : quic.StreamLength.CODEC.Seen :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamLength}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::StreamLength, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamLength}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 798:0-798:134
@@ -14513,7 +14534,6 @@ def
   (self : quic.StreamLength.CODEC.Parser) :
   Result quic.StreamLength.CODEC.Parser
   := do
-  let s ← quic.StreamLength.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.id
@@ -14526,7 +14546,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.StreamLength.CODEC.NOTHING,
       parts := { id := i, data := ro },
       out := none
     }
@@ -14569,15 +14589,13 @@ def
 @[global_simps, irreducible]
 def
   quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
-  : Result quic.StreamLength := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := o
-    }
+  : quic.StreamLength :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamLength}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamLength, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamLength}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamLength}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 798:0-798:134
@@ -14640,7 +14658,6 @@ def
     (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes)) quic.Error)
   := do
-  let _ ← quic.StreamLength.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data.data
   let b ← quic.end_fits 0#u64 i
   if b
@@ -14675,14 +14692,13 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let ro ←
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.parser
-  let s ← quic.StreamLength.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.StreamLength.CODEC.NOTHING,
       parts := { id := i, data := ro },
       out := none
     }
@@ -14696,7 +14712,7 @@ def
   quic.Error quic.StreamLength.CODEC.Parser (fictionet_codec.parse.Seq
   quic.varint.PutInteger (fictionet_codec.parse.Seq quic.varint.PutInteger
   fictionet_codec.emit.PutBytes)) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
   coremarkerCopyInst := quic.StreamLength.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -15553,17 +15569,15 @@ def
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 799:0-805:1 -/
 @[global_simps, irreducible]
 def quic.StreamOffsetLength.CODEC.NOTHING
-  : Result quic.StreamOffsetLength.CODEC.Seen := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      offset :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := o
-    }
+  : quic.StreamOffsetLength.CODEC.Seen :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    offset :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffsetLength}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::StreamOffsetLength, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffsetLength}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 799:0-805:1
@@ -15573,7 +15587,6 @@ def
   (self : quic.StreamOffsetLength.CODEC.Parser) :
   Result quic.StreamOffsetLength.CODEC.Parser
   := do
-  let s ← quic.StreamOffsetLength.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.id
@@ -15589,7 +15602,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.StreamOffsetLength.CODEC.NOTHING,
       parts := { id := i, offset := i1, data := ro },
       out := none
     }
@@ -15632,17 +15645,15 @@ def
 @[global_simps, irreducible]
 def
   quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
-  : Result quic.StreamOffsetLength := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      offset :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      data := o
-    }
+  : quic.StreamOffsetLength :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    offset :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    data :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffsetLength}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamOffsetLength, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamOffsetLength}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamOffsetLength}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 799:0-805:1
@@ -15717,7 +15728,6 @@ def
     (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes))) quic.Error)
   := do
-  let _ ← quic.StreamOffsetLength.CODEC.NOTHING
   let i ← fictionet_codec.parse.Span.len value.data.data
   let b ← quic.end_fits value.offset.value i
   if b
@@ -15761,14 +15771,13 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let ro ←
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.parser
-  let s ← quic.StreamOffsetLength.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.StreamOffsetLength.CODEC.NOTHING,
       parts := { id := i, offset := i, data := ro },
       out := none
     }
@@ -15783,7 +15792,7 @@ def
   (fictionet_codec.parse.Seq quic.varint.PutInteger (fictionet_codec.parse.Seq
   quic.varint.PutInteger (fictionet_codec.parse.Seq quic.varint.PutInteger
   fictionet_codec.emit.PutBytes))) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.EMPTY
   coremarkerCopyInst := quic.StreamOffsetLength.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -18578,7 +18587,7 @@ def quic.NewConnectionId.CODEC.Parser.settle_field
         let (r, c) ←
           fictionet_codec.layout.take
             (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
             (core.convert.IntoFrom core.convert.FromU64U8)
             U8.Insts.CoreConvertTryFromU64TryFromIntError) self.parts.id ending
             false ((self.used = 0#usize) && (self.at = 0#usize))
@@ -18591,7 +18600,7 @@ def quic.NewConnectionId.CODEC.Parser.settle_field
           | some found =>
             let r1 ←
               fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                 (core.convert.IntoFrom core.convert.FromU64U8)
                 U8.Insts.CoreConvertTryFromU64TryFromIntError found self.base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -18651,7 +18660,7 @@ def quic.NewConnectionId.CODEC.Parser.settle_field
         then
           let (r, ra) ←
             fictionet_codec.layout.take
-              (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+              (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
               16#usize) self.parts.reset_token ending false ((self.used =
               0#usize) && (self.at = 0#usize))
           match r with
@@ -18662,7 +18671,7 @@ def quic.NewConnectionId.CODEC.Parser.settle_field
                 { self with parts := { self.parts with reset_token := ra } })
             | some found =>
               let r1 ←
-                ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                   found self.base
               let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
               match cf with
@@ -19158,12 +19167,12 @@ def quic.NewConnectionId.CODEC.wire_size
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.id
   let i5 ← lift (core.num.Usize.saturating_add i3 i4)
   let i6 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.reset_token
   ok (core.num.Usize.saturating_add i5 i6)
 
@@ -19197,22 +19206,22 @@ def quic.NewConnectionId.CODEC.show_fields
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
   let output4 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError fictionet_codecviewViewInst
       value.id (fictionet_codec.view.Name.Is (toStr "id")) at2 bytes output3
   let i3 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.id
   let at3 ← lift (core.num.Usize.saturating_add at2 i3)
   let output5 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.reset_token
       (fictionet_codec.view.Name.Is (toStr "reset_token")) at3 bytes output4
   let _ ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.reset_token
   fictionet_codecviewViewInst.close output5
 
@@ -19233,26 +19242,22 @@ def
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 809:0-816:1 -/
 @[global_simps, irreducible]
-def quic.NewConnectionId.CODEC.NOTHING
-  : Result quic.NewConnectionId.CODEC.Seen := do
-  let s ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom
-      core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      16#usize
-  ok
-    {
-      sequence :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      retire_prior_to :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      id := s,
-      reset_token := a
-    }
+def quic.NewConnectionId.CODEC.NOTHING : quic.NewConnectionId.CODEC.Seen :=
+  {
+    sequence :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    retire_prior_to :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    id :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError),
+    reset_token :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        16#usize)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::NewConnectionId, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 809:0-816:1
@@ -19262,7 +19267,6 @@ def
   (self : quic.NewConnectionId.CODEC.Parser) :
   Result quic.NewConnectionId.CODEC.Parser
   := do
-  let s ← quic.NewConnectionId.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.sequence
@@ -19290,7 +19294,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.NewConnectionId.CODEC.NOTHING,
       parts :=
         { sequence := i, retire_prior_to := i1, id := c, reset_token := ra },
       out := none
@@ -19334,25 +19338,22 @@ def
 @[global_simps, irreducible]
 def
   quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorParserSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.EMPTY
-  : Result quic.NewConnectionId := do
-  let s ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom
-      core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      16#usize
-  ok
-    {
-      sequence :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      retire_prior_to :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      id := s,
-      reset_token := a
-    }
+  : quic.NewConnectionId :=
+  {
+    sequence :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    retire_prior_to :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    id :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError),
+    reset_token :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        16#usize)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::NewConnectionId, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::emit::PutArray<16usize>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::NewConnectionId}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 809:0-816:1
@@ -19389,14 +19390,14 @@ def
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r2 ←
         fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           (core.convert.IntoFrom core.convert.FromU64U8)
           U8.Insts.CoreConvertTryFromU64TryFromIntError value.id «by»
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
         let r3 ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
             value.reset_token «by»
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
@@ -19446,7 +19447,6 @@ def
     fictionet_codec.emit.PutBytes) (fictionet_codec.emit.PutArray 16#usize))))
     quic.Error)
   := do
-  let _ ← quic.NewConnectionId.CODEC.NOTHING
   if value.retire_prior_to.value <= value.sequence.value
   then
     let b ← fictionet_codec.parse.Span.is_empty value.id
@@ -19468,13 +19468,13 @@ def
           | core.result.Result.Ok emitter1 =>
             let r2 ←
               fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                 (core.convert.IntoFrom core.convert.FromU64U8)
                 U8.Insts.CoreConvertTryFromU64TryFromIntError value.id bytes
             match r2 with
             | core.result.Result.Ok s =>
               let r3 ←
-                ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
                   value.reset_token bytes
               match r3 with
               | core.result.Result.Ok emitter2 =>
@@ -19507,20 +19507,19 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let c ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       16#usize
-  let s ← quic.NewConnectionId.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.NewConnectionId.CODEC.NOTHING,
       parts :=
         { sequence := i, retire_prior_to := i, id := c, reset_token := ra },
       out := none
@@ -19538,7 +19537,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   fictionet_codec.emit.PutBytes) (fictionet_codec.emit.PutArray 16#usize))))
   quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorParserSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.EMPTY
   coremarkerCopyInst := quic.NewConnectionId.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -19753,7 +19752,7 @@ def quic.PathData.CODEC.Parser.settle_field
   then
     let (r, ra) ←
       fictionet_codec.layout.take
-        (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+        (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
         8#usize) self.parts.data ending false ((self.used = 0#usize) &&
         (self.at = 0#usize))
     match r with
@@ -19763,7 +19762,7 @@ def quic.PathData.CODEC.Parser.settle_field
         ok (core.result.Result.Ok false, { self with parts := { data := ra } })
       | some found =>
         let r1 ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -20096,7 +20095,7 @@ def quic.PathData.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPathDataFlaw
 def quic.PathData.CODEC.wire_size
   (value : quic.PathData) : Result Std.Usize := do
   let i ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.data
   ok (core.num.Usize.saturating_add 0#usize i)
 
@@ -20112,11 +20111,11 @@ def quic.PathData.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.data (fictionet_codec.view.Name.Is
       (toStr "data")) «at» bytes output1
   let _ ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.data
   fictionet_codecviewViewInst.close output2
 
@@ -20136,11 +20135,12 @@ def quic.PathData.CODEC.Parser.Insts.Fictionet_codecParseParsePathDataFlaw.show
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 817:0-817:50 -/
 @[global_simps, irreducible]
-def quic.PathData.CODEC.NOTHING : Result quic.PathData.CODEC.Seen := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      8#usize
-  ok { data := a }
+def quic.PathData.CODEC.NOTHING : quic.PathData.CODEC.Seen :=
+  {
+    data :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        8#usize)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 817:0-817:50
@@ -20148,7 +20148,6 @@ def quic.PathData.CODEC.NOTHING : Result quic.PathData.CODEC.Seen := do
 def
   quic.PathData.CODEC.Parser.Insts.Fictionet_codecParseParsePathDataFlaw.reset
   (self : quic.PathData.CODEC.Parser) : Result quic.PathData.CODEC.Parser := do
-  let s ← quic.PathData.CODEC.NOTHING
   let ra ←
     fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
       self.parts.data
@@ -20158,7 +20157,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.PathData.CODEC.NOTHING,
       parts := { data := ra },
       out := none
     }
@@ -20199,11 +20198,12 @@ def quic.PathData.CODEC.Parser.Insts.Fictionet_codecParseParsePathDataFlaw :
 @[global_simps, irreducible]
 def
   quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawParserPutArray8Flaw.EMPTY
-  : Result quic.PathData := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      8#usize
-  ok { data := a }
+  : quic.PathData :=
+  {
+    data :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        8#usize)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Parser, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::PathData}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 817:0-817:50
@@ -20227,7 +20227,7 @@ def
   Result (core.result.Result quic.PathData fictionet_codec.error.Flaw)
   := do
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
       value.data «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -20254,9 +20254,8 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutArray 8#usize)
     fictionet_codec.error.Flaw)
   := do
-  let _ ← quic.PathData.CODEC.NOTHING
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
       value.data bytes
   match r with
   | core.result.Result.Ok _ => ok r
@@ -20271,16 +20270,15 @@ def
   quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawParserPutArray8Flaw.parser
   : Result quic.PathData.CODEC.Parser := do
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       8#usize
-  let s ← quic.PathData.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.PathData.CODEC.NOTHING,
       parts := { data := ra },
       out := none
     }
@@ -20293,7 +20291,7 @@ def
   : fictionet_codec.layout.Layout quic.PathData quic.PathData
   fictionet_codec.error.Flaw quic.PathData.CODEC.Parser
   (fictionet_codec.emit.PutArray 8#usize) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawParserPutArray8Flaw.EMPTY
   coremarkerCopyInst := quic.PathData.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -21145,18 +21143,15 @@ def
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 818:0-818:98 -/
 @[global_simps, irreducible]
-def quic.ConnectionClose.CODEC.NOTHING
-  : Result quic.ConnectionClose.CODEC.Seen := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      error_code :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      frame_type :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      reason := o
-    }
+def quic.ConnectionClose.CODEC.NOTHING : quic.ConnectionClose.CODEC.Seen :=
+  {
+    error_code :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    frame_type :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    reason :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 818:0-818:98
@@ -21166,7 +21161,6 @@ def
   (self : quic.ConnectionClose.CODEC.Parser) :
   Result quic.ConnectionClose.CODEC.Parser
   := do
-  let s ← quic.ConnectionClose.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.error_code
@@ -21182,7 +21176,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.ConnectionClose.CODEC.NOTHING,
       parts := { error_code := i, frame_type := i1, reason := ro },
       out := none
     }
@@ -21225,17 +21219,15 @@ def
 @[global_simps, irreducible]
 def
   quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.EMPTY
-  : Result quic.ConnectionClose := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      error_code :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      frame_type :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      reason := o
-    }
+  : quic.ConnectionClose :=
+  {
+    error_code :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    frame_type :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    reason :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ConnectionClose}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 818:0-818:98
@@ -21310,7 +21302,6 @@ def
     (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes))) fictionet_codec.error.Flaw)
   := do
-  let _ ← quic.ConnectionClose.CODEC.NOTHING
   let r ←
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
       value.error_code bytes
@@ -21349,14 +21340,13 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let ro ←
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.parser
-  let s ← quic.ConnectionClose.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.ConnectionClose.CODEC.NOTHING,
       parts := { error_code := i, frame_type := i, reason := ro },
       out := none
     }
@@ -21371,7 +21361,7 @@ def
   (fictionet_codec.parse.Seq quic.varint.PutInteger (fictionet_codec.parse.Seq
   quic.varint.PutInteger (fictionet_codec.parse.Seq quic.varint.PutInteger
   fictionet_codec.emit.PutBytes))) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.EMPTY
   coremarkerCopyInst := quic.ConnectionClose.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -22111,16 +22101,13 @@ def
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 819:0-819:79 -/
 @[global_simps, irreducible]
-def quic.ApplicationClose.CODEC.NOTHING
-  : Result quic.ApplicationClose.CODEC.Seen := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      error_code :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      reason := o
-    }
+def quic.ApplicationClose.CODEC.NOTHING : quic.ApplicationClose.CODEC.Seen :=
+  {
+    error_code :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    reason :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::ApplicationClose, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 819:0-819:79
@@ -22130,7 +22117,6 @@ def
   (self : quic.ApplicationClose.CODEC.Parser) :
   Result quic.ApplicationClose.CODEC.Parser
   := do
-  let s ← quic.ApplicationClose.CODEC.NOTHING
   let i ←
     quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
       self.parts.error_code
@@ -22143,7 +22129,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.ApplicationClose.CODEC.NOTHING,
       parts := { error_code := i, reason := ro },
       out := none
     }
@@ -22186,15 +22172,13 @@ def
 @[global_simps, irreducible]
 def
   quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawParserSeqPutIntegerSeqPutIntegerPutBytesFlaw.EMPTY
-  : Result quic.ApplicationClose := do
-  let o ←
-    quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-  ok
-    {
-      error_code :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      reason := o
-    }
+  : quic.ApplicationClose :=
+  {
+    error_code :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    reason :=
+      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ApplicationClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ApplicationClose}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 819:0-819:79
@@ -22257,7 +22241,6 @@ def
     (fictionet_codec.parse.Seq quic.varint.PutInteger
     fictionet_codec.emit.PutBytes)) fictionet_codec.error.Flaw)
   := do
-  let _ ← quic.ApplicationClose.CODEC.NOTHING
   let r ←
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
       value.error_code bytes
@@ -22287,14 +22270,13 @@ def
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let ro ←
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.parser
-  let s ← quic.ApplicationClose.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.ApplicationClose.CODEC.NOTHING,
       parts := { error_code := i, reason := ro },
       out := none
     }
@@ -22309,7 +22291,7 @@ def
   (fictionet_codec.parse.Seq quic.varint.PutInteger (fictionet_codec.parse.Seq
   quic.varint.PutInteger fictionet_codec.emit.PutBytes))
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawParserSeqPutIntegerSeqPutIntegerPutBytesFlaw.EMPTY
   coremarkerCopyInst := quic.ApplicationClose.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -25020,7 +25002,7 @@ def quic.Frame.CODEC.Parser.HandshakeDone
                 { self with parts := { self.parts with HandshakeDone := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -25089,7 +25071,7 @@ def quic.Frame.CODEC.Parser.HandshakeDone
               { self with parts := { self.parts with HandshakeDone := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -30168,7 +30150,7 @@ def quic.Frame.CODEC.Parser.Ping
                 { self with parts := { self.parts with Ping := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -30236,7 +30218,7 @@ def quic.Frame.CODEC.Parser.Ping
               { self with parts := { self.parts with Ping := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -30341,7 +30323,7 @@ def quic.Frame.CODEC.Parser.Padding
                 { self with parts := { self.parts with Padding := ra1 } })
           | fictionet_codec.parse.Fed.Last found =>
             let r3 ←
-              ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
                 found self.base
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf1 with
@@ -30410,7 +30392,7 @@ def quic.Frame.CODEC.Parser.Padding
               { self with parts := { self.parts with Padding := ra } })
         | fictionet_codec.parse.Fed.Last found =>
           let r1 ←
-            ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -31072,17 +31054,15 @@ def quic.Frame.CODEC.Parser.Insts.Fictionet_coreSourceResultFedFrameError :
     Source: 'codec/src/layout.rs', lines 2082:12-2088:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 821:0-857:1 -/
 def quic.Frame.CODEC.wire_size (value : quic.Frame) : Result Std.Usize := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let i2 ←
     match value with
     | quic.Frame.Padding value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | quic.Frame.Ping value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
     | quic.Frame.Ack value1 =>
       quic.Ack.Insts.Fictionet_codecLayoutLayoutAAckErrorReadAckSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesError.size
@@ -31169,9 +31149,9 @@ def quic.Frame.CODEC.wire_size (value : quic.Frame) : Result Std.Usize := do
       quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawParserSeqPutIntegerSeqPutIntegerPutBytesFlaw.size
         value1
     | quic.Frame.HandshakeDone value1 =>
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
         value1
-  ok (core.num.Usize.saturating_add i1 i2)
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::show_fields]:
     Source: 'codec/src/layout.rs', lines 2090:12-2126:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 821:0-857:1 -/
@@ -31182,293 +31162,291 @@ def quic.Frame.CODEC.show_fields
   Result V
   := do
   let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  let i1 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      i
-  let head ← fictionet_codec.layout.span_at «at» i1
-  let i2 ← quic.Frame.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i2
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  let head ← fictionet_codec.layout.span_at «at» i
+  let i1 ← quic.Frame.CODEC.wire_size value
+  let s ← fictionet_codec.layout.span_at «at» i1
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
     match value with
     | quic.Frame.Padding value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 0#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 0#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Padding")) head.end bytes output3
     | quic.Frame.Ping value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 1#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 1#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Ping")) head.end bytes output3
     | quic.Frame.Ack value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 2#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 2#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.Ack.Insts.Fictionet_codecLayoutLayoutAAckErrorReadAckSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Ack")) head.end bytes output3
     | quic.Frame.AckEcn value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 3#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 3#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorParserSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "AckEcn")) head.end bytes output3
     | quic.Frame.ResetStream value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 4#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 4#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.ResetStream.Insts.Fictionet_codecLayoutLayoutAResetStreamFlawParserSeqPutIntegerSeqPutIntegerPutIntegerFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ResetStream")) head.end bytes output3
     | quic.Frame.StopSending value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 5#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 5#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StopSending.Insts.Fictionet_codecLayoutLayoutAStopSendingFlawParserSeqPutIntegerPutIntegerFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StopSending")) head.end bytes output3
     | quic.Frame.Crypto value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 6#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 6#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.Crypto.Insts.Fictionet_codecLayoutLayoutACryptoErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Crypto")) head.end bytes output3
     | quic.Frame.NewToken value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 7#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 7#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.NewToken.Insts.Fictionet_codecLayoutLayoutANewTokenErrorParserSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "NewToken")) head.end bytes output3
     | quic.Frame.Stream value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 8#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 8#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorParserSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "Stream")) head.end bytes output3
     | quic.Frame.StreamFin value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 9#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 9#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorParserSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamFin")) head.end bytes output3
     | quic.Frame.StreamLength value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 10#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 10#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamLength")) head.end bytes output3
     | quic.Frame.StreamLengthFin value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 11#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 11#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamLengthFin")) head.end bytes output3
     | quic.Frame.StreamOffset value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 12#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 12#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamOffset")) head.end bytes output3
     | quic.Frame.StreamOffsetFin value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 13#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 13#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorParserSeqPutIntegerSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamOffsetFin")) head.end bytes output3
     | quic.Frame.StreamOffsetLength value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 14#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 14#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamOffsetLength")) head.end bytes output3
     | quic.Frame.StreamOffsetLengthFin value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 15#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 15#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamOffsetLengthFin")) head.end bytes output3
     | quic.Frame.MaxData value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 16#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 16#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawParserPutIntegerFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "MaxData")) head.end bytes output3
     | quic.Frame.MaxStreamData value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 17#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 17#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamLimit.Insts.Fictionet_codecLayoutLayoutAStreamLimitFlawParserSeqPutIntegerPutIntegerFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "MaxStreamData")) head.end bytes output3
     | quic.Frame.MaxStreamsBidi value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 18#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 18#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorParserPutIntegerError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "MaxStreamsBidi")) head.end bytes output3
     | quic.Frame.MaxStreamsUni value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 19#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 19#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorParserPutIntegerError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "MaxStreamsUni")) head.end bytes output3
     | quic.Frame.DataBlocked value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 20#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 20#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawParserPutIntegerFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "DataBlocked")) head.end bytes output3
     | quic.Frame.StreamDataBlocked value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 21#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 21#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamLimit.Insts.Fictionet_codecLayoutLayoutAStreamLimitFlawParserSeqPutIntegerPutIntegerFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamDataBlocked")) head.end bytes output3
     | quic.Frame.StreamsBlockedBidi value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 22#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 22#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorParserPutIntegerError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamsBlockedBidi")) head.end bytes output3
     | quic.Frame.StreamsBlockedUni value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 23#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 23#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorParserPutIntegerError.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "StreamsBlockedUni")) head.end bytes output3
     | quic.Frame.NewConnectionId value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 24#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 24#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorParserSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "NewConnectionId")) head.end bytes output3
     | quic.Frame.RetireConnectionId value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 25#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 25#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawParserPutIntegerFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "RetireConnectionId")) head.end bytes output3
     | quic.Frame.PathChallenge value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 26#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 26#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawParserPutArray8Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "PathChallenge")) head.end bytes output3
     | quic.Frame.PathResponse value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 27#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 27#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawParserPutArray8Flaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "PathResponse")) head.end bytes output3
     | quic.Frame.ConnectionClose value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 28#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 28#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ConnectionClose")) head.end bytes output3
     | quic.Frame.ApplicationClose value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 29#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 29#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
       quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawParserSeqPutIntegerSeqPutIntegerPutBytesFlaw.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "ApplicationClose")) head.end bytes output3
     | quic.Frame.HandshakeDone value1 =>
       do
-      let i3 ← lift (core.convert.num.FromU128U8.from 30#u8)
+      let i2 ← lift (core.convert.num.FromU128U8.from 30#u8)
       let output3 ←
         fictionet_codecviewViewInst.field output1 (fictionet_codec.view.Name.Is
-          (toStr "tag")) head (fictionet_codec.view.Value.Number i3)
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+          (toStr "tag")) head (fictionet_codec.view.Value.Number i2)
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
         fictionet_codecviewViewInst value1 (fictionet_codec.view.Name.Is (toStr
         "HandshakeDone")) head.end bytes output3
   fictionet_codecviewViewInst.close output2
@@ -31997,11 +31975,10 @@ def quic.Frame.CODEC.Emitter.Insts.Fictionet_codecEmitEmit :
 @[global_simps, irreducible]
 def
   quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError.EMPTY
-  : Result quic.Frame := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      0#usize
-  ok (quic.Frame.Padding a)
+  : quic.Frame :=
+  quic.Frame.Padding
+    (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+      0#usize)
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Frame, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::Parser, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::Emitter<'a>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Frame}::show]:
     Source: 'codec/src/layout.rs', lines 2077:16-2079:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 821:0-857:1
@@ -32027,7 +32004,7 @@ def
   match value with
   | quic.Frame.Padding value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -32038,7 +32015,7 @@ def
         quic.Frame (core.convert.FromSame fictionet_codec.error.Flaw) residual
   | quic.Frame.Ping value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -32357,7 +32334,7 @@ def
         quic.Frame (core.convert.FromSame fictionet_codec.error.Flaw) residual
   | quic.Frame.HandshakeDone value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
         value1 «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -33812,7 +33789,7 @@ def
   match value with
   | quic.Frame.Padding value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -33822,7 +33799,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           0#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -33841,7 +33818,7 @@ def
         quic.Frame.CODEC.Emitter (core.convert.FromSame quic.Error) residual
   | quic.Frame.Ping value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -33851,7 +33828,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           1#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -33880,7 +33857,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           2#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -33909,7 +33886,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           3#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -33938,7 +33915,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           4#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -33967,7 +33944,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           5#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -33996,7 +33973,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           6#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34025,7 +34002,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           7#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34054,7 +34031,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           8#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34083,7 +34060,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           9#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34112,7 +34089,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           10#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34141,7 +34118,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           11#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34171,7 +34148,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           12#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34200,7 +34177,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           13#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34230,7 +34207,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           14#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34260,7 +34237,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           15#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34290,7 +34267,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           16#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34319,7 +34296,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           17#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34348,7 +34325,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           18#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34377,7 +34354,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           19#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34406,7 +34383,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           20#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34435,7 +34412,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           21#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34465,7 +34442,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           22#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34495,7 +34472,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           23#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34525,7 +34502,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           24#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34555,7 +34532,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           25#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34585,7 +34562,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           26#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34614,7 +34591,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           27#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34643,7 +34620,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           28#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34673,7 +34650,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue s =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           29#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34693,7 +34670,7 @@ def
         quic.Frame.CODEC.Emitter (core.convert.FromSame quic.Error) residual
   | quic.Frame.HandshakeDone value1 =>
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value1 bytes
     let r1 ←
       core.result.Result.map_err
@@ -34703,7 +34680,7 @@ def
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r2 ←
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
           30#u8 bytes
       let r3 ←
         core.result.Result.map_err
@@ -34728,9 +34705,9 @@ def
   quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError.parser
   : Result quic.Frame.CODEC.Parser := do
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       0#usize
   let ra1 ←
     quic.Ack.Insts.Fictionet_codecLayoutLayoutAAckErrorReadAckSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesError.parser
@@ -34766,13 +34743,12 @@ def
     quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawParserSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.parser
   let p15 ←
     quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawParserSeqPutIntegerSeqPutIntegerPutBytesFlaw.parser
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   ok
     {
       «at» := (some quic.Frame.CODEC.At.Tag),
       base := 0#usize,
-      tag := i,
+      tag :=
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
       head := u,
       parts :=
         {
@@ -34817,7 +34793,7 @@ def
 def quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError :
   fictionet_codec.layout.Layout quic.Frame quic.Frame quic.Error
   quic.Frame.CODEC.Parser quic.Frame.CODEC.Emitter quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError.EMPTY
   coremarkerCopyInst := quic.Frame.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -35032,17 +35008,24 @@ def quic.LongFields.Insts.CoreCmpEq : core.cmp.Eq quic.LongFields := {
 @[global_simps, irreducible]
 def
   quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorParserSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.EMPTY
-  : Result quic.LongFields := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom
-      core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
-  ok { version := i, dcid := s, scid := s }
+  : quic.LongFields :=
+  {
+    version :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    dcid :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError),
+    scid :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::wire_size]:
     Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 866:0-872:1 -/
@@ -35054,13 +35037,13 @@ def quic.LongFields.CODEC.wire_size
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.dcid
   let i3 ← lift (core.num.Usize.saturating_add i1 i2)
   let i4 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.scid
   ok (core.num.Usize.saturating_add i3 i4)
@@ -35087,27 +35070,27 @@ def quic.LongFields.CODEC.show_fields
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError fictionet_codecviewViewInst
       value.dcid (fictionet_codec.view.Name.Is (toStr "dcid")) at1 bytes
       output2
   let i2 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.dcid
   let at2 ← lift (core.num.Usize.saturating_add at1 i2)
   let output4 ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError fictionet_codecviewViewInst
       value.scid (fictionet_codec.view.Name.Is (toStr "scid")) at2 bytes
       output3
   let _ ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError value.scid
   fictionet_codecviewViewInst.close output4
@@ -35150,7 +35133,7 @@ def
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
       fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-        U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         (core.convert.IntoFrom core.convert.FromU64U8)
         U8.Insts.CoreConvertTryFromU64TryFromIntError value.dcid «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -35158,7 +35141,7 @@ def
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r2 ←
         fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           (core.convert.IntoFrom core.convert.FromU64U8)
           U8.Insts.CoreConvertTryFromU64TryFromIntError value.scid «by»
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
@@ -35182,17 +35165,24 @@ def
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 866:0-872:1 -/
 @[global_simps, irreducible]
-def quic.LongFields.CODEC.NOTHING : Result quic.LongFields.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom
-      core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
-  ok { version := i, dcid := s, scid := s }
+def quic.LongFields.CODEC.NOTHING : quic.LongFields.CODEC.Seen :=
+  {
+    version :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    dcid :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError),
+    scid :=
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.IntoFrom
+        core.convert.FromU64U8)
+        U8.Insts.CoreConvertTryFromU64TryFromIntError)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::LongFields}::parser]:
     Source: 'codec/src/layout.rs', lines 1326:16-1336:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 866:0-872:1
@@ -35205,17 +35195,16 @@ def
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   let c ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
       U8.Insts.CoreConvertTryFromU64TryFromIntError
-  let s ← quic.LongFields.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.LongFields.CODEC.NOTHING,
       parts := { version := u, dcid := c, scid := c },
       out := none
     }
@@ -35234,7 +35223,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
     fictionet_codec.emit.PutBytes))) quic.Error)
   := do
-  let _ ← quic.LongFields.CODEC.NOTHING
   let b ←
     match value.version with
     | 1#uscalar => ok true
@@ -35258,14 +35246,14 @@ def
           | core.result.Result.Ok emitter =>
             let r1 ←
               fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                 (core.convert.IntoFrom core.convert.FromU64U8)
                 U8.Insts.CoreConvertTryFromU64TryFromIntError value.dcid bytes
             match r1 with
             | core.result.Result.Ok s =>
               let r2 ←
                 fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-                  U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                   (core.convert.IntoFrom core.convert.FromU64U8)
                   U8.Insts.CoreConvertTryFromU64TryFromIntError value.scid
                   bytes
@@ -35293,14 +35281,14 @@ def
         | core.result.Result.Ok emitter =>
           let r1 ←
             fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               (core.convert.IntoFrom core.convert.FromU64U8)
               U8.Insts.CoreConvertTryFromU64TryFromIntError value.dcid bytes
           match r1 with
           | core.result.Result.Ok s =>
             let r2 ←
               fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                 (core.convert.IntoFrom core.convert.FromU64U8)
                 U8.Insts.CoreConvertTryFromU64TryFromIntError value.scid bytes
             match r2 with
@@ -35332,14 +35320,14 @@ def
         | core.result.Result.Ok emitter =>
           let r1 ←
             fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               (core.convert.IntoFrom core.convert.FromU64U8)
               U8.Insts.CoreConvertTryFromU64TryFromIntError value.dcid bytes
           match r1 with
           | core.result.Result.Ok s =>
             let r2 ←
               fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                 (core.convert.IntoFrom core.convert.FromU64U8)
                 U8.Insts.CoreConvertTryFromU64TryFromIntError value.scid bytes
             match r2 with
@@ -35366,14 +35354,14 @@ def
       | core.result.Result.Ok emitter =>
         let r1 ←
           fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
             (core.convert.IntoFrom core.convert.FromU64U8)
             U8.Insts.CoreConvertTryFromU64TryFromIntError value.dcid bytes
         match r1 with
         | core.result.Result.Ok s =>
           let r2 ←
             fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               (core.convert.IntoFrom core.convert.FromU64U8)
               U8.Insts.CoreConvertTryFromU64TryFromIntError value.scid bytes
           match r2 with
@@ -35476,7 +35464,7 @@ def quic.LongFields.CODEC.Parser.settle_field
       let (r, c) ←
         fictionet_codec.layout.take
           (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           (core.convert.IntoFrom core.convert.FromU64U8)
           U8.Insts.CoreConvertTryFromU64TryFromIntError) self.parts.dcid ending
           false ((self.used = 0#usize) && (self.at = 0#usize))
@@ -35489,7 +35477,7 @@ def quic.LongFields.CODEC.Parser.settle_field
         | some found =>
           let r1 ←
             fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-              U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
               (core.convert.IntoFrom core.convert.FromU64U8)
               U8.Insts.CoreConvertTryFromU64TryFromIntError found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -35556,7 +35544,7 @@ def quic.LongFields.CODEC.Parser.settle_field
         let (r, c) ←
           fictionet_codec.layout.take
             (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
             (core.convert.IntoFrom core.convert.FromU64U8)
             U8.Insts.CoreConvertTryFromU64TryFromIntError) self.parts.scid
             ending false ((self.used = 0#usize) && (self.at = 0#usize))
@@ -35569,7 +35557,7 @@ def quic.LongFields.CODEC.Parser.settle_field
           | some found =>
             let r1 ←
               fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-                U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
                 (core.convert.IntoFrom core.convert.FromU64U8)
                 U8.Insts.CoreConvertTryFromU64TryFromIntError found self.base
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -35766,7 +35754,6 @@ def
   (self : quic.LongFields.CODEC.Parser) :
   Result quic.LongFields.CODEC.Parser
   := do
-  let s ← quic.LongFields.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -35803,7 +35790,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.LongFields.CODEC.NOTHING,
       parts := { version := u, dcid := c, scid := c1 },
       out := none
     }
@@ -36207,7 +36194,7 @@ def
   fictionet_codec.emit.PutBytes) (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
   fictionet_codec.emit.PutBytes))) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorParserSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.EMPTY
   coremarkerCopyInst := quic.LongFields.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -36834,18 +36821,18 @@ def quic.Version.CODEC.Parser.Insts.Fictionet_codecParseParseVersionFlaw.show
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 873:0-873:49 -/
 @[global_simps, irreducible]
-def quic.Version.CODEC.NOTHING : Result quic.Version.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { value := i }
+def quic.Version.CODEC.NOTHING : quic.Version.CODEC.Seen :=
+  {
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 873:0-873:49
     Visibility: public -/
 def quic.Version.CODEC.Parser.Insts.Fictionet_codecParseParseVersionFlaw.reset
   (self : quic.Version.CODEC.Parser) : Result quic.Version.CODEC.Parser := do
-  let s ← quic.Version.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -36858,7 +36845,7 @@ def quic.Version.CODEC.Parser.Insts.Fictionet_codecParseParseVersionFlaw.reset
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.Version.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -36899,11 +36886,12 @@ def quic.Version.CODEC.Parser.Insts.Fictionet_codecParseParseVersionFlaw :
 @[global_simps, irreducible]
 def
   quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawParserPutUintBe4Flaw.EMPTY
-  : Result quic.Version := do
-  let i ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { value := i }
+  : quic.Version :=
+  {
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Version}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/quic/src/quic.rs', lines 873:0-873:49
@@ -36955,7 +36943,6 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutUint
     fictionet_codec.parse.Be 4#usize) fictionet_codec.error.Flaw)
   := do
-  let _ ← quic.Version.CODEC.NOTHING
   let r ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.emitter
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian value.value
@@ -36975,14 +36962,13 @@ def
   let u ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← quic.Version.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := quic.Version.CODEC.NOTHING,
       parts := { value := u },
       out := none
     }
@@ -36996,7 +36982,7 @@ def
   fictionet_codec.error.Flaw quic.Version.CODEC.Parser
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
   fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawParserPutUintBe4Flaw.EMPTY
   coremarkerCopyInst := quic.Version.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -38134,11 +38120,6 @@ def quic.ReadPacket.new
       quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.parser
     let i ←
       quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
-    let lf ←
-      quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorParserSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.EMPTY
-    let o ←
-      quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
-    let s ← fictionet_codec.parse.Span.EMPTY
     ok (core.result.Result.Ok
       {
         «at» := quic.PacketAt.First,
@@ -38146,9 +38127,11 @@ def quic.ReadPacket.new
         first := 0#u8,
         short_len := short_dcid_len,
         header_parser := p,
-        header := lf,
+        header :=
+          quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorParserSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.EMPTY,
         token_parser := ro,
-        token := o,
+        token :=
+          quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY,
         integer := i,
         length :=
           quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
@@ -38158,7 +38141,7 @@ def quic.ReadPacket.new
         start := 0#usize,
         body_start := 0#usize,
         left := 0#usize,
-        dcid := s,
+        dcid := fictionet_codec.parse.Span.EMPTY,
         out := none
       })
 
@@ -45662,21 +45645,18 @@ def
 @[global_simps, irreducible]
 def
   quic.PreferredAddress.Insts.Fictionet_codecLayoutLayoutAPreferredAddressErrorReadPreferredAddressSeqSeqPutArray4PutUintBe2SeqSeqPutArray16PutUintBe2SeqPutArray1SeqPutBytesPutArray16Error.EMPTY
-  : Result quic.PreferredAddress :=
-  do
+  : quic.PreferredAddress :=
   let a := Array.repeat 4#usize 0#u8
   let a1 := Array.repeat 16#usize 0#u8
   let a2 := Array.repeat 16#usize 0#u8
-  let s ← fictionet_codec.parse.Span.EMPTY
-  ok
-    {
-      ipv4 := a,
-      ipv4_port := 0#u16,
-      ipv6 := a1,
-      ipv6_port := 0#u16,
-      connection_id := s,
-      reset_token := a2
-    }
+  {
+    ipv4 := a,
+    ipv4_port := 0#u16,
+    ipv6 := a1,
+    ipv6_port := 0#u16,
+    connection_id := fictionet_codec.parse.Span.EMPTY,
+    reset_token := a2
+  }
 
 /-- [fictionet_proto_quic::quic::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::PreferredAddress, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::ReadPreferredAddress, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::emit::PutArray<16usize>>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::PreferredAddress}::parser]:
     Source: 'protocols/quic/src/quic.rs', lines 1822:4-1830:5
@@ -45684,11 +45664,10 @@ def
 def
   quic.PreferredAddress.Insts.Fictionet_codecLayoutLayoutAPreferredAddressErrorReadPreferredAddressSeqSeqPutArray4PutUintBe2SeqSeqPutArray16PutUintBe2SeqPutArray1SeqPutBytesPutArray16Error.parser
   : Result quic.ReadPreferredAddress := do
-  let pa ←
-    quic.PreferredAddress.Insts.Fictionet_codecLayoutLayoutAPreferredAddressErrorReadPreferredAddressSeqSeqPutArray4PutUintBe2SeqSeqPutArray16PutUintBe2SeqPutArray1SeqPutBytesPutArray16Error.EMPTY
   ok
     {
-      value := pa,
+      value :=
+        quic.PreferredAddress.Insts.Fictionet_codecLayoutLayoutAPreferredAddressErrorReadPreferredAddressSeqSeqPutArray4PutUintBe2SeqSeqPutArray16PutUintBe2SeqPutArray1SeqPutBytesPutArray16Error.EMPTY,
       «have» := 0#usize,
       cid_len := 0#usize,
       done := false,
@@ -45860,7 +45839,7 @@ def
   (fictionet_codec.emit.PutArray 1#usize) (fictionet_codec.parse.Seq
   fictionet_codec.emit.PutBytes (fictionet_codec.emit.PutArray 16#usize)))))
   quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.PreferredAddress.Insts.Fictionet_codecLayoutLayoutAPreferredAddressErrorReadPreferredAddressSeqSeqPutArray4PutUintBe2SeqSeqPutArray16PutUintBe2SeqPutArray1SeqPutBytesPutArray16Error.EMPTY
   coremarkerCopyInst := quic.PreferredAddress.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw
@@ -47515,15 +47494,13 @@ def
 @[global_simps, irreducible]
 def
   quic.TransportParameter.Insts.Fictionet_codecLayoutLayoutATransportParameterErrorReadTransportParameterSeqPutIntegerSeqPutIntegerPutParameterValueError.EMPTY
-  : Result quic.TransportParameter := do
-  let s ← fictionet_codec.parse.Span.EMPTY
-  ok
-    {
-      id :=
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-      width := 1#u8,
-      value := (quic.ParameterValue.Bytes s)
-    }
+  : quic.TransportParameter :=
+  {
+    id :=
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    width := 1#u8,
+    value := (quic.ParameterValue.Bytes fictionet_codec.parse.Span.EMPTY)
+  }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::TransportParameter, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::ReadTransportParameter, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::PutParameterValue<'a>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::TransportParameter}]
     Source: 'protocols/quic/src/quic.rs', lines 2158:0-2216:1 -/
@@ -47534,7 +47511,7 @@ def
   quic.TransportParameter quic.Error quic.ReadTransportParameter
   (fictionet_codec.parse.Seq quic.varint.PutInteger (fictionet_codec.parse.Seq
   quic.varint.PutInteger quic.PutParameterValue)) quic.Error := {
-  EMPTY :=
+  EMPTY := ok
     quic.TransportParameter.Insts.Fictionet_codecLayoutLayoutATransportParameterErrorReadTransportParameterSeqPutIntegerSeqPutIntegerPutParameterValueError.EMPTY
   coremarkerCopyInst := quic.TransportParameter.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := quic.Error.Insts.CoreConvertFromFlaw

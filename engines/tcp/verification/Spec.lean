@@ -18,22 +18,38 @@ engine's realization of passive OPEN (section 3.9.1.1). Credit implements
 queued RECEIVE calls (section 3.9.1.3). Output lists are ordered observations.
 
 Choices the RFCs leave open are choices here. `Step` is a relation: a run
-picks a `Choice` at every step, and `Allowed` admits exactly the choices the
-RFCs permit (a delayed ACK of less than half a second, section 3.8.6.3; reset
-or discard on an illegal option length, section 3.1). Settings the RFCs leave
-to the application or administrator are TCB fields with the ranges the RFCs
-give (`ValidConfig`): Nagle on or off (section 3.7.4), the SWS override
-timeout (section 3.8.6.2.1), R1 and R2 (section 3.8.3), the challenge ACK
-limit and interval (RFC 5961 section 7, cited by section 3.10.7.4), the
-receive window scale and the buffer sizes. The engine's dispatch event picks
-how many octets to send, within the windows and the SWS and Nagle rules.
+picks a `Choice` at every step, and `Allowed` admits the choices the RFCs
+permit: a delayed ACK of less than half a second (section 3.8.6.3), reset or
+discard on an illegal option length (section 3.1), and the congestion values
+RFC 5681 gives only as upper bounds (IW, ssthresh on loss, the loss window,
+the restart window, the per-ACK cwnd increase, slow start or congestion
+avoidance when cwnd equals ssthresh). Settings the RFCs leave to the
+application or administrator are TCB fields with the ranges the RFCs give
+(`ValidConfig`): Nagle on or off (section 3.7.4), the SWS override timeout
+and Fs (section 3.8.6.2.1), Fr (section 3.8.6.2.2), R1 and R2 (section 3.8.3),
+the challenge ACK limit and interval (RFC 5961 section 7, cited by section
+3.10.7.4), byte counting or equation (3) in congestion avoidance (RFC 5681
+section 3.1), the receive window scale, the buffer sizes and the receive MSS
+limit MMS_R from the IP layer (section 3.7.1). The engine's dispatch event
+picks how many octets to send, within the windows and the SWS and Nagle rules.
 
-Time is the clock read at the last poll. A timer is a deadline in the TCB;
-the RFC bounds (half a second for an ACK, RTO for a retransmission) hold
-relative to the polls that service them. `finalize` runs after every event and
-keeps the retransmission timer, the R2 deadline, the SWS override timer and
-the delayed ACK state consistent with the TCB (RFC 6298 rules 5.1 to 5.3,
-RFC 9293 sections 3.8.3, 3.8.6.2.1 and 3.8.6.3).
+Every event carries the time it happens, and the TCB clock is set to it
+before the event is processed, so every deadline and RTT sample is measured
+from the event that sets it. A timer is a deadline in the TCB, serviced by a
+poll event. `finalize` runs after every event and keeps the retransmission
+timer, the R2 deadline, the persist timer, the SWS override timer and the
+delayed ACK state consistent with the TCB (RFC 6298 rules 5.1 to 5.3, RFC 9293
+sections 3.8.3, 3.8.6.1, 3.8.6.2.1 and 3.8.6.3).
+
+Conformance (`Conforms`) is a `Run` of `Step` together with the engine's own
+duties: every ISS comes from the clock-driven source (`IssDrawn`, MUST-8),
+queued data and the FIN leave the queue whenever the windows allow
+(`DispatchFair`, MUST-60), a deliverable TCB answers the user's RECEIVE
+(`DeliveryPrompt`), and every deadline is serviced within the timer slack
+(`TimersOnTime`, which with the slack setting gives MUST-40's half second).
+Assumptions about the environment (the clock advances, the peer's segments
+arrive, the application issues RECEIVEs) appear only as hypotheses of the
+progress theorems.
 
 Scope: RFC 9293 sections 3.1 to 3.10, with RFC 6298 sections 2 to 5, RFC
 5681 sections 2 to 4.2 and RFC 7323 section 2. Where RFC 9293 gives an RFC
@@ -58,6 +74,19 @@ ACKs on SYN, throttling). Left out, with reasons:
 - PUSH flags on SEND (MAY-15): not offered, so every SEND is treated as
   pushed and MUST-60 and MUST-61 apply.
 - The RFC 5961 ACK value check (MAY-12): optional.
+- Limiting fast recovery inflation to the outstanding segments (RFC 5681
+  section 3.2 step 4, a MAY): not taken; every further duplicate ACK inflates.
+- Connection records and multiplexing (MUST-41, MUST-42): this file is one
+  connection; creating records, and LISTEN beside another block in SYN-SENT
+  or SYN-RECEIVED, belong to the endpoint that holds many TCBs.
+- Local address selection (MUST-43, MUST-44, MUST-45): the socket pair is
+  fixed when the endpoint creates the TCB (the IP layer selects the source
+  address before the first SYN), and every segment of the connection is sent
+  and matched (`pairMatches`) with that pair.
+- The Diffserv field, the TTL and source routes (MUST-48, MUST-49, MUST-51 to
+  MUST-53) and IP options (MUST-50): IP header fields and IP options, set and
+  read by the IP engine; the TCB passes no IP header to it.
+- ERROR_REPORT (MUST-47): reports ICMP errors, which belong to the IP engine.
 -/
 namespace TcpSpec
 
@@ -211,41 +240,103 @@ def sampleRtt (r : Rtt) (sample : Rat) : Rtt :=
 /-- RFC 7323 section 2.3: the largest window a peer can advertise, 65535 shifted by 14. -/
 def largestWindow : Nat := 65535 * 2 ^ 14
 
+/-- Choices the RFCs leave to the implementation, made afresh at every step.
+    `ackDelay = some d` delays the ACK of in-order data by d (RFC 9293 section
+    3.8.6.3); `none` sends it at once. `illegalOptionReset` resets a
+    synchronized connection on an illegal option length instead of discarding
+    the segment (section 3.1, MUST-7). The congestion fields pick values RFC
+    5681 bounds only from above; `none` takes the bound itself (see `pick`):
+    `initialWindow` is IW (section 3.1), `lossThreshold` is ssthresh on a
+    timeout or the third duplicate ACK (sections 3.1 and 3.2, "no more than"
+    equation (4)), `oneSegment` is cwnd after a timeout ("no more than the loss
+    window") or after a lost SYN ("one segment consisting of at most SMSS
+    bytes"), `restartWindow` is cwnd after an idle period (section 4.1, "no
+    more than RW"), `growth` is the increase on one ACK in slow start ("at
+    most SMSS bytes") or on reaching cwnd under byte counting ("up to SMSS
+    bytes"), and `slowStartAtThreshold` picks slow start when cwnd equals
+    ssthresh ("the sender may use either"). -/
+structure Choice where
+  ackDelay : Option Rat := none
+  illegalOptionReset : Bool := false
+  initialWindow : Option Nat := none
+  lossThreshold : Option Nat := none
+  oneSegment : Option Nat := none
+  restartWindow : Option Nat := none
+  growth : Option Nat := none
+  slowStartAtThreshold : Bool := false
+  deriving DecidableEq
+
+/-- A value chosen within `[low, high]`; `none` is the bound `high` itself.
+    RFC 5681 sets each of these values with "no more than" (or "at most", "up
+    to") its bound. The floor `low` is one octet for windows and thresholds:
+    a congestion window of zero with nothing in flight would hold queued data
+    forever, which RFC 9293 section 3.9.1.2 forbids (MUST-60). -/
+def pick (choice : Option Nat) (low high : Nat) : Nat :=
+  match choice with
+  | none => high
+  | some x => min high (max low x)
+
 /-- RFC 5681 sections 2 and 3: congestion state in octets. The initial
-    ssthresh is the largest possible advertised window (section 3.1). -/
+    ssthresh is the largest possible advertised window (section 3.1).
+    `initial` is the IW this connection chose (section 4.1 uses it in RW),
+    `limitedSent` the octets sent by limited transmit in this episode (section
+    3.2 steps 1 and 2) and `bytesAcked` the byte counter for congestion
+    avoidance (section 3.1). -/
 structure Congestion where
   cwnd : Nat := 2 * 536
   ssthresh : Nat := largestWindow
   mss : Nat := 536
+  initial : Nat := 2 * 536
   duplicateAcks : Nat := 0
   fastRecovery : Bool := false
   timeoutRecovery : Bool := false
+  limitedSent : Nat := 0
+  bytesAcked : Nat := 0
 
 /-- RFC 5681 section 3.1: upper bound for the initial congestion window. -/
 def initialWindow (mss : Nat) : Nat :=
   (if mss > 2190 then 2 else if mss > 1095 then 3 else 4) * mss
 
-/-- RFC 5681 section 3.1: threshold on the first timeout of a loss episode. -/
+/-- RFC 5681 section 3.1, equation (4): the bound on ssthresh after a loss. -/
 def lossThreshold (flight mss : Nat) : Nat := max (flight / 2) (2 * mss)
 
-/-- RFC 5681 sections 3.1 and 3.2: new data ACK, slow start, avoidance or deflation. -/
-def newAck (c : Congestion) (bytes : Nat) : Congestion :=
-  if bytes = 0 then c else
-  { c with
-    duplicateAcks := 0, timeoutRecovery := false, fastRecovery := false,
-    cwnd := if c.fastRecovery then c.ssthresh else
-      c.cwnd + if c.cwnd < c.ssthresh then min bytes c.mss
-        else max 1 (c.mss * c.mss / c.cwnd) }
+/-- RFC 5681 section 3.1: the threshold chosen on a loss, no more than equation (4). -/
+def chosenThreshold (choice : Choice) (flight mss : Nat) : Nat :=
+  pick choice.lossThreshold 1 (lossThreshold flight mss)
 
-/-- RFC 5681 section 3.2: third duplicate ACK retransmits and enters recovery. -/
-def duplicateAck (c : Congestion) (flight : Nat) : Congestion :=
+/-- RFC 5681 sections 3.1 and 3.2: an ACK of new data. In fast recovery cwnd
+    deflates to ssthresh (section 3.2 step 6). Slow start (cwnd < ssthresh, or
+    by choice cwnd = ssthresh) adds at most SMSS, equation (2) by default.
+    Congestion avoidance adds equation (3), rounded up to one octet and never
+    more than SMSS ("MUST NOT increment cwnd by more than SMSS bytes"), or,
+    with byte counting, up to SMSS each time the octets acknowledged reach cwnd. -/
+def newAck (c : Congestion) (choice : Choice) (byteCounting : Bool) (bytes : Nat) : Congestion :=
+  if bytes = 0 then c else
+  let reset := { c with
+    duplicateAcks := 0, timeoutRecovery := false, fastRecovery := false, limitedSent := 0 }
+  if c.fastRecovery then { reset with cwnd := c.ssthresh, bytesAcked := 0 }
+  else if c.cwnd < c.ssthresh ∨ (c.cwnd = c.ssthresh ∧ choice.slowStartAtThreshold) then
+    { reset with cwnd := c.cwnd + pick choice.growth 0 (min bytes c.mss), bytesAcked := 0 }
+  else if byteCounting then
+    if c.cwnd ≤ c.bytesAcked + bytes then
+      { reset with
+        cwnd := c.cwnd + pick choice.growth 0 c.mss,
+        bytesAcked := c.bytesAcked + bytes - c.cwnd }
+    else { reset with bytesAcked := c.bytesAcked + bytes }
+  else { reset with cwnd := c.cwnd + min c.mss (max 1 (c.mss * c.mss / c.cwnd)) }
+
+/-- RFC 5681 section 3.2: duplicate ACKs. The third enters fast recovery with
+    ssthresh no more than equation (4), computed over the flight without the
+    octets sent by limited transmit (step 2), and cwnd = ssthresh + 3*SMSS
+    (step 3). Each further one inflates cwnd by SMSS (step 4). -/
+def duplicateAck (c : Congestion) (choice : Choice) (flight : Nat) : Congestion :=
   let count := c.duplicateAcks + 1
   if c.fastRecovery then { c with duplicateAcks := count, cwnd := c.cwnd + c.mss }
   else if count = 3 then
+    let threshold := chosenThreshold choice (flight - c.limitedSent) c.mss
     { c with
-      duplicateAcks := count, fastRecovery := true,
-      ssthresh := lossThreshold flight c.mss,
-      cwnd := lossThreshold flight c.mss + 3 * c.mss }
+      duplicateAcks := count, fastRecovery := true, bytesAcked := 0,
+      ssthresh := threshold, cwnd := threshold + 3 * c.mss }
   else { c with duplicateAcks := count }
 
 /-- RFC 5681 section 3.2 step 1: on the first and second duplicate ACKs, unsent
@@ -254,12 +345,14 @@ def duplicateAck (c : Congestion) (flight : Nat) : Congestion :=
 def limitedTransmit (c : Congestion) : Nat :=
   if c.fastRecovery then 0 else min c.duplicateAcks 2 * c.mss
 
-/-- RFC 5681 section 3.1: repeated timeouts of the same loss retain the threshold. -/
-def congestionTimeout (c : Congestion) (flight : Nat) : Congestion :=
+/-- RFC 5681 section 3.1: a timeout sets cwnd to no more than one segment and
+    ssthresh to no more than equation (4); repeated timeouts of the same loss
+    hold ssthresh constant. -/
+def congestionTimeout (c : Congestion) (choice : Choice) (flight : Nat) : Congestion :=
   { c with
-    cwnd := c.mss, fastRecovery := false, duplicateAcks := 0,
-    timeoutRecovery := true,
-    ssthresh := if c.timeoutRecovery then c.ssthresh else lossThreshold flight c.mss }
+    cwnd := pick choice.oneSegment 1 c.mss, fastRecovery := false, duplicateAcks := 0,
+    timeoutRecovery := true, limitedSent := 0, bytesAcked := 0,
+    ssthresh := if c.timeoutRecovery then c.ssthresh else chosenThreshold choice flight c.mss }
 
 /-- RFC 9293 sections 3.3.1 and 3.10.8: one entry of the retransmission queue.
     It keeps what was sent and when it was first sent, and counts transmissions
@@ -290,7 +383,12 @@ structure Timed where
     Time is in rational seconds; deadline absence means that timer is off.
     The retransmission queue covers the interval from sndUna to sndNext.
     Unsent text and FIN are separately queued so CLOSE never passes SEND.
-    The fields from `nagle` on are settings (see `ValidConfig`). -/
+    The fields from `nagle` on are settings (see `ValidConfig`): `mmsR` is
+    MMS_R from the IP layer (section 3.7.1), `sendFraction` is Fs (section
+    3.8.6.2.1), `receiveFraction` is Fr (section 3.8.6.2.2), `byteCounting`
+    picks the RECOMMENDED byte counting over equation (3) (RFC 5681 section
+    3.1), and `timerSlack` is how late after its deadline the engine services
+    a timer (`TimersOnTime`). -/
 structure Tcb where
   state : State := .closed
   passive : Bool := false
@@ -348,16 +446,23 @@ structure Tcb where
   sendCapacity : Nat := 65535
   receiveCapacity : Nat := 65535
   localMss : Nat := 1460
+  mmsR : Nat := 1480
+  byteCounting : Bool := false
+  sendFraction : Rat := 1 / 2
+  receiveFraction : Rat := 1 / 2
+  timerSlack : Rat := 1 / 10
   ipv6 : Bool := false
   pathMtu : Nat := 1500
   ipOptionBytes : Nat := 0
   tcpOptionBytes : Nat := 0
 
 /-- RFC 9293 sections 3.9.1 and 3.10: responses to application calls.
-    `unspecified` is "error: remote socket unspecified" (section 3.10.2). -/
+    `unspecified` is "error: remote socket unspecified" (section 3.10.2);
+    `badRemote` rejects an OPEN to a broadcast or multicast remote address
+    (section 3.9.1.1, MUST-46). -/
 inductive Error
   | nonexistent | exists | closing | resources | refused | reset | timeout | invalid
-  | unspecified
+  | unspecified | badRemote
   deriving DecidableEq
 
 /-- RFC 9293 sections 3.9 and 3.10: wire output and engine application events.
@@ -384,14 +489,17 @@ inductive Effect
 
 /-- RFC 9293 sections 3.9 and 3.10: application, wire and clock events.
     Dispatch selects how many queued octets to send; read grants credit,
-    delivery consumes it. Request carries the retained SYN and an application
-    admission deadline. ActiveOpen from LISTEN is the OPEN of section 3.10.1
-    with a remote socket. SetNagle is the per-connection switch of MUST-17.
-    SetThresholds sets R1 and R2 (MUST-21); `none` is an infinite R2. -/
+    delivery consumes it. Request carries the retained SYN and how long application
+    admission may take. ActiveOpen from LISTEN is the OPEN of section 3.10.1
+    with a remote socket; `broadcastRemote` is the IP layer's report that the
+    remote address is broadcast or multicast (MUST-46). SetNagle is the
+    per-connection switch of MUST-17. SetThresholds sets R1 and R2 (MUST-21);
+    `none` is an infinite R2. Poll services due timers; the time of every
+    event is given beside it (`step`). -/
 inductive Event
-  | activeOpen (iss : Int)
+  | activeOpen (iss : Int) (broadcastRemote : Bool)
   | passiveOpen
-  | request (syn : Segment) (deadline : Rat)
+  | request (syn : Segment) (wait : Rat)
   | accept (iss : Int)
   | reject
   | write (bytes : List UInt8) (urgent : Bool)
@@ -401,23 +509,16 @@ inductive Event
   | reset
   | segment (p : Segment) (iss : Int)
   | dispatch (count : Nat)
-  | poll (now : Rat)
+  | poll
   | setNagle (on : Bool)
   | setThresholds (r1 : Nat) (r2 : Option Rat)
   deriving DecidableEq
 
-/-- Choices the RFCs leave to the implementation, made afresh at every step.
-    `ackDelay = some d` delays the ACK of in-order data by d (section 3.8.6.3);
-    `none` sends it at once. `illegalOptionReset` resets a synchronized
-    connection on an illegal option length instead of discarding the segment
-    (section 3.1, MUST-7). -/
-structure Choice where
-  ackDelay : Option Rat := none
-  illegalOptionReset : Bool := false
-  deriving DecidableEq
-
-/-- RFC 9293 section 3.8.6.3 (MUST-40): a delayed ACK waits less than half a second. -/
-def Allowed (c : Choice) : Prop := ∀ d, c.ackDelay = some d → 0 < d ∧ d < 1 / 2
+/-- RFC 9293 section 3.8.6.3 (MUST-40): a delayed ACK waits less than half a
+    second, counting the engine's timer slack (`TimersOnTime`). The congestion
+    choices are within their bounds by construction (`pick`). -/
+def Allowed (t : Tcb) (c : Choice) : Prop :=
+  ∀ d, c.ackDelay = some d → 0 < d ∧ d + t.timerSlack < 1 / 2
 
 /-- Settings within the ranges the RFCs give them. RFC 9293 section 3.8.3:
     R1 is at least 3 retransmissions (SHLD-10), R2 at least 100 seconds
@@ -428,13 +529,18 @@ def Allowed (c : Choice) : Prop := ∀ d, c.ackDelay = some d → 0 < d ∧ d < 
     the scale is at most 14. Section 3.7.1: the MSS fits the option field.
     RFC 6298 sections 2.4 and 2.5: the RTO is at least one second and a cap,
     if used, at least 60 seconds. The path MTU leaves room for the headers, so
-    the effective send MSS is positive (section 3.7.1). -/
+    the effective send MSS is positive (section 3.7.1). The MSS sent is at
+    most MMS_R - 20 (section 3.7.1, MUST-67). Fs and Fr are fractions (sections
+    3.8.6.2.1 and 3.8.6.2.2). The timer slack leaves part of the half second
+    of MUST-40 for the delayed ACK itself. -/
 def ValidConfig (t : Tcb) : Prop :=
   3 ≤ t.r1 ∧ (∀ r2, t.r2 = some r2 → 100 ≤ r2 ∧ (t.r1 : Rat) * max 60 t.rtt.ceiling < r2) ∧
   180 ≤ t.r2Syn ∧ (t.r1 : Rat) * max 60 t.rtt.ceiling < t.r2Syn ∧
   1 / 10 ≤ t.overrideTimeout ∧ t.overrideTimeout ≤ 1 ∧
   0 < t.challengeLimit ∧ 0 < t.challengeInterval ∧
-  t.offeredScale ≤ 14 ∧ 0 < t.localMss ∧ t.localMss ≤ 65535 ∧
+  t.offeredScale ≤ 14 ∧ 0 < t.localMss ∧ t.localMss ≤ 65535 ∧ t.localMss + 20 ≤ t.mmsR ∧
+  0 < t.sendFraction ∧ t.sendFraction ≤ 1 ∧ 0 < t.receiveFraction ∧ t.receiveFraction ≤ 1 ∧
+  0 ≤ t.timerSlack ∧ t.timerSlack < 1 / 2 ∧
   t.ipOptionBytes + t.tcpOptionBytes + 60 < t.pathMtu ∧
   t.rtt.granularity > 0 ∧ t.rtt.rto ≥ 1 ∧ t.rtt.ceiling ≥ 60
 
@@ -564,17 +670,19 @@ def effectiveMss (peer : Option Nat) (ipv6 : Bool) (pathMtu ipOptions tcpOptions
     MSS and the window shifts once, from SYN options. Both shifts are zero
     unless the peer's SYN offered Window Scale; a shift above 14 is used as 14.
     A zero MSS is not used as a usable send size. The receive window is capped
-    at what the shift can advertise. -/
-def negotiate (t : Tcb) (p : Segment) : Tcb :=
+    at what the shift can advertise. RFC 5681 section 3.1: IW is chosen no
+    larger than the bound for this SMSS. -/
+def negotiate (t : Tcb) (c : Choice) (p : Segment) : Tcb :=
   let peer := p.mss.filter (fun size => decide (0 < size))
   let mss := effectiveMss peer t.ipv6 t.pathMtu t.ipOptionBytes t.tcpOptionBytes
   let scaling := p.windowScale.isSome
   let receiveScale := if scaling then min 14 t.offeredScale else 0
+  let iw := pick c.initialWindow 1 (initialWindow mss)
   { t with
     scaling, receiveScale,
     sendScale := if scaling then min 14 (p.windowScale.getD 0) else 0,
     rcvWindow := min t.receiveCapacity (65535 * 2 ^ receiveScale),
-    congestion := { t.congestion with mss, cwnd := 2 * mss } }
+    congestion := { t.congestion with mss, cwnd := iw, initial := iw } }
 
 /-- RFC 9293 section 3.10.7.4: discard duplicate overlap and retain old bytes on conflict. -/
 def retainByte (next : Int) (window capacity : Nat) (held : List (Int × UInt8))
@@ -632,6 +740,22 @@ def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
     else if 2 * t.localMss ≤ u.unackedBytes then .immediate else .delayable
   (u, need)
 
+/-- RFC 9293 section 3.10.7.4, eighth step: taking the peer's FIN advances
+    RCV.NXT over it; ESTABLISHED goes to CLOSE-WAIT, FIN-WAIT-1 to CLOSING and
+    FIN-WAIT-2 to TIME-WAIT, which starts its 2*MSL timer. -/
+def settleFin (u : Tcb) : Tcb := if u.state = .timeWait then enterTimeWait u else u
+
+/-- RFC 9293 section 3.10.7.4, eighth step: the peer's FIN taken in sequence. -/
+def takeFin (t : Tcb) : Tcb :=
+  settleFin { t with
+    peerFin := true, heldFin := none, rcvNext := t.rcvNext + 1,
+    rcvWindow := t.rcvWindow - 1,
+    state := match t.state with
+      | .established => .closeWait
+      | .finWaitOne => .closing
+      | .finWaitTwo => .timeWait
+      | state => state }
+
 /-- RFC 9293 section 3.10.7.4, eighth step: the FIN is processed in sequence,
     after ACK and text. A FIN above a gap is held for later processing with
     its segment (SHLD-31) and taken once the gap fills. Taking the FIN signals
@@ -643,15 +767,7 @@ def receiveFin (t : Tcb) (p : Segment) : Tcb × List Effect × AckNeed :=
     decide (inWindow t.rcvNext t.rcvWindow position)
   let finAt := if fresh then some position else t.heldFin
   if readable t.state && !t.peerFin && finAt == some t.rcvNext && decide (t.rcvWindow > 0) then
-    let u := { t with
-      peerFin := true, heldFin := none, rcvNext := t.rcvNext + 1,
-      rcvWindow := t.rcvWindow - 1,
-      state := match t.state with
-        | .established => .closeWait
-        | .finWaitOne => .closing
-        | .finWaitTwo => .timeWait
-        | state => state }
-    let v := if u.state = .timeWait then enterTimeWait u else u
+    let v := takeFin t
     if t.ready.isEmpty && !t.endSent then
       ({ v with endSent := true }, [.endOfStream], .immediate)
     else (v, [], .immediate)
@@ -743,10 +859,11 @@ def ackedText (t : Tcb) (ack : Int) : Nat :=
 /-- RFC 9293 section 3.10.7.4, fifth step, and RFC 5681 section 3: if SND.UNA <
     SEG.ACK =< SND.NXT, set SND.UNA to SEG.ACK and remove entries entirely
     acknowledged; new ACKs grow cwnd and duplicate ACKs are counted. -/
-def ackAdvance (t : Tcb) (p : Segment) (ack : Int) : Tcb :=
+def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let advanced := t.sndUna < ack ∧ ack ≤ t.sndNext
-  let c := if advanced then newAck t.congestion (ackedText t ack)
-    else if isDuplicateAck t p ack then duplicateAck t.congestion (t.sndNext - t.sndUna).toNat
+  let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
+    else if isDuplicateAck t p ack then
+      duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat
     else t.congestion
   if advanced then
     takeSample { t with
@@ -756,16 +873,13 @@ def ackAdvance (t : Tcb) (p : Segment) (ack : Int) : Tcb :=
   else { t with congestion := c }
 
 /-- RFC 9293 section 3.10.7.4, fifth step: if SND.UNA =< SEG.ACK =< SND.NXT and
-    the segment is not stale, update the send window. Section 3.8.6.1
-    (SHLD-29): a zero window starts the persist timer at one RTO; an open
-    window stops it. -/
+    the segment is not stale, update the send window. The persist timer of
+    section 3.8.6.1 follows the window in `finalize`. -/
 def ackWindow (t : Tcb) (p : Segment) (ack : Int) (u : Tcb) : Tcb :=
-  let u := if t.sndUna ≤ ack ∧ ack ≤ t.sndNext ∧ freshWindow t (liftSeq t.rcvNext p.seq) ack then
+  if t.sndUna ≤ ack ∧ ack ≤ t.sndNext ∧ freshWindow t (liftSeq t.rcvNext p.seq) ack then
     { u with
       sndWindow := offeredWindow t p, maxWindow := max t.maxWindow (offeredWindow t p),
       sndWl1 := liftSeq t.rcvNext p.seq, sndWl2 := ack } else u
-  if u.sndWindow = 0 then { u with probeAt := u.probeAt.or (some (u.now + u.rtt.rto)) }
-  else { u with probeAt := none }
 
 /-- RFC 9293 section 3.10.7.4, fifth step: once our FIN is acknowledged,
     FIN-WAIT-1 goes to FIN-WAIT-2, CLOSING to TIME-WAIT, LAST-ACK to CLOSED. -/
@@ -780,42 +894,57 @@ def ackFin (t : Tcb) (ack : Int) (u : Tcb) : Tcb :=
 
 /-- RFC 9293 section 3.10.7.4, fifth step: SND.UNA, window and FIN states in
     that order. Fully acknowledged SENDs are reported (the "ok" for SEND
-    buffers). RFC 5681 section 3.2: the third duplicate ACK retransmits. -/
-def receiveAck (t : Tcb) (p : Segment) (ack : Int) : Tcb × List Effect :=
-  let advanced := ackAdvance t p ack
+    buffers) in every state that does the ESTABLISHED processing, including
+    after CLOSE (FIN-WAIT-1, FIN-WAIT-2, CLOSING) and in LAST-ACK for text sent
+    before the CLOSE; a LAST-ACK whose FIN is acknowledged then reports the
+    normal close. RFC 5681 section 3.2: the third duplicate ACK retransmits. -/
+def receiveAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Effect :=
+  let advanced := ackAdvance t c p ack
   let u := ackFin t ack (ackWindow t p ack advanced)
-  let effects := if u.state = .closed then [.closed]
-    else if ackedText t ack > 0 ∧ t.sndUna < ack ∧ ack ≤ t.sndNext ∧
-        (u.state = .established ∨ u.state = .closeWait) then
-      [.writable (ackedText t ack)] else []
+  let effects :=
+    (if ackedText t ack > 0 ∧ t.sndUna < ack ∧ ack ≤ t.sndNext then
+      [Effect.writable (ackedText t ack)] else []) ++
+    (if u.state = .closed then [Effect.closed] else [])
   if advanced.congestion.duplicateAcks = 3 ∧ ¬t.congestion.fastRecovery then
     ((retransmitHead u).1, effects ++ (retransmitHead u).2)
   else (u, effects)
 
 /-- RFC 6298 rule 5.7 and RFC 5681 section 3.1: after a lost SYN or SYN-ACK,
     an RTO below three seconds becomes three seconds when data transmission
-    begins, and the initial congestion window is one segment. -/
-def finishHandshake (t : Tcb) : Tcb :=
+    begins, and the initial congestion window is "one segment consisting of
+    at most SMSS bytes". -/
+def finishHandshake (t : Tcb) (c : Choice) : Tcb :=
   if t.synRetransmitted then
     { t with
       rtt := { t.rtt with rto := max 3 t.rtt.rto },
-      congestion := { t.congestion with cwnd := t.congestion.mss } }
+      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss } }
   else t
 
 /-- RFC 9293 sections 3.5.3 and 3.10.7.4: passive SYN-RECEIVED resets return to
-    LISTEN; an active one is "connection refused"; other states are reset. -/
+    LISTEN; an active one is "connection refused"; ESTABLISHED through
+    FIN-WAIT-2 and CLOSE-WAIT are reset. In CLOSING and LAST-ACK our FIN is
+    not yet acknowledged, so the RST aborts the close and the user is told so
+    with the reset signal; in TIME-WAIT both FINs were exchanged and
+    acknowledged, so the close was normal (section 3.6, MUST-12). -/
 def receiveReset (t : Tcb) : Tcb × List Effect :=
   if t.state = .synReceived ∧ t.passive then (flush t .listen, [])
   else if t.state = .synReceived then (flush t, [.error .refused, .reset])
-  else if t.state = .closing ∨ t.state = .lastAck ∨ t.state = .timeWait then (flush t, [.closed])
+  else if t.state = .closing ∨ t.state = .lastAck then (flush t, [.reset])
+  else if t.state = .timeWait then (flush t, [.closed])
   else (flush t, [.error .reset, .reset])
 
 /-- Outcome without an R2 restart. -/
 def quiet (r : Tcb × List Effect) : Tcb × List Effect × Bool := (r.1, r.2, false)
 
-/-- RFC 9293 section 3.10.7.4: an ACK in these states completes our handshake. -/
-abbrev handshakeState (t : Tcb) : Prop :=
+/-- RFC 9293 sections 3.10.4 and 3.10.7.4: our SYN is not yet acknowledged.
+    Besides SYN-RECEIVED this holds in FIN-WAIT-1, and in CLOSING after the
+    peer's FIN, when CLOSE came in SYN-RECEIVED. -/
+abbrev synAwaited (t : Tcb) : Prop :=
   t.state = .synReceived ∨ ((t.state = .finWaitOne ∨ t.state = .closing) ∧ t.sndUna = t.iss)
+
+/-- RFC 9293 section 3.10.7.4, fifth step: this acceptable ACK acknowledges our
+    SYN, which completes the handshake. -/
+abbrev completes (t : Tcb) (ack : Int) : Prop := synAwaited t ∧ t.sndUna < ack
 
 /-- RFC 9293 section 3.10.7.4, first step: a SYN before the window is trimmed off. -/
 def trimSyn (t : Tcb) (p : Segment) : Segment :=
@@ -823,14 +952,14 @@ def trimSyn (t : Tcb) (p : Segment) : Segment :=
 
 /-- RFC 9293 section 3.10.7.4, fifth step: SYN-RECEIVED becomes ESTABLISHED, and
     RFC 6298 rule 5.7 applies when the handshake completes. -/
-def ackStart (t : Tcb) : Tcb :=
+def ackStart (t : Tcb) (c : Choice) (ack : Int) : Tcb :=
   let initial := if t.state = .synReceived then { t with state := .established } else t
-  if handshakeState t then finishHandshake initial else initial
+  if completes t ack then finishHandshake initial c else initial
 
 /-- RFC 9293 sections 3.10.7.2 and 3.10.7.3: text and FIN that came with the
-    peer's SYN are processed once the connection is established. -/
-def retainedData (t u : Tcb) : Tcb × List Effect × AckNeed :=
-  if handshakeState t then
+    peer's SYN are processed once the handshake completes. -/
+def retainedData (t : Tcb) (ack : Int) (u : Tcb) : Tcb × List Effect × AckNeed :=
+  if completes t ack then
     match t.retainedSyn with
     | none => (u, [], AckNeed.none)
     | some syn => receiveData { u with retainedSyn := none } syn
@@ -841,21 +970,26 @@ def retainedData (t u : Tcb) : Tcb × List Effect × AckNeed :=
     acknowledgment. The Bool is true when the peer answered while outstanding
     data lies beyond its offered window (MUST-37, SHLD-17). -/
 def completeAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Effect × Bool :=
-  let u := receiveAck (ackStart t) p ack
-  let retained := retainedData t u.1
+  let u := receiveAck (ackStart t c ack) c p ack
+  let retained := retainedData t ack u.1
   let v := receiveData retained.1 p
   let w := acknowledge v.1 c (retained.2.2.join v.2.2)
-  (w.1, (if handshakeState t then [.established] else []) ++ u.2 ++ retained.2.1 ++ v.2.1 ++ w.2,
+  (w.1, (if completes t ack then [.established] else []) ++ u.2 ++ retained.2.1 ++ v.2.1 ++ w.2,
     decide (u.1.sndUna + (u.1.sndWindow : Int) < u.1.sndNext))
 
 /-- RFC 9293 section 3.10.7.4, fifth step: without ACK the segment is dropped.
-    In SYN-RECEIVED (and before our SYN is acknowledged) an unacceptable ACK
-    gets <SEQ=SEG.ACK><CTL=RST>; an ACK of something not yet sent gets an ACK. -/
+    In SYN-RECEIVED an ACK outside SND.UNA < SEG.ACK =< SND.NXT gets
+    <SEQ=SEG.ACK><CTL=RST>. Every other state does the ESTABLISHED processing,
+    FIN-WAIT-1 and CLOSING included even before our SYN is acknowledged: an
+    ACK of something not yet sent gets an ACK and the segment is dropped, and
+    a duplicate ACK (SEG.ACK =< SND.UNA) is ignored while the rest of the
+    segment is processed. -/
 def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect × Bool :=
   match p.ack with
   | none => (t, [], false)
   | some a =>
-    if handshakeState t ∧ ¬(t.sndUna < liftSeq t.sndUna a ∧ liftSeq t.sndUna a ≤ t.sndNext) then
+    if t.state = .synReceived ∧
+        ¬(t.sndUna < liftSeq t.sndUna a ∧ liftSeq t.sndUna a ≤ t.sndNext) then
       (t, resetReply p, false)
     else if liftSeq t.sndUna a > t.sndNext then (t, [acknowledgment t], false)
     else completeAck t c p (liftSeq t.sndUna a)
@@ -912,7 +1046,7 @@ def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) : Tcb × Lis
     if p.rst then (t, [], false)
     else if p.ack.isSome then quiet (t, resetReply p)
     else if p.syn then
-      let u := { (negotiate t p) with
+      let u := { (negotiate t c p) with
         rcvNext := (p.seq.val : Int) + 1,
         sndWindow := p.window, maxWindow := p.window, sndWl1 := p.seq.val,
         retainedSyn := some p }
@@ -924,16 +1058,16 @@ def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) : Tcb × Lis
     else if p.rst then
       if ack.isSome then quiet (flush t, [.error .reset, .reset]) else (t, [], false)
     else if p.syn then
-      let u := { (negotiate t p) with
+      let u := { (negotiate t c p) with
         rcvNext := (p.seq.val : Int) + 1, sndWindow := p.window,
         maxWindow := p.window, sndWl1 := p.seq.val, retainedSyn := some p }
       match ack with
-      | none => quiet (retransmitHead { u with state := .synReceived })
+      | none => quiet (retransmitHead { u with state := .synReceived, passive := false })
       | some a =>
         if t.sndUna < a then
           let v := finishHandshake (takeSample { u with
             state := .established, sndUna := a, sndWl2 := a, retainedSyn := none,
-            outstanding := u.outstanding.filter (fun s => decide (a < s.start + s.length)) } a)
+            outstanding := u.outstanding.filter (fun s => decide (a < s.start + s.length)) } a) c
           let w := receiveData v p
           (w.1, [.established] ++ w.2.1 ++ [acknowledgment w.1], false)
         else (t, [], false)
@@ -947,16 +1081,17 @@ def due (now : Rat) (deadline : Option Rat) : Bool := deadline.any (fun time => 
     Every SEND is pushed (no PUSH flags, MAY-15), so MUST-60 lets all queued
     data go once it fits. U is the usable window, from the send window and
     cwnd, plus limited transmit (RFC 5681 section 3.2). The SWS rules are
-    (1) a full segment, (2) all queued data, (3) half the largest window seen,
-    or (4) the override timeout. The Nagle algorithm, when on, adds
-    SND.NXT = SND.UNA to rules (2) and (3); MUST-17 lets the application turn it off. -/
+    (1) a full segment, (2) all queued data, (3) at least a fraction Fs of the
+    largest window seen, or (4) the override timeout. The Nagle algorithm, when
+    on, adds SND.NXT = SND.UNA to rules (2) and (3); MUST-17 lets the
+    application turn it off. -/
 abbrev mayDispatch (t : Tcb) (count : Nat) : Prop :=
   count > 0 ∧ count ≤ t.unsent.length ∧ count ≤ t.congestion.mss ∧
   t.sndNext + count ≤
     t.sndUna + (min t.sndWindow (t.congestion.cwnd + limitedTransmit t.congestion) : Nat) ∧
   (count = t.congestion.mss ∨
     ((t.nagle = false ∨ t.sndNext = t.sndUna) ∧
-      (count = t.unsent.length ∨ 2 * count ≥ t.maxWindow)) ∨
+      (count = t.unsent.length ∨ (count : Rat) ≥ t.sendFraction * t.maxWindow)) ∨
     due t.now t.overrideAt = true)
 
 /-- RFC 9293 sections 3.10.2 and 3.10.4: states that send queued text before the FIN. -/
@@ -964,11 +1099,17 @@ def sending (t : Tcb) : Bool :=
   t.state == .established || t.state == .closeWait ||
     ((t.state == .finWaitOne || t.state == .lastAck || t.state == .closing) && t.finSeq.isNone)
 
+/-- RFC 9293 section 3.10.4: a CLOSE is queued, every preceding SEND has been
+    segmentized, and the FIN has not been sent. In SYN-RECEIVED this is "no
+    SENDs have been issued and there is no pending data to send". -/
+def finReady (t : Tcb) : Bool :=
+  t.closeQueued && t.unsent.isEmpty && t.finSeq.isNone &&
+    (t.state == .established || t.state == .closeWait || t.state == .synReceived ||
+      t.state == .finWaitOne || t.state == .lastAck || t.state == .closing)
+
 /-- RFC 9293 sections 3.6 and 3.10.4: FIN follows all queued text and is emitted once. -/
 def sendFin (t : Tcb) : Tcb × List Effect :=
-  if t.closeQueued && t.unsent.isEmpty && t.finSeq.isNone &&
-      (t.state == .established || t.state == .closeWait || t.state == .synReceived ||
-        t.state == .finWaitOne || t.state == .lastAck || t.state == .closing) then
+  if finReady t then
     let s : Sent := { start := t.sndNext, fin := true, firstSentAt := t.now }
     let u := { t with
       finSeq := some t.sndNext, sndNext := t.sndNext + 1, lastSentAt := t.now,
@@ -978,16 +1119,24 @@ def sendFin (t : Tcb) : Tcb × List Effect :=
     (u, [.segment (render u s)])
   else (t, [])
 
-/-- RFC 5681 section 4.1: after an idle RTO, cap cwnd before sending a new burst. -/
-def idleRestart (c : Congestion) (idleFor rto : Rat) : Congestion :=
-  if idleFor > rto then { c with cwnd := min (initialWindow c.mss) c.cwnd } else c
+/-- RFC 5681 section 4.1: after an idle RTO, cwnd is set to no more than
+    RW = min(IW, cwnd) before sending a new burst. -/
+def idleRestart (c : Congestion) (choice : Choice) (idleFor rto : Rat) : Congestion :=
+  if idleFor > rto then { c with cwnd := pick choice.restartWindow 1 (min c.initial c.cwnd) }
+  else c
 
-/-- RFC 9293 sections 3.8.6.2.1 and 3.9.1.2 and RFC 5681 sections 3.1 and 4.1:
-    dispatch respects both windows, reduces the burst allowance after an idle
-    period, and sets PSH on the segment that empties the queue (MUST-61). New
-    data is timed for an RTT sample when no segment is being timed. -/
-def dispatch (t : Tcb) (count : Nat) : Tcb × List Effect :=
-  let t' := { t with congestion := idleRestart t.congestion (t.now - t.lastSentAt) t.rtt.rto }
+/-- RFC 5681 section 3.2 steps 1 and 2: the octets of a send of `count` that
+    lie beyond cwnd, which only limited transmit allows. -/
+def beyondCwnd (t : Tcb) (count : Nat) : Nat :=
+  count - (t.sndUna + (t.congestion.cwnd : Int) - t.sndNext).toNat
+
+/-- RFC 9293 sections 3.8.6.2.1 and 3.9.1.2 and RFC 5681 sections 3.1, 3.2 and
+    4.1: dispatch respects both windows, reduces the burst allowance after an
+    idle period, counts what limited transmit sent, and sets PSH on the
+    segment that empties the queue (MUST-61). New data is timed for an RTT
+    sample when no segment is being timed. -/
+def dispatch (t : Tcb) (c : Choice) (count : Nat) : Tcb × List Effect :=
+  let t' := { t with congestion := idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto }
   if sending t' ∧ mayDispatch t' count then
     let s : Sent := {
       start := t'.sndNext, bytes := t'.unsent.take count,
@@ -995,15 +1144,18 @@ def dispatch (t : Tcb) (count : Nat) : Tcb × List Effect :=
     let u := { t' with
       sndNext := t'.sndNext + count, unsent := t'.unsent.drop count, lastSentAt := t'.now,
       outstanding := t'.outstanding ++ [s],
+      congestion := { t'.congestion with
+        limitedSent := t'.congestion.limitedSent + beyondCwnd t' count },
       timing := t'.timing.or (some ⟨t'.sndNext, t'.sndNext + count, t'.now⟩) }
     let v := sendFin u
     (v.1, .segment (render u s) :: v.2)
   else sendFin t
 
 /-- RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3: credited delivery is ordered
-    and consumes once. The receiver SWS rule advances the right edge only by
-    min(RCV.BUFF/2, Eff.snd.MSS) or more, within what the shift can advertise.
-    The user is told when urgent data lies beyond what was passed to it. -/
+    and consumes once. The receiver SWS rule advances the right edge only when
+    the reduction reaches min(Fr * RCV.BUFF, Eff.snd.MSS), within what the
+    shift can advertise. The user is told when urgent data lies beyond what
+    was passed to it. -/
 def deliver (t : Tcb) : Tcb × List Effect :=
   let count := min t.readCredit t.ready.length
   if count = 0 then
@@ -1013,7 +1165,8 @@ def deliver (t : Tcb) : Tcb × List Effect :=
     let bytes := t.ready.take count
     let rest := t.ready.drop count
     let free := min (t.receiveCapacity - rest.length - t.held.length) (windowCap t)
-    let window := if free ≥ t.rcvWindow + max 1 (min (t.receiveCapacity / 2) t.congestion.mss)
+    let window := if (free : Rat) ≥ t.rcvWindow +
+        max 1 (min (t.receiveFraction * t.receiveCapacity) t.congestion.mss)
       then free else t.rcvWindow
     let u := { t with
       ready := rest, delivered := t.delivered ++ bytes,
@@ -1036,51 +1189,57 @@ def zeroWindowProbe (t : Tcb) : Tcb × List Effect :=
     outstanding := t.outstanding ++ [s], lastSentAt := t.now, probeAt := none }
   (u, [.segment (render u s)])
 
+/-- RFC 9293 section 3.8.6.1 (SHLD-29): the persist timer runs while queued
+    data waits on a zero send window with nothing outstanding to clock it. -/
+def persisting (t : Tcb) : Bool :=
+  sending t && decide (t.sndWindow = 0) && decide (t.sndUna = t.sndNext) && !t.unsent.isEmpty
+
 /-- RFC 9293 sections 3.8.3 and 3.10.8 and RFC 6298 section 5: poll services,
-    in order, the admission deadline, the user timeout (R2), TIME-WAIT, the
-    retransmission timer, the delayed ACK and the persist timer. A
-    retransmission doubles the RTO (rule 5.5), restarts the timer (rule 5.6),
-    and collapses cwnd (RFC 5681 section 3.1). Once the earliest entry has been
-    retransmitted R1 times, each retransmission passes negative advice to IP
-    (section 3.8.3 (b)), and the R1-th tells the application (SHLD-9). -/
-def poll (t : Tcb) (now : Rat) : Tcb × List Effect :=
-  let u := { t with now := max t.now now }
-  if t.state = .pending ∧ due u.now t.pendingUntil then (flush u, [.error .timeout, .reset])
-  else if due u.now t.userDeadline then (flush u, [.error .timeout, .reset])
-  else if t.state = .timeWait ∧ due u.now t.timeWaitUntil then (flush u, [.closed])
-  else if due u.now t.retransmitAt ∧ t.sndUna < t.sndNext then
+    at the event's time, in order, the admission deadline, the user timeout
+    (R2), TIME-WAIT, the retransmission timer, the delayed ACK and the persist
+    timer. A retransmission doubles the RTO (rule 5.5), restarts the timer
+    (rule 5.6), and collapses cwnd (RFC 5681 section 3.1). Once the earliest
+    entry has been retransmitted R1 times, each retransmission passes negative
+    advice to IP (section 3.8.3 (b)), and the R1-th tells the application
+    (SHLD-9). -/
+def poll (t : Tcb) (c : Choice) : Tcb × List Effect :=
+  if t.state = .pending ∧ due t.now t.pendingUntil then (flush t, [.error .timeout, .reset])
+  else if due t.now t.userDeadline then (flush t, [.error .timeout, .reset])
+  else if t.state = .timeWait ∧ due t.now t.timeWaitUntil then (flush t, [.closed])
+  else if due t.now t.retransmitAt ∧ t.sndUna < t.sndNext then
     let r := { t.rtt with rto := boundRto t.rtt (2 * t.rtt.rto) }
-    let v := { u with
-      rtt := r, retransmitAt := some (u.now + r.rto),
+    let v := { t with
+      rtt := r, retransmitAt := some (t.now + r.rto),
       synRetransmitted := t.synRetransmitted || t.outstanding.head?.any (fun s : Sent => s.syn),
-      congestion := congestionTimeout t.congestion (t.sndNext - t.sndUna).toNat }
+      congestion := congestionTimeout t.congestion c (t.sndNext - t.sndUna).toNat }
     let w := retransmitHead v
     let count := match w.1.outstanding.head? with
       | some s => s.transmissions - 1
       | none => 0
     (w.1, w.2 ++ (if t.r1 ≤ count then [.negativeAdvice] else []) ++
       (if count = t.r1 ∧ t.reportDelivery then [.deliveryProblem] else []))
-  else if due u.now t.ackDue then (u, [acknowledgment u])
-  else if sending t ∧ t.sndWindow = 0 ∧ t.sndUna = t.sndNext ∧ ¬t.unsent.isEmpty then
-    if due u.now t.probeAt then zeroWindowProbe u
-    else if t.probeAt.isNone then ({ u with probeAt := some (u.now + t.rtt.rto) }, [])
-    else (u, [])
-  else (u, [])
+  else if due t.now t.ackDue then (t, [acknowledgment t])
+  else if persisting t ∧ due t.now t.probeAt then zeroWindowProbe t
+  else (t, [])
 
 /-- RFC 9293 sections 3.10.1 through 3.10.8: application and wire events
     before the timer bookkeeping of `finalize`. The Bool marks events that
-    restart the R2 deadline other than new acknowledgments. -/
+    restart the R2 deadline other than new acknowledgments. SEND in Pending
+    is SEND in LISTEN with an unspecified remote socket: the SYN is retained
+    but the application has not taken the connection (section 3.10.2). -/
 def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
-  | .activeOpen iss =>
-    if t.state = .closed ∨ t.state = .listen then quiet (startSyn t iss false)
+  | .activeOpen iss broadcastRemote =>
+    if broadcastRemote then (t, [.error .badRemote], false)
+    else if t.state = .closed ∨ t.state = .listen then quiet (startSyn t iss false)
     else (t, [.error .exists], false)
   | .passiveOpen =>
     if t.state = .closed then ({ t with state := .listen, passive := true }, [.ok], false)
     else (t, [.error .exists], false)
-  | .request syn deadline =>
+  | .request syn wait =>
     if t.state = .closed ∧ validEnvelope syn ∧ syn.optionsLegal ∧ syn.syn ∧ ¬syn.rst ∧
         syn.ack = none then
-      ({ t with state := .pending, retainedSyn := some syn, pendingUntil := some deadline },
+      ({ t with
+          state := .pending, retainedSyn := some syn, pendingUntil := some (t.now + max 0 wait) },
         [.request], false)
     else (t, [.error .invalid], false)
   | .accept iss =>
@@ -1093,7 +1252,7 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
   | .reject =>
     if t.state = .pending then quiet (reject t) else (t, [.error .invalid], false)
   | .write bytes urgent =>
-    if t.state = .listen then (t, [.error .unspecified], false)
+    if t.state = .listen ∨ t.state = .pending then (t, [.error .unspecified], false)
     else if writable t.state ∧ ¬t.closeQueued then
       if urgent ∧ bytes = [] then (t, [.error .invalid], false)
       else if t.unsent.length + (t.sndNext - t.sndUna).toNat + bytes.length ≤ t.sendCapacity then
@@ -1120,8 +1279,8 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     | _ => (t, [.error .closing], false)
   | .reset => quiet (abort t)
   | .segment p iss => receiveSegment t c p iss
-  | .dispatch count => quiet (dispatch t count)
-  | .poll now => quiet (poll t now)
+  | .dispatch count => quiet (dispatch t c count)
+  | .poll => quiet (poll t c)
   | .setNagle on => ({ t with nagle := on }, [.ok], false)
   | .setThresholds r1 r2 =>
     if 1 ≤ r1 ∧ r2.all (fun x => decide ((r1 : Rat) * max 60 t.rtt.ceiling < x)) then
@@ -1150,9 +1309,11 @@ def carriesAck (rcvNext : Int) : Effect → Bool
     when new data is acknowledged. RFC 9293 section 3.8.3: the R2 deadline runs
     while sequence space is outstanding, measured from when the earliest entry
     became earliest, and restarts on new acknowledgments and on the events
-    `stepCore` marks; R2 = infinity never expires. Section 3.8.6.2.1: the SWS
-    override timer runs while data is queued, from the last send. Section
-    3.8.6.3: any segment carrying the current ACK settles a pending delayed ACK. -/
+    `stepCore` marks; R2 = infinity never expires. Section 3.8.6.1: the
+    persist timer runs while `persisting`, one RTO from when it started.
+    Section 3.8.6.2.1: the SWS override timer runs while data is queued, from
+    the last send. Section 3.8.6.3: any segment carrying the current ACK
+    settles a pending delayed ACK. -/
 def finalize (before : Tcb) (refresh : Bool) (after : Tcb) (effects : List Effect) :
     Tcb × List Effect :=
   let running := live after
@@ -1166,6 +1327,8 @@ def finalize (before : Tcb) (refresh : Bool) (after : Tcb) (effects : List Effec
        else if advanced || refresh || before.userDeadline.isNone then
          (r2For after).map (after.now + ·)
        else before.userDeadline,
+     probeAt := if persisting after then after.probeAt.or (some (after.now + after.rtt.rto))
+       else none,
      overrideAt := if after.unsent.isEmpty then none
        else if after.overrideAt.isNone || decide (before.sndNext < after.sndNext) then
          some (after.now + after.overrideTimeout)
@@ -1173,25 +1336,35 @@ def finalize (before : Tcb) (refresh : Bool) (after : Tcb) (effects : List Effec
      ackDue := if acked then none else after.ackDue,
      unackedBytes := if acked then 0 else after.unackedBytes }, effects)
 
-/-- RFC 9293 sections 3.10.1 through 3.10.8: one event under one choice. -/
-def step (t : Tcb) (c : Choice) (e : Event) : Tcb × List Effect :=
-  let r := stepCore t c e
-  finalize t r.2.2 r.1 r.2.1
+/-- The TCB clock set to the time of the event being processed. The clock
+    never runs backwards. -/
+def advance (t : Tcb) (time : Rat) : Tcb := { t with now := max t.now time }
+
+/-- RFC 9293 sections 3.10.1 through 3.10.8: one event at one time under one
+    choice. Every deadline it sets and every RTT sample it takes is measured
+    from this time. -/
+def step (t : Tcb) (c : Choice) (time : Rat) (e : Event) : Tcb × List Effect :=
+  let t0 := advance t time
+  let r := stepCore t0 c e
+  finalize t0 r.2.2 r.1 r.2.1
 
 /-- RFC 9293 section 3.10: a transition the RFCs allow. The choice must be allowed. -/
-def Step (before : Tcb) (choice : Choice) (event : Event) (effects : List Effect)
+def Step (before : Tcb) (choice : Choice) (time : Rat) (event : Event) (effects : List Effect)
     (after : Tcb) : Prop :=
-  Allowed choice ∧ step before choice event = (after, effects)
+  Allowed before choice ∧ step before choice time event = (after, effects)
 
-/-- RFC 9293 section 3.10: infinite executions include idle polls, never an
-    implicit transition. A run starts CLOSED with valid settings. -/
+/-- RFC 9293 section 3.10: infinite executions, each event with the time it
+    happens, never an implicit transition. A run starts CLOSED with valid
+    settings, and event times do not decrease. -/
 structure Run where
   tcb : Nat → Tcb
+  time : Nat → Rat
   event : Nat → Event
   choice : Nat → Choice
   effects : Nat → List Effect
   initial : (tcb 0).state = .closed ∧ ValidConfig (tcb 0)
-  follows : ∀ n, Step (tcb n) (choice n) (event n) (effects n) (tcb (n + 1))
+  ordered : ∀ n, time n ≤ time (n + 1)
+  follows : ∀ n, Step (tcb n) (choice n) (time n) (event n) (effects n) (tcb (n + 1))
 
 /-- RFC 9293 sections 3.1 and 3.7.1: the codec's obligations when it encodes an
     emitted segment: header length, sixteen-bit window and urgent fields, the
@@ -1219,21 +1392,72 @@ structure IssSource where
 def IssSource.at (src : IssSource) (now : Rat) : Int :=
   (now * 250000).floor + (src.keyed src.key src.pair : Int)
 
-/-- RFC 9293 section 3.4.1: every ISS a run uses comes from the source at the time of use. -/
+/-- RFC 9293 section 3.4.1: every ISS a run uses comes from the source at the
+    time of the event that uses it. -/
 def IssDrawn (src : IssSource) (r : Run) : Prop :=
-  ∀ n iss, (r.event n = .activeOpen iss ∨ r.event n = .accept iss ∨
+  ∀ n iss, ((∃ broadcast, r.event n = .activeOpen iss broadcast) ∨ r.event n = .accept iss ∨
       ∃ p, r.event n = .segment p iss) →
-    wireSeq iss = wireSeq (src.at (r.tcb n).now)
+    wireSeq iss = wireSeq (src.at (r.time n))
 
+/-- RFC 9293 section 3.10.8: the deadlines a poll services. The SWS override
+    timer is not among them: it only permits a send (`mayDispatch`), which
+    `DispatchFair` covers. -/
+def deadlines (t : Tcb) : List Rat :=
+  [t.pendingUntil, t.userDeadline, t.timeWaitUntil, t.retransmitAt, t.ackDue, t.probeAt].filterMap id
+
+/-- RFC 9293 sections 3.8.6.3 and 3.10.8: the engine services every deadline
+    no later than the timer slack after it: no event happens past that time
+    while the deadline is still set. Every deadline `step` sets is no earlier
+    than the event that sets it, and a poll at a due deadline clears or moves
+    it, so an engine that polls at its deadlines meets this.
+    With `Allowed`, it gives the half second of MUST-40 (`ack_deadline_bound`). -/
+def TimersOnTime (r : Run) : Prop :=
+  ∀ n d, d ∈ deadlines (r.tcb n) → r.time n ≤ d + (r.tcb n).timerSlack
+
+/-- RFC 9293 section 3.9.1.2: a dispatch at this moment would send text or the FIN. -/
+def DispatchEnabled (r : Run) (n : Nat) : Prop :=
+  ∃ count, (step (r.tcb n) (r.choice n) (r.time n) (.dispatch count)).2 ≠ []
+
+/-- RFC 9293 sections 3.9.1.2 (MUST-60) and 3.10.4: the engine's duty to send.
+    Every SEND is pushed, so queued data MUST NOT be held indefinitely, and the
+    FIN goes once preceding SENDs are segmentized. Whenever a send is possible
+    again and again, the engine sends again and again (strong fairness of the
+    engine's own dispatch). -/
+def DispatchFair (r : Run) : Prop :=
+  (∀ start, ∃ n, start ≤ n ∧ DispatchEnabled r n) →
+    ∀ start, ∃ n count, start ≤ n ∧ r.event n = .dispatch count ∧ r.effects n ≠ []
+
+/-- RFC 9293 sections 3.10.3 and 3.10.7.4: a delivery would answer a RECEIVE:
+    text with credit, or the peer's FIN with no text left and EOF not yet given. -/
+def Deliverable (t : Tcb) : Prop :=
+  (t.ready ≠ [] ∧ t.readCredit > 0) ∨ (t.peerFin = true ∧ t.ready = [] ∧ t.endSent = false)
+
+/-- RFC 9293 section 3.9.1.3: a pending receive can complete with text, EOF or error. -/
+def ReceiveResponse (effects : List Effect) : Prop :=
+  (∃ bytes, .data bytes ∈ effects ∧ bytes ≠ []) ∨ .endOfStream ∈ effects ∨
+    .reset ∈ effects ∨ (∃ reason, .error reason ∈ effects)
+
+/-- RFC 9293 sections 3.9.1.3 and 3.10.3: the engine's duty to deliver. Once
+    the TCB holds what would answer a RECEIVE, the engine delivers it while it
+    is still there, unless the RECEIVE is answered otherwise first. -/
+def DeliveryPrompt (r : Run) : Prop :=
+  ∀ n, Deliverable (r.tcb n) → ∃ m, n ≤ m ∧
+    (ReceiveResponse (r.effects m) ∨ (r.event m = .deliver ∧ Deliverable (r.tcb m)))
+
+/-- RFC 9293 sections 3.4.1, 3.8.6.3, 3.9.1.2 and 3.9.1.3: a conforming engine
+    runs `Step` and meets its own duties. -/
+def Conforms (src : IssSource) (r : Run) : Prop :=
+  IssDrawn src r ∧ DispatchFair r ∧ DeliveryPrompt r ∧ TimersOnTime r
 
 /-- RFC 9293 sections 3.9 and 3.10.8: eventuality includes the starting observation. -/
 def Eventually (r : Run) (start : Nat) (property : Tcb → Prop) : Prop :=
   ∃ later, start ≤ later ∧ property (r.tcb later)
 
-/-- RFC 9293 section 3.10.8: time diverges and due work is polled, without a bound
-    on polling latency. Merely advancing a clock without calling the machine is insufficient. -/
+/-- RFC 9293 section 3.10.8: the clock advances without bound and the engine
+    keeps polling, without a bound on polling latency. Lower bounds on time
+    (R2, TIME-WAIT, admission) need only this. -/
 def PollFair (r : Run) : Prop :=
-  ∀ start deadline, ∃ later now, start ≤ later ∧ r.event later = .poll now ∧ deadline ≤ now
+  ∀ start deadline, ∃ later, start ≤ later ∧ r.event later = .poll ∧ deadline ≤ r.time later
 
 /-- RFC 9293 sections 3.5.3 and 3.10.8: CLOSED or return to LISTEN ends an
     incarnation; afterwards the connection holds no sequence space. -/
@@ -1254,7 +1478,8 @@ def ByteProgress (r : Run) : Prop :=
     keeps those connections open, so they get no progress promise. -/
 def EventuallyQuiet (r : Run) (start : Nat) : Prop :=
   ∃ settled, start ≤ settled ∧ ∀ k, settled ≤ k →
-    (stepCore (r.tcb k) (r.choice k) (r.event k)).2.2 = false ∧ (r.tcb k).r2.isSome
+    (stepCore (advance (r.tcb k) (r.time k)) (r.choice k) (r.event k)).2.2 = false ∧
+      (r.tcb k).r2.isSome
 
 /-- RFC 9293 section 3.9.1.1: admission eventually accepts the SYN or reports an error. -/
 def RequestProgress (r : Run) : Prop :=
@@ -1280,47 +1505,43 @@ def TimeWaitProgress (r : Run) : Prop :=
   ∀ start, (r.tcb start).state = .timeWait → BoundedTimeWait r start →
     Eventually r start (fun t => t.state ≠ .timeWait)
 
-/-- RFC 9293 sections 3.10.3 and 3.10.7.4: a delivery would answer a RECEIVE:
-    text with credit, or the peer's FIN with no text left and EOF not yet given. -/
-def Deliverable (t : Tcb) : Prop :=
-  (t.ready ≠ [] ∧ t.readCredit > 0) ∨ (t.peerFin = true ∧ t.ready = [] ∧ t.endSent = false)
+/-- RFC 9293 sections 3.9.1.3 and 3.10.7.4: the environment's part of a
+    RECEIVE. On an established connection whose SYN exchange is done, the
+    application has a RECEIVE outstanding (credit) and the peer's next segment
+    arrives: in order at RCV.NXT, inside an open window, with an acceptable
+    ACK, no RST, SYN or illegal option, and either text with room in the
+    receive buffer or a FIN (the end of stream not yet reported). -/
+def InOrderArrival (t : Tcb) (p : Segment) : Prop :=
+  validEnvelope p = true ∧ p.optionsLegal = true ∧ p.rst = false ∧ p.syn = false ∧
+  (t.state = .established ∨ t.state = .finWaitOne ∨ t.state = .finWaitTwo) ∧
+  t.iss < t.sndUna ∧
+  (∃ a, p.ack = some a ∧ t.sndUna ≤ liftSeq t.sndUna a ∧ liftSeq t.sndUna a ≤ t.sndNext) ∧
+  liftSeq t.rcvNext p.seq = t.rcvNext ∧ 0 < t.rcvWindow ∧ t.peerFin = false ∧
+  0 < t.readCredit ∧
+  ((p.bytes ≠ [] ∧ t.held.length + t.ready.length < t.receiveCapacity) ∨
+    (p.fin = true ∧ p.bytes = [] ∧ t.endSent = false))
 
-/-- RFC 9293 section 3.10.3: continuously enabled application delivery must be serviced. -/
-def DeliveryFair (r : Run) : Prop :=
-  ∀ start, (∀ later, start ≤ later → Deliverable (r.tcb later)) →
-    ∃ later, start ≤ later ∧ r.event later = .deliver
+/-- RFC 9293 sections 3.9.1.3 and 3.10.3: at some point the peer's next text
+    or FIN arrives for an outstanding RECEIVE. No promise is made for a peer
+    that never sends. -/
+def PeerSupplies (r : Run) (start : Nat) : Prop :=
+  ∃ k p iss, start ≤ k ∧ r.event k = .segment p iss ∧ InOrderArrival (r.tcb k) p
 
-/-- RFC 9293 section 3.9.1.3: a pending receive can complete with text, EOF or error. -/
-def ReceiveResponse (effects : List Effect) : Prop :=
-  (∃ bytes, .data bytes ∈ effects ∧ bytes ≠ []) ∨ .endOfStream ∈ effects ∨
-    .reset ∈ effects ∨ (∃ reason, .error reason ∈ effects)
-
-/-- RFC 9293 sections 3.9.1.3 and 3.10.3: absent a response, the peer
-    eventually supplies text (with the application's credit) or its FIN, and
-    that stays deliverable until serviced. No promise is made for an
-    indefinitely idle peer. A FIN that arrives with no text waiting answers at
-    once (`fin_ends_stream`). -/
-def ReceiveAvailability (r : Run) (start : Nat) : Prop :=
-  ∃ enabledFrom, start ≤ enabledFrom ∧ ∀ later, enabledFrom ≤ later →
-    (¬∃ k, start ≤ k ∧ k < later ∧ ReceiveResponse (r.effects k)) →
-      Deliverable (r.tcb later)
-
-/-- RFC 9293 sections 3.9.1.3 and 3.10.3: a request gets a response or an error,
-    under peer availability, application credit and fair delivery scheduling. -/
+/-- RFC 9293 sections 3.9.1.3 and 3.10.3: a RECEIVE gets text, end of stream
+    or an error once the peer supplies its next text or FIN. -/
 def ReceiveProgress (r : Run) : Prop :=
-  ∀ start, ReceiveAvailability r start →
-    ∃ later, start ≤ later ∧ ReceiveResponse (r.effects later)
-
+  ∀ start, PeerSupplies r start → ∃ later, start ≤ later ∧ ReceiveResponse (r.effects later)
 
 /-- RFC 9293 section 3.10: every state and event has an outcome under an allowed
     choice, including explicit errors. -/
-theorem step_total (t : Tcb) (event : Event) :
-    ∃ choice after effects, Step t choice event effects after :=
-  ⟨{}, (step t {} event).1, (step t {} event).2, fun _ h => by simp at h, rfl⟩
+theorem step_total (t : Tcb) (time : Rat) (event : Event) :
+    ∃ choice after effects, Step t choice time event effects after :=
+  ⟨{}, (step t {} time event).1, (step t {} time event).2, fun _ h => by simp at h, rfl⟩
 
 /-- RFC 9293 section 3.10: once the choice is fixed, an event has one outcome. -/
-theorem step_function (t a b : Tcb) (choice : Choice) (event : Event) (x y : List Effect)
-    (first : Step t choice event x a) (second : Step t choice event y b) : a = b ∧ x = y := by
+theorem step_function (t a b : Tcb) (choice : Choice) (time : Rat) (event : Event)
+    (x y : List Effect) (first : Step t choice time event x a)
+    (second : Step t choice time event y b) : a = b ∧ x = y := by
   have h : (a, x) = (b, y) := first.2.symm.trans second.2
   exact Prod.mk.inj h
 
@@ -1507,7 +1728,7 @@ theorem fin_ends_stream (t : Tcb) (p : Segment) (readableState : readable t.stat
 
 /-- RFC 9293 section 3.10.4: a second CLOSE cannot consume another FIN sequence position. -/
 theorem fin_once (t : Tcb) (sent : t.finSeq.isSome = true) : sendFin t = (t, []) := by
-  simp [sendFin, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none.mp sent]
+  simp [sendFin, finReady, Option.isSome_iff_ne_none.mp sent]
 
 /-- RFC 9293 sections 3.5.2 and 3.10.7.1: RST is never answered by RST. -/
 theorem no_reset_loop (p : Segment) (reset : p.rst = true) : resetReply p = [] := by
@@ -1570,31 +1791,72 @@ theorem syn_sent_reset (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (a : Seq
   have h2 : ¬(t.sndNext < liftSeq t.sndUna a) := by omega
   simp [receiveSegment, valid, legal, state, reset, acked, h1, h2, quiet]
 
-/-- RFC 5681 section 3.1: timeout collapses cwnd and preserves an existing loss threshold. -/
-theorem timeout_congestion (c : Congestion) (flight : Nat) :
-    (congestionTimeout c flight).cwnd = c.mss ∧
-    (c.timeoutRecovery = true → (congestionTimeout c flight).ssthresh = c.ssthresh) := by
-  constructor
-  · rfl
-  · intro recovering
-    simp [congestionTimeout, recovering]
+/-- RFC 5681 sections 3.1, 3.2 and 4.1: a chosen value never exceeds its bound,
+    and reaches the floor whenever the bound does. -/
+theorem pick_bounds (choice : Option Nat) (low high : Nat) :
+    pick choice low high ≤ high ∧ (low ≤ high → low ≤ pick choice low high) := by
+  cases choice <;> simp [pick] <;> omega
 
-/-- RFC 5681 section 3.1: slow start adds at most one MSS per new cumulative ACK. -/
-theorem slow_start_bound (c : Congestion) (bytes : Nat)
+/-- RFC 5681 section 3.1: every bound value can be chosen, so `Allowed` admits
+    each value up to the bound. -/
+theorem pick_any (x low high : Nat) (above : low ≤ x) (below : x ≤ high) :
+    pick (some x) low high = x := by
+  simp [pick]; omega
+
+/-- RFC 5681 section 3.1: IW is no more than the bound for the negotiated SMSS. -/
+theorem initial_window_bound (t : Tcb) (c : Choice) (p : Segment) :
+    (negotiate t c p).congestion.cwnd ≤ initialWindow (negotiate t c p).congestion.mss :=
+  (pick_bounds _ _ _).1
+
+/-- RFC 5681 section 3.1: a timeout sets cwnd to no more than one segment,
+    ssthresh to no more than equation (4), and holds an existing loss threshold. -/
+theorem timeout_congestion (c : Congestion) (choice : Choice) (flight : Nat) :
+    (congestionTimeout c choice flight).cwnd ≤ c.mss ∧
+    (c.timeoutRecovery = false →
+      (congestionTimeout c choice flight).ssthresh ≤ lossThreshold flight c.mss) ∧
+    (c.timeoutRecovery = true → (congestionTimeout c choice flight).ssthresh = c.ssthresh) := by
+  refine ⟨(pick_bounds _ _ _).1, fun first => ?_, fun recovering => ?_⟩
+  · simp only [congestionTimeout, first]
+    exact (pick_bounds _ _ _).1
+  · simp [congestionTimeout, recovering]
+
+/-- RFC 5681 section 3.1: slow start adds at most one SMSS per new cumulative ACK. -/
+theorem slow_start_bound (c : Congestion) (choice : Choice) (counting : Bool) (bytes : Nat)
     (slow : c.cwnd < c.ssthresh) (ordinary : c.fastRecovery = false) :
-    (newAck c bytes).cwnd ≤ c.cwnd + c.mss := by
+    (newAck c choice counting bytes).cwnd ≤ c.cwnd + c.mss := by
   unfold newAck
   by_cases zero : bytes = 0
   · simp [zero]
-  · simp [zero, ordinary, slow]
+  · have bound := (pick_bounds choice.growth 0 (min bytes c.mss)).1
+    simp [zero, ordinary, slow]
     omega
 
-/-- RFC 5681 section 3.2: the third duplicate ACK enters fast recovery. -/
-theorem third_duplicate_recovers (c : Congestion) (flight : Nat)
+/-- RFC 5681 section 3.1: congestion avoidance never adds more than SMSS on one ACK. -/
+theorem avoidance_bound (c : Congestion) (choice : Choice) (counting : Bool) (bytes : Nat)
+    (ordinary : c.fastRecovery = false) :
+    (newAck c choice counting bytes).cwnd ≤ c.cwnd + c.mss := by
+  have growth := (pick_bounds choice.growth 0 c.mss).1
+  have slowGrowth := (pick_bounds choice.growth 0 (min bytes c.mss)).1
+  unfold newAck
+  by_cases zero : bytes = 0
+  · simp [zero]
+  · simp only [zero, ordinary, ↓reduceIte, Bool.false_eq_true]
+    repeat' split
+    all_goals simp only
+    all_goals omega
+
+/-- RFC 5681 section 3.2 steps 2 and 3: the third duplicate ACK enters fast
+    recovery with ssthresh no more than equation (4) over the flight without
+    the octets sent by limited transmit, and cwnd = ssthresh + 3*SMSS. -/
+theorem third_duplicate_recovers (c : Congestion) (choice : Choice) (flight : Nat)
     (count : c.duplicateAcks = 2) (ordinary : c.fastRecovery = false) :
-    (duplicateAck c flight).fastRecovery = true ∧
-    (duplicateAck c flight).cwnd = lossThreshold flight c.mss + 3 * c.mss := by
-  simp [duplicateAck, count, ordinary]
+    (duplicateAck c choice flight).fastRecovery = true ∧
+    (duplicateAck c choice flight).ssthresh ≤ lossThreshold (flight - c.limitedSent) c.mss ∧
+    (duplicateAck c choice flight).cwnd = (duplicateAck c choice flight).ssthresh + 3 * c.mss := by
+  have bound := (pick_bounds choice.lossThreshold 1 (lossThreshold (flight - c.limitedSent) c.mss)).1
+  simp only [duplicateAck, count, ordinary, chosenThreshold]
+  simp
+  exact bound
 
 /-- RFC 6298 section 3 (MUST-18): retransmitting the timed segment cancels its
     timing, so no RTT sample is ever taken from a retransmitted segment. -/
@@ -1605,17 +1867,21 @@ theorem karn_cancels_timing (t : Tcb) (s : Sent) (rest : List Sent) (m : Timed)
   exact overlap
 
 /-- RFC 6298 rule 5.7 and RFC 5681 section 3.1: after a lost SYN the RTO is at
-    least three seconds and cwnd is one segment, whatever samples were taken. -/
-theorem lost_syn_conservative (t : Tcb) (lost : t.synRetransmitted = true) :
-    3 ≤ (finishHandshake t).rtt.rto ∧ (finishHandshake t).congestion.cwnd = t.congestion.mss := by
+    least three seconds and cwnd is one segment of at most SMSS octets,
+    whatever samples were taken. -/
+theorem lost_syn_conservative (t : Tcb) (c : Choice) (lost : t.synRetransmitted = true) :
+    3 ≤ (finishHandshake t c).rtt.rto ∧ (finishHandshake t c).congestion.cwnd ≤ t.congestion.mss := by
+  have bound := (pick_bounds c.oneSegment 1 t.congestion.mss).1
   simp [finishHandshake, lost]
-  grind
+  exact ⟨by grind, bound⟩
 
 /-- RFC 9293 section 3.8.6.3 (MUST-40): under an allowed choice, a delayed ACK
-    deadline set by this step is less than half a second away. -/
-theorem delayed_ack_bound (t : Tcb) (c : Choice) (need : AckNeed) (allowed : Allowed c)
+    deadline set by this step lies after it, and serviced within the timer
+    slack (`TimersOnTime`), it is sent less than half a second later. -/
+theorem delayed_ack_bound (t : Tcb) (c : Choice) (need : AckNeed) (allowed : Allowed t c)
     (deadline : Rat) (set : (acknowledge t c need).1.ackDue = some deadline) :
-    t.ackDue = some deadline ∨ (t.now < deadline ∧ deadline < t.now + 1 / 2) := by
+    t.ackDue = some deadline ∨
+      (t.now < deadline ∧ deadline + t.timerSlack < t.now + 1 / 2) := by
   cases need with
   | none => exact Or.inl (by simpa [acknowledge] using set)
   | immediate => exact Or.inl (by simpa [acknowledge] using set)
@@ -1659,6 +1925,36 @@ theorem rto_bounds (r : Rtt) (sample : Rat) :
     1 ≤ boundRto r sample ∧ boundRto r sample ≤ max 60 r.ceiling := by
   grind [boundRto]
 
+/-- RFC 9293 sections 3.9.1.2 (MUST-60) and 3.10.4: a dispatch that emits
+    anything sends queued text, which leaves the queue, or the FIN, which is
+    then sent and never again. -/
+theorem dispatch_progress (t : Tcb) (c : Choice) (count : Nat)
+    (emits : (dispatch t c count).2 ≠ []) :
+    (dispatch t c count).1.unsent.length < t.unsent.length ∨
+      (t.finSeq = none ∧ (dispatch t c count).1.finSeq.isSome = true) := by
+  unfold dispatch at *
+  dsimp only at *
+  split
+  · rename_i enabled
+    left
+    obtain ⟨_, ⟨positive, within, _⟩⟩ := enabled
+    have keeps : ∀ u : Tcb, (sendFin u).1.unsent = u.unsent := by
+      intro u; simp only [sendFin]; split <;> rfl
+    rw [keeps]
+    dsimp only at positive within ⊢
+    simp only [List.length_drop]
+    omega
+  · rename_i idle
+    simp only [idle, ↓reduceIte] at emits
+    right
+    unfold sendFin at *
+    split
+    · rename_i ready
+      simp only [finReady, Bool.and_eq_true, Option.isNone_iff_eq_none] at ready
+      exact ⟨ready.1.2, rfl⟩
+    · rename_i notReady
+      simp [notReady] at emits
+
 /-! Timer bookkeeping and the progress theorems. -/
 
 /-- `finalize` changes only timer and delayed-ACK fields. -/
@@ -1697,64 +1993,68 @@ theorem finalize_armed (before after : Tcb) (refresh : Bool) (effects : List Eff
 /-- RFC 6298 rule 5.1 and RFC 9293 section 3.8.3: after every step, while
     sequence space is outstanding, the retransmission timer runs, and so does
     the R2 deadline unless R2 is infinite. -/
-theorem timers_armed (t : Tcb) (c : Choice) (e : Event) (outstanding : live (step t c e).1 = true) :
-    (step t c e).1.retransmitAt.isSome = true ∧
-    ((r2For (step t c e).1).isSome = true → (step t c e).1.userDeadline.isSome = true) := by
-  have keeps := finalize_keeps t (stepCore t c e).1 (stepCore t c e).2.2 (stepCore t c e).2.1
+theorem timers_armed (t : Tcb) (c : Choice) (time : Rat) (e : Event)
+    (outstanding : live (step t c time e).1 = true) :
+    (step t c time e).1.retransmitAt.isSome = true ∧
+    ((r2For (step t c time e).1).isSome = true → (step t c time e).1.userDeadline.isSome = true) := by
+  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1
+    (stepCore (advance t time) c e).2.2 (stepCore (advance t time) c e).2.1
   unfold step at *
   rw [keeps.2.2.2.2.1] at outstanding
   rw [keeps.2.2.2.2.2.1]
-  exact finalize_armed t _ _ _ outstanding
+  exact finalize_armed _ _ _ _ outstanding
 
 /-- RFC 9293 section 3.8.3: without new acknowledgments and without the events
     that restart it, the R2 deadline does not move. -/
-theorem deadline_kept (t : Tcb) (c : Choice) (e : Event) (deadline : Rat)
-    (holds : holdsSequence t.state = true) (quietStep : (stepCore t c e).2.2 = false)
-    (same : (step t c e).1.sndUna ≤ t.sndUna) (outstanding : live (step t c e).1 = true)
+theorem deadline_kept (t : Tcb) (c : Choice) (time : Rat) (e : Event) (deadline : Rat)
+    (holds : holdsSequence t.state = true)
+    (quietStep : (stepCore (advance t time) c e).2.2 = false)
+    (same : (step t c time e).1.sndUna ≤ t.sndUna)
+    (outstanding : live (step t c time e).1 = true)
     (armed : t.userDeadline = some deadline) :
-    (step t c e).1.userDeadline = some deadline := by
-  have keeps := finalize_keeps t (stepCore t c e).1 (stepCore t c e).2.2 (stepCore t c e).2.1
+    (step t c time e).1.userDeadline = some deadline := by
+  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1
+    (stepCore (advance t time) c e).2.2 (stepCore (advance t time) c e).2.1
   unfold step at *
   rw [keeps.2.2.2.2.1] at outstanding
   rw [keeps.2.1] at same
-  have notAdvanced : ¬t.sndUna < (stepCore t c e).1.sndUna := by omega
-  simp [finalize, outstanding, holds, notAdvanced, quietStep, armed]
+  have notAdvanced : ¬t.sndUna < (stepCore (advance t time) c e).1.sndUna := by omega
+  have state : (advance t time).state = t.state := rfl
+  have una : (advance t time).sndUna = t.sndUna := rfl
+  have user : (advance t time).userDeadline = t.userDeadline := rfl
+  simp [finalize, outstanding, state, una, user, holds, notAdvanced, quietStep, armed]
 
 /-- RFC 9293 section 3.10.8: servicing an expired user timer terminates the incarnation. -/
-theorem user_timeout_closes (t : Tcb) (now deadline : Rat)
-    (armed : t.userDeadline = some deadline) (expired : deadline ≤ now) :
-    (poll t now).1.state = .closed := by
-  have elapsed : deadline ≤ max t.now now := by grind
+theorem user_timeout_closes (t : Tcb) (c : Choice) (deadline : Rat)
+    (armed : t.userDeadline = some deadline) (expired : deadline ≤ t.now) :
+    (poll t c).1.state = .closed := by
   unfold poll
-  dsimp
   split
   · rfl
-  · simp [due, armed, elapsed, flush]
+  · simp [due, armed, expired, flush]
 
 /-- RFC 9293 sections 3.9.1.1 and 3.10.8: expired application admission reports timeout. -/
-theorem admission_timeout_closes (t : Tcb) (now deadline : Rat)
+theorem admission_timeout_closes (t : Tcb) (c : Choice) (deadline : Rat)
     (pending : t.state = .pending) (armed : t.pendingUntil = some deadline)
-    (expired : deadline ≤ now) : (poll t now).1.state = .closed := by
-  have elapsed : deadline ≤ max t.now now := by grind
-  simp [poll, pending, due, armed, elapsed, flush]
+    (expired : deadline ≤ t.now) : (poll t c).1.state = .closed := by
+  simp [poll, pending, due, armed, expired, flush]
 
 /-- RFC 9293 sections 3.6 and 3.10.8: the final timeout deletes TIME-WAIT state. -/
-theorem time_wait_timeout_closes (t : Tcb) (now deadline : Rat)
+theorem time_wait_timeout_closes (t : Tcb) (c : Choice) (deadline : Rat)
     (waiting : t.state = .timeWait) (armed : t.timeWaitUntil = some deadline)
-    (expired : deadline ≤ now) : (poll t now).1.state = .closed := by
-  have elapsed : deadline ≤ max t.now now := by grind
-  simp [poll, waiting, due, armed, elapsed, flush]
+    (expired : deadline ≤ t.now) : (poll t c).1.state = .closed := by
+  simp [poll, waiting, due, armed, expired, flush]
   split <;> rfl
 
 /-- A step's state is the state `stepCore` chose. -/
-theorem step_state (t : Tcb) (c : Choice) (e : Event) :
-    (step t c e).1.state = (stepCore t c e).1.state :=
-  (finalize_keeps t _ _ _).1
+theorem step_state (t : Tcb) (c : Choice) (time : Rat) (e : Event) :
+    (step t c time e).1.state = (stepCore (advance t time) c e).1.state :=
+  (finalize_keeps _ _ _ _).1
 
 /-- A step's outputs are the ones `stepCore` chose. -/
-theorem step_effects (t : Tcb) (c : Choice) (e : Event) :
-    (step t c e).2 = (stepCore t c e).2.1 :=
-  (finalize_keeps t _ _ _).2.2.2.2.2.2
+theorem step_effects (t : Tcb) (c : Choice) (time : Rat) (e : Event) :
+    (step t c time e).2 = (stepCore (advance t time) c e).2.1 :=
+  (finalize_keeps _ _ _ _).2.2.2.2.2.2
 
 /-- SND.UNA and SND.NXT do not decrease. -/
 def Mono (a b : Tcb) : Prop := a.sndUna ≤ b.sndUna ∧ a.sndNext ≤ b.sndNext
@@ -1775,7 +2075,7 @@ macro "mono_close" : tactic => `(tactic| first
   | exact Mono.self _ | exact Mono.same _ _ rfl rfl | exact flush_mono _ _
   | exact enterTimeWait_mono _)
 
-theorem finishHandshake_mono (t : Tcb) : Mono t (finishHandshake t) := by
+theorem finishHandshake_mono (t : Tcb) (c : Choice) : Mono t (finishHandshake t c) := by
   simp only [finishHandshake]; repeat' split
   all_goals mono_close
 theorem takeSample_mono (t : Tcb) (ack : Int) : Mono t (takeSample t ack) := by
@@ -1800,9 +2100,24 @@ theorem receiveUrgent_mono (t : Tcb) (p : Segment) : Mono t (receiveUrgent t p).
 theorem receiveText_mono (t : Tcb) (p : Segment) : Mono t (receiveText t p).1 := by
   simp only [receiveText]; repeat' split
   all_goals mono_close
-theorem receiveFin_mono (t : Tcb) (p : Segment) : Mono t (receiveFin t p).1 := by
-  simp only [receiveFin]; repeat' split
-  all_goals mono_close
+theorem settleFin_keeps (u : Tcb) :
+    (settleFin u).sndUna = u.sndUna ∧ (settleFin u).sndNext = u.sndNext ∧
+    (settleFin u).ready = u.ready ∧ (settleFin u).readCredit = u.readCredit := by
+  unfold settleFin; split
+  all_goals exact ⟨rfl, rfl, rfl, rfl⟩
+/-- Taking the FIN changes neither send variable nor the user's text and credit. -/
+theorem takeFin_keeps (t : Tcb) :
+    (takeFin t).sndUna = t.sndUna ∧ (takeFin t).sndNext = t.sndNext ∧
+    (takeFin t).ready = t.ready ∧ (takeFin t).readCredit = t.readCredit :=
+  settleFin_keeps _
+theorem receiveFin_snd (t : Tcb) (p : Segment) :
+    (receiveFin t p).1.sndUna = t.sndUna ∧ (receiveFin t p).1.sndNext = t.sndNext := by
+  unfold receiveFin; dsimp only; repeat' split
+  all_goals first
+    | exact ⟨(takeFin_keeps t).1, (takeFin_keeps t).2.1⟩
+    | exact ⟨rfl, rfl⟩
+theorem receiveFin_mono (t : Tcb) (p : Segment) : Mono t (receiveFin t p).1 :=
+  Mono.same _ _ (receiveFin_snd t p).1 (receiveFin_snd t p).2
 theorem receiveData_mono (t : Tcb) (p : Segment) : Mono t (receiveData t p).1 :=
   (receiveUrgent_mono t p).then ((receiveText_mono _ p).then (receiveFin_mono _ p))
 theorem reject_mono (t : Tcb) : Mono t (reject t).1 := flush_mono t _
@@ -1810,7 +2125,8 @@ theorem abort_mono (t : Tcb) : Mono t (abort t).1 := by
   simp only [abort, reject]; repeat' split
   all_goals mono_close
 
-theorem ackAdvance_mono (t : Tcb) (p : Segment) (ack : Int) : Mono t (ackAdvance t p ack) := by
+theorem ackAdvance_mono (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
+    Mono t (ackAdvance t c p ack) := by
   unfold ackAdvance
   dsimp only
   split
@@ -1833,8 +2149,10 @@ theorem ackWindow_mono (t : Tcb) (p : Segment) (ack : Int) (u : Tcb) :
 theorem ackFin_mono (t : Tcb) (ack : Int) (u : Tcb) : Mono u (ackFin t ack u) := by
   simp only [ackFin]; repeat' split
   all_goals mono_close
-theorem receiveAck_mono (t : Tcb) (p : Segment) (ack : Int) : Mono t (receiveAck t p ack).1 := by
-  have base := (ackAdvance_mono t p ack).then ((ackWindow_mono t p ack _).then (ackFin_mono t ack _))
+theorem receiveAck_mono (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
+    Mono t (receiveAck t c p ack).1 := by
+  have base :=
+    (ackAdvance_mono t c p ack).then ((ackWindow_mono t p ack _).then (ackFin_mono t ack _))
   unfold receiveAck
   dsimp only
   split
@@ -1843,8 +2161,8 @@ theorem receiveAck_mono (t : Tcb) (p : Segment) (ack : Int) : Mono t (receiveAck
 
 /-! Helpers that leave SND.UNA and SND.NXT as they are. -/
 
-theorem finishHandshake_snd (t : Tcb) :
-    (finishHandshake t).sndUna = t.sndUna ∧ (finishHandshake t).sndNext = t.sndNext :=
+theorem finishHandshake_snd (t : Tcb) (c : Choice) :
+    (finishHandshake t c).sndUna = t.sndUna ∧ (finishHandshake t c).sndNext = t.sndNext :=
   ⟨by simp only [finishHandshake]; split <;> rfl, by simp only [finishHandshake]; split <;> rfl⟩
 theorem takeSample_snd (t : Tcb) (ack : Int) :
     (takeSample t ack).sndUna = t.sndUna ∧ (takeSample t ack).sndNext = t.sndNext := by
@@ -1874,10 +2192,6 @@ theorem receiveText_snd (t : Tcb) (p : Segment) :
     (receiveText t p).1.sndUna = t.sndUna ∧ (receiveText t p).1.sndNext = t.sndNext := by
   simp only [receiveText]; repeat' split
   all_goals exact ⟨rfl, rfl⟩
-theorem receiveFin_snd (t : Tcb) (p : Segment) :
-    (receiveFin t p).1.sndUna = t.sndUna ∧ (receiveFin t p).1.sndNext = t.sndNext := by
-  simp only [receiveFin]; repeat' split
-  all_goals exact ⟨rfl, rfl⟩
 theorem receiveData_snd (t : Tcb) (p : Segment) :
     (receiveData t p).1.sndUna = t.sndUna ∧ (receiveData t p).1.sndNext = t.sndNext := by
   simp only [receiveData]
@@ -1887,7 +2201,7 @@ theorem receiveData_snd (t : Tcb) (p : Segment) :
 
 /-- Rewrites projections through the helpers above. -/
 macro "snd_simp" : tactic => `(tactic| simp only [
-  (finishHandshake_snd _).1, (finishHandshake_snd _).2, (takeSample_snd _ _).1,
+  (finishHandshake_snd _ _).1, (finishHandshake_snd _ _).2, (takeSample_snd _ _).1,
   (takeSample_snd _ _).2, (challenge_snd _).1, (challenge_snd _).2,
   (acknowledge_snd _ _ _).1, (acknowledge_snd _ _ _).2, (retransmitHead_snd _).1,
   (retransmitHead_snd _).2, (receiveReset_snd _).1, (receiveReset_snd _).2,
@@ -1904,22 +2218,22 @@ macro "mono_step" : tactic => `(tactic| first
   | mono_close
   | (constructor <;> (try snd_simp) <;> first
       | omega
-      | exact Int.le_trans (by (try snd_simp) <;> omega) (receiveAck_mono _ _ _).1
-      | exact Int.le_trans (by (try snd_simp) <;> omega) (receiveAck_mono _ _ _).2
+      | exact Int.le_trans (by (try snd_simp) <;> omega) (receiveAck_mono _ _ _ _).1
+      | exact Int.le_trans (by (try snd_simp) <;> omega) (receiveAck_mono _ _ _ _).2
       | exact Int.le_trans (by (try snd_simp) <;> omega) (sendFin_mono _).1
       | (refine Int.le_trans ?_ (sendFin_mono _).2); (try snd_simp) <;> omega))
 
-theorem ackStart_mono (t : Tcb) : Mono t (ackStart t) := by
+theorem ackStart_mono (t : Tcb) (c : Choice) (ack : Int) : Mono t (ackStart t c ack) := by
   unfold ackStart
   dsimp only
   split
   · split
-    · exact (Mono.same t { t with state := .established } rfl rfl).then (finishHandshake_mono _)
-    · exact finishHandshake_mono t
+    · exact (Mono.same t { t with state := .established } rfl rfl).then (finishHandshake_mono _ _)
+    · exact finishHandshake_mono t c
   · split
     · exact Mono.same _ _ rfl rfl
     · exact Mono.self t
-theorem retainedData_mono (t u : Tcb) : Mono u (retainedData t u).1 := by
+theorem retainedData_mono (t : Tcb) (ack : Int) (u : Tcb) : Mono u (retainedData t ack u).1 := by
   unfold retainedData
   split
   · split
@@ -1928,7 +2242,7 @@ theorem retainedData_mono (t u : Tcb) : Mono u (retainedData t u).1 := by
   · exact Mono.self u
 theorem completeAck_mono (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
     Mono t (completeAck t c p ack).1 :=
-  (ackStart_mono t).then ((receiveAck_mono _ p ack).then ((retainedData_mono t _).then
+  (ackStart_mono t c ack).then ((receiveAck_mono _ c p ack).then ((retainedData_mono t ack _).then
     ((receiveData_mono _ p).then (acknowledge_mono _ c _))))
 theorem receiveAccepted_mono (t : Tcb) (c : Choice) (p : Segment) :
     Mono t (receiveAccepted t c p).1 := by
@@ -1960,7 +2274,7 @@ theorem zeroWindowProbe_mono (t : Tcb) : Mono t (zeroWindowProbe t).1 := by
   simp only [zeroWindowProbe]
   exact ⟨Int.le_refl _, by dsimp only; omega⟩
 
-theorem dispatch_mono (t : Tcb) (count : Nat) : Mono t (dispatch t count).1 := by
+theorem dispatch_mono (t : Tcb) (c : Choice) (count : Nat) : Mono t (dispatch t c count).1 := by
   simp only [dispatch]
   split
   · constructor
@@ -1972,21 +2286,23 @@ theorem deliver_mono (t : Tcb) : Mono t (deliver t).1 := by
   simp only [deliver]; repeat' split
   all_goals mono_close
 
-theorem poll_mono (t : Tcb) (now : Rat) : Mono t (poll t now).1 := by
+theorem poll_mono (t : Tcb) (c : Choice) : Mono t (poll t c).1 := by
   simp only [poll]; repeat' split
   all_goals first
     | mono_step
-    | exact (Mono.same t _ rfl rfl).then (zeroWindowProbe_mono _)
+    | exact zeroWindowProbe_mono _
 
 theorem stepCore_mono (t : Tcb) (c : Choice) (e : Event)
     (holds : holdsSequence t.state = true) : Mono t (stepCore t c e).1 := by
   cases e with
-  | activeOpen iss =>
+  | activeOpen iss broadcastRemote =>
     simp only [stepCore, quiet]; split
-    · rename_i h; rcases h with h | h <;> simp [h, holdsSequence] at holds
     · exact Mono.self t
+    · split
+      · rename_i h; rcases h with h | h <;> simp [h, holdsSequence] at holds
+      · exact Mono.self t
   | passiveOpen => simp only [stepCore]; split <;> mono_close
-  | request syn deadline => simp only [stepCore]; split <;> mono_close
+  | request syn wait => simp only [stepCore]; split <;> mono_close
   | accept iss =>
     simp only [stepCore]; split
     · rename_i h; simp [h, holdsSequence] at holds
@@ -2006,17 +2322,19 @@ theorem stepCore_mono (t : Tcb) (c : Choice) (e : Event)
       | mono_close | exact reject_mono t | exact (Mono.same t _ rfl rfl).then (sendFin_mono _)
   | reset => exact abort_mono t
   | segment p iss => exact receiveSegment_mono t c p iss holds
-  | dispatch count => exact dispatch_mono t count
-  | poll now => exact poll_mono t now
+  | dispatch count => exact dispatch_mono t c count
+  | poll => exact poll_mono t c
   | setNagle on => exact Mono.same _ _ rfl rfl
   | setThresholds r1 r2 => simp only [stepCore]; split <;> mono_close
 
 /-- RFC 9293 sections 3.3.1 and 3.10.7.4: while the connection holds sequence
     space, SND.UNA and SND.NXT never decrease. -/
-theorem step_mono (t : Tcb) (c : Choice) (e : Event) (holds : holdsSequence t.state = true) :
-    t.sndUna ≤ (step t c e).1.sndUna ∧ t.sndNext ≤ (step t c e).1.sndNext := by
-  have keeps := finalize_keeps t (stepCore t c e).1 (stepCore t c e).2.2 (stepCore t c e).2.1
-  have core := stepCore_mono t c e holds
+theorem step_mono (t : Tcb) (c : Choice) (time : Rat) (e : Event)
+    (holds : holdsSequence t.state = true) :
+    t.sndUna ≤ (step t c time e).1.sndUna ∧ t.sndNext ≤ (step t c time e).1.sndNext := by
+  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1
+    (stepCore (advance t time) c e).2.2 (stepCore (advance t time) c e).2.1
+  have core := stepCore_mono (advance t time) c e holds
   unfold step
   rw [keeps.2.1, keeps.2.2.1]
   exact core
@@ -2025,22 +2343,23 @@ theorem step_mono (t : Tcb) (c : Choice) (e : Event) (holds : holdsSequence t.st
 
 /-- A run's next TCB is the step's. -/
 theorem run_step (r : Run) (n : Nat) :
-    r.tcb (n + 1) = (step (r.tcb n) (r.choice n) (r.event n)).1 := by
+    r.tcb (n + 1) = (step (r.tcb n) (r.choice n) (r.time n) (r.event n)).1 := by
   rw [(r.follows n).2]
 
 /-- A run's outputs are the step's. -/
 theorem run_effects (r : Run) (n : Nat) :
-    r.effects n = (stepCore (r.tcb n) (r.choice n) (r.event n)).2.1 := by
+    r.effects n = (stepCore (advance (r.tcb n) (r.time n)) (r.choice n) (r.event n)).2.1 := by
   have h := congrArg Prod.snd (r.follows n).2
   simp only at h
   rw [← h, step_effects]
 
 /-- RFC 9293 section 3.10.8: polling past the R2 deadline ends the incarnation. -/
-theorem poll_step_closes (t : Tcb) (c : Choice) (now deadline : Rat)
-    (armed : t.userDeadline = some deadline) (expired : deadline ≤ now) :
-    (step t c (.poll now)).1.state = .closed := by
+theorem poll_step_closes (t : Tcb) (c : Choice) (time deadline : Rat)
+    (armed : t.userDeadline = some deadline) (expired : deadline ≤ time) :
+    (step t c time .poll).1.state = .closed := by
   rw [step_state]
-  exact user_timeout_closes t now deadline armed expired
+  exact user_timeout_closes (advance t time) c deadline armed
+    (show deadline ≤ max t.now time by grind)
 
 /-- RFC 9293 section 3.8.3 (MUST-23): a finite R2 gives a finite deadline. -/
 theorem r2For_finite (t : Tcb) (finite : t.r2.isSome = true) : (r2For t).isSome = true := by
@@ -2056,7 +2375,7 @@ theorem run_armed (r : Run) (n : Nat) (outstanding : live (r.tcb n) = true)
     simp [live, closed, holdsSequence] at outstanding
   | succ k =>
     rw [run_step] at outstanding finite ⊢
-    exact Option.isSome_iff_exists.mp ((timers_armed _ _ _ outstanding).2 finite)
+    exact Option.isSome_iff_exists.mp ((timers_armed _ _ _ _ outstanding).2 finite)
 
 /-- `ByteProgress`'s goal for one position. -/
 abbrev Settled (position : Int) (t : Tcb) : Prop := position < t.sndUna ∨ Terminated t
@@ -2069,7 +2388,7 @@ abbrev Pending (position : Int) (t : Tcb) : Prop :=
 theorem pending_next (r : Run) (n : Nat) (position : Int) (now : Pending position (r.tcb n)) :
     Settled position (r.tcb (n + 1)) ∨
       (Pending position (r.tcb (n + 1)) ∧ (r.tcb n).sndUna ≤ (r.tcb (n + 1)).sndUna) := by
-  have mono := step_mono (r.tcb n) (r.choice n) (r.event n) now.1
+  have mono := step_mono (r.tcb n) (r.choice n) (r.time n) (r.event n) now.1
   rw [← run_step] at mono
   by_cases acked : position < (r.tcb (n + 1)).sndUna
   · exact Or.inl (Or.inl acked)
@@ -2098,7 +2417,8 @@ theorem pending_persists (r : Run) (n : Nat) (position : Int) (now : Pending pos
     before the position is acknowledged, or polled after it expires. -/
 theorem pending_resolves (r : Run) (polling : PollFair r) (position : Int) (settled : Nat)
     (quietAfter : ∀ k, settled ≤ k →
-      (stepCore (r.tcb k) (r.choice k) (r.event k)).2.2 = false ∧ (r.tcb k).r2.isSome) :
+      (stepCore (advance (r.tcb k) (r.time k)) (r.choice k) (r.event k)).2.2 = false ∧
+        (r.tcb k).r2.isSome) :
     ∀ m n, settled ≤ n → (position - (r.tcb n).sndUna).toNat = m →
       Pending position (r.tcb n) → Eventually r n (Settled position) := by
   intro m
@@ -2108,7 +2428,7 @@ theorem pending_resolves (r : Run) (polling : PollFair r) (position : Int) (sett
   have liveNow : live (r.tcb n) = true := by
     simp only [live, pending.1, Bool.true_and, decide_eq_true_eq]; omega
   obtain ⟨d, armed⟩ := run_armed r n liveNow (r2For_finite _ (quietAfter n after).2)
-  obtain ⟨last, now, later, event, expired⟩ := polling n d
+  obtain ⟨last, later, event, expired⟩ := polling n d
   have walk : ∀ i, n + i ≤ last →
       (∃ j, n ≤ j ∧ j ≤ n + i ∧ (Settled position (r.tcb j) ∨
         (Pending position (r.tcb j) ∧ (r.tcb n).sndUna < (r.tcb j).sndUna))) ∨
@@ -2126,12 +2446,16 @@ theorem pending_resolves (r : Run) (polling : PollFair r) (position : Int) (sett
         · by_cases advanced : (r.tcb n).sndUna < (r.tcb (n + i + 1)).sndUna
           · exact Or.inl ⟨n + i + 1, by omega, by omega, Or.inr ⟨next, advanced⟩⟩
           · have sameNext : (r.tcb (n + i + 1)).sndUna = (r.tcb n).sndUna := by omega
-            have stays : (step (r.tcb (n + i)) (r.choice (n + i)) (r.event (n + i))).1.sndUna ≤
+            have stays :
+                (step (r.tcb (n + i)) (r.choice (n + i)) (r.time (n + i)) (r.event (n + i))).1.sndUna ≤
                 (r.tcb (n + i)).sndUna := by rw [← run_step]; omega
-            have running : live (step (r.tcb (n + i)) (r.choice (n + i)) (r.event (n + i))).1 = true := by
+            have running :
+                live (step (r.tcb (n + i)) (r.choice (n + i)) (r.time (n + i)) (r.event (n + i))).1 =
+                  true := by
               rw [← run_step]
               simp only [live, next.1, Bool.true_and, decide_eq_true_eq]; omega
-            have deadline := deadline_kept (r.tcb (n + i)) (r.choice (n + i)) (r.event (n + i)) d
+            have deadline :=
+              deadline_kept (r.tcb (n + i)) (r.choice (n + i)) (r.time (n + i)) (r.event (n + i)) d
               pend.1 (quietAfter (n + i) (by omega)).1 stays running kept
             rw [← run_step] at deadline
             exact Or.inr ⟨next, sameNext, deadline⟩
@@ -2143,7 +2467,7 @@ theorem pending_resolves (r : Run) (polling : PollFair r) (position : Int) (sett
       exact ⟨k, by omega, hk⟩
   · have whole : n + (last - n) = last := by omega
     rw [whole] at kept
-    have closed := poll_step_closes (r.tcb last) (r.choice last) now d kept expired
+    have closed := poll_step_closes (r.tcb last) (r.choice last) (r.time last) d kept expired
     rw [← event, ← run_step] at closed
     exact ⟨last + 1, by omega, Or.inr (by simp [Terminated, closed, holdsSequence])⟩
 
@@ -2173,10 +2497,11 @@ theorem requests_progress (r : Run) (polling : PollFair r) (budget : BoundedAdmi
     RequestProgress r := by
   intro start requested
   obtain ⟨bound, bounded⟩ := budget start requested
-  obtain ⟨later, now, after, event, elapsed⟩ := polling start bound
+  obtain ⟨later, after, event, elapsed⟩ := polling start bound
   by_cases pending : (r.tcb later).state = .pending
   · obtain ⟨deadline, armed, limited⟩ := bounded later after pending
-    have closed := admission_timeout_closes (r.tcb later) now deadline pending armed (by grind)
+    have closed := admission_timeout_closes (advance (r.tcb later) (r.time later)) (r.choice later)
+      deadline pending armed (by simp only [advance]; grind)
     have next : (r.tcb (later + 1)).state = .closed := by
       rw [run_step, step_state, event]; exact closed
     exact ⟨later + 1, by omega, by simp [next]⟩
@@ -2187,39 +2512,338 @@ theorem requests_progress (r : Run) (polling : PollFair r) (budget : BoundedAdmi
 theorem time_wait_progress (r : Run) (polling : PollFair r) : TimeWaitProgress r := by
   intro start _ bounded
   obtain ⟨bound, budget⟩ := bounded
-  obtain ⟨later, now, after, event, elapsed⟩ := polling start bound
+  obtain ⟨later, after, event, elapsed⟩ := polling start bound
   by_cases waiting : (r.tcb later).state = .timeWait
   · obtain ⟨deadline, armed, limited⟩ := budget later after waiting
-    have closed := time_wait_timeout_closes (r.tcb later) now deadline waiting armed (by grind)
+    have closed := time_wait_timeout_closes (advance (r.tcb later) (r.time later)) (r.choice later)
+      deadline waiting armed (by simp only [advance]; grind)
     have next : (r.tcb (later + 1)).state = .closed := by
       rw [run_step, step_state, event]; exact closed
     exact ⟨later + 1, by omega, by simp [next]⟩
   · exact ⟨later, after, waiting⟩
 
-/-- RFC 9293 sections 3.10.3 and 3.10.7.4: text with credit, or the peer's FIN,
-    that stays deliverable until a response is serviced under weak fairness of
-    delivery, so a pending RECEIVE gets data or end of stream. -/
-theorem receives_progress (r : Run) (fair : DeliveryFair r) : ReceiveProgress r := by
-  classical
-  intro start available
-  obtain ⟨enabledFrom, afterStart, enabled⟩ := available
-  apply Classical.byContradiction
-  intro never
-  have availableForever : ∀ later, enabledFrom ≤ later → Deliverable (r.tcb later) := by
-    intro later after
-    apply enabled later after
-    rintro ⟨k, startBefore, _, response⟩
-    exact never ⟨k, startBefore, response⟩
-  obtain ⟨later, after, event⟩ := fair enabledFrom availableForever
-  have outputs : r.effects later = (deliver (r.tcb later)).2 := by
-    rw [run_effects, event]; rfl
-  rcases availableForever later after with ⟨text, credit⟩ | ⟨fin, empty, pending⟩
-  · obtain ⟨bytes, member, nonempty⟩ := credited_delivery (r.tcb later) text credit
-    rw [← outputs] at member
-    exact never ⟨later, by omega, Or.inl ⟨bytes, member, nonempty⟩⟩
-  · have member := fin_delivery (r.tcb later) fin empty pending
-    rw [← outputs] at member
-    exact never ⟨later, by omega, Or.inr (Or.inl member)⟩
+/-! Receive progress: an in-order arrival becomes deliverable. -/
+
+/-- The receive-side fields a RECEIVE depends on. -/
+def recvView (t : Tcb) :=
+  (t.ready, t.readCredit, t.peerFin, t.endSent, t.held, t.rcvNext, t.rcvWindow,
+    t.receiveCapacity, t.heldFin, t.state)
+
+theorem takeSample_view (t : Tcb) (ack : Int) : recvView (takeSample t ack) = recvView t := by
+  unfold takeSample; repeat' split
+  all_goals rfl
+
+theorem ackAdvance_view (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
+    recvView (ackAdvance t c p ack) = recvView t := by
+  unfold ackAdvance; dsimp only; split
+  · rw [takeSample_view]; rfl
+  · rfl
+
+theorem ackWindow_view (t : Tcb) (p : Segment) (ack : Int) (u : Tcb) :
+    recvView (ackWindow t p ack u) = recvView u := by
+  unfold ackWindow; split <;> rfl
+
+theorem retransmitHead_view (t : Tcb) : recvView (retransmitHead t).1 = recvView t := by
+  unfold retransmitHead; split <;> rfl
+
+/-- The receive-side fields without the state. -/
+def recvData (t : Tcb) :=
+  (t.ready, t.readCredit, t.peerFin, t.endSent, t.held, t.rcvNext, t.rcvWindow,
+    t.receiveCapacity, t.heldFin)
+
+theorem recvData_of_view {a b : Tcb} (h : recvView a = recvView b) : recvData a = recvData b := by
+  simp only [recvView, Prod.mk.injEq] at h
+  simp only [recvData, h]
+
+/-- RFC 9293 section 3.10.7.4, fifth step: in ESTABLISHED, FIN-WAIT-1 and
+    FIN-WAIT-2 the ACK processing leaves the receive side alone and the
+    connection still accepts text. -/
+theorem receiveAck_receives (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
+    (state : t.state = .established ∨ t.state = .finWaitOne ∨ t.state = .finWaitTwo) :
+    recvData (receiveAck t c p ack).1 = recvData t ∧
+      readable (receiveAck t c p ack).1.state = true := by
+  have advance := ackAdvance_view t c p ack
+  have window := ackWindow_view t p ack (ackAdvance t c p ack)
+  have base : recvData (ackFin t ack (ackWindow t p ack (ackAdvance t c p ack))) = recvData t ∧
+      readable (ackFin t ack (ackWindow t p ack (ackAdvance t c p ack))).state = true := by
+    have inner := window.trans advance
+    have same := recvData_of_view inner
+    have st : (ackWindow t p ack (ackAdvance t c p ack)).state = t.state := by
+      simp only [recvView, Prod.mk.injEq] at inner; exact inner.2.2.2.2.2.2.2.2.2
+    unfold ackFin
+    split
+    · rcases state with s | s | s
+      all_goals simp only [s]
+      · exact ⟨same, by simp [st, s, readable]⟩
+      · exact ⟨same, rfl⟩
+      · exact ⟨same, by simp [st, s, readable]⟩
+    · exact ⟨same, by rcases state with s | s | s <;> simp [st, s, readable]⟩
+  unfold receiveAck
+  dsimp only
+  split
+  · have r := recvData_of_view (retransmitHead_view
+      (ackFin t ack (ackWindow t p ack (ackAdvance t c p ack))))
+    have rs : (retransmitHead (ackFin t ack (ackWindow t p ack (ackAdvance t c p ack)))).1.state =
+        (ackFin t ack (ackWindow t p ack (ackAdvance t c p ack))).state := by
+      have v := retransmitHead_view (ackFin t ack (ackWindow t p ack (ackAdvance t c p ack)))
+      simp only [recvView, Prod.mk.injEq] at v; exact v.2.2.2.2.2.2.2.2.2
+    exact ⟨r.trans base.1, by rw [rs]; exact base.2⟩
+  · exact base
+
+/-- RFC 9293 section 3.8.5: the urgent pointer changes only RCV.UP. -/
+theorem receiveUrgent_view (t : Tcb) (p : Segment) : recvView (receiveUrgent t p).1 = recvView t := by
+  unfold receiveUrgent
+  split
+  · rfl
+  · split
+    · rfl
+    · dsimp only
+      split <;> rfl
+
+/-- RFC 9293 section 3.10.7.4, eighth step: the FIN never changes the text waiting
+    for the user or the user's credit. -/
+theorem receiveFin_keeps (t : Tcb) (p : Segment) :
+    (receiveFin t p).1.ready = t.ready ∧ (receiveFin t p).1.readCredit = t.readCredit := by
+  unfold receiveFin; dsimp only; repeat' split
+  all_goals first
+    | exact (takeFin_keeps t).2.2
+    | exact ⟨rfl, rfl⟩
+
+/-- Retaining an octet never drops one already retained. -/
+theorem retainByte_keeps (next position : Int) (window capacity : Nat)
+    (held : List (Int × UInt8)) (byte : UInt8) (e : Int × UInt8) (member : e ∈ held) :
+    e ∈ retainByte next window capacity held position byte := by
+  unfold retainByte; split
+  · exact List.mem_append_left _ member
+  · exact member
+
+/-- RFC 9293 section 3.10.7.4: an octet at a position inside the window is
+    retained when there is room, or was retained already. -/
+theorem retainByte_holds (next position : Int) (window capacity : Nat)
+    (held : List (Int × UInt8)) (byte : UInt8) (inside : inWindow next window position)
+    (room : held.length < capacity) :
+    ∃ e ∈ retainByte next window capacity held position byte, e.1 = position := by
+  unfold retainByte
+  by_cases present : held.any (fun e => e.1 == position) = true
+  · obtain ⟨e, member, same⟩ := List.any_eq_true.mp present
+    have kept : retainByte next window capacity held position byte = held := by
+      simp [retainByte, present]
+    exact ⟨e, by simp [present]; exact member, by simpa using same⟩
+  · refine ⟨(position, byte), ?_, rfl⟩
+    have cond : inWindow next window position ∧ held.length < capacity ∧
+        ¬held.any (fun e => e.1 == position) := ⟨inside, room, present⟩
+    split
+    · simp
+    · contradiction
+
+/-- Folding more octets in keeps every retained position. -/
+theorem retain_fold_keeps (f : List (Int × UInt8) → (UInt8 × Nat) → List (Int × UInt8))
+    (keeps : ∀ held entry e, e ∈ held → e ∈ f held entry) (xs : List (UInt8 × Nat))
+    (held : List (Int × UInt8)) (e : Int × UInt8) (member : e ∈ held) :
+    e ∈ xs.foldl f held := by
+  induction xs generalizing held with
+  | nil => exact member
+  | cons x xs ih => exact ih (f held x) (keeps held x e member)
+
+/-- RFC 9293 section 3.10.7.4: the first octet of an in-order segment is
+    retained at RCV.NXT when the window is open and the buffer has room. -/
+theorem retainText_holds (t : Tcb) (p : Segment) (b : UInt8) (rest : List UInt8)
+    (hb : p.bytes = b :: rest)
+    (pos : liftSeq t.rcvNext p.seq + (if p.syn = true then 1 else 0) = t.rcvNext)
+    (inside : inWindow t.rcvNext t.rcvWindow t.rcvNext)
+    (room : t.held.length < t.receiveCapacity - t.ready.length) :
+    ∃ e ∈ retainText t p, e.1 = t.rcvNext := by
+  unfold retainText
+  rw [hb, List.zipIdx_cons, List.foldl_cons]
+  obtain ⟨e, member, same⟩ := retainByte_holds t.rcvNext t.rcvNext t.rcvWindow
+    (t.receiveCapacity - t.ready.length) t.held b inside room
+  refine ⟨e, retain_fold_keeps _ (fun held entry e m => retainByte_keeps _ _ _ _ _ _ _ m) _ _ e
+    ?_, same⟩
+  simpa [pos] using member
+
+/-- RFC 9293 section 3.10.7.4: draining from a position that is retained
+    yields at least that octet. -/
+theorem drain_nonempty (next : Int) (held : List (Int × UInt8))
+    (present : ∃ e ∈ held, e.1 = next) : (drain held.length next held).1 ≠ [] := by
+  obtain ⟨e, member, same⟩ := present
+  have size : 0 < held.length := List.length_pos_of_mem member
+  obtain ⟨fuel, hf⟩ : ∃ fuel, held.length = fuel + 1 := ⟨held.length - 1, by omega⟩
+  rw [hf]
+  simp only [drain]
+  split
+  · rename_i none
+    have := List.find?_eq_none.mp none e member
+    simp [same] at this
+  · simp
+
+/-- RFC 9293 sections 3.10.7.4 (seventh and eighth steps): an in-order segment in
+    a state that accepts text puts text in front of the user, or ends the
+    stream, or leaves earlier text waiting. -/
+theorem receiveData_answers (t : Tcb) (p : Segment)
+    (state : readable t.state = true) (noFin : t.peerFin = false) (noSyn : p.syn = false)
+    (inOrder : liftSeq t.rcvNext p.seq = t.rcvNext) (window : 0 < t.rcvWindow)
+    (payload : (p.bytes ≠ [] ∧ t.held.length + t.ready.length < t.receiveCapacity) ∨
+      (p.fin = true ∧ p.bytes = [] ∧ t.endSent = false)) :
+    ((receiveData t p).1.ready ≠ [] ∧ (receiveData t p).1.readCredit = t.readCredit) ∨
+      .endOfStream ∈ (receiveData t p).2.1 := by
+  have urgent := receiveUrgent_view t p
+  simp only [recvView, Prod.mk.injEq] at urgent
+  obtain ⟨uReady, uCredit, uFin, uEnd, uHeld, uNext, uWindow, uCap, uHeldFin, uState⟩ := urgent
+  unfold receiveData
+  generalize (receiveUrgent t p) = u at uReady uCredit uFin uEnd uHeld uNext uWindow uCap uHeldFin uState ⊢
+  dsimp only
+  have inside : inWindow u.1.rcvNext u.1.rcvWindow u.1.rcvNext := by
+    unfold inWindow; omega
+  rcases payload with ⟨text, room⟩ | ⟨fin, bare, notEnded⟩
+  · left
+    have fin := receiveFin_keeps (receiveText u.1 p).1 p
+    rw [fin.1, fin.2]
+    obtain ⟨b, rest, hb⟩ : ∃ b rest, p.bytes = b :: rest := by
+      cases h : p.bytes with
+      | nil => exact absurd h text
+      | cons b rest => exact ⟨b, rest, rfl⟩
+    have readableU : readable u.1.state = true := by rw [uState]; exact state
+    simp only [receiveText, readableU, Bool.not_true, hb, List.isEmpty_cons, Bool.or_self,
+      Bool.false_eq_true, ↓reduceIte]
+    refine ⟨?_, uCredit⟩
+    apply List.append_ne_nil_of_right_ne_nil
+    apply drain_nonempty
+    exact retainText_holds u.1 p b rest hb (by simp [noSyn, uNext, inOrder]) inside
+      (by rw [uHeld, uCap, uReady]; omega)
+  · have readableU : readable u.1.state = true := by rw [uState]; exact state
+    have textSame : (receiveText u.1 p) = (u.1, AckNeed.none) := by
+      simp [receiveText, bare]
+    rw [textSame]
+    dsimp only
+    by_cases empty : u.1.ready = []
+    · right
+      exact List.mem_append_right _ (fin_ends_stream u.1 p readableU (by rw [uFin]; exact noFin)
+        fin (by rw [uWindow]; exact window) (by simp [noSyn, bare, uNext, inOrder]) empty
+        (by rw [uEnd]; exact notEnded))
+    · left
+      have k := receiveFin_keeps u.1 p
+      exact ⟨by rw [k.1]; exact empty, by rw [k.2, uCredit]⟩
+
+/-- RFC 9293 section 3.10.7.4: an in-order arrival on an established connection
+    makes the TCB deliverable or answers the RECEIVE at once. -/
+theorem arrival_core (t : Tcb) (c : Choice) (p : Segment) (iss : Int)
+    (h : InOrderArrival t p) :
+    Deliverable (receiveSegment t c p iss).1 ∨ ReceiveResponse (receiveSegment t c p iss).2.1 := by
+  obtain ⟨valid, legal, noRst, noSyn, state, synDone, ⟨a, acked, low, high⟩, inOrder, window,
+    noFin, credit, payload⟩ := h
+  have sync : receiveSegment t c p iss = receiveSynchronized t c p := by
+    rcases state with s | s | s <;> simp [receiveSegment, valid, legal, s]
+  have length : segmentLength p ≠ 0 := by
+    unfold segmentLength
+    rcases payload with ⟨text, _⟩ | ⟨fin, _, _⟩
+    · have : 0 < p.bytes.length := List.length_pos_iff.mpr text
+      omega
+    · simp [fin]
+  have acc : acceptable t p := by
+    unfold acceptable
+    simp only [length, ↓reduceIte, inOrder]
+    exact ⟨window, Or.inl (by unfold inWindow; omega)⟩
+  have notWait : t.state ≠ .timeWait := by rcases state with s | s | s <;> simp [s]
+  have notRcvd : t.state ≠ .synReceived := by rcases state with s | s | s <;> simp [s]
+  have trimmed : trimSyn t p = p := by simp [trimSyn, noSyn]
+  have accepted : receiveSynchronized t c p = completeAck t c p (liftSeq t.sndUna a) := by
+    have above : ¬(liftSeq t.sndUna a > t.sndNext) := by omega
+    simp [receiveSynchronized, noRst, notWait, acc, noSyn, trimmed, receiveAccepted, acked,
+      notRcvd, above]
+  have notCompletes : ¬completes t (liftSeq t.sndUna a) := by
+    rintro ⟨awaited, _⟩
+    rcases awaited with s | ⟨_, same⟩
+    · exact notRcvd s
+    · omega
+  have start : ackStart t c (liftSeq t.sndUna a) = t := by
+    simp [ackStart, notCompletes, notRcvd]
+  have retained : ∀ u, retainedData t (liftSeq t.sndUna a) u = (u, [], AckNeed.none) := by
+    intro u; simp [retainedData, notCompletes]
+  rw [sync, accepted]
+  simp only [completeAck, start, retained, notCompletes, ↓reduceIte, List.nil_append]
+  obtain ⟨same, readableU⟩ := receiveAck_receives t c p (liftSeq t.sndUna a) state
+  simp only [recvData, Prod.mk.injEq] at same
+  obtain ⟨uReady, uCredit, uFin, uEnd, uHeld, uNext, uWindow, uCap, uHeldFin⟩ := same
+  generalize (receiveAck t c p (liftSeq t.sndUna a)) = u at uReady uCredit uFin uEnd uHeld uNext uWindow uCap uHeldFin readableU ⊢
+  have answers := receiveData_answers u.1 p readableU (by rw [uFin]; exact noFin) noSyn
+    (by rw [uNext]; exact inOrder) (by rw [uWindow]; exact window)
+    (by rw [uHeld, uReady, uCap, uEnd]; exact payload)
+  have ackKeeps : ∀ (v : Tcb) need, (acknowledge v c need).1.ready = v.ready ∧
+      (acknowledge v c need).1.readCredit = v.readCredit := by
+    intro v need; cases need <;> simp only [acknowledge] <;> (try split) <;> simp
+  rcases answers with ⟨text, kept⟩ | ended
+  · left; left
+    rw [(ackKeeps _ _).1, (ackKeeps _ _).2, kept, uCredit]
+    exact ⟨text, credit⟩
+  · right; right; left
+    simp [ended]
+
+/-- The receive-side fields are not timer state. -/
+theorem finalize_receives (before after : Tcb) (refresh : Bool) (effects : List Effect) :
+    (finalize before refresh after effects).1.ready = after.ready ∧
+    (finalize before refresh after effects).1.readCredit = after.readCredit ∧
+    (finalize before refresh after effects).1.peerFin = after.peerFin ∧
+    (finalize before refresh after effects).1.endSent = after.endSent :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- RFC 9293 sections 3.9.1.3 and 3.10.7.4: the step of an in-order arrival. -/
+theorem arrival_answers (t : Tcb) (c : Choice) (time : Rat) (p : Segment) (iss : Int)
+    (h : InOrderArrival t p) :
+    Deliverable (step t c time (.segment p iss)).1 ∨
+      ReceiveResponse (step t c time (.segment p iss)).2 := by
+  have core := arrival_core (advance t time) c p iss h
+  have keeps := finalize_receives (advance t time) (stepCore (advance t time) c (.segment p iss)).1
+    (stepCore (advance t time) c (.segment p iss)).2.2
+    (stepCore (advance t time) c (.segment p iss)).2.1
+  rw [step_effects]
+  unfold step Deliverable
+  dsimp only
+  rw [keeps.1, keeps.2.1, keeps.2.2.1, keeps.2.2.2]
+  exact core
+
+/-- A run's outputs are its step's outputs. -/
+theorem run_outputs (r : Run) (n : Nat) :
+    r.effects n = (step (r.tcb n) (r.choice n) (r.time n) (r.event n)).2 := by
+  have h := congrArg Prod.snd (r.follows n).2
+  simp only at h
+  exact h.symm
+
+/-- RFC 9293 sections 3.9.1.3 and 3.10.3: once the peer supplies its next text
+    or FIN for an outstanding RECEIVE, the RECEIVE gets text, end of stream or
+    an error. The proof shows the arrival makes the TCB deliverable (or
+    answers at once) from the step relation, and uses only the engine's own
+    duty to deliver what the TCB holds. -/
+theorem receives_progress (r : Run) (prompt : DeliveryPrompt r) : ReceiveProgress r := by
+  intro start supplied
+  obtain ⟨k, p, iss, after, event, arrival⟩ := supplied
+  have outcome := arrival_answers (r.tcb k) (r.choice k) (r.time k) p iss arrival
+  rw [← event, ← run_step, ← run_outputs] at outcome
+  rcases outcome with ready | response
+  · obtain ⟨m, later, answer⟩ := prompt (k + 1) ready
+    rcases answer with response | ⟨delivers, deliverable⟩
+    · exact ⟨m, by omega, response⟩
+    · have outputs : r.effects m = (deliver (advance (r.tcb m) (r.time m))).2 := by
+        rw [run_effects, delivers]; rfl
+      rcases deliverable with ⟨text, credit⟩ | ⟨fin, empty, pending⟩
+      · obtain ⟨bytes, member, nonempty⟩ :=
+          credited_delivery (advance (r.tcb m) (r.time m)) text credit
+        rw [← outputs] at member
+        exact ⟨m, by omega, Or.inl ⟨bytes, member, nonempty⟩⟩
+      · have member := fin_delivery (advance (r.tcb m) (r.time m)) fin empty pending
+        rw [← outputs] at member
+        exact ⟨m, by omega, Or.inr (Or.inl member)⟩
+  · exact ⟨k, after, response⟩
+
+/-- RFC 9293 section 3.8.6.3 (MUST-40): in a run whose engine services timers
+    on time, an event that sees a delayed ACK deadline set by `acknowledge`
+    happens less than half a second after the step that set it. -/
+theorem ack_deadline_bound (t : Tcb) (c : Choice) (need : AckNeed) (allowed : Allowed t c)
+    (fresh : t.ackDue = none) (deadline later : Rat)
+    (set : (acknowledge t c need).1.ackDue = some deadline)
+    (serviced : later ≤ deadline + t.timerSlack) : later < t.now + 1 / 2 := by
+  rcases delayed_ack_bound t c need allowed deadline set with old | ⟨_, bound⟩
+  · rw [fresh] at old; cases old
+  · grind
 
 
 #print axioms step_total
@@ -2322,5 +2946,31 @@ theorem receives_progress (r : Run) (fair : DeliveryFair r) : ReceiveProgress r 
 #print axioms requests_progress
 #print axioms time_wait_progress
 #print axioms receives_progress
+#print axioms pick_bounds
+#print axioms pick_any
+#print axioms initial_window_bound
+#print axioms avoidance_bound
+#print axioms dispatch_progress
+#print axioms settleFin_keeps
+#print axioms takeFin_keeps
+#print axioms receiveFin_keeps
+#print axioms takeSample_view
+#print axioms ackAdvance_view
+#print axioms ackWindow_view
+#print axioms retransmitHead_view
+#print axioms recvData_of_view
+#print axioms receiveAck_receives
+#print axioms receiveUrgent_view
+#print axioms retainByte_keeps
+#print axioms retainByte_holds
+#print axioms retain_fold_keeps
+#print axioms retainText_holds
+#print axioms drain_nonempty
+#print axioms receiveData_answers
+#print axioms arrival_core
+#print axioms finalize_receives
+#print axioms arrival_answers
+#print axioms run_outputs
+#print axioms ack_deadline_bound
 
 end TcpSpec
