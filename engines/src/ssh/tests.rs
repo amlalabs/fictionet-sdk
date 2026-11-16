@@ -1771,3 +1771,57 @@ fn xon_xoff_is_reported_to_the_application_as_a_notice() -> Result<(), Error> {
     assert!(server.channel(id).is_some());
     Ok(())
 }
+
+#[test]
+fn window_changes_and_signals_are_notices_that_never_close_the_channel() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 4, 64)?;
+    let mut source = [0; 8];
+    let end = string(&mut source, 0, b"INT")?;
+    let requests = [
+        channel::SessionRequest::WindowChange(channel::Dimensions {
+            columns: 132,
+            rows: 43,
+            pixel_width: 0,
+            pixel_height: 0,
+        }),
+        channel::SessionRequest::Signal(channel::Signal {
+            name: Span { start: 4, end },
+        }),
+    ];
+    for sent in requests {
+        peer.send::<channel::Message, _, 2>(
+            &mut server,
+            &channel::Message::ChannelRequest(channel::ChannelRequest {
+                recipient: id,
+                request: channel::Request {
+                    head: channel::RequestHead {
+                        want_reply: wire::Boolean { value: 0 },
+                    },
+                    request: sent,
+                },
+            }),
+            &source,
+        )?;
+        let Event::Notice { channel, request } = event(&mut server)? else {
+            return Err(Error::State);
+        };
+        assert!(channel == id);
+        match request {
+            channel::SessionRequest::WindowChange(size) => {
+                assert!(size.columns == 132 && size.rows == 43);
+            }
+            channel::SessionRequest::Signal(signal) => {
+                assert!(server.bytes(signal.name)? == b"INT");
+            }
+            _ => return Err(Error::State),
+        }
+        // Sections 6.7 and 6.9 want no reply.
+        assert!(Source::<u8>::next(&mut server).is_none());
+    }
+    let mut empty = FromIter(core::iter::empty::<Command<Vec<u8>>>());
+    server.step(Time(1_000), &mut empty);
+    assert!(Source::<u8>::next(&mut server).is_none());
+    assert!(server.channel(id).is_some());
+    Ok(())
+}
