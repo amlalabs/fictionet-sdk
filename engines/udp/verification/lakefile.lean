@@ -22,3 +22,5 @@ package udpProofs where
 @[default_target] lean_lib Initial
 
 @[default_target] lean_lib Outputs
+
+@[default_target] lean_lib Commands
