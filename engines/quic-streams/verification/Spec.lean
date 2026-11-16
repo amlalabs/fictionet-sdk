@@ -9,8 +9,9 @@ This file states what a correct QUIC stream engine must do: the stream part of
 RFC 9000 (sections 2, 3 and 4), the stream frames of section 19, the transport
 parameters of section 18.2 that set the initial limits, and the retransmission
 rules of section 13.3 for those frames. It imports nothing from any
-implementation. An engine is correct when every run it can produce is a `Run`
-of `MachineStep` that meets `EngineDuties`.
+implementation. An engine is correct (`Correct`) when every run it can produce
+is a `Run` of `MachineStep`, and every such run that schedules the engine
+fairly (`EngineScheduled`) meets `EngineDuties`.
 
 ## How the parts fit
 
@@ -30,11 +31,22 @@ of `MachineStep` that meets `EngineDuties`.
   `feedback_total` (every input in every state) state single-step rules.
 * `EngineDuties` are the engine's own liveness requirements: retransmitting
   lost information (13.3), sending what the application wrote and ended
-  (2.4, 3.1), delivering readable data (2.2) and extending credit to an
-  application that is reading (2.2, 3.2, 4.2). They are requirements on the
-  engine, not hypotheses that make the theorems easy.
-* `LossDetection`, `FairDelivery` and `PeerFinalFair` are the only
-  assumptions about the environment: the lower layer eventually reports each
+  (2.4, 3.1), delivering readable data (2.2), extending credit to an
+  application that is reading (2.2, 3.2, 4.2), and raising the stream limit
+  for an application that accepts more streams (4.6). They are requirements
+  on the engine, not hypotheses that make the theorems easy. They are
+  required of every run in which the engine gets a step whenever one of its
+  outputs stays enabled (`EngineScheduled`, weak fairness): the environment
+  picks every input, and a run that never lets the engine act could not meet
+  any duty.
+* `Violation` lists every error condition a received frame can meet. When a
+  frame meets several, the engine may close with the code of any of them or
+  with PROTOCOL_VIOLATION or INTERNAL_ERROR (11: "an endpoint MAY use any
+  applicable error code"); theorem `input_close_applicable` proves the close
+  code is always one of these.
+* `EngineScheduled`, `LossDetection`, `FairDelivery` and `PeerFinalFair`
+  are the only assumptions about the environment: the scheduler eventually
+  runs an engine that has something to do, the lower layer eventually reports each
   frame acknowledged or lost (RFC 9002), information sent infinitely often is
   eventually delivered, and the peer obeys sections 3.5, 4.5 and 13.3.
 * The progress theorems (`byte_progress`, `fin_progress`, `reset_progress`,
@@ -45,15 +57,11 @@ of `MachineStep` that meets `EngineDuties`.
 ## Engine policy and RFC requirements
 
 Docstrings say "RFC MUST" for requirements and "engine policy" for a choice the
-RFC permits and this engine fixes. Fixed choices: the engine raises
-FRAME_ENCODING_ERROR before FINAL_SIZE_ERROR before FLOW_CONTROL_ERROR when one
-frame breaks several rules (sections 11 and 20.1 name no order); a frame for a
-locally initiated stream that does not exist yet is STREAM_STATE_ERROR for
-every stream frame type (19.4 and 19.13 name no error for RESET_STREAM and
-STREAM_DATA_BLOCKED, so the engine applies the 20.1 definition); the engine
-sends STOP_SENDING only in Recv and Size Known (3.3 allows any state before
-Reset Recvd; 3.5 says it has little value later); the application's
-abort-reading in Data Recvd discards the buffered data without a frame.
+RFC permits and this engine fixes. One choice is fixed: a RESET_STREAM or
+STREAM_DATA_BLOCKED frame for a locally initiated stream that does not exist
+yet is a connection error, like the other stream frames (19.4 and 19.13 name
+no error for these two, so the engine applies the 20.1 definition of
+STREAM_STATE_ERROR). Its close code is still any applicable code (11).
 
 ## Left out, with reasons
 
@@ -148,10 +156,12 @@ inductive ReceiveStep : ReceiveState → ReceiveMessage → ReceiveState → Pro
   | completeAfterReset : ReceiveStep .resetReceived .complete .dataReceived
   | readReset : ReceiveStep .resetReceived .readReset .resetRead
 
-/-- RFC 9000 sections 4.1, 4.5, 4.6, 19.4 through 19.14 and 20.1:
-transport errors used by this engine. Encoding is FRAME_ENCODING_ERROR. -/
+/-- RFC 9000 sections 4.1, 4.5, 4.6, 11, 19.4 through 19.14 and 20.1:
+transport errors used by this engine. Encoding is FRAME_ENCODING_ERROR;
+protocolViolation and internal are the generic codes PROTOCOL_VIOLATION and
+INTERNAL_ERROR that 11 allows in place of any specific code. -/
 inductive Error where
-  | encoding | flowControl | streamLimit | streamState | finalSize
+  | encoding | flowControl | streamLimit | streamState | finalSize | protocolViolation | internal
   deriving DecidableEq
 
 /-- RFC 9000 sections 19.4, 19.5, 19.8 through 19.14 and 19.19.
@@ -222,7 +232,10 @@ histories persist, and sparse acknowledgement is distinct from the highest
 offset sent. Reservations and read credit describe the application interface
 of section 2.4. `limitKnown` is the largest MAX_STREAM_DATA (or initial limit)
 the peer has acknowledged; `stopAcknowledged` records that a STOP_SENDING
-reached the peer. -/
+reached the peer. `finSent` records that a STREAM frame with FIN was sent, so
+that its acknowledgement can be recorded also after RESET_STREAM (13.3).
+`resetRequested` is a STOP_SENDING received in Data Sent whose RESET_STREAM
+the engine deferred (3.5), with the application error code it will use. -/
 structure Stream where
   id : Nat
   send : SendState
@@ -232,7 +245,9 @@ structure Stream where
   sent : Nat → Prop
   acknowledged : Nat → Prop
   sendFinal : Option Nat
+  finSent : Bool
   finAcknowledged : Bool
+  resetRequested : Option Nat
   writeCredit : Nat
   peerLimit : Nat
   receiveBytes : Nat → Option UInt8
@@ -251,7 +266,11 @@ structure Stream where
 ID, so an ID names at most one stream; closed streams retain accounting; the
 four next-name counters are cumulative, never counts of live streams.
 `nameLimit k` is the cumulative limit for stream type `k` (Table 1): the peer's
-limit for the types this endpoint opens, this endpoint's for the others. -/
+limit for the types this endpoint opens, this endpoint's for the others.
+`acceptLimit k`, for a type the peer opens, is the cumulative number of such
+streams the application is ready to accept (2.4); 4.6 leaves "when and how
+many streams should be advertised" to the implementation, and this is where
+the application says it. -/
 structure Machine where
   server : Bool
   localParameters : Parameters
@@ -260,6 +279,7 @@ structure Machine where
   nextNames : Nat → Nat
   nameLimit : Nat → Nat
   nameLimitKnown : Nat → Nat
+  acceptLimit : Nat → Nat
   peerMaxData : Nat
   receiveMaxData : Nat
   maxDataKnown : Nat
@@ -291,7 +311,8 @@ def initial (m : Machine) (id : Nat) : Stream :=
   { id, send := if id % 4 ≥ 2 ∧ !Local m id then .disabled else .ready,
     receive := if id % 4 ≥ 2 ∧ Local m id then .disabled else .receive,
     sendBytes := [], emitted := 0, sent := fun _ => False,
-    acknowledged := fun _ => False, sendFinal := none, finAcknowledged := false,
+    acknowledged := fun _ => False, sendFinal := none, finSent := false,
+    finAcknowledged := false, resetRequested := none,
     writeCredit := 0, peerLimit := initialSendLimit m id,
     receiveBytes := fun _ => none, high := 0, finalSize := none,
     read := 0, readCredit := 0, receiveLimit := initialReceiveLimit m id,
@@ -318,6 +339,7 @@ def init (server : Bool) (lp pp : Parameters) : Machine where
   nextNames := fun _ => 0
   nameLimit := initialNameLimit server lp pp
   nameLimitKnown := initialNameLimit server lp pp
+  acceptLimit := initialNameLimit server lp pp
   peerMaxData := pp.maxData
   receiveMaxData := lp.maxData
   maxDataKnown := lp.maxData
@@ -421,20 +443,32 @@ structure Choice where
   /-- 3.2: "A RESET_STREAM signal might be suppressed or withheld if stream data
   is completely received"; true stays in Data Recvd. -/
   suppressReset : Bool
-  /-- 3.5: in Data Sent the endpoint "MAY defer sending the RESET_STREAM frame". -/
+  /-- 3.5: in Data Sent the endpoint "MAY defer sending the RESET_STREAM frame
+  until the packets containing outstanding data are acknowledged or declared
+  lost". True defers it: the stream stays in Data Sent and records the
+  request in `resetRequested`. The deferred RESET_STREAM is the reset
+  transition `StreamStep.reset`, which stays enabled in Data Sent with any
+  application error code, so the engine can send it when outstanding data is
+  declared lost (3.5: it "SHOULD send a RESET_STREAM frame instead of
+  retransmitting the data"); once all data is acknowledged the stream is in
+  Data Recvd and needs no reset. -/
   deferReset : Bool
   /-- 3.5: the endpoint "SHOULD copy the error code from the STOP_SENDING frame
   ... but it can use any application error code"; none copies it. -/
   resetCode : Option Nat
   /-- 4.5: FINAL_SIZE_ERROR is a SHOULD ("Generating these errors is not
-  mandatory"); false drops the offending frame instead. -/
+  mandatory"); false drops a frame whose only error is a final-size error.
+  A frame that also breaks a MUST (flow control, 4.1; stream limits, 4.6;
+  stream state and encoding, 19) still closes the connection. -/
   reportFinalSize : Bool
-  /-- 19.8: data beyond 2^62-1 "MUST be treated as a connection error of type
-  FRAME_ENCODING_ERROR or FLOW_CONTROL_ERROR"; true picks the second. -/
-  overflowAsFlowControl : Bool
-  /-- 19.14: a STREAMS_BLOCKED above 2^60 "MUST be treated as a connection error
-  of type STREAM_LIMIT_ERROR or FRAME_ENCODING_ERROR"; true picks the first. -/
-  streamsBlockedAsLimit : Bool
+  /-- 11: "an endpoint MAY use any applicable error code when it detects an
+  error condition; a generic error code (such as PROTOCOL_VIOLATION or
+  INTERNAL_ERROR) can always be used". The connection closes with this code
+  when it is applicable to the frame (`Applicable`), and otherwise with the
+  code of the first error found. This covers the either-or codes of 19.8
+  (FRAME_ENCODING_ERROR or FLOW_CONTROL_ERROR) and 19.14 (STREAM_LIMIT_ERROR
+  or FRAME_ENCODING_ERROR). -/
+  closeCode : Error
 
 /-- RFC 9000 section 20.2: an application error code is a variable-length integer. -/
 def Choice.Valid (c : Choice) : Prop := ∀ code, c.resetCode = some code → code < bound
@@ -471,12 +505,13 @@ def dataStream (c : Choice) (s : Stream) (offset : Nat) (bytes : List UInt8) (fi
 for a stream whose part may receive. RFC MUST: an end offset beyond 2^62-1 is an
 error (19.8); data beyond the stream limit is FLOW_CONTROL_ERROR (4.1, 19.10).
 FINAL_SIZE_ERROR is a SHOULD (4.5), made optional by `Choice.reportFinalSize`.
-Bytes are inserted while the stream may still deliver them; after reset the
-choice decides whether late data is kept. -/
+The order here only picks which error is found first; `input` decides from
+`Violation`, which lists every error the frame meets, whether to close and
+with which code. Bytes are inserted while the stream may still deliver them;
+after reset the choice decides whether late data is kept. -/
 noncomputable def receiveData (c : Choice) (s : Stream) (offset : Nat) (bytes : List UInt8)
     (fin : Bool) : Except Error Stream :=
-  if offset + bytes.length ≥ bound then
-    .error (if c.overflowAsFlowControl then .flowControl else .encoding)
+  if offset + bytes.length ≥ bound then .error .encoding
   else if ¬ ConsistentSize s (offset + bytes.length) fin then .error .finalSize
   else if offset + bytes.length > s.receiveLimit then .error .flowControl
   else .ok (dataStream c s offset bytes fin)
@@ -495,7 +530,8 @@ def resetStream (c : Choice) (s : Stream) (error size : Nat) : Stream :=
     receiveError := if EntersReset c s then error else s.receiveError }
 
 /-- RFC 9000 sections 3.2, 4.4, 4.5 and 19.4: reset fixes the final size, which
-the receiver charges in full (4.5 MUST), and stops delivery; already consumed
+the receiver charges in full (4.5 MUST), after which delivery is optional
+(`StreamStep.deliver`); already consumed
 terminal streams do not reopen. In Data Recvd the reset may be suppressed. -/
 noncomputable def receiveReset (c : Choice) (s : Stream) (error size : Nat) :
     Except Error Stream :=
@@ -539,7 +575,7 @@ inputs have an outcome. Error checking occurs before effects are released.
 MAX values use max, so values that do not increase a limit are ignored (4.1,
 4.6, 19.11 MUST). Blocked frames grant no credit and change nothing but
 stream creation. STOP_SENDING in Ready or Send MUST produce RESET_STREAM
-(3.5); in Data Sent the engine may defer it. -/
+(3.5); in Data Sent the engine may defer it, and then records the request. -/
 noncomputable def receiveFrame (c : Choice) (m : Machine) (f : Frame) :
     Except Error (Machine × List Effect) :=
   match f with
@@ -560,6 +596,8 @@ noncomputable def receiveFrame (c : Choice) (m : Machine) (f : Frame) :
             .ok (replace p id (resetSend s (c.resetCode.getD error)),
               events ++ [.wire (resetFrame (resetSend s (c.resetCode.getD error))),
                 .deliver (.reset id true error)])
+          else if s.send = .dataSent then
+            .ok (replace p id { s with resetRequested := some (c.resetCode.getD error) }, events)
           else .ok (p, events)
   | .maxStreamData id maximum =>
       if maximum ≥ bound then .error .encoding else
@@ -580,34 +618,108 @@ noncomputable def receiveFrame (c : Choice) (m : Machine) (f : Frame) :
   | .dataBlocked maximum =>
       if maximum ≥ bound then .error .encoding else .ok (m, [])
   | .streamsBlocked _ maximum =>
-      if maximum > streamBound then
-        .error (if c.streamsBlockedAsLimit then .streamLimit else .encoding)
+      if maximum > streamBound then .error .encoding
       else .ok (m, [])
   | .close _ error =>
       if error ≥ bound then .error .encoding
       else .ok ({ m with closed := true }, [.deliver (.connectionClosed none)])
 
-/-- RFC 9000 sections 4.1, 4.6 and 20.1: the transport code of each error. -/
+/-- RFC 9000 sections 4.1, 4.6, 11 and 20.1: the transport code of each error. -/
 def errorCode : Error → Nat
-  | .flowControl => 3
-  | .streamLimit => 4
-  | .streamState => 5
-  | .finalSize => 6
-  | .encoding => 7
+  | .internal => 0x01
+  | .flowControl => 0x03
+  | .streamLimit => 0x04
+  | .streamState => 0x05
+  | .finalSize => 0x06
+  | .encoding => 0x07
+  | .protocolViolation => 0x0a
 
 /-- RFC 9000 sections 10.2, 11 and 19.19: a connection error closes the
 connection with CONNECTION_CLOSE of type 0x1c and notifies the application. -/
 def closeWith (m : Machine) (e : Error) : Machine × List Effect :=
   ({ m with closed := true }, [.wire (.close false (errorCode e)), .deliver (.connectionClosed (some e))])
 
-/-- RFC 9000 sections 11, 19.19 and 3.4: errors close the connection; a final
-size error may instead drop the frame (4.5 SHOULD); no new stream activity
-after connection close. -/
+/-- RFC 9000 sections 2.1, 3.2, 4.6, 19.4, 19.5, 19.8, 19.10, 19.13 and 20.1:
+the error conditions on the stream ID of a frame about stream `id`. `sending`
+is true for frames about this endpoint's sending part. An ID that cannot be
+encoded is FRAME_ENCODING_ERROR (16); a frame for the absent part of a
+unidirectional stream, or for a locally initiated stream not yet created, is
+STREAM_STATE_ERROR (19.5, 19.8, 19.10, 20.1); a peer-initiated ID at or above
+the limit this endpoint advertised is STREAM_LIMIT_ERROR (4.6). -/
+def IdError (m : Machine) (id : Nat) (sending : Bool) (e : Error) : Prop :=
+  (e = .encoding ∧ id ≥ bound) ∨
+  (e = .streamState ∧ id < bound ∧
+    ((id % 4 ≥ 2 ∧ Local m id ≠ sending) ∨ (m.streams id = none ∧ Local m id = true))) ∨
+  (e = .streamLimit ∧ id < bound ∧ m.streams id = none ∧ Local m id = false ∧
+    id / 4 ≥ m.nameLimit (id % 4))
+
+/-- RFC 9000 sections 2.1 and 4.5: the stream a frame about `id` is checked
+against: the existing one, or the one the frame would create. -/
+def target (m : Machine) (id : Nat) : Stream := (m.streams id).getD (initial m id)
+
+/-- RFC 9000 sections 4.1, 4.5, 19.4, 19.8 and 19.10: the error conditions on
+data that ends at `endOffset` on the receiving part of stream `id` (with
+`fin`, a STREAM frame with FIN or a RESET_STREAM, which state the final size).
+A changed final size or data beyond it is FINAL_SIZE_ERROR (4.5); data beyond
+the stream limit or the connection limit is FLOW_CONTROL_ERROR (4.1: "A
+receiver MUST close the connection with an error of type FLOW_CONTROL_ERROR if
+the sender violates the advertised connection or stream data limits"). The
+connection total counts this stream at its new highest offset (4.1, 19.9). -/
+def DataError (m : Machine) (id endOffset : Nat) (fin : Bool) (e : Error) : Prop :=
+  id < bound ∧ ¬ (id % 4 ≥ 2 ∧ Local m id = true) ∧
+  ((e = .finalSize ∧ ¬ ConsistentSize (target m id) endOffset fin) ∨
+   (e = .flowControl ∧ (endOffset > (target m id).receiveLimit ∨
+      received (replace m id { target m id with high := max (target m id).high endOffset }) >
+        m.receiveMaxData)))
+
+/-- RFC 9000 sections 4.1, 4.5, 4.6 and 19.4 through 19.19: every error
+condition a received frame meets, independent of the order in which an
+implementation checks them. A value that cannot be encoded as a
+variable-length integer is FRAME_ENCODING_ERROR (16); data beyond 2^62-1 is
+FRAME_ENCODING_ERROR or FLOW_CONTROL_ERROR (19.8); a MAX_STREAMS above 2^60 is
+FRAME_ENCODING_ERROR (4.6, 19.11); a STREAMS_BLOCKED above 2^60 is
+STREAM_LIMIT_ERROR or FRAME_ENCODING_ERROR (19.14). -/
+def Violation (m : Machine) : Frame → Error → Prop
+  | .stream id offset bytes fin, e =>
+      IdError m id false e ∨ DataError m id (offset + bytes.length) fin e ∨
+        ((e = .encoding ∨ e = .flowControl) ∧ offset + bytes.length ≥ bound)
+  | .resetStream id error size, e =>
+      IdError m id false e ∨ DataError m id size true e ∨
+        (e = .encoding ∧ (size ≥ bound ∨ error ≥ bound))
+  | .stopSending id error, e => IdError m id true e ∨ (e = .encoding ∧ error ≥ bound)
+  | .maxStreamData id maximum, e => IdError m id true e ∨ (e = .encoding ∧ maximum ≥ bound)
+  | .streamDataBlocked id maximum, e => IdError m id false e ∨ (e = .encoding ∧ maximum ≥ bound)
+  | .maxData maximum, e => e = .encoding ∧ maximum ≥ bound
+  | .dataBlocked maximum, e => e = .encoding ∧ maximum ≥ bound
+  | .maxStreams _ maximum, e => e = .encoding ∧ maximum > streamBound
+  | .streamsBlocked _ maximum, e => (e = .encoding ∨ e = .streamLimit) ∧ maximum > streamBound
+  | .close _ error, e => e = .encoding ∧ error ≥ bound
+
+/-- RFC 9000 section 11: "an endpoint MAY use any applicable error code when it
+detects an error condition; a generic error code (such as PROTOCOL_VIOLATION
+or INTERNAL_ERROR) can always be used in place of specific error codes". -/
+def Applicable (m : Machine) (f : Frame) (e : Error) : Prop :=
+  Violation m f e ∨ e = .protocolViolation ∨ e = .internal
+
+/-- RFC 9000 section 11: the code a connection error is reported with: the
+receiver's chosen code when it is applicable to the frame, otherwise the code
+of the error found (`input_close_applicable` proves it applicable). -/
+def closeCodeFor (c : Choice) (m : Machine) (f : Frame) (e : Error) : Error :=
+  if Applicable m f c.closeCode then c.closeCode else e
+
+/-- RFC 9000 sections 4.5, 11, 19.19 and 3.4: errors close the connection with
+any applicable code (11). A frame whose only error is a final-size error may
+instead be dropped (4.5: "Generating these errors is not mandatory"); a frame
+that breaks a MUST, such as a flow-control limit (4.1), always closes the
+connection. No new stream activity after connection close. -/
 noncomputable def input (c : Choice) (m : Machine) (f : Frame) : Machine × List Effect :=
   if m.closed then (m, []) else
     match receiveFrame c m f with
     | .ok result => result
-    | .error e => if e = .finalSize ∧ c.reportFinalSize = false then (m, []) else closeWith m e
+    | .error e =>
+        if e = .finalSize ∧ c.reportFinalSize = false ∧ ∀ e', Violation m f e' → e' = .finalSize
+        then (m, [])
+        else closeWith m (closeCodeFor c m f e)
 
 /-- RFC 9000 sections 3.1 and 4.5: ACK includes every byte and the FIN itself. -/
 def AllAcknowledged (s : Stream) : Prop :=
@@ -615,17 +727,18 @@ def AllAcknowledged (s : Stream) : Prop :=
 
 /-- RFC 9000 sections 3.1 and 13.3: acknowledgement of a STREAM frame records
 its bytes, also after the frame was declared lost (13.3: packets can be
-"acknowledged after being declared lost"). Its FIN counts in Data Sent. Data
-Recvd is entered once every byte and the FIN are acknowledged. A frame whose
-bytes were never sent cannot be acknowledged by the lower layer and is
-ignored. -/
+"acknowledged after being declared lost"). Its FIN counts once a FIN was sent,
+also after RESET_STREAM, since 13.3 ends the duty to resend RESET_STREAM when
+"all stream data is acknowledged". Data Recvd is entered from Data Sent once
+every byte and the FIN are acknowledged. A frame whose bytes were never sent
+cannot be acknowledged by the lower layer and is ignored. -/
 noncomputable def acknowledgeStream (s : Stream) (offset : Nat) (bytes : List UInt8)
     (fin : Bool) : Stream :=
   if ∀ j, offset ≤ j → j < offset + bytes.length → s.sent j then
     let t := { s with
       acknowledged := fun j => s.acknowledged j ∨ offset ≤ j ∧ j < offset + bytes.length,
       finAcknowledged := s.finAcknowledged ||
-        decide (fin = true ∧ s.send = SendState.dataSent ∧ s.sendFinal = some (offset + bytes.length)) }
+        decide (fin = true ∧ s.finSent = true ∧ s.sendFinal = some (offset + bytes.length)) }
     { t with send := if s.send = SendState.dataSent ∧ AllAcknowledged t then SendState.dataReceived else s.send }
   else s
 
@@ -676,12 +789,14 @@ def MaySend (s : SendState) (f : Frame) : Prop :=
   | .resetStream .. => s = .ready ∨ s = .send ∨ s = .dataSent ∨ s = .resetSent
   | _ => True
 
-/-- RFC 9000 sections 3.2, 3.3 and 19.5: receive-side control permissions.
-Engine policy: STOP_SENDING only in Recv and Size Known, as in section 19.5. -/
+/-- RFC 9000 sections 3.2 and 3.3: receive-side control permissions.
+MAX_STREAM_DATA only in Recv; "A receiver MAY send a STOP_SENDING frame in any
+state where it has not received a RESET_STREAM frame -- that is, states other
+than Reset Recvd or Reset Read" (and not for an absent receiving part). -/
 def MayReceiveControl (s : ReceiveState) (f : Frame) : Prop :=
   match f with
   | .maxStreamData .. => s = .receive
-  | .stopSending .. => s = .receive ∨ s = .sizeKnown
+  | .stopSending .. => s = .receive ∨ s = .sizeKnown ∨ s = .dataReceived ∨ s = .dataRead
   | _ => True
 
 /-- RFC 9000 sections 2.4, 3.1, 3.2 and 13.3: commands, frame inputs and
@@ -702,6 +817,7 @@ inductive Action where
   | acknowledge (frame : Frame)
   | lost (frame : Frame)
   | open (unidirectional : Bool)
+  | accept (unidirectional : Bool) (count : Nat)
   | close (application : Bool) (error : Nat)
   | closed
   | retire (id : Nat)
@@ -743,12 +859,16 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
         [.wire (.stream s.id offset bytes fin)]
         { s with
           send := next, emitted := max s.emitted (offset + bytes.length),
-          sent := fun i => s.sent i ∨ offset ≤ i ∧ i < offset + bytes.length }
+          sent := fun i => s.sent i ∨ offset ≤ i ∧ i < offset + bytes.length,
+          finSent := s.finSent || fin }
   /-- 3.1, 4.1 and 19.13: STREAM_DATA_BLOCKED only in Ready or Send, at the limit. -/
   | blocked (phase : SendStep s.send .blocked .send) (atLimit : s.sendBytes.length ≥ s.peerLimit) :
       StreamStep s (.transmit (.streamDataBlocked s.id s.peerLimit))
         [.wire (.streamDataBlocked s.id s.peerLimit)] { s with send := .send }
-  /-- 2.4, 3.1 and 19.4: the application resets from Ready, Send or Data Sent. -/
+  /-- 2.4, 3.1, 3.5 and 19.4: the application resets from Ready, Send or Data
+  Sent, with any application error code. The engine takes the same transition
+  to send a RESET_STREAM it deferred after STOP_SENDING (3.5,
+  `Choice.deferReset`). -/
   | reset (live : s.send = .ready ∨ s.send = .send ∨ s.send = .dataSent) (code : error < bound) :
       StreamStep s (.reset s.id error)
         [.wire (resetFrame (resetSend s error)), .deliver (.reset s.id true error)] (resetSend s error)
@@ -758,8 +878,13 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   /-- 2.4: the application asks to read more bytes. -/
   | read (enabled : ¬ ReceiveTerminal s.receive) :
       StreamStep s (.read s.id more) [] { s with readCredit := s.readCredit + more }
-  /-- 2.2 and 3.2: delivery is in order, from the next unread offset. -/
-  | deliver (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived)
+  /-- 2.2 and 3.2: delivery is in order, from the next unread offset. In Reset
+  Recvd, buffered data may still be delivered or may be dropped (3.2: "there is
+  no requirement that stream data not be delivered if a RESET_STREAM is
+  received. An implementation MAY interrupt delivery of stream data"), so
+  delivery there is a permitted transition with no duty (`Readable`). -/
+  | deliver (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
+        s.receive = .resetReceived)
       (accepting : s.stopped = false) (credit : bytes.length ≤ s.readCredit)
       (nonempty : bytes ≠ [])
       (content : ∀ i b, bytes[i]? = some b → s.receiveBytes (s.read + i) = some b)
@@ -773,17 +898,39 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   | readReset (phase : s.receive = .resetReceived) :
       StreamStep s (.readReset s.id) [.deliver (.reset s.id false s.receiveError)]
         { s with receive := .resetRead }
-  /-- 3.5 (SHOULD) and 19.5: abort reading in Recv or Size Known sends STOP_SENDING. -/
-  | stop (phase : s.receive = .receive ∨ s.receive = .sizeKnown) (code : error < bound) :
+  /-- 3.3, 3.5 and 19.5: abort reading with STOP_SENDING. In Recv or Size
+  Known the transport SHOULD send it (3.5); in Data Recvd and Data Read it MAY
+  (3.3: "in any state where it has not received a RESET_STREAM frame"). The
+  frameless abort is `discard`. In Data Recvd the buffered data is discarded
+  and reading ends. -/
+  | stop (phase : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
+        s.receive = .dataRead) (code : error < bound) :
       StreamStep s (.stop s.id error) [.wire (.stopSending s.id error)]
-        { s with stopped := true, receiveError := error }
-  /-- 3.5 and 13.3: STOP_SENDING may be sent again in Recv or Size Known. -/
-  | retransmitStop (phase : s.receive = .receive ∨ s.receive = .sizeKnown) (stopped : s.stopped = true) :
+        { s with
+          stopped := true
+          receiveError := error
+          read := if s.receive = .dataReceived then s.high else s.read
+          receive := if s.receive = .dataReceived then .dataRead else s.receive }
+  /-- 3.3, 3.5 and 13.3: STOP_SENDING may be sent again in any state where it
+  may be sent. -/
+  | retransmitStop (phase : s.receive = .receive ∨ s.receive = .sizeKnown ∨
+        s.receive = .dataReceived ∨ s.receive = .dataRead) (stopped : s.stopped = true) :
       StreamStep s (.transmit (.stopSending s.id s.receiveError))
         [.wire (.stopSending s.id s.receiveError)] s
-  /-- 3.3 and 3.5, engine policy: abort reading in Data Recvd discards the data. -/
-  | discard (phase : s.receive = .dataReceived) :
-      StreamStep s (.stop s.id error) [] { s with stopped := true, read := s.high, receive := .dataRead }
+  /-- 3.3 and 3.5: abort reading without a frame. In Recv or Size Known,
+  STOP_SENDING is a SHOULD (3.5: "the transport SHOULD signal this by sending
+  a STOP_SENDING frame"), so not sending it is permitted; in Data Recvd it is
+  only a MAY (3.3). The code is kept for a STOP_SENDING sent later
+  (`retransmitStop`). In Data Recvd the buffered data is discarded and reading
+  ends. -/
+  | discard (phase : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived)
+      (code : error < bound) :
+      StreamStep s (.stop s.id error) []
+        { s with
+          stopped := true
+          receiveError := error
+          read := if s.receive = .dataReceived then s.high else s.read
+          receive := if s.receive = .dataReceived then .dataRead else s.receive }
   /-- 3.2, 3.3, 4.1, 4.2 and 19.10: MAX_STREAM_DATA only in Recv; any value may
   be sent, and one that is not larger has no effect (4.1). -/
   | advertiseStreamData (phase : s.receive = .receive) (range : maximum < bound) :
@@ -814,6 +961,12 @@ inductive MachineStep : Machine → Action → List Effect → Machine → Prop 
       (kind : k = (if m.server then 1 else 0) + (if uni then 2 else 0))
       (limit : m.nameLimit k ≤ m.nextNames k) :
       MachineStep m (.open uni) [.deliver (.blocked uni)] m
+  /-- 2.4 and 4.6: the application says how many streams of a type the peer
+  opens it is ready to accept in all. Lowering it has no effect. -/
+  | accept (live : m.closed = false)
+      (kind : k = (if m.server then 0 else 1) + (if uni then 2 else 0)) :
+      MachineStep m (.accept uni count) []
+        { m with acceptLimit := fun j => if j = k then max (m.acceptLimit k) count else m.acceptLimit j }
   /-- 4.1, 4.2 and 19.9: any MAX_DATA value may be sent; a smaller one has no effect. -/
   | maxData (live : m.closed = false) (range : maximum < bound) :
       MachineStep m (.transmit (.maxData maximum)) [.wire (.maxData maximum)]
@@ -880,6 +1033,8 @@ structure StreamSafe (s : Stream) : Prop where
   receiveFinal : s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨ s.receive = .dataRead ∨
     s.receive = .resetReceived ∨ s.receive = .resetRead → s.finalSize.isSome
   stoppedLive : s.stopped = true → s.receive ≠ .disabled
+  finSentLive : s.finSent = true → s.send = .dataSent ∨ s.send = .dataReceived ∨ SendReset s.send
+  dataSentFin : s.send = .dataSent → s.finSent = true
 
 /-- RFC 9000 sections 4.1, 4.5 and 19.9: connection limits hold, and every
 stream is safe. The final size charges even gaps, including after reset. -/
@@ -953,9 +1108,16 @@ def ByteNeeded (id i : Nat) (m : Machine) : Prop :=
 def FinNeeded (id : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.send = .dataSent ∧ s.finAcknowledged = false
 
-/-- RFC 9000 section 13.3: RESET_STREAM "is sent until acknowledged". -/
+/-- RFC 9000 sections 3.1, 4.5 and 13.3: the peer has acknowledged all stream
+data up to the final size, the FIN included. -/
+def AllDataAcknowledged (s : Stream) : Prop :=
+  s.finAcknowledged = true ∧ ∀ i, i < s.sendFinal.getD s.emitted → s.acknowledged i
+
+/-- RFC 9000 section 13.3: RESET_STREAM "is sent until acknowledged or until all
+stream data is acknowledged by the peer (that is, either the Reset Recvd or
+Data Recvd state is reached on the sending part of the stream)". -/
 def ResetNeeded (id : Nat) (m : Machine) : Prop :=
-  m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.send = .resetSent
+  m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.send = .resetSent ∧ ¬ AllDataAcknowledged s
 
 /-- RFC 9000 sections 3.5 and 13.3: STOP_SENDING is sent until the receiving
 part leaves Recv and Size Known, unless a copy was acknowledged. -/
@@ -1014,7 +1176,9 @@ def EndNeeded (id : Nat) (m : Machine) : Prop :=
     s.sendFinal.isSome
 
 /-- RFC 9000 section 3.2: only a contiguous available byte with application
-credit is currently deliverable. Aborted reading creates no delivery obligation. -/
+credit is currently deliverable. Aborted reading creates no delivery
+obligation, and neither does Reset Recvd (3.2: "An implementation MAY
+interrupt delivery of stream data"). -/
 def Readable (m : Machine) (id i : Nat) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.read = i ∧
     i < s.high ∧ s.readCredit > 0 ∧ s.stopped = false ∧
@@ -1042,11 +1206,39 @@ def ConnectionStarved (m : Machine) : Prop :=
     m.receiveMaxData + 1 < bound ∧ ∃ id s, m.streams id = some s ∧ s.receive = .receive ∧
       s.stopped = false ∧ s.readCredit > 0
 
+/-- RFC 9000 sections 2.4 and 4.6: the peer has opened every stream of type `k`
+it may, and the application is ready to accept more. Opening another needs a
+larger MAX_STREAMS, so a receiver that waited for STREAMS_BLOCKED could leave
+the peer "blocked ... potentially indefinitely if the peer chooses not to send
+STREAMS_BLOCKED frames" (4.6). -/
+def NamesStarved (k : Nat) (m : Machine) : Prop :=
+  m.closed = false ∧ k < 4 ∧ ((k % 2 == 1) == m.server) = false ∧
+    m.nextNames k = m.nameLimit k ∧ m.nameLimit k < m.acceptLimit k ∧ m.nameLimit k < streamBound
+
+/-- The engine's own outputs: frames it sends and signals it delivers to the
+application. Every other action is an input from the peer, the lower layer
+or the application. -/
+def EngineAction : Action → Prop
+  | .transmit _ | .deliver _ _ | .endRead _ | .readReset _ | .retire _ => True
+  | _ => False
+
+/-- Weak fairness for the engine: if some engine output stays enabled from `n`
+on, the run eventually takes an engine output. The environment chooses every
+input, so without this a run of only receive, acknowledge and loss steps would
+deny the engine any step; the RFC duties (2.2, 2.4, 3.1, 4.2, 4.6, 13.3) are
+about what the engine sends when it runs, so they are required only of runs
+that let it run. -/
+def EngineScheduled (r : Run) : Prop :=
+  ∀ n, (∀ k, n ≤ k → ∃ a e m', EngineAction a ∧ MachineStep (r.state k) a e m') →
+    ∃ k, n ≤ k ∧ EngineAction (r.action k)
+
 /-- The engine's own liveness requirements. An engine is correct only if every
-run it produces meets them (given that it is polled infinitely often). The
-credit duties are how this specification states the RFC 4.2 and 4.6 rule
-"MUST NOT wait for a STREAM_DATA_BLOCKED or DATA_BLOCKED frame": their
-conditions mention only state that BLOCKED frames cannot change
+run it produces that schedules it fairly meets them (`Correct`). The
+credit duties are how this specification states the RFC rules "a receiver
+MUST NOT wait for a STREAM_DATA_BLOCKED or DATA_BLOCKED frame before sending a
+MAX_STREAM_DATA or MAX_DATA frame" (4.2) and "An endpoint MUST NOT wait to
+receive this signal [STREAMS_BLOCKED] before advertising additional credit"
+(4.6): their conditions mention only state that BLOCKED frames cannot change
 (`blocked_frames_inert`). -/
 structure EngineDuties (r : Run) : Prop where
   /-- 13.3: lost information is sent again. -/
@@ -1069,6 +1261,17 @@ structure EngineDuties (r : Run) : Prop where
   /-- 2.2, 4.1 and 4.2: a starved connection gets a larger MAX_DATA. -/
   extendConnection : Answers r ConnectionStarved
     (fun k => ∃ v, (r.state k).receiveMaxData < v ∧ .wire (.maxData v) ∈ r.effects k)
+  /-- 2.4 and 4.6: a peer at its stream limit gets a larger MAX_STREAMS of that
+  type once the application accepts more streams. -/
+  extendNames : ∀ k, Answers r (NamesStarved k)
+    (fun j => ∃ uni v, ((k % 4 ≥ 2) ↔ uni = true) ∧ (r.state j).nameLimit k < v ∧
+      .wire (.maxStreams uni v) ∈ r.effects j)
+
+/-- What an engine must satisfy. `produces` is the set of runs the engine can
+produce, each already a `Run` of `MachineStep`; every one in which the engine
+is scheduled fairly meets the duties. -/
+def Correct (produces : Run → Prop) : Prop :=
+  ∀ r, produces r → EngineScheduled r → EngineDuties r
 
 /-- RFC 9002 (loss detection), on which RFC 9000 section 13.3 relies: every frame
 released to the lower layer is eventually reported acknowledged or lost, unless
@@ -1118,9 +1321,12 @@ def FinResolved (m : Machine) (id : Nat) : Prop :=
   m.closed = true ∨ ∃ s, m.streams id = some s ∧
     (s.finAcknowledged = true ∨ s.send = .dataReceived ∨ SendReset s.send)
 
-/-- RFC 9000 section 3.1: the sending part has reached a terminal state. -/
+/-- RFC 9000 sections 3.1 and 13.3: the sending part has reached a terminal
+state, or is in Reset Sent with all stream data acknowledged, after which
+RESET_STREAM need not be sent again (13.3). -/
 def SendResolved (m : Machine) (id : Nat) : Prop :=
-  m.closed = true ∨ ∃ s, m.streams id = some s ∧ (s.send = .dataReceived ∨ s.send = .resetReceived)
+  m.closed = true ∨ ∃ s, m.streams id = some s ∧ (s.send = .dataReceived ∨ s.send = .resetReceived ∨
+    (s.send = .resetSent ∧ AllDataAcknowledged s))
 
 /-- RFC 9000 sections 2.4 and 3.2: a byte is delivered, or reading terminates. -/
 def ReadResolved (m : Machine) (id i : Nat) : Prop :=
@@ -1240,6 +1446,8 @@ theorem resetSend_safe
   dataSentFinal := fun h => by simp [resetSend] at h
   receiveFinal := hs.receiveFinal
   stoppedLive := hs.stoppedLive
+  finSentLive := fun _ => Or.inr (Or.inr (Or.inl rfl))
+  dataSentFin := fun h => by simp [resetSend] at h
 
 theorem not_reset_of_live (h : s = .ready ∨ s = .send ∨ s = .dataSent) : ¬ SendReset s := by
   rcases h with rfl | rfl | rfl <;> simp [SendReset]
@@ -1330,7 +1538,24 @@ theorem step_safe (h : StreamStep s a e t) (hs : StreamSafe s) : StreamSafe t :=
         · exact ⟨(hs.dataSentFinal hd).1, fun i hi => Or.inl ((hs.dataSentFinal hd).2 i hi)⟩
         · simp_all
         · obtain ⟨hf1, hf2⟩ := final hf
-          exact ⟨by rw [hf1, hf2], fun i hi => finished hf i hi⟩ }
+          exact ⟨by rw [hf1, hf2], fun i hi => finished hf i hi⟩
+      finSentLive := by
+        intro hfs
+        dsimp only at hfs ⊢
+        rcases hnext with ⟨_, h⟩ | ⟨h, hf, h'⟩ | ⟨_, _, h⟩
+        · exact Or.inl h
+        · subst hf
+          simp only [Bool.or_false] at hfs
+          rcases hs.finSentLive hfs with h2 | h2 | h2 <;>
+            rcases h with h | h <;> simp_all [SendReset]
+        · exact Or.inl h
+      dataSentFin := by
+        intro hn
+        dsimp only at hn ⊢
+        rcases hnext with ⟨hd, _⟩ | ⟨_, _, h⟩ | ⟨_, hf, _⟩
+        · simp [hs.dataSentFin hd]
+        · simp_all
+        · simp [hf] }
   | blocked phase atLimit =>
     have live : s.send = .ready ∨ s.send = .send := (sendStep_blocked phase).1
     exact { hs with
@@ -1338,7 +1563,10 @@ theorem step_safe (h : StreamStep s a e t) (hs : StreamSafe s) : StreamSafe t :=
       resetFinal := fun h => by simp [SendReset] at h
       notAllAcknowledged := fun h => by simp at h
       finAfterFin := fun _ => hs.finAfterFin (Or.inr live)
-      dataSentFinal := fun h => by simp at h }
+      dataSentFinal := fun h => by simp at h
+      finSentLive := fun h => by
+        rcases hs.finSentLive h with h2 | h2 | h2 <;> rcases live with h | h <;> simp_all [SendReset]
+      dataSentFin := fun h => by simp at h }
   | reset live code => exact resetSend_safe hs
   | retransmitReset phase => exact hs
   | read enabled => exact { hs with }
@@ -1353,13 +1581,26 @@ theorem step_safe (h : StreamStep s a e t) (hs : StreamSafe s) : StreamSafe t :=
       receiveFinal := fun _ => hs.receiveFinal (by simp [phase])
       stoppedLive := fun _ => by simp }
   | stop phase code =>
-    exact { hs with stoppedLive := fun _ => by rcases phase with h | h <;> simp [h] }
+    have hr := hs.readBelow
+    refine { hs with readBelow := ?_, receiveFinal := ?_, stoppedLive := ?_ }
+    · dsimp only; split_ifs <;> omega
+    · intro hp
+      dsimp only at hp ⊢
+      split_ifs at hp with hd
+      · exact hs.receiveFinal (by simp [hd])
+      · exact hs.receiveFinal hp
+    · intro _; dsimp only; split_ifs <;> rcases phase with h | h | h | h <;> simp_all
   | retransmitStop phase stopped => exact hs
-  | discard phase =>
-    exact { hs with
-      readBelow := le_refl _
-      receiveFinal := fun _ => hs.receiveFinal (by simp [phase])
-      stoppedLive := fun _ => by simp }
+  | discard phase code =>
+    have hr := hs.readBelow
+    refine { hs with readBelow := ?_, receiveFinal := ?_, stoppedLive := ?_ }
+    · dsimp only; split_ifs <;> omega
+    · intro hp
+      dsimp only at hp ⊢
+      split_ifs at hp with hd
+      · exact hs.receiveFinal (by simp [hd])
+      · exact hs.receiveFinal hp
+    · intro _; dsimp only; split_ifs <;> rcases phase with h | h | h <;> simp_all
   | advertiseStreamData phase range =>
     have := hs.highBelow
     have := hs.receiveLimitBound
@@ -1513,7 +1754,8 @@ theorem acknowledgeStream_safe (hs : StreamSafe s) :
   split_ifs with hcov
   · refine { hs with
         acknowledgedSent := ?_, finalLength := ?_, resetFinal := ?_,
-        notAllAcknowledged := ?_, finAfterFin := ?_, dataSentFinal := ?_ }
+        notAllAcknowledged := ?_, finAfterFin := ?_, dataSentFinal := ?_,
+        finSentLive := ?_, dataSentFin := ?_ }
     · intro i hi
       rcases hi with hi | ⟨lo, hi⟩
       · exact hs.acknowledgedSent i hi
@@ -1537,13 +1779,27 @@ theorem acknowledgeStream_safe (hs : StreamSafe s) :
       dsimp only at hl ⊢
       split_ifs at hl with hd
       · rcases hl with h | h | h <;> simp at h
-      · have hnd : s.send ≠ .dataSent := by rcases hl with h | h | h <;> simp [h]
+      · have hfs : s.finSent = false := by
+          cases h : s.finSent with
+          | false => rfl
+          | true =>
+            rcases hs.finSentLive h with h2 | h2 | h2 <;>
+              rcases hl with h | h | h <;> simp_all [SendReset]
         rw [hs.finAfterFin hl]
-        simp [hnd]
+        simp [hfs]
     · intro hd
       dsimp only at hd ⊢
       split_ifs at hd with hd'
       exact hs.dataSentFinal hd
+    · intro hfs
+      dsimp only at hfs ⊢
+      split_ifs with hd
+      · exact Or.inr (Or.inl rfl)
+      · exact hs.finSentLive hfs
+    · intro hd
+      dsimp only at hd ⊢
+      split_ifs at hd with hd'
+      exact hs.dataSentFin hd
   · exact hs
 
 /-! ## Names -/
@@ -1711,6 +1967,8 @@ inductive Outcome (c : Choice) (m : Machine) : Machine → List Effect → Prop 
       (live : s.send = .ready ∨ s.send = .send ∨ s.send = .dataSent) (hcode : code < bound) :
       Outcome c m (replace p name (resetSend s code))
         (ev ++ [.wire (resetFrame (resetSend s code)), .deliver (.reset name true error)])
+  | request (prep : prepare m name true = .ok (p, s, ev)) :
+      Outcome c m (replace p name { s with resetRequested := some code }) ev
   | limit (prep : prepare m name true = .ok (p, s, ev)) (range : v < bound) :
       Outcome c m (replace p name { s with peerLimit := max s.peerLimit v }) ev
   | maxData (range : v < bound) : Outcome c m { m with peerMaxData := max m.peerMaxData v } []
@@ -1773,6 +2031,9 @@ theorem receiveFrame_outcome (hc : c.Valid) (h : receiveFrame c m f = .ok (m', e
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr h.1)
+      · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact Outcome.request hp
       · simp only [Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         exact Outcome.created hp
@@ -1849,7 +2110,7 @@ theorem input_cases (hc : c.Valid) :
       dsimp only
       split_ifs
       · exact Or.inl rfl
-      · exact Or.inr (Or.inr ⟨e, rfl⟩)
+      · exact Or.inr (Or.inr ⟨_, rfl⟩)
 
 /-! ## Every transition keeps the invariants -/
 
@@ -1990,6 +2251,12 @@ theorem outcome_inv (hi : Inv m) (ho : Outcome c m m' ev) : Inv m' := by
     have hsafe := hp.2.2.streams _ _ hs
     refine replace_inv hp hs (resetSend_safe hsafe) hid rfl (charge_resetSend live hsafe) ?_
     exact le_trans (le_of_eq (received_replace_same hs rfl)) hp.2.2.receivedLimit
+  | request prep =>
+    have hp := prepared_inv hi prep
+    obtain ⟨hs, hid, _⟩ := prepared_stream hi.2.1 prep
+    have hsafe := hp.2.2.streams _ _ hs
+    refine replace_inv hp hs { hsafe with } hid rfl (le_refl _) ?_
+    exact le_trans (le_of_eq (received_replace_same hs rfl)) hp.2.2.receivedLimit
   | limit prep range =>
     have hp := prepared_inv hi prep
     obtain ⟨hs, hid, _⟩ := prepared_stream hi.2.1 prep
@@ -2053,7 +2320,9 @@ theorem acknowledge_inv (hi : Inv m) : Inv (acknowledge m f) := by
             resetFinal := fun _ => hsafe.resetFinal (Or.inl hr.1)
             notAllAcknowledged := fun h => by simp at h
             finAfterFin := fun h => by simp at h
-            dataSentFinal := fun h => by simp at h }
+            dataSentFinal := fun h => by simp at h
+            finSentLive := fun _ => Or.inr (Or.inr (Or.inr rfl))
+            dataSentFin := fun h => by simp at h }
         · simp [charge, SendReset, hr.1]
         · exact le_trans (le_of_eq (received_replace_same hs rfl)) hf.receivedLimit
       · exact ⟨hv, hn, hf⟩
@@ -2132,6 +2401,9 @@ theorem step_preserves (hi : Inv m) (h : MachineStep m a e m') : Inv m' := by
         · exact hf.streams j u hj
         · exact initial_safe hv }
   | blocked => exact hi
+  | accept =>
+    obtain ⟨hv, hn, hf⟩ := hi
+    exact ⟨valid_of hv rfl rfl, names_eq hn rfl rfl rfl, flow_same hf rfl (le_refl _) (le_refl _)⟩
   | maxData live range =>
     obtain ⟨hv, hn, hf⟩ := hi
     exact ⟨valid_of hv rfl rfl, names_eq hn rfl rfl rfl, flow_same hf rfl (le_refl _) (le_max_left _ _)⟩
@@ -2193,6 +2465,7 @@ inductive Change : Stream → Action → List Effect → Stream → Prop where
   | reset (hc : ConsistentSize s size true) : Change s a e (resetStream c s error size)
   | stop (live : s.send = .ready ∨ s.send = .send ∨ s.send = .dataSent)
       (hw : .wire (resetFrame (resetSend s code)) ∈ e) : Change s a e (resetSend s code)
+  | request : Change s a e { s with resetRequested := some code }
   | limit : Change s a e { s with peerLimit := max s.peerLimit v }
   | ack : Change s a e (acknowledgeStream s offset bytes fin)
   | ackReset (h : s.send = .resetSent) : Change s a e { s with send := .resetReceived }
@@ -2271,6 +2544,7 @@ theorem outcome_cases (hn : Names m) (ho : Outcome c m m' e) (j : Nat) :
     exact cases_replace_prepared hn prep (Change.reset hc) j
   | stop prep live hcode =>
     exact cases_replace_prepared hn prep (Change.stop live (by simp)) j
+  | request prep => exact cases_replace_prepared hn prep Change.request j
   | limit prep range => exact cases_replace_prepared hn prep Change.limit j
   | maxData => exact cases_same rfl j
   | maxStreams => exact cases_same rfl j
@@ -2333,6 +2607,7 @@ theorem step_cases (hi : Inv m) (h : MachineStep m a e m') (j : Nat) : StepCases
   | stream live member step => exact cases_replace member (Change.step step) j
   | «open» => exact openThrough_cases_step j
   | blocked => exact cases_same rfl j
+  | accept => exact cases_same rfl j
   | maxData => exact cases_same rfl j
   | maxStreams => exact cases_same rfl j
   | dataBlocked => exact cases_same rfl j
@@ -2350,6 +2625,7 @@ theorem step_closed (h : MachineStep m a e m') (hc : m.closed = true) : m'.close
   | stream live => simp_all
   | «open» live => simp_all
   | blocked live => simp_all
+  | accept live => simp_all
   | maxData live => simp_all
   | maxStreams live => simp_all
   | dataBlocked live => simp_all
@@ -2545,6 +2821,7 @@ theorem change_evolves (h : Change s a e t) : Evolves s t := by
     intro h; simp only [dataStream]; split_ifs <;> simp_all
   | reset hc => exact evolves_of_send rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) id id
   | stop live hw => exact resetSend_evolves live
+  | request => exact evolves_of_send rfl rfl rfl rfl rfl rfl rfl id id id
   | limit => exact evolves_of_send rfl rfl rfl rfl rfl rfl rfl id id id
   | ack =>
     rename_i offset bytes fin
@@ -2693,14 +2970,25 @@ theorem finResolved_step (hi : Inv m) (h : MachineStep m a e m') (hr : FinResolv
       · exact Or.inr (Or.inr (Or.inr h1))
     · exact Or.inr (Or.inr (Or.inr (hev.resetReceived hr)))
 
+/-- RFC 9000 sections 13.3 and 19.4: in Reset Sent the RESET_STREAM content,
+and so the final size, does not change; acknowledgements persist. -/
+theorem allData_evolves (hev : Evolves s t) (hf : resetFrame t = resetFrame s)
+    (h : AllDataAcknowledged s) : AllDataAcknowledged t := by
+  simp only [resetFrame, Frame.resetStream.injEq] at hf
+  refine ⟨hev.finAcknowledged h.1, fun i hi => hev.acknowledged i (h.2 i ?_)⟩
+  rw [← hf.2.2]; exact hi
+
 theorem sendResolved_step (hi : Inv m) (h : MachineStep m a e m') (hr : SendResolved m id) :
     SendResolved m' id := by
   rcases hr with hc | ⟨s, hs, hr⟩
   · exact Or.inl (step_closed h hc)
   · obtain ⟨t, ht, hev⟩ := step_keeps hi h hs
-    rcases hr with hr | hr
+    rcases hr with hr | hr | ⟨hr, hall⟩
     · exact Or.inr ⟨t, ht, Or.inl (hev.dataReceived hr)⟩
-    · exact Or.inr ⟨t, ht, Or.inr (hev.resetReceived hr)⟩
+    · exact Or.inr ⟨t, ht, Or.inr (Or.inl (hev.resetReceived hr))⟩
+    · rcases hev.resetSent hr with ⟨h1, hf⟩ | h1
+      · exact Or.inr ⟨t, ht, Or.inr (Or.inr ⟨h1, allData_evolves hev hf hall⟩)⟩
+      · exact Or.inr ⟨t, ht, Or.inr (Or.inl h1)⟩
 
 theorem finalKnown_step (hi : Inv m) (h : MachineStep m a e m') (hr : FinalKnown m id) :
     FinalKnown m' id := by
@@ -2736,6 +3024,7 @@ theorem outcome_effects (hn : Names m) (ho : Outcome c m m' ev) (hg : g ∈ ev) 
   | data prep => exact Or.inl (prepare_events prep hg)
   | reset prep => exact Or.inl (prepare_events prep hg)
   | limit prep => exact Or.inl (prepare_events prep hg)
+  | request prep => exact Or.inl (prepare_events prep hg)
   | stop prep live hcode =>
     rename_i name p s ev0 code error
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hg
@@ -2811,6 +3100,7 @@ theorem step_wire_stream (hi : Inv m) (h : MachineStep m a e m')
     exact ⟨_, replace_self, hs⟩
   | «open» => simp at hw
   | blocked => simp at hw
+  | accept => simp at hw
   | maxData => simp at hw
   | maxStreams => simp at hw
   | dataBlocked => simp at hw
@@ -2870,6 +3160,7 @@ theorem step_wire_reset (hi : Inv m) (h : MachineStep m a e m')
     exact ⟨_, replace_self, hs, hf⟩
   | «open» => simp at hw
   | blocked => simp at hw
+  | accept => simp at hw
   | maxData => simp at hw
   | maxStreams => simp at hw
   | dataBlocked => simp at hw
@@ -2918,6 +3209,7 @@ theorem step_wire_stop (hi : Inv m) (h : MachineStep m a e m') (hw : .wire (.sto
     exact ⟨_, replace_self, hs⟩
   | «open» => simp at hw
   | blocked => simp at hw
+  | accept => simp at hw
   | maxData => simp at hw
   | maxStreams => simp at hw
   | dataBlocked => simp at hw
@@ -2964,6 +3256,7 @@ theorem step_deliver_data (hi : Inv m) (h : MachineStep m a e m')
     exact ⟨_, replace_self, hs⟩
   | «open» => simp at hw
   | blocked => simp at hw
+  | accept => simp at hw
   | maxData => simp at hw
   | maxStreams => simp at hw
   | dataBlocked => simp at hw
@@ -2995,7 +3288,7 @@ theorem acknowledgeStream_covers (hcov : ∀ j, off ≤ j → j < off + b.length
   · exact Or.inr ⟨lo, hi⟩
 
 theorem acknowledgeStream_fin (hcov : ∀ j, off ≤ j → j < off + b.length → s.sent j)
-    (hd : s.send = .dataSent) (hf : s.sendFinal = some (off + b.length)) :
+    (hd : s.finSent = true) (hf : s.sendFinal = some (off + b.length)) :
     (acknowledgeStream s off b true).finAcknowledged = true := by
   unfold acknowledgeStream
   split_ifs
@@ -3262,7 +3555,8 @@ theorem fin_ack (r : Run) (hw : .wire g ∈ r.effects j) (hc : Carries (.fin id)
   · right
     refine ⟨acknowledgeStream t off b true, ?_, Or.inl ?_⟩
     · rw [hm]; exact acknowledge_stream_at ht (by simpa using hcl)
-    · exact acknowledgeStream_fin (fun j' lo hi => hev.sent j' (hsent j' lo hi)) hd (hfs.trans hf0)
+    · exact acknowledgeStream_fin (fun j' lo hi => hev.sent j' (hsent j' lo hi))
+        (((run_inv r k).2.2.streams id t ht).dataSentFin hd) (hfs.trans hf0)
   · exact finResolved_step (run_inv r k) (r.step k) (Or.inr ⟨t, ht, Or.inr (Or.inl hd)⟩)
   · exact finResolved_step (run_inv r k) (r.step k) (Or.inr ⟨t, ht, Or.inr (Or.inr hd)⟩)
 
@@ -3318,15 +3612,16 @@ theorem reset_ack (r : Run) (hw : .wire g ∈ r.effects j) (hc : Carries (.reset
   · exact Or.inl (step_closed (r.step k) hcl)
   rcases hev.resetSent hr0 with ⟨hr, hf⟩ | hr
   · right
-    refine ⟨{ t with send := .resetReceived }, ?_, Or.inr rfl⟩
+    refine ⟨{ t with send := .resetReceived }, ?_, Or.inr (Or.inl rfl)⟩
     rw [hm, ← hf0, ← hf]
     exact acknowledge_reset_at ht ((run_inv r k).2.1.keyed id t ht).1 (by simpa using hcl) hr
-  · exact sendResolved_step (run_inv r k) (r.step k) (Or.inr ⟨t, ht, Or.inr hr⟩)
+  · exact sendResolved_step (run_inv r k) (r.step k) (Or.inr ⟨t, ht, Or.inr (Or.inl hr)⟩)
 
 /-- RFC 9000 sections 3.1, 4.5 and 13.3 ("Cancellation of stream transmission, as
-carried in a RESET_STREAM frame, is sent until acknowledged"): a released
-RESET_STREAM eventually takes the sending part to Reset Recvd, unless the
-connection closes. -/
+carried in a RESET_STREAM frame, is sent until acknowledged or until all stream
+data is acknowledged by the peer"): after a RESET_STREAM is released, the
+sending part eventually reaches Reset Recvd or Data Recvd, or has all its data
+acknowledged, unless the connection closes. -/
 theorem reset_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection r)
     (fair : FairDelivery r) (hw : .wire f ∈ r.effects n) (hc : Carries (.reset id) f) :
     Eventually (n + 1) (fun k => SendResolved (r.state k) id) := by
@@ -3347,8 +3642,9 @@ theorem reset_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection
           exact nv k' (by omega) (Or.inl (closed_of_not_open hcl'))
         · obtain ⟨t, ht, hev⟩ := run_keeps r ht0 k' (by omega)
           rcases hev.resetSent hr0 with ⟨h, _⟩ | h
-          · exact ⟨t, ht, h⟩
-          · exact absurd (Or.inr ⟨t, ht, Or.inr h⟩) (nv k' (by omega))
+          · refine ⟨t, ht, h, fun hall => ?_⟩
+            exact nv k' (by omega) (Or.inr ⟨t, ht, Or.inr (Or.inr ⟨h, hall⟩)⟩)
+          · exact absurd (Or.inr ⟨t, ht, Or.inr (Or.inl h)⟩) (nv k' (by omega))
       obtain ⟨k'', hk'', g', hcg', hg'⟩ := duties.retransmits.reset k _ id hl hcg need
       exact ⟨k'', by omega, g', hcg', hg'⟩
     · exact absurd (Or.inl hcl) (nv k (by omega))
@@ -3365,8 +3661,10 @@ theorem reset_termination (r : Run) (duties : EngineDuties r) (loss : LossDetect
   exact eventually_from r (fun m => SendResolved m id) sendResolved_step
     (reset_progress r duties loss fair hw hc) n
 
-/-- RFC 9000 section 3.1, Figure 2: a sending part in Data Sent or Reset Sent
-eventually reaches Data Recvd or Reset Recvd, unless the connection closes. -/
+/-- RFC 9000 sections 3.1 (Figure 2) and 13.3: a sending part in Data Sent or
+Reset Sent eventually reaches Data Recvd or Reset Recvd, or stays in Reset Sent
+with all stream data acknowledged (where 13.3 lets the engine stop resending
+RESET_STREAM), unless the connection closes. -/
 theorem termination_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection r)
     (fair : FairDelivery r) (hs : (r.state n).streams id = some s)
     (hsend : s.send = .dataSent ∨ s.send = .resetSent) :
@@ -3414,11 +3712,12 @@ theorem termination_progress (r : Run) (duties : EngineDuties r) (loss : LossDet
     · rcases htd with htd | htd
       · obtain ⟨k, hk, h⟩ := reset_termination r duties loss fair ht htd
         exact ⟨k, le_trans hKn hk, h⟩
-      · exact ⟨K, hKn, Or.inr ⟨t, ht, Or.inr htd⟩⟩
+      · exact ⟨K, hKn, Or.inr ⟨t, ht, Or.inr (Or.inl htd)⟩⟩
   · exact reset_termination r duties loss fair hs hr
 
-/-- RFC 9000 sections 2.4 and 3.1: once the application ends a stream, the
-sending part eventually reaches a terminal state, unless the connection closes. -/
+/-- RFC 9000 sections 2.4, 3.1 and 13.3: once the application ends a stream,
+the sending part is eventually resolved (`SendResolved`), unless the
+connection closes. -/
 theorem finish_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection r)
     (fair : FairDelivery r) (hs : (r.state n).streams id = some s)
     (hsend : s.send = .ready ∨ s.send = .send) (hfin : s.sendFinal.isSome = true) :
@@ -3447,7 +3746,7 @@ theorem finish_progress (r : Run) (duties : EngineDuties r) (loss : LossDetectio
     | resetSent =>
       obtain ⟨k', hk', h⟩ := termination_progress r duties loss fair ht (Or.inr htsend)
       exact ⟨k', by omega, h⟩
-    | resetReceived => exact ⟨k, hk, Or.inr ⟨t, ht, Or.inr htsend⟩⟩
+    | resetReceived => exact ⟨k, hk, Or.inr ⟨t, ht, Or.inr (Or.inl htsend)⟩⟩
 
 /-- RFC 9000 sections 2.4 and 3.1: every byte the application wrote is
 eventually acknowledged, or abandoned by RESET_STREAM, or the connection closes. -/
@@ -3562,6 +3861,7 @@ theorem readable_step (hi : Inv m) (h : MachineStep m a e m') (hr : Readable m i
         refine Or.inl ⟨hcl', _, ht, hread, by dsimp only; omega, hcredit, hstop, ?_, b, hb⟩
         rw [iteFalse he]; exact hrecv
     | stop => exact Or.inl ⟨hcl', _, ht, hread, hhigh, hcredit, hstop, hrecv, b, hb⟩
+    | request => exact Or.inl ⟨hcl', _, ht, hread, hhigh, hcredit, hstop, hrecv, b, hb⟩
     | limit => exact Or.inl ⟨hcl', _, ht, hread, hhigh, hcredit, hstop, hrecv, b, hb⟩
     | ack =>
       obtain ⟨h1, h2, h3, h4, h5, h6⟩ := acknowledgeStream_receive (s := s) (offset := ‹_›)
@@ -3647,7 +3947,7 @@ theorem receiveData_error (hc : ConsistentSize s (offset + bytes.length) fin)
     (h : receiveData c s offset bytes fin = .error er) : er ≠ .finalSize := by
   unfold receiveData at h
   by_cases h1 : offset + bytes.length ≥ bound
-  · rw [iteTrue h1] at h; cases h; split_ifs <;> simp
+  · rw [iteTrue h1] at h; cases h; simp
   rw [iteFalse h1, iteFalse (not_not.mpr hc)] at h
   by_cases h3 : offset + bytes.length > s.receiveLimit
   · rw [iteTrue h3] at h; cases h; simp
@@ -3842,7 +4142,7 @@ theorem reset_forbids_data :
 /-- RFC 9000 section 3.3: every frame a stream operation emits is permitted in
 the state it is emitted from: STREAM, STREAM_DATA_BLOCKED and RESET_STREAM by the
 sending part (never from a terminal state, no data after RESET_STREAM),
-MAX_STREAM_DATA only in Recv, STOP_SENDING only in Recv or Size Known. -/
+MAX_STREAM_DATA only in Recv, STOP_SENDING only before RESET_STREAM is received. -/
 theorem stream_frames_permitted (h : StreamStep s a e t) (hw : .wire f ∈ e) :
     MaySend s.send f ∧ MayReceiveControl s.receive f := by
   cases h with
@@ -3887,16 +4187,16 @@ theorem advertise_requires_receive (h : StreamStep s (.transmit (.maxStreamData 
   cases h with
   | advertiseStreamData phase => exact phase
 
-/-- RFC 9000 sections 3.2, 3.5, 4.5, 19.8 and 19.14: a choice that takes every default: copy the error code, report final size
-errors, encoding errors on overflow. -/
+/-- RFC 9000 sections 3.2, 3.5, 4.5 and 11: a choice that takes every default:
+copy the error code, send RESET_STREAM at once, report final size errors, and
+close with PROTOCOL_VIOLATION, which is always applicable (11). -/
 def defaultChoice : Choice where
   keepAfterReset := false
   suppressReset := false
   deferReset := false
   resetCode := none
   reportFinalSize := true
-  overflowAsFlowControl := false
-  streamsBlockedAsLimit := false
+  closeCode := .protocolViolation
 
 theorem defaultChoice_valid : defaultChoice.Valid := by
   intro code h; simp [defaultChoice] at h
@@ -4084,17 +4384,270 @@ theorem max_data_monotone (h : receiveFrame c m (.maxData maximum) = .ok (next, 
   · contradiction
   · cases h; exact Nat.le_max_left _ _
 
+theorem prepare_error (h : prepare m id sending = .error e) : IdError m id sending e := by
+  unfold prepare at h
+  by_cases h1 : id ≥ bound
+  · rw [iteTrue h1] at h; cases h; exact Or.inl ⟨rfl, h1⟩
+  rw [iteFalse h1] at h
+  by_cases h2 : id % 4 ≥ 2 ∧ Local m id ≠ sending
+  · rw [iteTrue h2] at h; cases h; exact Or.inr (Or.inl ⟨rfl, by omega, Or.inl h2⟩)
+  rw [iteFalse h2] at h
+  cases hs : m.streams id with
+  | some s' => rw [hs] at h; cases h
+  | none =>
+    rw [hs] at h
+    dsimp only at h
+    by_cases h3 : Local m id = true
+    · rw [iteTrue h3] at h; cases h; exact Or.inr (Or.inl ⟨rfl, by omega, Or.inr ⟨hs, h3⟩⟩)
+    rw [iteFalse h3] at h
+    by_cases h4 : id / 4 ≥ m.nameLimit (id % 4)
+    · rw [iteTrue h4] at h; cases h
+      exact Or.inr (Or.inr ⟨rfl, by omega, hs, by simpa using h3, h4⟩)
+    · rw [iteFalse h4] at h; cases h
+
+theorem prepare_direction (h : prepare m id sending = .ok (p, s, ev)) :
+    ¬ (id % 4 ≥ 2 ∧ Local m id ≠ sending) := by
+  intro h2
+  unfold prepare at h
+  rw [iteFalse (by have := (prepare_ok h).1; omega), iteTrue h2] at h
+  cases h
+
+theorem prepare_target (h : prepare m id sending = .ok (p, s, ev)) : s = target m id := by
+  obtain ⟨_, ⟨hs, _, _⟩ | ⟨hs, _, _, _, rfl, _⟩⟩ := prepare_ok h
+  · simp [target, hs]
+  · simp [target, hs]
+
+theorem received_replace_high (h : t.high = t'.high) :
+    received (replace m id t) = received (replace m id t') := by
+  unfold received
+  apply total_congr
+  intro x
+  by_cases hx : x = id
+  · subst hx; simp [replace_self, h]
+  · rw [replace_other hx, replace_other hx]
+
+theorem prepare_received (h : prepare m id sending = .ok (p, s, ev)) :
+    received (replace p id t) = received (replace m id t) := by
+  obtain ⟨_, ⟨_, rfl, _⟩ | ⟨_, _, _, rfl, _, _⟩⟩ := prepare_ok h
+  · rfl
+  · unfold received
+    apply total_congr
+    intro x
+    by_cases hx : x = id
+    · subst hx; simp [replace_self]
+    · rw [replace_other hx, replace_other hx]
+      rcases openThrough_streams (m := m) (id := id) x with h1 | ⟨h1, h2⟩
+      · rw [h1]
+      · rw [h1, h2]; rfl
+
+theorem commit_error_cases (h : commit p id ev r = .error er) :
+    r = .error er ∨ ∃ t, r = .ok t ∧ ¬ received (replace p id t) ≤ p.receiveMaxData ∧
+      er = .flowControl := by
+  cases r with
+  | error e => cases h; exact Or.inl rfl
+  | ok t =>
+    simp only [commit] at h
+    split_ifs at h with hc
+    cases h; exact Or.inr ⟨t, rfl, hc, rfl⟩
+
+/-- RFC 9000 sections 4.1, 4.5, 4.6, 11 and 19: every error `receiveFrame`
+finds is an error condition the frame meets. -/
+theorem receiveFrame_error_violation (h : receiveFrame c m f = .error e) : Violation m f e := by
+  cases f with
+  | stream id offset bytes fin =>
+    simp only [receiveFrame] at h
+    cases hp : prepare m id false with
+    | error e' => rw [hp] at h; cases h; exact Or.inl (prepare_error hp)
+    | ok v =>
+      obtain ⟨p, s, events⟩ := v
+      rw [hp] at h
+      have hb := (prepare_ok hp).1
+      have hdir : ¬ (id % 4 ≥ 2 ∧ Local m id = true) := by
+        have := prepare_direction hp; simpa using this
+      have ht := prepare_target hp
+      rcases commit_error_cases h with hr | ⟨t, hr, hc, rfl⟩
+      · unfold receiveData at hr
+        by_cases h1 : offset + bytes.length ≥ bound
+        · rw [iteTrue h1] at hr; cases hr; exact Or.inr (Or.inr ⟨Or.inl rfl, h1⟩)
+        rw [iteFalse h1] at hr
+        by_cases h2 : ConsistentSize s (offset + bytes.length) fin
+        · rw [iteFalse (not_not.mpr h2)] at hr
+          by_cases h3 : offset + bytes.length > s.receiveLimit
+          · rw [iteTrue h3] at hr; cases hr
+            exact Or.inr (Or.inl ⟨by omega, hdir, Or.inr ⟨rfl, Or.inl (by rw [← ht]; exact h3)⟩⟩)
+          · rw [iteFalse h3] at hr; cases hr
+        · rw [iteTrue h2] at hr; cases hr
+          exact Or.inr (Or.inl ⟨by omega, hdir, Or.inl ⟨rfl, by rw [← ht]; exact h2⟩⟩)
+      · obtain ⟨_, _, _, rfl⟩ := receiveData_ok hr
+        have hm := (prepared_fields hp).2.2.2.2.2.2.1
+        refine Or.inr (Or.inl ⟨by omega, hdir, Or.inr ⟨rfl, Or.inr ?_⟩⟩)
+        have h1 : received (replace m id { s with high := max s.high (offset + bytes.length) }) =
+            received (replace p id (dataStream c s offset bytes fin)) := by
+          rw [prepare_received hp]; exact received_replace_high (by simp [dataStream])
+        rw [← ht, h1, ← hm]
+        omega
+  | resetStream id error size =>
+    simp only [receiveFrame] at h
+    cases hp : prepare m id false with
+    | error e' => rw [hp] at h; cases h; exact Or.inl (prepare_error hp)
+    | ok v =>
+      obtain ⟨p, s, events⟩ := v
+      rw [hp] at h
+      have hb := (prepare_ok hp).1
+      have hdir : ¬ (id % 4 ≥ 2 ∧ Local m id = true) := by
+        have := prepare_direction hp; simpa using this
+      have ht := prepare_target hp
+      rcases commit_error_cases h with hr | ⟨t, hr, hc, rfl⟩
+      · unfold receiveReset at hr
+        by_cases h1 : size ≥ bound ∨ error ≥ bound
+        · rw [iteTrue h1] at hr; cases hr; exact Or.inr (Or.inr ⟨rfl, h1⟩)
+        rw [iteFalse h1] at hr
+        by_cases h2 : ConsistentSize s size true
+        · rw [iteFalse (not_not.mpr h2)] at hr
+          by_cases h3 : size > s.receiveLimit
+          · rw [iteTrue h3] at hr; cases hr
+            exact Or.inr (Or.inl ⟨by omega, hdir, Or.inr ⟨rfl, Or.inl (by rw [← ht]; exact h3)⟩⟩)
+          · rw [iteFalse h3] at hr; cases hr
+        · rw [iteTrue h2] at hr; cases hr
+          exact Or.inr (Or.inl ⟨by omega, hdir, Or.inl ⟨rfl, by rw [← ht]; exact h2⟩⟩)
+      · obtain ⟨_, _, hcons, _, rfl⟩ := receiveReset_ok hr
+        have hm := (prepared_fields hp).2.2.2.2.2.2.1
+        have hhigh := hcons.2 rfl
+        refine Or.inr (Or.inl ⟨by omega, hdir, Or.inr ⟨rfl, Or.inr ?_⟩⟩)
+        have h1 : received (replace m id { s with high := max s.high size }) =
+            received (replace p id (resetStream c s error size)) := by
+          rw [prepare_received hp]
+          exact received_replace_high (by simp only [resetStream]; omega)
+        rw [← ht, h1, ← hm]
+        omega
+  | stopSending id error =>
+    simp only [receiveFrame] at h
+    by_cases he : error ≥ bound
+    · rw [iteTrue he] at h; cases h; exact Or.inr ⟨rfl, he⟩
+    rw [iteFalse he] at h
+    cases hp : prepare m id true with
+    | error e' => rw [hp] at h; cases h; exact Or.inl (prepare_error hp)
+    | ok v =>
+      obtain ⟨p, s, events⟩ := v
+      rw [hp] at h
+      dsimp only at h
+      split_ifs at h
+  | maxStreamData id maximum =>
+    simp only [receiveFrame] at h
+    by_cases he : maximum ≥ bound
+    · rw [iteTrue he] at h; cases h; exact Or.inr ⟨rfl, he⟩
+    rw [iteFalse he] at h
+    cases hp : prepare m id true with
+    | error e' => rw [hp] at h; cases h; exact Or.inl (prepare_error hp)
+    | ok v => obtain ⟨p, s, events⟩ := v; rw [hp] at h; cases h
+  | streamDataBlocked id maximum =>
+    simp only [receiveFrame] at h
+    by_cases he : maximum ≥ bound
+    · rw [iteTrue he] at h; cases h; exact Or.inr ⟨rfl, he⟩
+    rw [iteFalse he] at h
+    cases hp : prepare m id false with
+    | error e' => rw [hp] at h; cases h; exact Or.inl (prepare_error hp)
+    | ok v => obtain ⟨p, s, events⟩ := v; rw [hp] at h; cases h
+  | maxData maximum =>
+    simp only [receiveFrame] at h
+    split_ifs at h with he
+    cases h; exact ⟨rfl, he⟩
+  | maxStreams uni maximum =>
+    simp only [receiveFrame] at h
+    split_ifs at h with he
+    cases h; exact ⟨rfl, he⟩
+  | dataBlocked maximum =>
+    simp only [receiveFrame] at h
+    split_ifs at h with he
+    cases h; exact ⟨rfl, he⟩
+  | streamsBlocked uni maximum =>
+    simp only [receiveFrame] at h
+    split_ifs at h with he
+    cases h; exact ⟨Or.inl rfl, he⟩
+  | close app error =>
+    simp only [receiveFrame] at h
+    split_ifs at h with he
+    cases h; exact ⟨rfl, he⟩
+
+theorem outcome_no_error_close (ho : Outcome c m m' ev) :
+    .deliver (.connectionClosed (some x)) ∉ ev := by
+  intro hg
+  cases ho with
+  | same => simp at hg
+  | created prep => obtain ⟨_, h⟩ := prepare_events prep hg; cases h
+  | data prep => obtain ⟨_, h⟩ := prepare_events prep hg; cases h
+  | reset prep => obtain ⟨_, h⟩ := prepare_events prep hg; cases h
+  | limit prep => obtain ⟨_, h⟩ := prepare_events prep hg; cases h
+  | request prep => obtain ⟨_, h⟩ := prepare_events prep hg; cases h
+  | stop prep =>
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with hg | hg | hg
+    · obtain ⟨_, h⟩ := prepare_events prep hg; cases h
+    · cases hg
+    · cases hg
+  | maxData => simp at hg
+  | maxStreams => simp at hg
+  | close => simp at hg
+
+/-- RFC 9000 section 11 ("an endpoint MAY use any applicable error code when it
+detects an error condition; a generic error code ... can always be used"): a
+connection closed on a received frame reports an error code applicable to
+that frame. -/
+theorem input_close_applicable (hc : c.Valid)
+    (hx : .deliver (.connectionClosed (some x)) ∈ (input c m f).2) : Applicable m f x := by
+  unfold input at hx
+  split_ifs at hx with hcl
+  · simp at hx
+  cases hr : receiveFrame c m f with
+  | ok v =>
+    obtain ⟨m', ev⟩ := v
+    rw [hr] at hx
+    exact absurd hx (outcome_no_error_close (receiveFrame_outcome hc hr))
+  | error e =>
+    rw [hr] at hx
+    dsimp only at hx
+    split_ifs at hx with hdrop
+    · simp at hx
+    · simp only [closeWith, List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with hx | hx
+      · cases hx
+      · cases hx
+        unfold closeCodeFor
+        split_ifs with happ
+        · exact happ
+        · exact Or.inl (receiveFrame_error_violation hr)
+
 /-- RFC 9000 sections 4.1, 4.6, 11 and 19.19: a reported error closes a live
-connection and tells the application. -/
-theorem error_closes (live : m.closed = false) (h : receiveFrame c m f = .error e)
+connection and tells the application, with an applicable code. -/
+theorem error_closes (live : m.closed = false) (hc : c.Valid) (h : receiveFrame c m f = .error e)
     (reported : e ≠ .finalSize ∨ c.reportFinalSize = true) :
-    (input c m f).1.closed = true ∧ .deliver (.connectionClosed (some e)) ∈ (input c m f).2 := by
-  have hne : ¬ (e = .finalSize ∧ c.reportFinalSize = false) := by
-    rintro ⟨h1, h2⟩
+    (input c m f).1.closed = true ∧
+      ∃ x, Applicable m f x ∧ .deliver (.connectionClosed (some x)) ∈ (input c m f).2 := by
+  have hne : ¬ (e = .finalSize ∧ c.reportFinalSize = false ∧
+      ∀ e', Violation m f e' → e' = .finalSize) := by
+    rintro ⟨h1, h2, _⟩
     rcases reported with h3 | h3
     · exact h3 h1
     · rw [h2] at h3; cases h3
-  simp [input, live, h, hne, closeWith]
+  have hin : input c m f = closeWith m (closeCodeFor c m f e) := by
+    simp only [input, live, h, Bool.false_eq_true, ↓reduceIte]
+    rw [iteFalse hne]
+  have hmem : .deliver (.connectionClosed (some (closeCodeFor c m f e))) ∈ (input c m f).2 := by
+    rw [hin]; simp [closeWith]
+  exact ⟨by rw [hin]; rfl, _, input_close_applicable hc hmem, hmem⟩
+
+/-- RFC 9000 sections 4.1 ("A receiver MUST close the connection with an error
+of type FLOW_CONTROL_ERROR if the sender violates the advertised connection or
+stream data limits"), 4.5 and 4.6: a frame that meets any error condition
+other than a final-size error closes the connection, whatever the receiver
+chooses; only a frame whose sole error is its final size may be dropped. -/
+theorem must_errors_close (live : m.closed = false) (h : receiveFrame c m f = .error e)
+    (hv : Violation m f e') (hne : e' ≠ .finalSize) : (input c m f).1.closed = true := by
+  have hnd : ¬ (e = .finalSize ∧ c.reportFinalSize = false ∧
+      ∀ e', Violation m f e' → e' = .finalSize) := fun ⟨_, _, hall⟩ => hne (hall e' hv)
+  simp only [input, live, h, Bool.false_eq_true, ↓reduceIte]
+  rw [iteFalse hnd]
+  rfl
 
 /-- RFC 9000 section 19.19: closed connections cannot emit new stream frames. -/
 theorem closed_input_absorbing (closed : m.closed = true) :
