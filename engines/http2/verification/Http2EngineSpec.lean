@@ -3,6 +3,8 @@ import Http2ProtoSpec
 import HpackProtoSpec
 import HuffmanProtoSpec
 import PrefixIntProtoSpec
+import Http2EngineSpec.Framing
+import Http2EngineSpec.Hpack
 
 namespace Http2Spec
 
@@ -161,7 +163,7 @@ table updates belong to `protocols/hpack/verification/spec/HpackProtoSpec.lean`.
 The engine specifies contiguity, state-dependent rejection, window
 accounting, ordered settings application and acknowledgment, compression
 context update hooks, message sequencing and content-length across DATA.
-The boundary types temporarily mirror the protocol types pending imports.
+The boundary types import their protocol definitions.
 `Message`, `Fields` and the classified `Setting` are internal transition
 labels; `Interface.Frame`, `Interface.Priority`, `Interface.Setting` and
 `Interface.Field` correspond to the protocol types of those names.
@@ -213,18 +215,11 @@ inductive Direction where
   deriving DecidableEq, Repr
 
 /- RFC 9113 section 2.2. -/
-inductive Role where
-  | client | server
-  deriving DecidableEq, Repr
+abbrev Role := Http2.Role
 
 /- RFC 9113 section 7. Only errors used by the typed engine are classified;
    unknown wire error codes retain their value and have no special behavior. -/
-inductive ErrorCode where
-  | noError | protocolError | flowControlError | streamClosed | frameSizeError
-  | refusedStream | cancel | internalError | settingsTimeout | compressionError
-  | connectError | enhanceYourCalm | inadequateSecurity | http11Required
-  | unknown (code : Nat)
-  deriving DecidableEq, Repr
+abbrev ErrorCode := Http2.ErrorCode
 
 /- RFC 9113 section 6.5.2. One SETTINGS entry with its value as sent.
    Unknown identifiers are carried and ignored. -/
@@ -417,10 +412,10 @@ def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
   | .headersFrame _ _ _ | .pushPromiseFrame _ _ | .continuation _ => Forbidden s d true
 
 /- RFC 9113 sections 5.1.1 and 6.9. The identifier and window share this bound. -/
-def MaxWindow : Nat := 2 ^ 31 - 1
+abbrev MaxWindow := Http2.maxWindow
 
 /- RFC 9113 sections 5.2.1 and 6.9.2. -/
-def InitialWindow : Nat := 65535
+abbrev InitialWindow := Http2.defaultWindow
 
 /- RFC 9113 section 10.5. The engine's bounds: PINGs of ours outstanding,
    and SETTINGS of ours waiting for an ACK. -/
@@ -968,7 +963,7 @@ def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
     (c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)
 
 /- RFC 9113 section 4.2. The largest frame payload any endpoint may allow. -/
-def MaxFrame : Nat := 2 ^ 24 - 1
+abbrev MaxFrame := Http2.maxMaxFrameSize
 
 /- RFC 9113 section 6.5.2. Values a sender may set. -/
 def Settings.Valid (v : Settings) : Bool :=
@@ -1889,7 +1884,7 @@ theorem establish_high_monotone (c : Connection) (id : Nat) (s : Stream) :
     c.localHigh ≤ (Establish c id s).localHigh ∧
     c.remoteHigh ≤ (Establish c id s).remoteHigh := by
   unfold Establish
-  split <;> simp [Put, Nat.le_max_left]
+  split <;> simp [Put]
 
 /- RFC 9113 section 5.1.1. The established stream is the one given. -/
 theorem establish_self (c : Connection) (id : Nat) (s : Stream) :
@@ -2030,7 +2025,7 @@ theorem error_goaway_closes (c : Connection) (e : ErrorCode) :
 theorem goaway_last_not_increased (c : Connection) :
     LastProcessed c ≤ c.remoteHigh ∧ ∀ l, c.goawaySent = some l → LastProcessed c ≤ l := by
   unfold LastProcessed
-  cases c.goawaySent <;> simp [Nat.min_le_left, Nat.min_le_right]
+  cases c.goawaySent <;> simp
 
 /- RFC 9113 section 6.8. "Receivers of a GOAWAY frame MUST NOT open
    additional streams on the connection." -/
@@ -2089,8 +2084,8 @@ theorem received_last_never_increases (c : Connection) (last : Nat) (e : ErrorCo
     ∃ l, (ReceiveGoaway c last e).2.goawayReceived = some l ∧ l ≤ last ∧
       ∀ before, c.goawayReceived = some before → l ≤ before := by
   refine ⟨GoawayLast c last, rfl, ?_, ?_⟩
-  · unfold GoawayLast; cases c.goawayReceived <;> simp [Nat.min_le_right]
-  · intro before h; simp [GoawayLast, h, Nat.min_le_left]
+  · unfold GoawayLast; cases c.goawayReceived <;> simp
+  · intro before h; simp [GoawayLast, h]
 
 /- RFC 9113 sections 6.8 and 8.7. An unprocessed stream ends refused; every
    other stream, including all at or below the last stream, is unchanged. -/
@@ -2422,7 +2417,7 @@ theorem settings_bounded (c : Connection) (v : Settings)
       by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
       by_cases fit : WindowsFit c (c.unacked ++ [v]) <;>
       by_cases room : c.unacked.length < SettingsLimit <;>
-      simp [Advance, hf, compatible, valid, hc, fit, room, bound] <;> omega
+      simp [Advance, hf, compatible, valid, hc, fit, room, bound]
 
 theorem settings_wait_when_full (c : Connection) (v : Settings) (live : c.failure = none)
     (open_ : c.transportClosed = false) (valid : v.Valid = true)
@@ -2458,7 +2453,7 @@ theorem ack_bounded (c : Connection) (bound : c.unacked.length ≤ SettingsLimit
   | nil => simp [ReceiveAck, h]
   | cons v rest =>
     rw [h] at bound
-    cases hw : c.waiting <;> simp_all [ReceiveAck, LocalWindow] <;> omega
+    cases hw : c.waiting <;> simp_all [ReceiveAck, LocalWindow]; omega
 
 /- RFC 9113 section 6.5.3. Each ACK applies the oldest unacknowledged
    values, and waiting values then go out; an ACK with none outstanding
@@ -2596,7 +2591,7 @@ theorem priority_size_resets (c : Connection) (id : Nat) (valid : ValidId id)
   have nc : RfcState (Lookup c id).state ≠ .closed := by
     intro h; cases hs : (Lookup c id).state <;> simp_all [Active, RfcState]
   simp [SizeError, nz, big, notIgnored, nc, ni, keep, Reset, DiscardData, DebitConnection,
-    establish_self] <;> rfl
+    establish_self]; rfl
 
 /- RFC 9113 sections 4.2 and 6.9. An oversized DATA frame on a live stream
    that does not fail the connection still debits the connection window
@@ -3411,10 +3406,8 @@ independent application or network inputs. `classify` below obtains them
 from decoded fields and the stored request/response phase. In particular,
 callers cannot bypass HEAD or CONNECT checks by choosing an ambiguous label.
 
-The following temporary boundary types have the same names and constructor
-shapes as `Http2.Frame`, `Http2.Priority`, `Http2.Setting`, and `Hpack.Field`
-in the protocol specifications. They are to be replaced by those imports,
-without changing the transition rules. Fragments, DATA, padding and opaque
+The boundary uses `Http2.Frame`, `Http2.Priority`, `Http2.Setting`, and
+`Hpack.Field` from the protocol specifications. Fragments, DATA, padding and opaque
 PING data are retained by the adapter; the kernel uses their lengths or an
 injective opaque key. No byte parser or encoder is defined here.
 
@@ -3469,50 +3462,26 @@ matching application indications have been drained.
 abbrev Bytes := List UInt8
 
 /-- RFC 7541 section 1.3: exactly `Hpack.Field`. -/
-structure Field where
-  name : Bytes
-  value : Bytes
-  deriving DecidableEq, Repr
+abbrev Field := Hpack.Field
 
 /-- RFC 9113 section 6.5.1: exactly `Http2.Setting`. -/
-structure Setting where
-  id : Nat
-  value : Nat
-  deriving DecidableEq, Repr
+abbrev Setting := Http2.Setting
 
 /-- RFC 9113 section 6.3: exactly `Http2.Priority`. -/
-structure Priority where
-  exclusive : Bool
-  dependency : Nat
-  weight : Nat
-  deriving DecidableEq, Repr
+abbrev Priority := Http2.Priority
 
 /-- RFC 9113 sections 4 and 6: exactly the protocol's `Http2.Frame` shape.
     `ErrorCode` above corresponds to `Http2.ErrorCode`, including all codes. -/
-inductive Frame where
-  | data (streamId : Nat) (endStream : Bool) (padding : Option Bytes) (data : Bytes)
-  | headers (streamId : Nat) (endStream endHeaders : Bool) (padding : Option Bytes)
-      (priority : Option Priority) (fragment : Bytes)
-  | priority (streamId : Nat) (spec : Priority)
-  | rstStream (streamId : Nat) (code : ErrorCode)
-  | settings (ack : Bool) (params : List Setting)
-  | pushPromise (streamId : Nat) (endHeaders : Bool) (padding : Option Bytes)
-      (promisedId : Nat) (fragment : Bytes)
-  | ping (ack : Bool) (opaqueData : Bytes)
-  | goaway (lastStreamId : Nat) (code : ErrorCode) (debugData : Bytes)
-  | windowUpdate (streamId : Nat) (increment : Nat)
-  | continuation (streamId : Nat) (endHeaders : Bool) (fragment : Bytes)
-  | unknown (type : Nat) (flags : Nat) (streamId : Nat) (payload : Bytes)
-  deriving DecidableEq, Repr
+abbrev Frame := Http2.Frame
 
 /-- RFC 9113 sections 8.2 and 8.3: ASCII names and values after HPACK. -/
 def ascii (s : String) : Bytes := s.toUTF8.toList
 
-def values (fs : List Field) (name : String) : List Bytes :=
-  (fs.filter (fun f => f.name == ascii name)).map (·.value)
+def values (fs : List Field) («name» : String) : List Bytes :=
+  (fs.filter (fun f => f.name == ascii «name»)).map (·.value)
 
-def one (fs : List Field) (name : String) : Option Bytes :=
-  match values fs name with | [v] => some v | _ => none
+def one (fs : List Field) («name» : String) : Option Bytes :=
+  match values fs «name» with | [v] => some v | _ => none
 
 def pseudo (f : Field) : Bool := f.name.head? == some 58
 
@@ -3522,8 +3491,8 @@ def tokenByte (b : UInt8) : Bool :=
   (97 ≤ b.toNat && b.toNat ≤ 122) || (ascii "!#$%&'*+-.^_`|~").contains b
 
 def fieldValid (f : Field) : Bool :=
-  let name := if pseudo f then f.name.drop 1 else f.name
-  !name.isEmpty && name.all (fun b => tokenByte b && !(65 ≤ b.toNat && b.toNat ≤ 90)) &&
+  let «name» := if pseudo f then f.name.drop 1 else f.name
+  !«name».isEmpty && «name».all (fun b => tokenByte b && !(65 ≤ b.toNat && b.toNat ≤ 90)) &&
   f.value.all (fun b => b == 9 || 32 ≤ b.toNat && b != 127) &&
   !(f.value.head?.any (fun b => b == 32 || b == 9)) &&
   !(f.value.getLast?.any (fun b => b == 32 || b == 9))
@@ -3665,7 +3634,7 @@ def classify (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
     (fs : List Field) : Fields := Id.run do
   if !fs.all fieldValid || !ordered false [] fs then return .malformed
   if fs.any (fun f => ["connection", "proxy-connection", "keep-alive", "transfer-encoding", "upgrade"].any
-      (fun name => f.name == ascii name)) then return .malformed
+      (fun «name» => f.name == ascii «name»)) then return .malformed
   let s := Lookup c id
   let phase := if sending then s.sendPhase else s.recvPhase
   if !promise && phase != .initial then
@@ -3674,7 +3643,7 @@ def classify (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
   let request := promise || (if sending then c.role == .client else c.role == .server)
   if fs.any (fun f => pseudo f && !(if request then
       [":method", ":scheme", ":authority", ":path"] else [":status"]).any
-      (fun name => f.name == ascii name)) then return .malformed
+      (fun «name» => f.name == ascii «name»)) then return .malformed
   if !(values fs "te").all (fun v => request && v == ascii "trailers") then return .malformed
   let some length := contentLength fs | return .malformed
   if request then
@@ -3715,7 +3684,7 @@ def settingValue (s : Setting) : Http2Spec.Setting :=
 
 /-- RFC 9113 section 6.7: an injective key for exactly eight opaque octets;
     it carries no sequence-number or acknowledgment semantics for DATA. -/
-def pingKey (bs : Bytes) : Nat := bs.foldl (fun n b => 256 * n + b.toNat) 0
+abbrev pingKey := Http2.beNat
 
 /-- RFC 9113 section 6.1: total padding includes its length octet. -/
 def paddingSize (p : Option Bytes) : Nat := p.elim 0 (fun bs => bs.length + 1)
@@ -3807,7 +3776,7 @@ def advertised (role : Role) : Settings → List Http2Spec.Setting → Option Se
   | v, x :: xs =>
     let next := match x with
       | .headerTableSize n => some { v with headerTableSize := n }
-      | .enablePush n => if n > 1 || role == Role.server && n != 0 then none
+      | .enablePush n => if n > 1 || role == Http2.Role.server && n != 0 then none
           else some { v with enablePush := n == 1 }
       | .maxConcurrentStreams n => some { v with maxConcurrentStreams := some n }
       | .initialWindowSize n => if n > MaxWindow then none
@@ -3971,9 +3940,7 @@ noncomputable def receive (ch : Choice) (s : State) (f : Frame)
 
 /-- RFC 9113 section 7: unsupported wire error codes occupy the 32-bit
     extension space; canonical decoding uses named constructors for known codes. -/
-def codeValid : ErrorCode → Bool
-  | .unknown n => 14 ≤ n && n < 2^32
-  | _ => true
+abbrev codeValid := Http2.ErrorCode.valid
 
 /-- RFC 9113 sections 4.3 and 10.5.1: count actual compressed fragment
     octets as well as frame work; an endless block cannot evade the budget. -/
@@ -4144,7 +4111,7 @@ noncomputable def advance (options : Options) (s : State) (input : Input) : Stat
     | _ =>
       let c := s.engine
       let gracefulBlocked := match input with
-        | .shutdown last => c.role == Role.server &&
+        | .shutdown last => c.role == Http2.Role.server &&
           ((c.goawaySent.isNone && last != MaxWindow) ||
            (c.goawaySent == some MaxWindow && last < MaxWindow &&
              c.firstGoawayAt.any (fun sent => c.now < sent + c.rtt)))
@@ -4190,7 +4157,7 @@ noncomputable def advance (options : Options) (s : State) (input : Input) : Stat
         | none => []
         | some id =>
           let stream := Lookup c id
-          if c.role == Role.server && stream.recvPhase == Phase.initial && stream.sendPhase == Phase.initial &&
+          if c.role == Http2.Role.server && stream.recvPhase == Phase.initial && stream.sendPhase == Phase.initial &&
               base.wire.any (fun f => match f with
                 | .frame (.rstStream sid _) => sid == id | _ => false) then
             match responseStatus with
@@ -4315,7 +4282,7 @@ uses the complete decoded list, never a fragment alone.
 
 namespace Examples
 
-private def field (name value : String) : Field := ⟨ascii name, ascii value⟩
+private def field («name» value : String) : Field := ⟨ascii «name», ascii value⟩
 private def simpleRequest : List Field := [field ":method" "GET", field ":scheme" "https",
   field ":authority" "example.org", field ":path" "/resource", field "host" "example.org",
   field "accept" "image/jpeg"]
