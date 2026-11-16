@@ -198,7 +198,7 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) :
     ∃ s', Udp.receive ipI asRef s p = ok s' ∧
-      Rel bytes s' (UdpSpec.receive a (datagram bytes p)) := by
+      Rel bytes s' (UdpSpec.receive a (datagram bytes p)) ∧ s'.ip = s.ip := by
   obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
   unfold Udp.receive UdpSpec.receive
   rw [hr, bind_ok, h.checksum, ← hrv]
@@ -230,7 +230,7 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         have hgv : (s.bindings.rows.val[i.val]?).bind TableProofs.valueOf = some w := by
           rw [List.getElem?_eq_getElem hi, hrow]; rfl
         rw [hgv] at hget
-        obtain ⟨xs, hq, hm, huv, hd⟩ := h.rows _ (hrow ▸ List.getElem_mem hi)
+        obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := h.rows _ (hrow ▸ List.getElem_mem hi)
         have hkb : binding k' ∈ a.bound := (h.bound.1 k').mp ⟨i.val, hi, by rw [hrow]; rfl⟩
         have hwithin := h.within _ hkb
         have hbuf := h.buffer
@@ -249,8 +249,8 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         by_cases hfull : a.receiveBuffer < UdpSpec.used a (binding k') + v.length.val
         · simp only [hfull, ↓reduceIte]
           have hsame := get_mut_same s i k' w hi hrow back hb'
-          obtain ⟨s', hd', hrel⟩ := h.drop bytes ipI asRef .Full
-          refine ⟨s', ?_, hrel⟩
+          obtain ⟨s', hd', hrel, hsip⟩ := h.drop bytes ipI asRef .Full
+          refine ⟨s', ?_, hrel, hsip⟩
           have : ({ s with bindings := back (some w) } : Udp P B N M) = s := by rw [hsame]
           have hltv : room.val < v.length.val := by rw [hroomv.1, huv, ← hbuf]; omega
           simp [lift, hget, hroom, hltv, this, hd']
@@ -261,7 +261,8 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           have hcount := UdpSpec.used_bounds_deliveries a (binding k')
           have hroomM : xs.length < M.val := by
             have := h.fits
-            have : 8 * (xs.length + 1) ≤ a.receiveBuffer := by omega
+            have := h.reportsWithin _ hkb
+            have : 8 * (xs.length + 1) ≤ a.receiveBuffer + 8 * a.reportCapacity := by omega
             omega
           let rcv : Received B := ⟨p.source, v.source, p.destination, p.specific_destination,
             v.destination, p.bytes,
@@ -289,8 +290,8 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             have hs : rcv.data.start.val = 8 := header_len_val
             have hb : rcv.bytes = p.bytes := rfl
             exact ⟨hs, by rw [he]; exact hv8, by rw [he, hb]; exact hvb⟩
-          refine ⟨{ s with bindings := back (some { deliveries := q, used := u }) }, by
-              simp [lift, hget, hroom, hgev, hpush, hu, rcv], ?_⟩
+          refine ⟨{ s with bindings := back (some { w with deliveries := q, used := u }) }, by
+              simp [lift, hget, hroom, hgev, hpush, hu, rcv], ?_, rfl⟩
           rw [enqueue_eq]
           have hused' : UdpSpec.used (setInbox a (binding k') (a.inbox (binding k') ++
               [delivery bytes (.Datagram rcv)])) (binding k') =
@@ -299,15 +300,21 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             simp only [setInbox, ↓reduceIte, List.map_append, List.sum_append, List.map_cons,
               List.map_nil, List.sum_cons, List.sum_nil, cost_delivery bytes _ hdok]
             simp [rcv, hlv]
+          have hreports' : UdpSpec.reports (setInbox a (binding k') (a.inbox (binding k') ++
+              [delivery bytes (.Datagram rcv)])) (binding k') = UdpSpec.reports a (binding k') := by
+            rw [reports_eq, reports_eq]
+            simp [setInbox, delivery, specCount]
           rw [← hdel]
           exact h.set_row bytes i k' _ back hget hi (by rw [hrow]; rfl) _ _
             ⟨xs ++ [.Datagram rcv], hq', by simp [setInbox, hm],
               by rw [hused']; show u.val = _; rw [huv', hlv, huv],
+              by rw [hreports']; exact hrp,
               fun d hd' => by
                 rcases List.mem_append.mp hd' with hx | hx
                 · exact hd d hx
                 · simp at hx; subst hx; exact hdok⟩
             (by rw [hused']; omega)
+            (by rw [hreports']; exact h.reportsWithin _ hkb)
 
 /-- Protocol and engine joined, for receiving: on every datagram from IP,
 the engine's validation takes an outcome the UDP protocol spec allows
@@ -346,7 +353,7 @@ theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (hc : ∀ hd, UdpSpec.validate a.requireChecksum (datagram bytes p) = .ok hd →
       UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort ≠ some (binding c)) :
     ∃ s', Udp.receive ipI asRef s p = ok s' ∧ Holding bytes s' c (a.inbox (binding c)) := by
-  obtain ⟨s', hs', hrel⟩ := receive_refines bytes ipI asRef hasRef s a h p
+  obtain ⟨s', hs', hrel, -⟩ := receive_refines bytes ipI asRef hasRef s a h p
   refine ⟨s', hs', ?_⟩
   have := holding_of_rel bytes s' _ hrel c
   suffices he : (UdpSpec.receive a (datagram bytes p)).inbox (binding c) = a.inbox (binding c) by

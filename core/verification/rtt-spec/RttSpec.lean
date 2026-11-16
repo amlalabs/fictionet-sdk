@@ -1,4 +1,5 @@
 import Std
+import Init.Data.Rat
 
 /-!
 # Shared RTT estimation
@@ -8,7 +9,7 @@ import Std
 | 6298 1 | Retransmission cannot be more aggressive than the timer permits | `Tcp.mayRetransmit` |
 | 6298 2.2 | Initialize SRTT, RTTVAR and RTO from the first measurement | `Tcp.measure` |
 | 6298 2.3 | Update variation from the old SRTT, then SRTT, then RTO | `Tcp.measure` |
-| 6298 2.5 | An optional RTO ceiling is at least sixty seconds | `Tcp.Config.Valid` |
+| 6298 2.1, 2.4, 2.5 | Admit only valid initial, minimum and optional maximum RTO | `Tcp.Config.check`, `Tcp.Config.Checked` |
 | 6298 3 | Reject ambiguous retransmissions; timestamps can disambiguate | `Tcp.Sample.Eligible`, `Tcp.observe` |
 | 6298 3 | Take a measurement each RTT when Karn permits one | `Tcp.Selection` |
 | 6298 4 | The variation contribution is at least the clock granularity | `Tcp.rawRto` |
@@ -28,14 +29,16 @@ import Std
 
 INTERFACE
 
-All timestamps and stored durations are natural numbers of milliseconds, the
+All timestamps and timer durations are natural numbers of milliseconds, the
 tick unit of the TCP, MPTCP and QUIC engines. TCP currently stores rational
 seconds internally; importing this package requires an explicit change of
 representation. No rational-second value is silently treated as milliseconds.
 `ackDelayMillis` is the boundary conversion from QUIC's decoded microseconds.
-Multiplication precedes division. TCP rounds fractional estimator assignments
-up; QUIC rounds moving averages down, matching the existing engine's integer
-profile, and rounds the initial half RTT up. These are explicit precision
+Multiplication precedes division. TCP retains exact rational milliseconds in
+SRTT and RTTVAR and rounds only the final RTO upward to a whole millisecond,
+after applying the floor and optional ceiling. This preserves the RFC equations
+through every subsequent sample. QUIC rounds moving averages down, matching
+the existing engine's integer profile, and rounds the initial half RTT up. These are explicit precision
 policies: neither RFC specifies how to represent fractional clock ticks.
 No machine-word overflow or saturation is hidden in these mathematical naturals.
 An implementation must prove its word arithmetic refines them or use wider
@@ -45,9 +48,12 @@ TCP configuration exposes the initial timeout, clock granularity, minimum and
 optional maximum. The recommended minimum and initial timeout are one second;
 larger values remain choices. The recommended weights are one eighth and one
 quarter. Alternative weights and a lower minimum are SHOULD deviations, not
-ordinary MAY choices, and are outside this recommended profile. Conservative
-timer scheduling, optional clearing after repeated backoff and timestamp
-disambiguation remain explicit choices. Sample selection receives actual
+ordinary MAY choices, and are outside this recommended profile.
+TCP operations accept only `Tcp.Config.Checked`; `Tcp.Config.check` rejects
+invalid configuration, and `Conforms.tcpCheck` requires the implementation to
+perform that check. Configuration validity is part of the formal interface.
+Conservative timer scheduling, optional clearing after repeated backoff and
+timestamp disambiguation remain explicit choices. Sample selection receives actual
 transmission observations during one RTT; the integrating engine must call it
 for every RTT with available measurements. Timer guards use the last actual
 transmission time, not merely a scheduled deadline. Fast retransmit belongs to
@@ -106,39 +112,57 @@ def Config.Valid (cfg : Config) : Prop :=
   0 < cfg.granularity ∧ 1000 ≤ cfg.minimum ∧ cfg.minimum ≤ cfg.initialRto ∧
   ∀ cap, cfg.maximum = some cap → 60000 ≤ cap ∧ cfg.initialRto ≤ cap
 
+instance (cfg : Config) : Decidable cfg.Valid :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
+
+/-- RFC 6298 sections 2.1, 2.4 and 2.5: operations require validated settings. -/
+abbrev Config.Checked := { cfg : Config // cfg.Valid }
+
+/-- RFC 6298 sections 2.1, 2.4 and 2.5: reject an invalid timer configuration. -/
+def Config.check (cfg : Config) : Option Config.Checked :=
+  if valid : cfg.Valid then some ⟨cfg, valid⟩ else none
+
+/-- RFC 6298 sections 2.1, 2.4 and 2.5: the recommended valid defaults. -/
+def Config.defaults : Config.Checked := ⟨{}, by decide⟩
+
 /-- RFC 6298 sections 2 and 5.7: absence of an estimate is distinct from zero. -/
 structure State where
-  estimate : Option (Nat × Nat) := none
+  estimate : Option (Rat × Rat) := none
   rto : Nat := 1000
   backoffs : Nat := 0
   shortSynTimeout : Bool := false
   deriving DecidableEq, Repr
 
 /-- RFC 6298 sections 2.4 and 2.5: floor and optional ceiling. -/
-def bound (cfg : Config) (duration : Nat) : Nat :=
-  match cfg.maximum with
-  | none => max cfg.minimum duration
-  | some cap => min cap (max cfg.minimum duration)
+def bound (cfg : Config.Checked) (duration : Rat) : Rat :=
+  match cfg.val.maximum with
+  | none => max (cfg.val.minimum : Rat) duration
+  | some cap => min (cap : Rat) (max (cfg.val.minimum : Rat) duration)
 
 /-- RFC 6298 section 2.1: the configured initial RTO, without invented samples. -/
-def initial (cfg : Config) : State := { rto := cfg.initialRto }
+def initial (cfg : Config.Checked) : State := { rto := cfg.val.initialRto }
 
 /-- RFC 6298 sections 2.2, 2.3 and 4: K is four, with the G floor. -/
-def rawRto (cfg : Config) (smoothed variation : Nat) : Nat :=
-  smoothed + max cfg.granularity (4 * variation)
+def rawRto (cfg : Config.Checked) (smoothed variation : Rat) : Rat :=
+  smoothed + max (cfg.val.granularity : Rat) (4 * variation)
+
+/-- RFC 6298 sections 1, 2 and 5: quantize only the final bounded timeout up. -/
+def timeout (cfg : Config.Checked) (duration : Rat) : Nat :=
+  (bound cfg duration).ceil.toNat
 
 /-- RFC 6298 sections 2.2 and 2.3: the old smoothed value feeds variation.
-Section 4 permits finite precision; each fractional assignment rounds up. -/
-def measure (cfg : Config) (before : State) (sample : Nat) : State :=
+The estimator retains fractional milliseconds without per-assignment rounding. -/
+def measure (cfg : Config.Checked) (before : State) (sample : Nat) : State :=
+  let value : Rat := sample
   let (smoothed, variation) := match before.estimate with
-    | none => (sample, ceilDiv sample 2)
+    | none => (value, value / 2)
     | some (oldSmoothed, oldVariation) =>
-      (ceilDiv (7 * oldSmoothed + sample) 8,
-       ceilDiv (3 * oldVariation + distance oldSmoothed sample) 4)
+      ((7 * oldSmoothed + value) / 8,
+       (3 * oldVariation + max (oldSmoothed - value) (value - oldSmoothed)) / 4)
   { before with
     estimate := some (smoothed, variation)
     backoffs := 0
-    rto := bound cfg (rawRto cfg smoothed variation) }
+    rto := timeout cfg (rawRto cfg smoothed variation) }
 
 /-- RFC 6298 section 3: an observation names an actual transmission instance.
 The timestamp flag means a negotiated echoed timestamp identifies that instance. -/
@@ -158,7 +182,7 @@ instance (observation : Sample) : Decidable observation.Eligible :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 /-- RFC 6298 section 3: an ineligible observation cannot change the estimator. -/
-def observe (cfg : Config) (before : State) (observation : Sample) : State :=
+def observe (cfg : Config.Checked) (before : State) (observation : Sample) : State :=
   if observation.Eligible then
     measure cfg before (observation.acknowledgedAt - observation.sentAt)
   else before
@@ -174,9 +198,9 @@ def select (available : List Sample) : List Sample :=
   available.filter (fun observation => decide observation.Eligible)
 
 /-- RFC 6298 sections 5.5 and 5.7: record a short SYN expiry before doubling. -/
-def expire (cfg : Config) (before : State) (syn : Bool) : State :=
+def expire (cfg : Config.Checked) (before : State) (syn : Bool) : State :=
   { before with
-    rto := bound cfg (2 * before.rto)
+    rto := timeout cfg (2 * (before.rto : Rat))
     backoffs := before.backoffs + 1
     shortSynTimeout := before.shortSynTimeout || (syn && decide (before.rto < 3000)) }
 
@@ -222,27 +246,55 @@ theorem select_lawful (available : List Sample) : Selection available (select av
     simp [empty] at kept
 
 /-- RFC 6298 section 3: ambiguous retransmissions leave every field unchanged. -/
-theorem karn (cfg : Config) (before : State) (observation : Sample)
+theorem karn (cfg : Config.Checked) (before : State) (observation : Sample)
     (ambiguous : observation.retransmitted = true)
     (noTimestamp : observation.timestampDisambiguated = false) :
     observe cfg before observation = before := by
   simp [observe, Sample.Eligible, ambiguous, noTimestamp]
 
 /-- RFC 6298 sections 2.4 and 2.5: valid configuration preserves both bounds. -/
-theorem bound_limits (cfg : Config) (valid : cfg.Valid) (duration : Nat) :
-    cfg.minimum ≤ bound cfg duration ∧
-      ∀ cap, cfg.maximum = some cap → bound cfg duration ≤ cap := by
-  rcases valid with ⟨_, _, initialFloor, caps⟩
-  cases maximum : cfg.maximum with
-  | none => simp [bound, maximum, Nat.le_max_left]
+theorem bound_limits (cfg : Config.Checked) (duration : Rat) :
+    (cfg.val.minimum : Rat) ≤ bound cfg duration ∧
+      ∀ cap, cfg.val.maximum = some cap → bound cfg duration ≤ (cap : Rat) := by
+  rcases cfg.property with ⟨_, _, initialFloor, caps⟩
+  cases maximum : cfg.val.maximum with
+  | none => simp only [bound, maximum, Rat.max_def]; split <;> simp_all
   | some cap =>
-    have floorCap := Nat.le_trans initialFloor (caps cap maximum).2
+    have floorCap : (cfg.val.minimum : Rat) ≤ (cap : Rat) :=
+      Rat.natCast_le_natCast.mpr (Nat.le_trans initialFloor (caps cap maximum).2)
     constructor
-    · simp [bound, maximum, Nat.le_min, floorCap, Nat.le_max_left]
+    · simp only [bound, maximum, Rat.min_def, Rat.max_def]
+      split <;> split <;> grind [Rat.le_trans, Rat.le_total]
     · intro other same
       have equal : cap = other := Option.some.inj same
       subst other
-      simp [bound, maximum, Nat.min_le_left]
+      simp only [bound, maximum, Rat.min_def]
+      split <;> grind [Rat.le_total]
+
+/-- RFC 6298 sections 1 and 5: the integer timer never precedes the bounded RTO. -/
+theorem timeout_conservative (cfg : Config.Checked) (duration : Rat) :
+    bound cfg duration ≤ (timeout cfg duration : Rat) := by
+  have rounded := Rat.le_ceil (x := bound cfg duration)
+  have nonnegative : (bound cfg duration).ceil ≤
+      ((bound cfg duration).ceil.toNat : Int) := by omega
+  exact Rat.le_trans rounded (Rat.intCast_le_intCast.mpr nonnegative)
+
+/-- RFC 6298 sections 2.4 and 2.5: upward timer rounding preserves integer bounds. -/
+theorem timeout_limits (cfg : Config.Checked) (duration : Rat) :
+    cfg.val.minimum ≤ timeout cfg duration ∧
+      ∀ cap, cfg.val.maximum = some cap → timeout cfg duration ≤ cap := by
+  have lower := Rat.le_trans (bound_limits cfg duration).1 (timeout_conservative cfg duration)
+  constructor
+  · exact Rat.natCast_le_natCast.mp lower
+  · intro cap maximum
+    have upper := Rat.ceil_le_iff.mpr ((bound_limits cfg duration).2 cap maximum)
+    unfold timeout
+    omega
+
+/-- RFC 6298 sections 2.1, 2.4 and 2.5: admission succeeds exactly for valid settings. -/
+theorem check_accepts (cfg : Config) :
+    (Config.check cfg).isSome = true ↔ cfg.Valid := by
+  simp [Config.check]
 
 end Tcp
 
@@ -483,27 +535,56 @@ are worked examples of sections 2 to 5, including the existing TCP engine's
 one-second then three-second example, converted to milliseconds. -/
 
 example : Tcp.Config.Valid {} := by simp [Tcp.Config.Valid]
-example : (Tcp.initial {}).rto = 1000 := by decide
+example : (Tcp.initial Tcp.Config.defaults).rto = 1000 := by decide
 example :
-    let first := Tcp.measure {} (Tcp.initial {}) 1000
-    let next := Tcp.measure {} first 3000
+    let first := Tcp.measure Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults) 1000
+    let next := Tcp.measure Tcp.Config.defaults first 3000
     first.estimate = some (1000, 500) ∧ first.rto = 3000 ∧
-      next.estimate = some (1250, 875) ∧ next.rto = 4750 := by decide
-example : (Tcp.measure {} (Tcp.initial {}) 1).estimate = some (1, 1) ∧
-    (Tcp.measure {} (Tcp.initial {}) 0).rto = 1000 := by decide
-example : Tcp.bound { maximum := none } 120000 = 120000 ∧
-    Tcp.bound {} 120000 = 60000 ∧ ¬ Tcp.Config.Valid { maximum := some 59999 } := by
-  simp [Tcp.bound, Tcp.Config.Valid]
-example : Tcp.observe {} (Tcp.initial {}) ⟨10, 110, true, false⟩ = Tcp.initial {} ∧
-    (Tcp.observe {} (Tcp.initial {}) ⟨10, 110, true, true⟩).estimate = some (100, 50) := by decide
-example : Tcp.observe {} (Tcp.initial {}) ⟨110, 10, false, false⟩ = Tcp.initial {} := by decide
+      next.estimate = some (1250, 875) ∧ next.rto = 4750 := by decide +kernel
+example : (Tcp.measure Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults) 1).estimate =
+      some (1, 1 / 2) ∧
+    (Tcp.measure Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults) 0).rto = 1000 := by decide +kernel
+example : Tcp.bound ⟨{ maximum := none }, by decide⟩ 120000 = 120000 ∧
+    Tcp.bound Tcp.Config.defaults 120000 = 60000 ∧
+    ¬ Tcp.Config.Valid { maximum := some 59999 } := by decide
+example : Tcp.observe Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults) ⟨10, 110, true, false⟩ =
+      Tcp.initial Tcp.Config.defaults ∧
+    (Tcp.observe Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults)
+      ⟨10, 110, true, true⟩).estimate = some (100, 50) := by decide +kernel
+example : Tcp.observe Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults)
+    ⟨110, 10, false, false⟩ = Tcp.initial Tcp.Config.defaults := by decide
 example : ¬ Tcp.Selection [⟨10, 110, false, false⟩] [] := by
   simp [Tcp.Selection, Tcp.Sample.Eligible]
 example : ¬ Tcp.Selection [⟨10, 110, true, false⟩] [⟨10, 110, true, false⟩] := by
   simp [Tcp.Selection, Tcp.Sample.Eligible]
-example : (Tcp.expire {} (Tcp.initial {}) true).rto = 2000 ∧
-    (Tcp.beginData (Tcp.expire {} (Tcp.initial {}) true)).rto = 3000 ∧
-    (Tcp.expire {} { rto := 40000 } false).rto = 60000 := by decide
+example : (Tcp.expire Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults) true).rto = 2000 ∧
+    (Tcp.beginData (Tcp.expire Tcp.Config.defaults (Tcp.initial Tcp.Config.defaults) true)).rto = 3000 ∧
+    (Tcp.expire Tcp.Config.defaults { rto := 40000 } false).rto = 60000 := by decide +kernel
+
+/-- RFC 6298 sections 2.2 and 2.3: consecutive millisecond samples retain
+the fractional mean and variation needed by later updates. -/
+private def increasingSamples : Tcp.State :=
+  ((List.range 21).map (1000 + ·)).foldl (Tcp.measure Tcp.Config.defaults)
+    (Tcp.initial Tcp.Config.defaults)
+
+example : increasingSamples.rto = 1049 ∧
+    Tcp.mayRetransmit 1048 0 increasingSamples.rto = false ∧
+    Tcp.mayRetransmit 1049 0 increasingSamples.rto = true := by decide +kernel
+
+example :
+    let estimate := increasingSamples.estimate.getD (0, 0)
+    increasingSamples.estimate.isSome = true ∧
+      1048 < Tcp.rawRto Tcp.Config.defaults estimate.1 estimate.2 ∧
+      Tcp.rawRto Tcp.Config.defaults estimate.1 estimate.2 < 1049 := by decide +kernel
+
+example : Tcp.Config.check { maximum := some 0 } = none ∧
+    Tcp.Config.check { maximum := some 59999 } = none ∧
+    Tcp.Config.check { granularity := 0 } = none ∧
+    Tcp.Config.check { minimum := 999 } = none ∧
+    Tcp.Config.check { initialRto := 999 } = none ∧
+    Tcp.Config.check { initialRto := 60001 } = none ∧
+    (Tcp.Config.check {}).isSome = true ∧
+    (Tcp.Config.check { maximum := none }).isSome = true := by decide +kernel
 example : Tcp.clear { estimate := some (100, 50), rto := 4000, backoffs := 2 } true =
     { estimate := none, rto := 4000, backoffs := 2 } ∧
     (Tcp.clear { estimate := some (100, 50), backoffs := 1 } true).estimate = some (100, 50) := by decide
@@ -571,6 +652,9 @@ example : Quic.acknowledgedCount { count := 3 } { ackExample with client := true
 #print axioms Tcp.select_lawful
 #print axioms Tcp.karn
 #print axioms Tcp.bound_limits
+#print axioms Tcp.timeout_conservative
+#print axioms Tcp.timeout_limits
+#print axioms Tcp.check_accepts
 #print axioms Quic.adjusted_floor
 #print axioms Quic.sample_requires_eliciting
 #print axioms Quic.update_minimum
@@ -588,10 +672,11 @@ that a Rust implementation has already been proved. -/
 
 /-- RFC 6298 sections 2 to 5: callable operations of the shared TCP helper. -/
 structure TcpImplementation where
-  initial : Tcp.Config → Tcp.State
-  observe : Tcp.Config → Tcp.State → Tcp.Sample → Tcp.State
+  check : Tcp.Config → Option Tcp.Config.Checked
+  initial : Tcp.Config.Checked → Tcp.State
+  observe : Tcp.Config.Checked → Tcp.State → Tcp.Sample → Tcp.State
   select : List Tcp.Sample → List Tcp.Sample
-  expire : Tcp.Config → Tcp.State → Bool → Tcp.State
+  expire : Tcp.Config.Checked → Tcp.State → Bool → Tcp.State
   beginData : Tcp.State → Tcp.State
   clear : Tcp.State → Bool → Tcp.State
   mayRetransmit : Nat → Nat → Nat → Bool
@@ -612,6 +697,7 @@ structure QuicImplementation where
 contract. A translation proof must discharge every field using the real code.
 Selection is relational because the RFC permits different lawful policies. -/
 structure Conforms (tcp : TcpImplementation) (quic : QuicImplementation) : Prop where
+  tcpCheck : ∀ cfg, tcp.check cfg = Tcp.Config.check cfg
   tcpInitial : ∀ cfg, tcp.initial cfg = Tcp.initial cfg
   tcpObserve : ∀ cfg before observation,
     tcp.observe cfg before observation = Tcp.observe cfg before observation
