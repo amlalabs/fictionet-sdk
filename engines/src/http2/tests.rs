@@ -819,6 +819,58 @@ fn error_goaway_names_the_last_peer_stream_and_then_closes() {
     assert!(goaways == 1 && close_after_goaway);
 }
 
+/// The kinds of frames written until the machine has nothing more.
+fn written<const N: usize>(m: &mut Http2<N>) -> Vec<(bool, bool, bool)> {
+    let mut kinds = Vec::new();
+    while let Some(w) = wire(m) {
+        kinds.push((
+            matches!(
+                w,
+                Wire::Frame {
+                    message: Message::Settings(_),
+                    ..
+                }
+            ),
+            matches!(
+                w,
+                Wire::Frame {
+                    message: Message::Goaway { .. },
+                    ..
+                }
+            ),
+            matches!(w, Wire::Close),
+        ));
+    }
+    kinds
+}
+
+#[test]
+fn the_preface_settings_go_first_even_before_an_early_goaway() {
+    let mut shut = Http2::<4>::new(Role::Server, Settings::DEFAULT, 10);
+    command(&mut shut, Command::Shutdown);
+    let kinds = written(&mut shut);
+    assert!(kinds.first().is_some_and(|k| k.0));
+    assert!(kinds.iter().any(|k| k.1));
+
+    let mut failed = Http2::<4>::new(Role::Server, Settings::DEFAULT, 10);
+    peer(
+        &mut failed,
+        Input::Frame {
+            stream: 0,
+            message: Message::Data {
+                bytes: Vec::new(),
+                padding: 0,
+                end_stream: false,
+            },
+        },
+    );
+    let kinds = written(&mut failed);
+    let goaway = kinds.iter().position(|k| k.1);
+    let close = kinds.iter().position(|k| k.2);
+    assert!(kinds.first().is_some_and(|k| k.0));
+    assert!(goaway.is_some() && close.is_some() && goaway < close);
+}
+
 #[test]
 fn graceful_shutdown_ignores_later_peer_streams_and_finishes_earlier_ones() {
     let mut m = machine::<4>(Role::Server, 3, 10);

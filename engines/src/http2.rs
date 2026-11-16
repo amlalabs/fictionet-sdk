@@ -676,6 +676,7 @@ pub struct Http2<const N: usize> {
     local: Settings,
     sent: Vec<Settings>,
     settings_written: usize,
+    prefaced: bool,
     settings_acked: usize,
     acks_out: u32,
     settings_event: bool,
@@ -729,6 +730,7 @@ impl<const N: usize> Http2<N> {
             local: Settings::DEFAULT,
             sent,
             settings_written: 0,
+            prefaced: false,
             settings_acked: 0,
             acks_out: 0,
             settings_event: false,
@@ -1561,6 +1563,16 @@ impl<const N: usize> Http2<N> {
         }
     }
 
+    /// The oldest SETTINGS of ours not yet written, if any.
+    fn write_settings(&mut self) -> Option<Wire> {
+        let settings = *self.sent.get(self.settings_written)?;
+        self.settings_written = self.settings_written.saturating_add(1);
+        Some(Wire::Frame {
+            stream: 0,
+            message: Message::Settings(settings.entries(self.role)),
+        })
+    }
+
     fn quiet(&self) -> bool {
         self.vacancy().1 == N
     }
@@ -1967,6 +1979,12 @@ fn after(row: usize, rows: usize) -> usize {
 
 impl<const N: usize> Source<Wire> for Http2<N> {
     fn next(&mut self) -> Option<Wire> {
+        // RFC 9113 section 3.4: the preface SETTINGS is the first frame,
+        // even when a GOAWAY is already due.
+        if !self.prefaced {
+            self.prefaced = true;
+            return self.write_settings();
+        }
         if self.goaway_out {
             self.goaway_out = false;
             return Some(Wire::Frame {
@@ -1984,13 +2002,9 @@ impl<const N: usize> Source<Wire> for Http2<N> {
             self.closed = true;
             return Some(Wire::Close);
         }
-        // RFC 9113 sections 3.4 and 6.5.3: our SETTINGS, in order.
-        if let Some(&settings) = self.sent.get(self.settings_written) {
-            self.settings_written = self.settings_written.saturating_add(1);
-            return Some(Wire::Frame {
-                stream: 0,
-                message: Message::Settings(settings.entries(self.role)),
-            });
+        // RFC 9113 section 6.5.3: our later SETTINGS, in order.
+        if let Some(wire) = self.write_settings() {
+            return Some(wire);
         }
         if self.acks_out != 0 {
             self.acks_out = self.acks_out.saturating_sub(1);
