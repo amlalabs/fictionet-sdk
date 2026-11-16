@@ -8,8 +8,9 @@ Sources:
 * IEEE 802.3 clause 3 (MAC frame and packet format: addresses, Length/Type,
   MAC client data, pad, frame check sequence, frame size limits) and clause 4
   (MAC receive checks for frame size and Length/Type consistency).
-* IEEE 802.1Q clause 9 (the C-VLAN tag: TPID 0x8100 and the TCI fields
-  PCP, DEI and VID; reserved VID values).
+* IEEE 802.1Q-2014 clauses 6.9.1, 6.9.3 and 9.2 to 9.6, tables 9-1
+  and 9-2, and annex G.2.1 (C-tag reception, PCP/DEI, reserved VIDs,
+  byte order and both tagged padding conventions).
 * RFC 894 (IPv4 in Ethernet II frames, EtherType 0x0800) and RFC 7042
   section 3 (the EtherType registry values used here).
 * RFC 826 (ARP: packet format, generation and the reception algorithm).
@@ -55,6 +56,17 @@ byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
 `Nat`.
 
 ## Scope
+
+The C-tag obligations are stated at these definitions:
+
+| IEEE 802.1Q-2014 section | Obligation | Definition |
+| --- | --- | --- |
+| 9.2 to 9.6, figure 9-1 | TPID, byte order and PCP/DEI/VID layout | `Eth.header`, `Eth.tciBytes`, `Eth.tciOf` |
+| 6.9.1 b), table 9-2 | Discard VID 4095, permit priority tag VID zero | `Eth.decodeFor` |
+| 9.3, table 9-2 | Tag representation and no transmitted VID 4095 | `Eth.Encodes` |
+| 6.9.3 | Disabled DEI sends zero; enabled DEI carries drop eligibility | `Eth.EncodesAtPort` |
+| 6.9.3 | Ignore received DEI when disabled; combine it with PCP when enabled | `Eth.Tci.dropEligible` |
+| G.2.1 c), d) | Both end station padding conventions | `Eth.padAllowed`, `Eth.padLengthOk` |
 
 * Ethernet: basic, Q-tagged and envelope frames, as a host
   interface hands them over (destination address to the end of the pad) and,
@@ -232,10 +244,17 @@ structure Tci where
   vid : Fin 4096
 deriving DecidableEq, Repr
 
-/-- The reserved VID 0xFFF (IEEE 802.1Q table 9-2): it shall not be
-transmitted in a tag header, and it is in no VID set, so a station's
-ingress discards a frame carrying it. -/
+/-- The reserved VID 0xFFF: table 9-2 prohibits transmission in a tag
+header; clause 6.9.1 b) 1) explicitly discards it on receipt. -/
 def reservedVid : Nat := 0xFFF
+
+/-- IEEE 802.1Q-2014 clause 6.9.3: the PCP decoding table supplies
+`pcpDropEligible`; DEI contributes only when the port's Use_DEI is enabled.
+Use_DEI defaults to false. Raw decoding retains the bit even when its
+service interpretation is disabled. PCP is a code point, not necessarily
+the service priority when an alternate PCP table is configured. -/
+def Tci.dropEligible (t : Tci) (pcpDropEligible : Bool) (useDei : Bool := false) : Bool :=
+  pcpDropEligible || (useDei && t.dei)
 
 /-- The two octets of a TCI as a value. -/
 def tciOf (hi lo : Nat) : Tci :=
@@ -299,7 +318,7 @@ given the header length `h` (14, or 18 with a tag) and the total length
 minFrameSize (IEEE 802.3 clause 3.2.8): the total is then exactly 60. A
 tagged frame may instead keep the pad its untagged form had when the tag was
 inserted, which makes the total 64 (IEEE 802.3 clause 3.2.7, Q-tagged frames;
-IEEE 802.1Q clause 6.9 tag insertion). Both are allowed. -/
+IEEE 802.1Q-2014 annex G.2.1 c), d)). Both are allowed. -/
 def padAllowed (h len total : Nat) : Prop :=
   (h + len < minFrameNoFcs ∧ total = minFrameNoFcs)
     ∨ (h = 18 ∧ h + len < 64 ∧ total = 64)
@@ -482,6 +501,31 @@ def Encodes (r : Request) (b : Bytes) : Prop :=
 /-- The frames with FCS a sender may emit for `r`. -/
 def EncodesWithFcs (r : Request) (b : Bytes) : Prop :=
   ∃ f, Encodes r f ∧ b = f ++ fcsOctets f
+
+/-- IEEE 802.1Q-2014 clause 6.9.3 at the sending port: Use_DEI defaults
+to false, in which case the transmitted DEI is zero. When enabled it
+encodes the service request's drop_eligible parameter. `Encodes` describes
+raw wire representations; this relation additionally binds the bit to
+the actual port setting and service request. -/
+def EncodesAtPort (dropEligible : Bool) (r : Request) (b : Bytes)
+    (useDei : Bool := false) : Prop :=
+  Encodes r b ∧ ∀ t, r.tag = some t → t.dei = (useDei && dropEligible)
+
+/-- IEEE 802.1Q-2014 figure 9-1: all PCP bits, DEI and priority tagging. -/
+example : tciBytes { pcp := 7, dei := true, vid := 0 } = [0xF0, 0] := by decide
+
+example : (tciOf 0xAF 0xFE).pcp.val = 5 ∧
+    (tciOf 0xAF 0xFE).dei = false ∧ (tciOf 0xAF 0xFE).vid.val = 4094 := by decide
+
+example : padAllowed 18 8 60 ∧ padAllowed 18 8 64 ∧ ¬ padAllowed 18 8 61 := by decide
+
+example (t : Tci) : t.dropEligible false false = false := by
+  simp [Tci.dropEligible]
+
+example (r : Request) (b : Bytes) (t : Tci) (h : r.tag = some t)
+    (bad : t.vid.val = reservedVid) : ¬ Encodes r b := by
+  intro ok
+  exact ok.2.2.2.2.2.1 t h bad
 
 end Eth
 
