@@ -3632,6 +3632,50 @@ example : ChunkSizeLine BWS (str "A") 10 [] ∧
 /-! Rejected inputs: missing and repeated Host, invalid method/target
 combinations, empty http hosts, invalid dates, NUL in a field, and short bodies. -/
 
+private theorem token_needs_tchar {s : Bytes}
+    (h : ∀ b ∈ s, isTchar b = false) : ¬ token s := by
+  rintro ⟨n, hn, hs⟩
+  cases n with
+  | zero => omega
+  | succ n =>
+    rcases hs with ⟨a, rest, rfl, ⟨x, rfl, hx⟩, hr⟩
+    have := h x (by simp)
+    simp_all
+
+private theorem empty_option_of_no_tchar {s : Bytes} {e : Option Bytes}
+    (h : OptElem token s e) (hs : ∀ b ∈ s, isTchar b = false) : e = none := by
+  rcases h with ⟨_, he⟩ | ⟨_, ht, _⟩
+  · exact he
+  · exact False.elim (token_needs_tchar hs ht)
+
+private theorem empty_tail_of_no_tchar {s : Bytes} {es : List Bytes}
+    (h : RecipientListTail token s es) (hs : ∀ b ∈ s, isTchar b = false) : es = [] := by
+  induction h with
+  | nil => rfl
+  | cons hw1 hw2 he ht ih =>
+    have he' := empty_option_of_no_tchar he (fun b hb => hs b (by simp [hb]))
+    have ht' := ih (fun b hb => hs b (by simp [hb]))
+    simp [he', ht']
+
+private theorem empty_list_of_no_tchar {s : Bytes} {es : List Bytes}
+    (h : RecipientList token s es) (hs : ∀ b ∈ s, isTchar b = false) : es = [] := by
+  rcases h with ⟨x, rest, e, tail, rfl, he, ht, rfl⟩
+  have he' := empty_option_of_no_tchar he (fun b hb => hs b (by simp [hb]))
+  have ht' := empty_tail_of_no_tchar ht (fun b hb => hs b (by simp [hb]))
+  simp [he', ht']
+
+/-- RFC 9110 5.6.1.2: none of the three invalid examples has the
+nonempty element required by the example list grammar. -/
+example : ∀ raw ∈ [str "", str ",", str ",   ,"],
+    ¬ ∃ es, RecipientList token raw es ∧ es ≠ [] := by
+  intro raw hraw
+  have hs : ∀ b ∈ raw, isTchar b = false := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hraw
+    rcases hraw with rfl | rfl | rfl
+    all_goals decide
+  rintro ⟨es, h, hne⟩
+  exact hne (empty_list_of_no_tchar h hs)
+
 example : ¬ HostOk http11 [] := by
   intro h
   have := h.1 (by decide)
