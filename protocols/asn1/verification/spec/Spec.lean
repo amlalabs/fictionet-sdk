@@ -22,8 +22,9 @@ definition names its source.
 * `PrimDecodes` states, for each primitive type in scope, exactly which
   contents octets are valid DER and the value they denote.
 * `Enc` states which tree of TLVs encodes a value of a schema. Since DER
-  allows no alternative encodings (X.690 7.4; TeletexString is the one
-  exception, 8.23.5 Table 3 NOTE), this is also what an encoder must produce.
+  allows no alternative encodings (X.690 7.4, with no exception), this is
+  also what an encoder must produce. For TeletexString, X.690 11.4 fixes the
+  escape sequences and shifts (`teletexDerCoding`).
   `Decodes` turns it into bytes. An absent DEFAULT component decodes to its
   default value, and a component whose value is its default is left out.
 * `Fails` states which errors a decoder may report for an input that is not a
@@ -49,11 +50,31 @@ with SIZE constraints on strings and on SEQUENCE OF / SET OF.
 * REAL, EXTERNAL, INSTANCE OF, EMBEDDED PDV, CHARACTER STRING, RELATIVE-OID,
   ObjectDescriptor, VideotexString, GraphicString, GeneralString, TIME, DATE,
   TIME-OF-DAY, DATE-TIME, DURATION and the two OID-IRI types (X.690 8.5,
-  8.16-8.18, 8.20-8.22, 8.24, 8.26, 11.3, 11.4, 11.9): no field of RFC 5280,
-  RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one of these types. When one
-  appears inside an open type, its TLV structure and its primitive or
-  constructed form are still checked (`OpenValid`), and its contents are
-  carried as bytes.
+  8.16-8.18, 8.20-8.22, 8.24, 8.26, 11.3, 11.9): no field of RFC 5280,
+  RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one of these types. Those
+  formats also have open type fields (X.509 AttributeValue, AlgorithmIdentifier
+  parameters, the OneAsymmetricKey extension additions), and X.690 8.15 lets
+  such a field hold a value of any type. But the type of each value there is
+  fixed by an object identifier, and the attribute types and algorithms the
+  formats in scope define (RFC 5280 4.1.2.4 and Appendix A, RFC 8017 A.1 and
+  A.2, RFC 5915, RFC 5958) give values of the types in scope only. So this
+  spec does not accept a value of a left-out type inside an open type: a
+  universal tag of one of these types there is rejected with `unexpectedTag`
+  (`leftOutUniversal`, `OpenContentFails.leftOut`), and its contents are never
+  passed on unchecked. X.690 11.4 is in scope: it covers every restricted
+  character string type defined by reference to the International Register,
+  TeletexString among them, and is stated in `teletexDerCoding`.
+* Extension markers on SET and CHOICE (X.680 27, 29, 52): no SET or CHOICE type
+  in RFC 5280, RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one. SEQUENCE
+  extension markers are in scope (RFC 5958 OneAsymmetricKey has one).
+* The X.509, PKCS #8, RSA and EC key structures themselves (RFC 5280 4.1,
+  RFC 5958 2, RFC 8017 A.1.2, RFC 5915 3): they are schemas written with this
+  file's `Schema` type by the specs of those formats. This file is the
+  encoding rules they share.
+* Value constraints other than SIZE (for example a version INTEGER limited to
+  certain numbers): X.690 8.1.1.4 says constraints do not change encodings,
+  and those checks belong to the format that sets them. SIZE is kept because
+  X.509 uses SIZE (1..MAX) to forbid empty lists.
 * Two cells of registration 165 (TeletexString). The register entry says the
   set has 8446 characters, 128 of them half-width (its 1.10). Its published
   scan cuts off the last column of every chart section (columns 19, 38, 57
@@ -76,17 +97,6 @@ with SIZE constraints on strings and on SEQUENCE OF / SET OF.
   and the final bytes it allocates (Tables 3 and 4).
 * CCITT Rec. T.61 (11/88), which ISO-IR 103 note 3 refers to for the
   diacritical mark combinations (4.1.3.1 and Annex B, Figure B-1).
-* Extension markers on SET and CHOICE (X.680 27, 29, 52): no SET or CHOICE type
-  in RFC 5280, RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one. SEQUENCE
-  extension markers are in scope (RFC 5958 OneAsymmetricKey has one).
-* The X.509, PKCS #8, RSA and EC key structures themselves (RFC 5280 4.1,
-  RFC 5958 2, RFC 8017 A.1.2, RFC 5915 3): they are schemas written with this
-  file's `Schema` type by the specs of those formats. This file is the
-  encoding rules they share.
-* Value constraints other than SIZE (for example a version INTEGER limited to
-  certain numbers): X.690 8.1.1.4 says constraints do not change encodings,
-  and those checks belong to the format that sets them. SIZE is kept because
-  X.509 uses SIZE (1..MAX) to forbid empty lists.
 -/
 
 namespace Asn1Spec
@@ -210,7 +220,9 @@ inductive Error where
   | lengthReserved
   /-- Definite length not in the fewest octets (X.690 10.1). -/
   | lengthNotMinimal
-  /-- The tag is not one the schema allows at this point. -/
+  /-- The tag is not one the schema allows at this point. In an open type,
+  this includes a universal tag of a type this spec leaves out
+  (`leftOutUniversal`). -/
   | unexpectedTag
   /-- Primitive where the type requires constructed, or the reverse
   (X.690 8.1.2.5 with 8.2.1, 8.3.1, 8.8.1, 8.9.1, 8.10.1, 8.11.1, 8.12.1,
@@ -807,8 +819,16 @@ The code structure is ECMA-35 clause 8: LS0 and LS1 invoke G0 or G1 in GL
 (8.5.1) and C1 in CR (8.5.2: 107 is designated by its ESC 2/2 F sequence, and
 its ESC Fe form is not an escape sequence any registration specifies).
 ECMA-35 8.4 leaves the choice of the single-shift area, GL or GR, to the
-specification of the code version, and X.690 does not make it; both choices
-are allowed (`TeletexContent`). -/
+specification of the code version, and X.690 does not make it; `teletexParse`
+reads either.
+
+That is the coding the basic encoding rules allow, with many codings of one
+value (X.690 7.3 and the Table 3 NOTE). DER allows exactly one (X.690 7.4),
+and X.690 11.4 fixes it: an escape sequence designates a register entry only
+when the entry of the character is not designated as G0, G1, G2, G3, C0 or
+C1, and every designation and invocation is into the smallest numbered G or
+C set for which the entry has an escape sequence (NOTE 1: G0, G1, G2, G3; C0,
+C1). `teletexDerCoding` states the one coding this leaves. -/
 
 /-- Set sizes (ECMA-35 6.3). -/
 inductive SetSize where
@@ -965,7 +985,8 @@ def teletexDesignations : List (List Nat × Nat × Nat) :=
 
 /-- The control set designations, ESC 2/1 4/5 (106 as C0) and ESC 2/2 4/8
 (107 as C1). They are the only control sets of X.680 Table 8, so these
-designate again the sets already in place. -/
+designate again the sets already in place, and X.690 11.4 keeps them out of
+every DER coding (`teletexDerCoding` never emits them). -/
 def teletexControlDesignations : List (List Nat) := [[0x21, 0x45], [0x22, 0x48]]
 
 /-- The single-shift area (ECMA-35 8.4). -/
@@ -1125,14 +1146,96 @@ def T61Combining : List TeletexElem → Prop
     T61Combining rest
   | _ :: rest => T61Combining rest
 
-/-- TeletexString contents `c` code the characters `chars` (X.690 8.23.5):
-they read as a valid coding from the initial state of Table 3, under one of
-the two single-shift areas, and meet the T.61 combination rules of ISO-IR
-103. The non-spacing marks of ISO-IR 156 carry no combination rule: its entry
-states none. -/
+/-! ### The DER coding of a TeletexString (X.690 11.4, 7.4)
+
+X.690 11.4 NOTE 2: each character is associated with one register entry, so
+a value (`TeletexElem` list) names the entry of every graphic character, and
+11.4 then leaves one coding:
+* A character whose entry is designated as some G element is coded with no
+  escape sequence. If that element is not in GL it is invoked (LS0 0/15 for
+  G0, LS1 0/14 for G1, ECMA-35 8.3.1).
+* A character whose entry is not designated is preceded by the entry's
+  escape sequence for the smallest numbered G element it has one for, then
+  by the locking shift that invokes that element, if it is not in GL. The
+  designation comes before the shift, as in the assumed sequences of Table 3
+  (ESC 2/8 7/5 LS0).
+Every entry of X.680 Table 8 has a G0 or a G1 sequence (the 94 and 94×94
+sets G0, the 96 sets G1), so G2 and G3 are never designated and no single
+shift occurs. 106 and 107 are C0 and C1 from the start and no other control
+set is allowed, so no control set designation occurs. X.690 7.4 allows no
+alternative encoding, so nothing else occurs either: no escape sequence or
+shift a character does not need, none at the end, and no shift that invokes
+the element already in GL. -/
+
+/-- The element (0 to 3) where registration `r` is designated, if any. -/
+def TeletexState.find? (st : TeletexState) (r : Nat) : Option Nat :=
+  [0, 1, 2, 3].find? (fun i => st.g[i]? == some (some r))
+
+/-- X.690 11.4: the escape sequence (octets after ESC) that designates
+registration `r` into the smallest numbered G element for which its entry
+has one, and that element. -/
+def teletexLowestDesignation (r : Nat) : Option (List Nat × Nat) :=
+  [0, 1, 2, 3].findSome? (fun i =>
+    (teletexDesignations.find? (fun (_, j, r') => j == i && r' == r)).map (fun (s, _, _) => (s, i)))
+
+/-- Invoke element `i` in GL: nothing when it is there already, else LS0
+(0/15) for G0 or LS1 (0/14) for G1 (ECMA-35 8.3.1; the only locking shifts of
+registration 106). -/
+def TeletexState.invoke (st : TeletexState) (i : Nat) : Option (List Nat × TeletexState) :=
+  if st.gl == i then some ([], st)
+  else if i == 0 then some ([0x0F], { st with gl := 0 })
+  else if i == 1 then some ([0x0E], { st with gl := 1 })
+  else none
+
+/-- SPACE 2/0 or DELETE 7/15 (`b`): coded in GL while a 94 or 94×94 set is
+there (ECMA-35 8.3.1). While a 96 set is in GL, where 2/0 and 7/15 are its
+own characters, G0 (always a 94 or 94×94 set) is invoked first. -/
+def teletexSpaceDelete (st : TeletexState) (b : Nat) : Option (List Nat × TeletexState) :=
+  match st.set? st.gl with
+  | some (_, sz) =>
+    if sz != .s96 then some ([b], st)
+    else (st.invoke 0).map (fun (pre, st') => (pre ++ [b], st'))
+  | none => none
+
+/-- The DER octets for one element in state `st`, and the state after. -/
+def teletexDerStep (st : TeletexState) : TeletexElem → Option (List Nat × TeletexState)
+  | .space => teletexSpaceDelete st 0x20
+  | .delete => teletexSpaceDelete st 0x7F
+  | .graphic r cells =>
+    match st.find? r with
+    | some i => (st.invoke i).map (fun (pre, st') => (pre ++ cells, st'))
+    | none =>
+      match teletexLowestDesignation r with
+      | none => none
+      | some (s, i) =>
+        let st1 : TeletexState := { st with g := st.g.set i (some r) }
+        (st1.invoke i).map (fun (pre, st') => (0x1B :: s ++ pre ++ cells, st'))
+  -- 106 is C0 and 107 is C1 throughout: the control is its own octet.
+  | .control r b => if r == 106 || r == 107 then some ([b], st) else none
+  -- CSI 9/11, then the sequence (ECMA-48 5.4).
+  | .controlSequence ps is f => some (0x9B :: ps ++ is ++ [f], st)
+
+/-- The one DER coding of the elements `es` from state `st` (X.690 11.4,
+7.4). -/
+def teletexDerCoding : TeletexState → List TeletexElem → Option (List Nat)
+  | _, [] => some []
+  | st, e :: rest =>
+    match teletexDerStep st e with
+    | none => none
+    | some (out, st') => (teletexDerCoding st' rest).map (out ++ ·)
+
+/-- TeletexString contents `c` code the characters `chars` in DER:
+* they read as a valid coding of `chars` from the initial state of Table 3
+  (X.690 8.23.5). The DER coding has no single shift, so the single-shift
+  area plays no part; GL is used;
+* `chars` meet the T.61 combination rules of ISO-IR 103. The non-spacing
+  marks of ISO-IR 156 carry no combination rule: its entry states none;
+* `c` is exactly the coding X.690 11.4 and 7.4 leave (`teletexDerCoding`).
+-/
 def TeletexContent (c : Bytes) (chars : List TeletexElem) : Prop :=
-  ∃ area, teletexParse area (c.length + 1) TeletexState.initial (c.map UInt8.toNat) = some chars ∧
-    T61Combining chars
+  teletexParse .gl (c.length + 1) TeletexState.initial (c.map UInt8.toNat) = some chars ∧
+    T61Combining chars ∧
+    teletexDerCoding TeletexState.initial chars = some (c.map UInt8.toNat)
 
 /-- Two decimal digits as characters. -/
 def digits2 (n : Nat) : List Nat := [0x30 + n / 10 % 10, 0x30 + n % 10]
@@ -1274,25 +1377,22 @@ def TagsDisjoint (a b : Schema) : Prop := ∀ t, HasTag a t → ¬ HasTag b t
 /-! ## Open types
 
 An open type holds one complete encoding of a value of some type
-(X.690 8.15). The bytes alone do not say which type; an encoding is valid when
-some type makes it valid DER. For universal tags in scope that means the
-content rules of the type; for universal SET (tag 17), whose components may
-be a SET or a SET OF, one of the two orders; for other classes, an implicitly
-tagged OCTET STRING or SEQUENCE accepts any primitive contents or any list of
-valid encodings. -/
+(X.690 8.15), and under DER that encoding meets clauses 10 and 11 as well. The
+bytes alone do not say which type; an encoding is valid when some type in
+scope makes it valid DER. For universal tags in scope that means the content
+rules of the type; for universal SET (tag 17), whose components may be a SET
+or a SET OF, one of the two orders; for other classes, an implicitly tagged
+OCTET STRING or SEQUENCE accepts any primitive contents or any list of valid
+encodings. A universal tag of a type left out of scope is rejected (see the
+header), so no contents are accepted without their type's rules. -/
 
-/-- Universal tags of out-of-scope types whose DER encoding is primitive:
-ObjectDescriptor 7 (a GraphicString, X.690 10.2), REAL 9 (8.5.1),
-RELATIVE-OID 13 (8.20.1), TIME 14 (8.26.1.1), VideotexString 21,
-GraphicString 25 and GeneralString 27 (10.2), DATE, TIME-OF-DAY, DATE-TIME
-and DURATION 31 to 34 (8.26), OID-IRI 35 (8.21.1), relative OID-IRI 36
-(8.22.1). -/
-def opaquePrimitiveUniversal : List Nat := [7, 9, 13, 14, 21, 25, 27, 31, 32, 33, 34, 35, 36]
-
-/-- Universal tags of out-of-scope types whose encoding is constructed:
-EXTERNAL and INSTANCE OF 8 (8.16, 8.18), EMBEDDED PDV 11 (8.17), CHARACTER
-STRING 29 (8.24); each is the encoding of a SEQUENCE. -/
-def opaqueConstructedUniversal : List Nat := [8, 11, 29]
+/-- Universal tags of the types this spec leaves out (X.680 8.4 Table 1):
+ObjectDescriptor 7, EXTERNAL and INSTANCE OF 8, REAL 9, EMBEDDED PDV 11,
+RELATIVE-OID 13, TIME 14, VideotexString 21, GraphicString 25,
+GeneralString 27, CHARACTER STRING 29, DATE 31, TIME-OF-DAY 32, DATE-TIME 33,
+DURATION 34, OID-IRI 35 and RELATIVE-OID-IRI 36. -/
+def leftOutUniversal : List Nat :=
+  [7, 8, 9, 11, 13, 14, 21, 25, 27, 29, 31, 32, 33, 34, 35, 36]
 
 /-- X.680 8.4 Table 1: universal 0 is reserved for the encoding rules, 15 for
 future editions, 37 and up for addenda. -/
@@ -1309,15 +1409,10 @@ def SetOrderAnyType (cs : List Node) : Prop :=
 inductive OpenValid : Node → Prop where
   | univPrim {n : Nat} {k : PrimKind} {c : Bytes} {v : Value} :
       PrimKind.ofUniversal n = some k → PrimDecodes k c v → OpenValid (.prim (Tag.univ n) c)
-  | univPrimOpaque {n : Nat} {c : Bytes} :
-      n ∈ opaquePrimitiveUniversal → OpenValid (.prim (Tag.univ n) c)
   | sequence {cs : List Node} :
       (∀ x, x ∈ cs → OpenValid x) → OpenValid (.cons (Tag.univ 16) cs)
   | set {cs : List Node} :
       (∀ x, x ∈ cs → OpenValid x) → SetOrderAnyType cs → OpenValid (.cons (Tag.univ 17) cs)
-  | univConsOpaque {n : Nat} {cs : List Node} :
-      n ∈ opaqueConstructedUniversal → (∀ x, x ∈ cs → OpenValid x) →
-      OpenValid (.cons (Tag.univ n) cs)
   | otherPrim {t : Tag} {c : Bytes} : t.cls ≠ .universal → OpenValid (.prim t c)
   | otherCons {t : Tag} {cs : List Node} :
       t.cls ≠ .universal → (∀ x, x ∈ cs → OpenValid x) → OpenValid (.cons t cs)
@@ -1326,9 +1421,8 @@ inductive OpenValid : Node → Prop where
 
 `Enc s v n` holds when `n` is the DER encoding of value `v` of schema `s`.
 DER permits no alternative encodings (X.690 7.4), so for a given abstract
-value the tree is fixed, with one exception X.690 itself names: a
-TeletexString value may have several codings (8.23.5 Table 3 NOTE), and each
-valid one is allowed. Several `Value` terms can denote one abstract value
+value the tree is fixed; for a TeletexString, X.690 11.4 fixes the escape
+sequences and shifts (`TeletexContent`). Several `Value` terms can denote one abstract value
 (`SameValue`): SET OF items in any order (X.690 8.12.3), a named-bit BIT
 STRING with any number of trailing 0 bits (X.680 22.7), and a DEFAULT
 component given as any of its default's terms. -/
@@ -1684,15 +1778,19 @@ inductive OpenContentFails : Header → Bytes → Error → Prop where
   | reserved {h : Header} {c : Bytes} :
       h.tag.cls = .universal → ReservedUniversal h.tag.number →
       OpenContentFails h c .reservedUniversalTag
+  /-- A universal tag of a type this spec leaves out (see the header). -/
+  | leftOut {h : Header} {c : Bytes} :
+      h.tag.cls = .universal → h.tag.number ∈ leftOutUniversal →
+      OpenContentFails h c .unexpectedTag
   /-- A universal type whose DER encoding is primitive, sent constructed. -/
   | univConstructed {h : Header} {c : Bytes} :
       h.tag.cls = .universal → h.constructed = true →
-      ((PrimKind.ofUniversal h.tag.number).isSome ∨ h.tag.number ∈ opaquePrimitiveUniversal) →
+      (PrimKind.ofUniversal h.tag.number).isSome →
       OpenContentFails h c .wrongForm
   /-- A universal type whose encoding is constructed, sent primitive. -/
   | univPrimitive {h : Header} {c : Bytes} :
       h.tag.cls = .universal → h.constructed = false →
-      (h.tag.number = 16 ∨ h.tag.number = 17 ∨ h.tag.number ∈ opaqueConstructedUniversal) →
+      (h.tag.number = 16 ∨ h.tag.number = 17) →
       OpenContentFails h c .wrongForm
   | univContent {h : Header} {c : Bytes} {k : PrimKind} {e : Error} :
       h.tag.cls = .universal → h.constructed = false →
