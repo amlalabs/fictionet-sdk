@@ -320,7 +320,6 @@ impl Slot {
             restart: false,
         }
     }
-
 }
 
 impl Row<Signal> for Slot {
@@ -748,7 +747,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             let Some(slot) = self.slots.get_mut(at) else {
                 return Err(Error::Capacity);
             };
-            slot.state = state;
+            *slot = slot.on(Signal::StatelessReset).0;
             slot.identity.original_id = original_id;
             slot.identity.peer = datagram.peer;
             slot.trigger_length = bytes.len();
