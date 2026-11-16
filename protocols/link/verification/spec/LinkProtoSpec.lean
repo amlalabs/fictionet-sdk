@@ -130,6 +130,9 @@ Each protocol has the same four parts.
    "options not used by this message are ignored"). RFC 826's reception
    algorithm updates a translation table, so it is in `LinkEngineSpec.Arp`.
 
+`Interface`, at the end, is the codec the engine calls: its calls and the
+obligations an implementation proves.
+
 Byte strings are `List UInt8`; multi-octet numbers are big-endian ("high
 byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
 `Nat`.
@@ -2078,5 +2081,129 @@ example : Nd.Error.tooShort ∈
     Nd.commonBroken .neighborAdvertisement rsIp [136, 0, 0, 0] := by decide +kernel
 
 end Examples
+
+/-! ## Interface: the codec as the engine uses it
+
+Below the codec is the Fictionet link, which carries whole frames from the
+destination address to the end of the pad (Scope above). Above it is the
+link engine (`LinkEngineSpec`), whose adapter calls the codec. A codec is
+six calls (`Codec`). Each decoder returns one of the results Parts 1 to 3
+allow, and each encoder returns bytes the matching `Encodes` relation
+allows, and returns some whenever such bytes exist. `CodecObligations`, at
+the end, is what a codec implementation proves.
+
+The choices the relations leave open stay open: the frame capacity and
+maximum-size enforcement on receive (`Eth.Receives`), pad contents and
+ARP's request target hardware address on send, and the options a host may
+ignore (`Nd.mayIgnore`). The ND calls work on the ICMPv6 message with its
+IP fields; `ndInEthernet` composes them with an Ethernet frame. -/
+
+namespace Interface
+
+/-- A codec's calls. Rust: the Ethernet, ARP and Neighbor Discovery
+encode and decode functions the engine's adapter calls. -/
+structure Codec where
+  /-- Decode a frame without FCS, from destination address to pad. -/
+  ethDecode : Bytes → Except Eth.Error Eth.Frame
+  /-- Encode a frame request, pad included; `none` when nothing encodes it. -/
+  ethEncode : Eth.Request → Option Bytes
+  /-- Decode an ARP packet from a frame's client data, pad included. -/
+  arpDecode : Bytes → Except Arp.Error Arp.Packet
+  /-- Encode an ARP packet; `none` when it is not well formed. -/
+  arpEncode : Arp.Packet → Option Bytes
+  /-- Receive one ICMPv6 message with its IP fields, for the receiver's view. -/
+  ndReceive : Nd.Receiver → Nd.IpFields → Bytes → Nd.Outcome
+  /-- Write the ICMPv6 octets of an ND message, checksum included, for the
+  sender's view, the event that causes it, its fixed part, its options in
+  order and its IP fields; `none` when nothing encodes it. -/
+  ndEncode : Nd.Sender → Nd.Cause → Nd.Body → List Nd.RawOption → Nd.IpFields → Option Bytes
+
+/-- Every frame has a permitted receive result: the envelope capacity with
+the maximum enforced is one choice (IEEE 802.3 clauses 3.2.7, 4.2.4.2.1). -/
+theorem eth_receives_total (b : Bytes) : ∃ out, Eth.Receives b out :=
+  ⟨_, .envelope, true, rfl⟩
+
+/-- Every ICMPv6 message has a permitted ND outcome for a well-formed
+receiver, so `CodecObligations.ndReceive` can be met. -/
+theorem nd_receives_total {rx : Nd.Receiver} (hrx : rx.WellFormed) (ip : Nd.IpFields)
+    (icmp : Bytes) : ∃ out, Nd.Receives rx ip icmp out := by
+  by_cases hr : rx.role = .router ∧ byteAt icmp 0 = Nd.Kind.redirect.type
+  · refine ⟨.discard, hrx, ?_⟩
+    split
+    · exact Or.inl rfl
+    · exact absurd hr ‹_›
+  · by_cases hv : ∃ m, Nd.Valid rx ip icmp m
+    · obtain ⟨m, hm⟩ := hv
+      refine ⟨.accept m.body ((Nd.usedOptions m).filter fun o =>
+        !Nd.unusableOnEthernet o && !Nd.mustIgnore rx o && !false), hrx, ?_⟩
+      split
+      · exact absurd ‹_› hr
+      · exact Or.inr ⟨m, hm, Or.inl ⟨fun _ => false, ⟨fun _ h => by simp at h, rfl⟩⟩⟩
+    · refine ⟨.discard, hrx, ?_⟩
+      split
+      · exact absurd ‹_› hr
+      · exact Or.inl ⟨hv, rfl⟩
+
+/-- A decoded frame of type 0x0806 carries the ARP packet the codec reads
+from its data (RFC 826 Packet format). -/
+theorem arp_ofFrame {c : Codec} (h : ∀ b, c.arpDecode b = Arp.decode b) {f : Eth.Frame}
+    {d : Bytes} (hf : f.payload = .typed Eth.etherTypeArp d) :
+    Arp.ofFrame f = some (c.arpDecode d) := by
+  simp [Arp.ofFrame, hf, h]
+
+/-- An ND outcome the codec computes for the ICMPv6 message an Ethernet
+frame carries is a permitted outcome for the frame (RFC 2464 section 3;
+RFC 8200 sections 3 and 4). -/
+theorem ndInEthernet {c : Codec}
+    (h : ∀ rx ip icmp, rx.WellFormed → Nd.Receives rx ip icmp (c.ndReceive rx ip icmp))
+    {rx : Nd.Receiver} (hrx : rx.WellFormed) {layer : Nd.Ipv6Layer} {wire data icmp : Bytes}
+    {f : Eth.Frame} {ip : Nd.IpFields} (he : Eth.Receives wire (.ok f))
+    (hp : f.payload = .typed Eth.etherTypeIPv6 data)
+    (hb : Nd.Ipv6PacketMatches layer false ip icmp (data.take (40 + be16At data 4))) :
+    Nd.ReceivesInEthernet rx wire (c.ndReceive rx ip icmp) layer :=
+  ⟨f, data, he, hp, Or.inl ⟨ip, icmp, hb, h rx ip icmp hrx⟩⟩
+
+/-! ### Checks
+
+RFC 826's request from X, broadcast in an Ethernet frame padded to the
+minimum size: every permitted receive choice decodes the same frame, and
+it carries the request. -/
+
+private def requestFrame : Bytes :=
+  Eth.header ⟨Eth.broadcast, Examples.xMac, none, .typed Eth.etherTypeArp Examples.requestWire⟩
+    ++ Examples.requestWire ++ List.replicate 18 0
+
+set_option maxRecDepth 8192 in
+example : ∃ f, (∀ limit enforce, Eth.decodeFor limit enforce requestFrame = .ok f)
+    ∧ f.dst = Eth.broadcast ∧ Arp.ofFrame f = some (.ok Examples.arpRequest) :=
+  ⟨_, fun limit enforce => by cases limit <;> cases enforce <;> rfl, rfl, rfl⟩
+
+/-! ### Obligations -/
+
+/-- What a codec implementation proves. -/
+structure CodecObligations (c : Codec) : Prop where
+  /-- Every frame decodes to a permitted result (Part 1). -/
+  ethDecode : ∀ b, Eth.Receives b (c.ethDecode b)
+  /-- An encoded frame is one `Eth.Encodes` allows. -/
+  ethEncodeSound : ∀ r b, c.ethEncode r = some b → Eth.Encodes r b
+  /-- A request that some frame encodes is encoded. -/
+  ethEncodeComplete : ∀ r, (∃ b, Eth.Encodes r b) → ∃ b, c.ethEncode r = some b
+  /-- ARP decoding is RFC 826's (Part 2). -/
+  arpDecode : ∀ b, c.arpDecode b = Arp.decode b
+  /-- An encoded ARP packet is exactly its fields. -/
+  arpEncodeSound : ∀ p b, c.arpEncode p = some b → Arp.Encodes p b
+  /-- A well-formed packet is encoded. -/
+  arpEncodeComplete : ∀ p, Arp.WellFormed p → ∃ b, c.arpEncode p = some b
+  /-- For a well-formed receiver, every ND message gets a permitted outcome
+  (Part 3). -/
+  ndReceive : ∀ rx ip icmp, rx.WellFormed → Nd.Receives rx ip icmp (c.ndReceive rx ip icmp)
+  /-- Encoded ND octets are ones `Nd.Encodes` allows. -/
+  ndEncodeSound : ∀ s cause body opts ip icmp,
+    c.ndEncode s cause body opts ip = some icmp → Nd.Encodes s cause body opts ip icmp
+  /-- A message that some octets encode is encoded. -/
+  ndEncodeComplete : ∀ s cause body opts ip,
+    (∃ icmp, Nd.Encodes s cause body opts ip icmp) → ∃ icmp, c.ndEncode s cause body opts ip = some icmp
+
+end Interface
 
 end Link
