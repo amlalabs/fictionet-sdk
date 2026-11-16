@@ -585,7 +585,7 @@ def reset (s : State) (p : Path) (reason : TcpRstReason)
   let s := if p.phase == .joinSent || p.phase == .joinReceived || p.phase == .preEstablished then
     { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd], joinRequired := s.joinRequired.filter (·.1 != p.tuple.remoteEnd) } else s
   let s := putPath s { p with phase := .failed, functioning := false, due := none }
-  emit s { path := p.id, tuple := p.tuple, rst := true, ack := false, seq := p.sndNxt, options := .tcpRst s.config.resetTransient reason :: extra }
+  emit s { path := p.id, tuple := p.tuple, rst := true, ack := false, seq := p.sndNxt, options := if s.phase == .tcp || s.sentInfinite || s.receivedInfinite then [] else .tcpRst s.config.resetTransient reason :: extra }
 
 /-- RFC 8684 section 3.1: fallback after corrupted or stripped negotiation is permanent. -/
 def plain (s : State) : State :=
@@ -621,7 +621,7 @@ def ackValue (s : State) : SeqField := .long (wire s.peerKey s.rcvNxt)
 /-- RFC 8684 sections 3.3.2 and 3.3.4: shared nonshrinking receive window. -/
 def acknowledge (s : State) (p : Path) : State :=
   let s := { s with peerFinAcknowledged := s.peerFinAcknowledged || s.peerFin.any (· < s.rcvNxt) }
-  emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, window := s.receiveEdge - s.rcvNxt, options := if s.receivedInfinite || s.phase == .tcp then []
+  emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, window := s.receiveEdge - s.rcvNxt, options := if s.sentInfinite || s.receivedInfinite || s.phase == .tcp then []
       else [.dss { dataAck := some (ackValue s) }] }
 
 /-- RFC 8684 sections 3.3.2 and 3.3.6: both ACK levels release data; an
@@ -1098,7 +1098,8 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
     else if s.phase == .timeWait then
       if r.fin || r.options.any (fun o => match o with | .dss d => d.dataFin | _ => false) then
         acknowledge s p else s
-    else if (fastCloseKey? r) == some s.localKey then receiveFastClose s r s.localKey
+    else if s.phase != .tcp && !s.sentInfinite && !s.receivedInfinite &&
+        (fastCloseKey? r) == some s.localKey then receiveFastClose s r s.localKey
     else if s.phase == .fastCloseWait then
       if r.rst && s.fastPath == some p.id then
         { s with phase := .closed, due := none, output := s.output ++ [.closed] }
