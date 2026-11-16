@@ -54,26 +54,6 @@ def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
   eq := core.option.Option.Insts.CoreCmpPartialEqOption.eq cmpPartialEqInst
 }
 
-/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
-axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
-  {T : Type _} :
-  Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
-
-/-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual"]
-axiom
-  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-  (T : Type _) : Option Never → Result (Option T)
-
 /-- [core::result::{impl core::cmp::PartialEq<core::result::Result<T, E>> for core::result::Result<T, E>}::eq]:
     Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>}::eq]
@@ -1547,6 +1527,19 @@ def Udp.ephemeral
     self.config.require_checksum self.bindings self.answer self.pending
     self.report self.report_turn self.drops address self.config.ephemeral_low
 
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::foreign]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.foreign
+  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (self : Udp P B N M) (address : Option Address) :
+  Result Bool
+  := do
+  match address with
+  | none => ok false
+  | some a => let b ← IpInst.is_local self.ip a
+              ok (¬ b)
+
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::bind_result]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.bind_result
@@ -1555,25 +1548,20 @@ def Udp.bind_result
   (self : Udp P B N M) (address : Option Address) (port : Std.U16) :
   Result (core.result.Result Binding BindError)
   := do
-  let (self1, foreign) ←
-    match address with
-    | none => ok (self, false)
-    | some a => do
-                let b ← IpInst.is_local self.ip a
-                ok (self, ¬ b)
-  if foreign
+  let b ← Udp.foreign IpInst coreconvertAsRefBSliceU8Inst self address
+  if b
   then ok (core.result.Result.Err BindError.AddressNotLocal)
   else
     if port != 0#u16
     then
-      let b ←
-        Udp.conflicts IpInst coreconvertAsRefBSliceU8Inst self1
+      let b1 ←
+        Udp.conflicts IpInst coreconvertAsRefBSliceU8Inst self
           { address, port }
-      if b
+      if b1
       then ok (core.result.Result.Err BindError.InUse)
       else ok (core.result.Result.Ok { address, port })
     else
-      let o ← Udp.ephemeral IpInst coreconvertAsRefBSliceU8Inst self1 address
+      let o ← Udp.ephemeral IpInst coreconvertAsRefBSliceU8Inst self address
       match o with
       | none => ok (core.result.Result.Err BindError.NoEphemeral)
       | some port1 => ok (core.result.Result.Ok { address, port := port1 })

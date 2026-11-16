@@ -1044,6 +1044,178 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
     entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash corehashHasherInst
 }
 
+/-- Trait declaration: [fictionet_core::heap::Before]
+    Source: 'core/src/heap.rs' -/
+structure heap.Before (Self : Type _) where
+  before : Self → Self → Result Bool
+
+/-- [fictionet_core::heap::swap]:
+    Source: 'core/src/heap.rs' -/
+def heap.swap
+  {T : Type _} {N : Std.Usize} (rows : Array (Option T) N) (a : Std.Usize)
+  (b : Std.Usize) :
+  Result (Array (Option T) N)
+  := do
+  let (o, index_mut_back) ← Array.index_mut_usize rows a
+  let (first, o1) := core.option.Option.take o
+  let rows1 := index_mut_back o1
+  let (o2, index_mut_back1) ← Array.index_mut_usize rows1 b
+  let (second, o3) := core.option.Option.take o2
+  massert (a < N)
+  let rows2 := index_mut_back1 o3
+  let (o4, index_mut_back2) ← Array.index_mut_usize rows2 a
+  let rows3 := index_mut_back2 o4
+  let rows4 ← Array.update rows3 a second
+  massert (b < N)
+  let (o5, index_mut_back3) ← Array.index_mut_usize rows4 b
+  let rows5 := index_mut_back3 o5
+  Array.update rows5 b first
+
+/-- [fictionet_core::heap::earlier]:
+    Source: 'core/src/heap.rs' -/
+def heap.earlier
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
+  (rows : Array (Option T) N) (a : Std.Usize) (b : Std.Usize) :
+  Result Bool
+  := do
+  let o ← Array.index_usize rows a
+  match o with
+  | none => ok false
+  | some item =>
+    let o1 ← Array.index_usize rows b
+    match o1 with
+    | none => ok true
+    | some second => BeforeInst.before item second
+
+/-- [fictionet_core::heap::push]: loop body 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop_body]
+def heap.push_loop.body
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T) (start : Std.Usize)
+  (rows : Array (Option T) N) («at» : Std.Usize) :
+  Result (ControlFlow ((Array (Option T) N) × Std.Usize) (Array (Option T) N))
+  := do
+  if «at» > 0#usize
+  then
+    let i ← «at» - 1#usize
+    let parent ← i / 2#usize
+    let i1 ← start + «at»
+    let i2 ← start + parent
+    let b ← heap.earlier BeforeInst rows i1 i2
+    if b
+    then let rows1 ← heap.swap rows i1 i2
+         ok (cont (rows1, parent))
+    else ok (done rows)
+  else ok (done rows)
+
+/-- [fictionet_core::heap::push]: loop 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop]
+def heap.push_loop
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
+  (rows : Array (Option T) N) (start : Std.Usize) («at» : Std.Usize) :
+  Result (Array (Option T) N)
+  := do
+  loop
+    (fun (rows1, at1) => heap.push_loop.body BeforeInst start rows1 at1)
+    (rows, «at»)
+
+/-- [fictionet_core::heap::push]:
+    Source: 'core/src/heap.rs' -/
+def heap.push
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
+  (rows : Array (Option T) N) (start : Std.Usize) (len : Std.Usize) (item : T)
+  :
+  Result (Array (Option T) N)
+  := do
+  let i ← start + len
+  massert ((i >= N) || (i < N))
+  if i >= N
+  then ok rows
+  else
+    let (o, index_mut_back) ← Array.index_mut_usize rows i
+    let rows1 := index_mut_back o
+    let a ← Array.update rows1 i (some item)
+    heap.push_loop BeforeInst a start len
+
+/-- [fictionet_core::heap::smaller]:
+    Source: 'core/src/heap.rs' -/
+def heap.smaller
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
+  (rows : Array (Option T) N) (start : Std.Usize) (len : Std.Usize)
+  (left : Std.Usize) :
+  Result Std.Usize
+  := do
+  let right ← left + 1#usize
+  if right >= len
+  then ok left
+  else
+    let i ← start + right
+    let i1 ← start + left
+    let b ← heap.earlier BeforeInst rows i i1
+    if b
+    then ok right
+    else ok left
+
+/-- [fictionet_core::heap::pop]: loop body 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop_body]
+def heap.pop_loop.body
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T) (start : Std.Usize)
+  (rest : Std.Usize) (rows : Array (Option T) N) («at» : Std.Usize) :
+  Result (ControlFlow ((Array (Option T) N) × Std.Usize) (Array (Option T) N))
+  := do
+  let i ← 2#usize * «at»
+  let i1 ← i + 1#usize
+  if i1 < rest
+  then
+    let left ← i + 1#usize
+    let child ← heap.smaller BeforeInst rows start rest left
+    let i2 ← start + child
+    let i3 ← start + «at»
+    let b ← heap.earlier BeforeInst rows i2 i3
+    if b
+    then let rows1 ← heap.swap rows i3 i2
+         ok (cont (rows1, child))
+    else ok (done rows)
+  else ok (done rows)
+
+/-- [fictionet_core::heap::pop]: loop 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop]
+def heap.pop_loop
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
+  (rows : Array (Option T) N) (start : Std.Usize) (rest : Std.Usize)
+  («at» : Std.Usize) :
+  Result (Array (Option T) N)
+  := do
+  loop
+    (fun (rows1, at1) => heap.pop_loop.body BeforeInst start rest rows1 at1)
+    (rows, «at»)
+
+/-- [fictionet_core::heap::pop]:
+    Source: 'core/src/heap.rs' -/
+def heap.pop
+  {T : Type _} {N : Std.Usize} (BeforeInst : heap.Before T)
+  (rows : Array (Option T) N) (start : Std.Usize) (len : Std.Usize) :
+  Result ((Option T) × (Array (Option T) N))
+  := do
+  if len = 0#usize
+  then ok (none, rows)
+  else
+    let i ← start + len
+    if i > N
+    then ok (none, rows)
+    else
+      let last ← i - 1#usize
+      let rows1 ← heap.swap rows start last
+      let (o, index_mut_back) ← Array.index_mut_usize rows1 last
+      let (least, o1) := core.option.Option.take o
+      let rest ← len - 1#usize
+      let a := index_mut_back o1
+      let rows2 ← heap.pop_loop BeforeInst a start rest 0#usize
+      ok (least, rows2)
+
 /-- [fictionet_core::Time]
     Source: 'core/src/lib.rs'
     Visibility: public -/
@@ -1218,6 +1390,2358 @@ def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
     coreitertraitsiteratorIteratorInst
   ready := Source.ready.default Clause0_Item
   skip := Source.skip.default Clause0_Item
+}
+
+/-- [fictionet_core::net::header::Address]
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive net.header.Address where
+| V4 : Std.U32 → net.header.Address
+| V6 : Std.U128 → net.header.Address
+
+/-- [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Address}::clone]:
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+def net.header.Address.Insts.CoreCloneClone.clone
+  (self : net.header.Address) : Result net.header.Address := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Address}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Address.Insts.CoreCloneClone : core.clone.Clone
+  net.header.Address := {
+  clone := net.header.Address.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::Copy for fictionet_core::net::header::Address}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Address.Insts.CoreMarkerCopy : core.marker.Copy
+  net.header.Address := {
+  cloneInst := net.header.Address.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::StructuralPartialEq for fictionet_core::net::header::Address}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Address.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.header.Address := {
+}
+
+/-- [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Address> for fictionet_core::net::header::Address}::eq]:
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+def net.header.Address.Insts.CoreCmpPartialEqAddress.eq
+  (self : net.header.Address) (other : net.header.Address) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | net.header.Address.V4 __self_0 =>
+      match other with
+      | net.header.Address.V4 __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
+      | net.header.Address.V6 _ => fail panic
+    | net.header.Address.V6 __self_0 =>
+      match other with
+      | net.header.Address.V4 _ => fail panic
+      | net.header.Address.V6 __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Address> for fictionet_core::net::header::Address}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
+  net.header.Address net.header.Address := {
+  eq := net.header.Address.Insts.CoreCmpPartialEqAddress.eq
+}
+
+/-- [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Address}::assert_fields_are_eq]:
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+def net.header.Address.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : net.header.Address) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Address}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Address.Insts.CoreCmpEq : core.cmp.Eq net.header.Address := {
+  partialEqInst := net.header.Address.Insts.CoreCmpPartialEqAddress
+  assert_fields_are_eq :=
+    net.header.Address.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::net::header::Prefix]
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+structure net.header.Prefix where
+  address : net.header.Address
+  length : Std.U8
+
+/-- [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Prefix}::clone]:
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+def net.header.Prefix.Insts.CoreCloneClone.clone
+  (self : net.header.Prefix) : Result net.header.Prefix := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Prefix}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Prefix.Insts.CoreCloneClone : core.clone.Clone net.header.Prefix
+  := {
+  clone := net.header.Prefix.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::Copy for fictionet_core::net::header::Prefix}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Prefix.Insts.CoreMarkerCopy : core.marker.Copy net.header.Prefix
+  := {
+  cloneInst := net.header.Prefix.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::StructuralPartialEq for fictionet_core::net::header::Prefix}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Prefix.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.header.Prefix := {
+}
+
+/-- [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Prefix> for fictionet_core::net::header::Prefix}::eq]:
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+def net.header.Prefix.Insts.CoreCmpPartialEqPrefix.eq
+  (self : net.header.Prefix) (other : net.header.Prefix) : Result Bool := do
+  if self.length = other.length
+  then
+    net.header.Address.Insts.CoreCmpPartialEqAddress.eq self.address
+      other.address
+  else ok false
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Prefix> for fictionet_core::net::header::Prefix}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Prefix.Insts.CoreCmpPartialEqPrefix : core.cmp.PartialEq
+  net.header.Prefix net.header.Prefix := {
+  eq := net.header.Prefix.Insts.CoreCmpPartialEqPrefix.eq
+}
+
+/-- [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Prefix}::assert_fields_are_eq]:
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+def net.header.Prefix.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : net.header.Prefix) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Prefix}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Prefix.Insts.CoreCmpEq : core.cmp.Eq net.header.Prefix := {
+  partialEqInst := net.header.Prefix.Insts.CoreCmpPartialEqPrefix
+  assert_fields_are_eq :=
+    net.header.Prefix.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::net::header::{fictionet_core::net::header::Prefix}::new]:
+    Source: 'core/src/net/header.rs'
+    Visibility: public -/
+def net.header.Prefix.new
+  (address : net.header.Address) (length : Std.U8) :
+  Result (Option net.header.Prefix)
+  := do
+  let width ←
+    match address with
+    | net.header.Address.V4 _ => ok 32#u8
+    | net.header.Address.V6 _ => ok 128#u8
+  if length > width
+  then ok none
+  else ok (some { address, length })
+
+/-- [fictionet_core::net::header::same_v6]:
+    Source: 'core/src/net/header.rs' -/
+def net.header.same_v6
+  (network : Std.U128) (value : Std.U128) (length : Std.U8) : Result Bool := do
+  if length = 0#u8
+  then ok true
+  else
+    if length > 128#u8
+    then ok false
+    else
+      let i ← lift (UScalar.cast .U32 length)
+      let shift ← 128#u32 - i
+      let i1 ← network >>> shift
+      let i2 ← value >>> shift
+      ok (i1 = i2)
+
+/-- [fictionet_core::net::header::same_v4]:
+    Source: 'core/src/net/header.rs' -/
+def net.header.same_v4
+  (network : Std.U32) (value : Std.U32) (length : Std.U8) : Result Bool := do
+  if length = 0#u8
+  then ok true
+  else
+    if length > 32#u8
+    then ok false
+    else
+      let i ← lift (UScalar.cast .U32 length)
+      let shift ← 32#u32 - i
+      let i1 ← network >>> shift
+      let i2 ← value >>> shift
+      ok (i1 = i2)
+
+/-- [fictionet_core::net::header::{fictionet_core::net::header::Prefix}::covers]:
+    Source: 'core/src/net/header.rs' -/
+def net.header.Prefix.covers
+  (self : net.header.Prefix) (wanted : net.header.Address) : Result Bool := do
+  match self.address with
+  | net.header.Address.V4 network =>
+    match wanted with
+    | net.header.Address.V4 value =>
+      net.header.same_v4 network value self.length
+    | net.header.Address.V6 _ => ok false
+  | net.header.Address.V6 network =>
+    match wanted with
+    | net.header.Address.V4 _ => ok false
+    | net.header.Address.V6 value =>
+      net.header.same_v6 network value self.length
+
+/-- [fictionet_core::net::header::ipv6]: loop body 0:
+    Source: 'core/src/net/header.rs' -/
+@[rust_loop_body]
+def net.header.ipv6_loop.body
+  (bytes : Slice Std.U8) (value : Std.U128) («at» : Std.Usize) :
+  Result (ControlFlow (Std.U128 × Std.Usize) Std.U128)
+  := do
+  if «at» < 40#usize
+  then
+    let i ← value * 256#u128
+    let i1 ← Slice.index_usize bytes «at»
+    let i2 ← lift (UScalar.cast .U128 i1)
+    let value1 ← i + i2
+    let at1 ← «at» + 1#usize
+    ok (cont (value1, at1))
+  else ok (done value)
+
+/-- [fictionet_core::net::header::ipv6]: loop 0:
+    Source: 'core/src/net/header.rs' -/
+@[rust_loop]
+def net.header.ipv6_loop
+  (bytes : Slice Std.U8) (value : Std.U128) («at» : Std.Usize) :
+  Result Std.U128
+  := do
+  loop
+    (fun (value1, at1) => net.header.ipv6_loop.body bytes value1 at1)
+    (value, «at»)
+
+/-- [fictionet_core::net::header::ipv6]:
+    Source: 'core/src/net/header.rs' -/
+def net.header.ipv6
+  (bytes : Slice Std.U8) : Result (Option net.header.Address) := do
+  let length := Slice.len bytes
+  if length < 40#usize
+  then ok none
+  else
+    let i ← Slice.index_usize bytes 4#usize
+    let i1 ← lift (UScalar.cast .Usize i)
+    let i2 ← i1 * 256#usize
+    let i3 ← Slice.index_usize bytes 5#usize
+    let i4 ← lift (UScalar.cast .Usize i3)
+    let payload ← i2 + i4
+    let i5 ← length - 40#usize
+    if i5 != payload
+    then ok none
+    else
+      let value ← net.header.ipv6_loop bytes 0#u128 24#usize
+      ok (some (net.header.Address.V6 value))
+
+/-- [fictionet_core::net::header::ipv4]: loop body 0:
+    Source: 'core/src/net/header.rs' -/
+@[rust_loop_body]
+def net.header.ipv4_loop.body
+  (bytes : Slice Std.U8) (value : Std.U32) («at» : Std.Usize) :
+  Result (ControlFlow (Std.U32 × Std.Usize) Std.U32)
+  := do
+  if «at» < 20#usize
+  then
+    let i ← value * 256#u32
+    let i1 ← Slice.index_usize bytes «at»
+    let i2 ← lift (UScalar.cast .U32 i1)
+    let value1 ← i + i2
+    let at1 ← «at» + 1#usize
+    ok (cont (value1, at1))
+  else ok (done value)
+
+/-- [fictionet_core::net::header::ipv4]: loop 0:
+    Source: 'core/src/net/header.rs' -/
+@[rust_loop]
+def net.header.ipv4_loop
+  (bytes : Slice Std.U8) (value : Std.U32) («at» : Std.Usize) :
+  Result Std.U32
+  := do
+  loop
+    (fun (value1, at1) => net.header.ipv4_loop.body bytes value1 at1)
+    (value, «at»)
+
+/-- [fictionet_core::net::header::ipv4]:
+    Source: 'core/src/net/header.rs' -/
+def net.header.ipv4
+  (bytes : Slice Std.U8) : Result (Option net.header.Address) := do
+  let length := Slice.len bytes
+  if length < 20#usize
+  then ok none
+  else
+    let i ← Slice.index_usize bytes 0#usize
+    let i1 ← lift (i &&& 15#u8)
+    let i2 ← lift (UScalar.cast .Usize i1)
+    let header ← i2 * 4#usize
+    let i3 ← Slice.index_usize bytes 2#usize
+    let i4 ← lift (UScalar.cast .Usize i3)
+    let i5 ← i4 * 256#usize
+    let i6 ← Slice.index_usize bytes 3#usize
+    let i7 ← lift (UScalar.cast .Usize i6)
+    let total ← i5 + i7
+    if header < 20#usize
+    then ok none
+    else
+      if total < header
+      then ok none
+      else
+        if total != length
+        then ok none
+        else
+          let value ← net.header.ipv4_loop bytes 0#u32 16#usize
+          ok (some (net.header.Address.V4 value))
+
+/-- [fictionet_core::net::header::destination]:
+    Source: 'core/src/net/header.rs' -/
+def net.header.destination
+  (bytes : Slice Std.U8) : Result (Option net.header.Address) := do
+  let length := Slice.len bytes
+  if length = 0#usize
+  then ok none
+  else
+    let i ← Slice.index_usize bytes 0#usize
+    let version ← i >>> 4#i32
+    if version = 4#u8
+    then net.header.ipv4 bytes
+    else if version = 6#u8
+         then net.header.ipv6 bytes
+         else ok none
+
+/-- [fictionet_core::net::setup::Link]
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+structure net.setup.Link where
+  delay : Std.U64
+  holds : Std.Usize
+
+/-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Link}::clone]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Link.Insts.CoreCloneClone.clone
+  (self : net.setup.Link) : Result net.setup.Link := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Link}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Link.Insts.CoreCloneClone : core.clone.Clone net.setup.Link := {
+  clone := net.setup.Link.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::Copy for fictionet_core::net::setup::Link}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Link.Insts.CoreMarkerCopy : core.marker.Copy net.setup.Link := {
+  cloneInst := net.setup.Link.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::StructuralPartialEq for fictionet_core::net::setup::Link}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Link.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.setup.Link := {
+}
+
+/-- [fictionet_core::net::setup::{impl core::cmp::PartialEq<fictionet_core::net::setup::Link> for fictionet_core::net::setup::Link}::eq]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Link.Insts.CoreCmpPartialEqLink.eq
+  (self : net.setup.Link) (other : net.setup.Link) : Result Bool := do
+  if self.delay = other.delay
+  then ok (self.holds = other.holds)
+  else ok false
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::cmp::PartialEq<fictionet_core::net::setup::Link> for fictionet_core::net::setup::Link}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Link.Insts.CoreCmpPartialEqLink : core.cmp.PartialEq
+  net.setup.Link net.setup.Link := {
+  eq := net.setup.Link.Insts.CoreCmpPartialEqLink.eq
+}
+
+/-- [fictionet_core::net::setup::{impl core::cmp::Eq for fictionet_core::net::setup::Link}::assert_fields_are_eq]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Link.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : net.setup.Link) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::cmp::Eq for fictionet_core::net::setup::Link}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Link.Insts.CoreCmpEq : core.cmp.Eq net.setup.Link := {
+  partialEqInst := net.setup.Link.Insts.CoreCmpPartialEqLink
+  assert_fields_are_eq := net.setup.Link.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::net::setup::Condition]
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive net.setup.Condition where
+| Open : Std.U64 → net.setup.Condition
+| Drop : net.setup.Condition
+| Hold : net.setup.Condition
+
+/-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Condition}::clone]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Condition.Insts.CoreCloneClone.clone
+  (self : net.setup.Condition) : Result net.setup.Condition := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Condition}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Condition.Insts.CoreCloneClone : core.clone.Clone
+  net.setup.Condition := {
+  clone := net.setup.Condition.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::Copy for fictionet_core::net::setup::Condition}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Condition.Insts.CoreMarkerCopy : core.marker.Copy
+  net.setup.Condition := {
+  cloneInst := net.setup.Condition.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::StructuralPartialEq for fictionet_core::net::setup::Condition}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Condition.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.setup.Condition := {
+}
+
+/-- [fictionet_core::net::setup::{impl core::cmp::PartialEq<fictionet_core::net::setup::Condition> for fictionet_core::net::setup::Condition}::eq]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Condition.Insts.CoreCmpPartialEqCondition.eq
+  (self : net.setup.Condition) (other : net.setup.Condition) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | net.setup.Condition.Open __self_0 =>
+      match other with
+      | net.setup.Condition.Open __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | net.setup.Condition.Drop => ok true
+      | net.setup.Condition.Hold => ok true
+    | net.setup.Condition.Drop => ok true
+    | net.setup.Condition.Hold => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::cmp::PartialEq<fictionet_core::net::setup::Condition> for fictionet_core::net::setup::Condition}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Condition.Insts.CoreCmpPartialEqCondition : core.cmp.PartialEq
+  net.setup.Condition net.setup.Condition := {
+  eq := net.setup.Condition.Insts.CoreCmpPartialEqCondition.eq
+}
+
+/-- [fictionet_core::net::setup::{impl core::cmp::Eq for fictionet_core::net::setup::Condition}::assert_fields_are_eq]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Condition.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : net.setup.Condition) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::cmp::Eq for fictionet_core::net::setup::Condition}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Condition.Insts.CoreCmpEq : core.cmp.Eq net.setup.Condition := {
+  partialEqInst := net.setup.Condition.Insts.CoreCmpPartialEqCondition
+  assert_fields_are_eq :=
+    net.setup.Condition.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::net::setup::Window]
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+structure net.setup.Window where
+  «from» : Std.Usize
+  «to» : Std.Usize
+  start : Time
+  stop : Option Time
+  effect : net.setup.Condition
+
+/-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Window}::clone]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Window.Insts.CoreCloneClone.clone
+  (self : net.setup.Window) : Result net.setup.Window := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Window}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Window.Insts.CoreCloneClone : core.clone.Clone net.setup.Window
+  := {
+  clone := net.setup.Window.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::Copy for fictionet_core::net::setup::Window}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Window.Insts.CoreMarkerCopy : core.marker.Copy net.setup.Window
+  := {
+  cloneInst := net.setup.Window.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::net::setup::Route]
+    Source: 'core/src/net/setup.rs' -/
+structure net.setup.Route where
+  «prefix» : net.header.Prefix
+  port : Std.Usize
+
+/-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Route}::clone]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Route.Insts.CoreCloneClone.clone
+  (self : net.setup.Route) : Result net.setup.Route := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Route}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Route.Insts.CoreCloneClone : core.clone.Clone net.setup.Route
+  := {
+  clone := net.setup.Route.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::Copy for fictionet_core::net::setup::Route}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Route.Insts.CoreMarkerCopy : core.marker.Copy net.setup.Route
+  := {
+  cloneInst := net.setup.Route.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::table::Table]
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
+  rows : Array (Option (K × V)) N
+
+/-- [fictionet_core::net::setup::Config]
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+structure net.setup.Config (PORTS : Std.Usize) (ROUTES : Std.Usize) (WINDOWS :
+  Std.Usize) where
+  links : table.Table net.setup.Link Std.Usize PORTS
+  routes : table.Table net.setup.Route Unit ROUTES
+  gateways : table.Table Std.Usize Unit PORTS
+  windows : table.Table net.setup.Window Unit WINDOWS
+  room : Std.Usize
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}]
+    Source: 'core/src/table.rs' -/
+@[reducible]
+def table.Table.new.closure (K : Type _) (V : Type _) (N : Std.Usize) := Unit
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_mut]:
+    Source: 'core/src/table.rs' -/
+def
+  table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
+  {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)
+  (tupled_args : Std.Usize) :
+  Result ((Option (K × V)) × (table.Table.new.closure K V N))
+  := do
+  ok (none, c)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_once]:
+    Source: 'core/src/table.rs' -/
+def
+  table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair.call_once
+  {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)
+  (i : Std.Usize) :
+  Result (Option (K × V))
+  := do
+  let (o, _) ←
+    table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
+      c i
+  ok o
+
+/-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
+    Source: 'core/src/table.rs' -/
+@[reducible]
+def table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair (K
+  : Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnOnce
+  (table.Table.new.closure K V N) Std.Usize (Option (K × V)) := {
+  call_once :=
+    table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair.call_once
+}
+
+/-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
+    Source: 'core/src/table.rs' -/
+@[reducible]
+def table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair (K :
+  Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnMut
+  (table.Table.new.closure K V N) Std.Usize (Option (K × V)) := {
+  FnOnceInst :=
+    table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair K V
+    N
+  call_mut :=
+    table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
+}
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+def table.Table.new
+  (K : Type _) (V : Type _) (N : Std.Usize) : Result (table.Table K V N) := do
+  let a ←
+    core.array.from_fn N
+      (table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair K
+      V N) ()
+  ok { rows := a }
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::new]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.new
+  (PORTS : Std.Usize) (ROUTES : Std.Usize) (WINDOWS : Std.Usize) :
+  Result (net.setup.Config PORTS ROUTES WINDOWS)
+  := do
+  let t ← table.Table.new net.setup.Link Std.Usize PORTS
+  let t1 ← table.Table.new net.setup.Route Unit ROUTES
+  let t2 ← table.Table.new Std.Usize Unit PORTS
+  let t3 ← table.Table.new net.setup.Window Unit WINDOWS
+  ok
+    { links := t, routes := t1, gateways := t2, windows := t3, room := 0#usize
+    }
+
+/-- [fictionet_core::net::setup::{impl core::default::Default for fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::default]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.Insts.CoreDefaultDefault.default
+  (PORTS : Std.Usize) (ROUTES : Std.Usize) (WINDOWS : Std.Usize) :
+  Result (net.setup.Config PORTS ROUTES WINDOWS)
+  := do
+  net.setup.Config.new PORTS ROUTES WINDOWS
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl core::default::Default for fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Config.Insts.CoreDefaultDefault (PORTS : Std.Usize) (ROUTES :
+  Std.Usize) (WINDOWS : Std.Usize) : core.default.Default (net.setup.Config
+  PORTS ROUTES WINDOWS) := {
+  default := net.setup.Config.Insts.CoreDefaultDefault.default PORTS ROUTES
+    WINDOWS
+}
+
+/-- [fictionet_core::net::setup::Applies]
+    Source: 'core/src/net/setup.rs' -/
+structure net.setup.Applies where
+  now : Time
+  «from» : Std.Usize
+  «to» : Std.Usize
+
+/-- Trait declaration: [fictionet_core::table::Matches]
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+structure table.Matches (Self : Type _) (K : Type _) where
+  «matches» : Self → K → Result Bool
+
+/-- [fictionet_core::net::setup::{impl fictionet_core::table::Matches<fictionet_core::net::setup::Window> for fictionet_core::net::setup::Applies}::matches]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Applies.Insts.Fictionet_coreTableMatchesWindow.matches
+  (self : net.setup.Applies) (window : net.setup.Window) : Result Bool := do
+  if window.from != self.from
+  then ok false
+  else
+    if window.to != self.to
+    then ok false
+    else
+      let i := self.now
+      let i1 := window.start
+      if i < i1
+      then ok false
+      else
+        match window.stop with
+        | none => ok true
+        | some stop => ok (i < stop)
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Matches<fictionet_core::net::setup::Window> for fictionet_core::net::setup::Applies}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Applies.Insts.Fictionet_coreTableMatchesWindow : table.Matches
+  net.setup.Applies net.setup.Window := {
+  «matches» :=
+    net.setup.Applies.Insts.Fictionet_coreTableMatchesWindow.matches
+}
+
+/-- [fictionet_core::net::setup::Longest]
+    Source: 'core/src/net/setup.rs' -/
+structure net.setup.Longest where
+  wanted : net.header.Address
+
+/-- Trait declaration: [fictionet_core::table::Fold]
+    Source: 'core/src/table.rs' -/
+structure table.Fold (Self : Type _) (K : Type _) (V : Type _) (A : Type _)
+  where
+  row : Self → A → K → V → Result A
+
+/-- [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Route, (), core::option::Option<fictionet_core::net::setup::Route>> for fictionet_core::net::setup::Longest}::row]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute.row
+  (self : net.setup.Longest) (best : Option net.setup.Route)
+  (route : net.setup.Route) (_ : Unit) :
+  Result (Option net.setup.Route)
+  := do
+  let b ← net.header.Prefix.covers route.prefix self.wanted
+  if b
+  then
+    match best with
+    | none => ok (some route)
+    | some previous =>
+      if previous.prefix.length < route.prefix.length
+      then ok (some route)
+      else ok best
+  else ok best
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Route, (), core::option::Option<fictionet_core::net::setup::Route>> for fictionet_core::net::setup::Longest}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute :
+  table.Fold net.setup.Longest net.setup.Route Unit (Option net.setup.Route)
+  := {
+  row :=
+    net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute.row
+}
+
+/-- [fictionet_core::net::setup::Edge]
+    Source: 'core/src/net/setup.rs' -/
+structure net.setup.Edge where
+  now : Time
+
+/-- [fictionet_core::net::setup::sooner]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.sooner
+  (best : Option Time) («at» : Time) : Result (Option Time) := do
+  match best with
+  | none => ok (some «at»)
+  | some earlier => if earlier <= «at»
+                    then ok best
+                    else ok (some «at»)
+
+/-- [fictionet_core::net::setup::after]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.after
+  (window : net.setup.Window) (now : Time) (best : Option Time) :
+  Result (Option Time)
+  := do
+  let i := window.start
+  let found ← if now < i
+                then net.setup.sooner best window.start
+                else ok best
+  match window.stop with
+  | none => ok found
+  | some stop => if now < stop
+                 then net.setup.sooner found stop
+                 else ok found
+
+/-- [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}::row]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
+  (self : net.setup.Edge) (best : Option Time) (window : net.setup.Window)
+  (_ : Unit) :
+  Result (Option Time)
+  := do
+  net.setup.after window self.now best
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime :
+  table.Fold net.setup.Edge net.setup.Window Unit (Option Time) := {
+  row := net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
+}
+
+/-- [fictionet_core::net::setup::Port]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Port := Std.Usize
+
+/-- [fictionet_core::net::setup::{impl fictionet_core::table::Matches<usize> for fictionet_core::net::setup::Port}::matches]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Port.Insts.Fictionet_coreTableMatchesUsize.matches
+  (self : net.setup.Port) (port : Std.Usize) : Result Bool := do
+  ok (port = self)
+
+/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Matches<usize> for fictionet_core::net::setup::Port}]
+    Source: 'core/src/net/setup.rs' -/
+@[reducible]
+def net.setup.Port.Insts.Fictionet_coreTableMatchesUsize : table.Matches
+  net.setup.Port Std.Usize := {
+  «matches» := net.setup.Port.Insts.Fictionet_coreTableMatchesUsize.matches
+}
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop body 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.vacant_loop.body
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let b := core.option.Option.is_none o
+    if b
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop]
+def table.Table.vacant_loop
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun at1 => table.Table.vacant_loop.body self at1)
+    «at»
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[reducible]
+def table.Table.vacant
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.vacant_loop self 0#usize
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::insert]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+def table.Table.insert
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  (key : K) (value : V) :
+  Result ((core.result.Result Std.Usize (K × V)) × (table.Table K V N))
+  := do
+  let o ← table.Table.vacant self
+  match o with
+  | none => ok (core.result.Result.Err (key, value), self)
+  | some «at» =>
+    massert («at» < N)
+    let (o1, index_mut_back) ← Array.index_mut_usize self.rows «at»
+    let a := index_mut_back o1
+    let a1 ← Array.update a «at» (some (key, value))
+    ok (core.result.Result.Ok «at», { rows := a1 })
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::attach]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.attach
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (link : net.setup.Link) :
+  Result ((Option Std.Usize) × (net.setup.Config PORTS ROUTES WINDOWS))
+  := do
+  let i ← core.num.Usize.MAX - self.room
+  if link.holds > i
+  then ok (none, self)
+  else
+    let (r, t) ← table.Table.insert self.links link self.room
+    match r with
+    | core.result.Result.Ok port =>
+      let i1 ← self.room + link.holds
+      ok (some port, { self with links := t, room := i1 })
+    | core.result.Result.Err _ => ok (none, { self with links := t })
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::key]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+def table.Table.key
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (Option K)
+  := do
+  if «at» >= N
+  then ok none
+  else
+    let o ← Array.index_usize self.rows «at»
+    match o with
+    | none => ok none
+    | some p => let (key, _) := p
+                ok (some key)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::attached]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.attached
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
+  Result Bool
+  := do
+  let o ← table.Table.key self.links port
+  match o with
+  | none => ok false
+  | some _ => ok true
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::route]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.route
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS)
+  («prefix» : net.header.Prefix) (port : Std.Usize) :
+  Result (Bool × (net.setup.Config PORTS ROUTES WINDOWS))
+  := do
+  let b ← net.setup.Config.attached self port
+  if b
+  then
+    let (r, t) ←
+      table.Table.insert self.routes ({ «prefix», port } : net.setup.Route)
+        ()
+    match r with
+    | core.result.Result.Ok _ => ok (true, { self with routes := t })
+    | core.result.Result.Err _ => ok (false, { self with routes := t })
+  else ok (false, self)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.find_loop.body
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let found ←
+      match o with
+      | none => ok false
+      | some p => let (key, _) := p
+                  MatchesInst.«matches» wanted key
+    if found
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop]
+def table.Table.find_loop
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun at1 => table.Table.find_loop.body MatchesInst self wanted at1)
+    «at»
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[reducible]
+def table.Table.find
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.find_loop MatchesInst self wanted 0#usize
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::is_gateway]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.is_gateway
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
+  Result Bool
+  := do
+  let o ←
+    table.Table.find net.setup.Port.Insts.Fictionet_coreTableMatchesUsize
+      self.gateways port
+  match o with
+  | none => ok false
+  | some _ => ok true
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::mark_gateway]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.mark_gateway
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
+  Result (Bool × (net.setup.Config PORTS ROUTES WINDOWS))
+  := do
+  let b ← net.setup.Config.attached self port
+  if b
+  then
+    let b1 ← net.setup.Config.is_gateway self port
+    if b1
+    then ok (true, self)
+    else
+      let (r, t) ← table.Table.insert self.gateways port ()
+      match r with
+      | core.result.Result.Ok _ => ok (true, { self with gateways := t })
+      | core.result.Result.Err _ => ok (false, { self with gateways := t })
+  else ok (false, self)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::add_window]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.add_window
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (window : net.setup.Window) :
+  Result (Bool × (net.setup.Config PORTS ROUTES WINDOWS))
+  := do
+  let b ← net.setup.Config.attached self window.from
+  if b
+  then
+    let b1 ← net.setup.Config.attached self window.to
+    if b1
+    then
+      match window.stop with
+      | none =>
+        let (r, t) ← table.Table.insert self.windows window ()
+        match r with
+        | core.result.Result.Ok _ => ok (true, { self with windows := t })
+        | core.result.Result.Err _ => ok (false, { self with windows := t })
+      | some stop =>
+        let i := window.start
+        if stop <= i
+        then ok (false, self)
+        else
+          let (r, t) ← table.Table.insert self.windows window ()
+          match r with
+          | core.result.Result.Ok _ => ok (true, { self with windows := t })
+          | core.result.Result.Err _ => ok (false, { self with windows := t })
+    else ok (false, self)
+  else ok (false, self)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::link]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.link
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
+  Result (Option net.setup.Link)
+  := do
+  let o ← table.Table.key self.links port
+  match o with
+  | none => ok none
+  | some _ => ok o
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::room]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Config.impl.room
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) :
+  Result Std.Usize
+  := do
+  ok self.room
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+def table.Table.get
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (Option V)
+  := do
+  if «at» >= N
+  then ok none
+  else
+    let o ← Array.index_usize self.rows «at»
+    match o with
+    | none => ok none
+    | some p => let (_, value) := p
+                ok (some value)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::start]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Config.start
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let o ← table.Table.get self.links port
+  match o with
+  | none => ok none
+  | some _ => ok o
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop body 0:
+    Source: 'core/src/table.rs' -/
+@[rust_loop_body]
+def table.Table.fold_loop.body
+  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
+  : table.Fold F K V A) (self : table.Table K V N) (step : F) (acc : A)
+  («at» : Std.Usize) :
+  Result (ControlFlow (A × Std.Usize) A)
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let acc1 ←
+      match o with
+      | none => ok acc
+      | some p => let (key, value) := p
+                  FoldInst.row step acc key value
+    let at1 ← «at» + 1#usize
+    ok (cont (acc1, at1))
+  else ok (done acc)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop 0:
+    Source: 'core/src/table.rs' -/
+@[rust_loop]
+def table.Table.fold_loop
+  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
+  : table.Fold F K V A) (self : table.Table K V N) (step : F) (acc : A)
+  («at» : Std.Usize) :
+  Result A
+  := do
+  loop
+    (fun (acc1, at1) => table.Table.fold_loop.body FoldInst self step acc1 at1)
+    (acc, «at»)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]:
+    Source: 'core/src/table.rs' -/
+@[reducible]
+def table.Table.fold
+  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
+  : table.Fold F K V A) (self : table.Table K V N) (step : F) (start : A) :
+  Result A
+  := do
+  table.Table.fold_loop FoldInst self step start 0#usize
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::port_for]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Config.port_for
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (wanted : net.header.Address)
+  :
+  Result (Option Std.Usize)
+  := do
+  let o ←
+    table.Table.fold
+      net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute
+      self.routes { wanted } none
+  match o with
+  | none => ok none
+  | some route => ok (some route.port)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::condition]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Config.condition
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (now : Time)
+  («from» : Std.Usize) («to» : Std.Usize) :
+  Result net.setup.Condition
+  := do
+  let o ←
+    table.Table.find net.setup.Applies.Insts.Fictionet_coreTableMatchesWindow
+      self.windows { now, «from», «to» }
+  match o with
+  | none => ok (net.setup.Condition.Open 0#u64)
+  | some «at» =>
+    let o1 ← table.Table.key self.windows «at»
+    match o1 with
+    | none => ok (net.setup.Condition.Open 0#u64)
+    | some window => ok window.effect
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::edge]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Config.edge
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (now : Time) :
+  Result (Option Time)
+  := do
+  table.Table.fold
+    net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime
+    self.windows { now } none
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::windows]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Config.impl.windows
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) :
+  Result (table.Table net.setup.Window Unit WINDOWS)
+  := do
+  ok self.windows
+
+/-- [fictionet_core::net::Reason]
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive net.Reason where
+| Malformed : net.Reason
+| Unrouted : net.Reason
+| Full : net.Reason
+| Condition : net.Reason
+
+/-- [fictionet_core::net::{impl core::clone::Clone for fictionet_core::net::Reason}::clone]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Reason.Insts.CoreCloneClone.clone
+  (self : net.Reason) : Result net.Reason := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::{impl core::clone::Clone for fictionet_core::net::Reason}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Reason.Insts.CoreCloneClone : core.clone.Clone net.Reason := {
+  clone := net.Reason.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::{impl core::marker::Copy for fictionet_core::net::Reason}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Reason.Insts.CoreMarkerCopy : core.marker.Copy net.Reason := {
+  cloneInst := net.Reason.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::net::{impl core::marker::StructuralPartialEq for fictionet_core::net::Reason}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Reason.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.Reason := {
+}
+
+/-- [fictionet_core::net::{impl core::cmp::PartialEq<fictionet_core::net::Reason> for fictionet_core::net::Reason}::eq]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Reason.Insts.CoreCmpPartialEqReason.eq
+  (self : net.Reason) (other : net.Reason) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::net::{impl core::cmp::PartialEq<fictionet_core::net::Reason> for fictionet_core::net::Reason}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Reason.Insts.CoreCmpPartialEqReason : core.cmp.PartialEq net.Reason
+  net.Reason := {
+  eq := net.Reason.Insts.CoreCmpPartialEqReason.eq
+}
+
+/-- Trait implementation: [fictionet_core::net::{impl core::cmp::Eq for fictionet_core::net::Reason}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+impl_def net.Reason.Insts.CoreCmpEq : core.cmp.Eq net.Reason := {
+  partialEqInst := net.Reason.Insts.CoreCmpPartialEqReason
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    net.Reason.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::net::Dropped]
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+structure net.Dropped (P : Type _) where
+  packet : P
+  reason : net.Reason
+
+/-- Trait implementation: [fictionet_core::net::{impl core::marker::StructuralPartialEq for fictionet_core::net::Dropped<P>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Dropped.Insts.CoreMarkerStructuralPartialEq {P : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq P P) :
+  core.marker.StructuralPartialEq (net.Dropped P) := {
+}
+
+/-- [fictionet_core::net::{impl core::cmp::PartialEq<fictionet_core::net::Dropped<P>> for fictionet_core::net::Dropped<P>}::eq]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Dropped.Insts.CoreCmpPartialEqDropped.eq
+  {P : Type _} (corecmpPartialEqInst : core.cmp.PartialEq P P)
+  (self : net.Dropped P) (other : net.Dropped P) :
+  Result Bool
+  := do
+  let b ← corecmpPartialEqInst.eq self.packet other.packet
+  if b
+  then net.Reason.Insts.CoreCmpPartialEqReason.eq self.reason other.reason
+  else ok false
+
+/-- Trait implementation: [fictionet_core::net::{impl core::cmp::PartialEq<fictionet_core::net::Dropped<P>> for fictionet_core::net::Dropped<P>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Dropped.Insts.CoreCmpPartialEqDropped {P : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq P P) : core.cmp.PartialEq
+  (net.Dropped P) (net.Dropped P) := {
+  eq := net.Dropped.Insts.CoreCmpPartialEqDropped.eq corecmpPartialEqInst
+}
+
+/-- [fictionet_core::net::{impl core::cmp::Eq for fictionet_core::net::Dropped<P>}::assert_fields_are_eq]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Dropped.Insts.CoreCmpEq.assert_fields_are_eq
+  {P : Type _} (corecmpEqInst : core.cmp.Eq P) (self : net.Dropped P) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::net::{impl core::cmp::Eq for fictionet_core::net::Dropped<P>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Dropped.Insts.CoreCmpEq {P : Type _} (corecmpEqInst : core.cmp.Eq P) :
+  core.cmp.Eq (net.Dropped P) := {
+  partialEqInst := net.Dropped.Insts.CoreCmpPartialEqDropped
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := net.Dropped.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst
+}
+
+/-- [fictionet_core::net::Counts]
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+structure net.Counts where
+  malformed : Std.U64
+  unrouted : Std.U64
+  full : Std.U64
+  condition : Std.U64
+
+/-- [fictionet_core::net::{impl core::clone::Clone for fictionet_core::net::Counts}::clone]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Counts.Insts.CoreCloneClone.clone
+  (self : net.Counts) : Result net.Counts := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::{impl core::clone::Clone for fictionet_core::net::Counts}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Counts.Insts.CoreCloneClone : core.clone.Clone net.Counts := {
+  clone := net.Counts.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::{impl core::marker::Copy for fictionet_core::net::Counts}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Counts.Insts.CoreMarkerCopy : core.marker.Copy net.Counts := {
+  cloneInst := net.Counts.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::net::{impl core::default::Default for fictionet_core::net::Counts}::default]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Counts.Insts.CoreDefaultDefault.default : Result net.Counts := do
+  ok
+    {
+      malformed := (core.default.DefaultU64.default),
+      unrouted := (core.default.DefaultU64.default),
+      full := (core.default.DefaultU64.default),
+      condition := (core.default.DefaultU64.default)
+    }
+
+/-- Trait implementation: [fictionet_core::net::{impl core::default::Default for fictionet_core::net::Counts}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Counts.Insts.CoreDefaultDefault : core.default.Default net.Counts := {
+  default := net.Counts.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [fictionet_core::net::{impl core::marker::StructuralPartialEq for fictionet_core::net::Counts}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Counts.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.Counts := {
+}
+
+/-- [fictionet_core::net::{impl core::cmp::PartialEq<fictionet_core::net::Counts> for fictionet_core::net::Counts}::eq]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Counts.Insts.CoreCmpPartialEqCounts.eq
+  (self : net.Counts) (other : net.Counts) : Result Bool := do
+  if self.malformed = other.malformed
+  then
+    if self.unrouted = other.unrouted
+    then
+      if self.full = other.full
+      then ok (self.condition = other.condition)
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_core::net::{impl core::cmp::PartialEq<fictionet_core::net::Counts> for fictionet_core::net::Counts}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Counts.Insts.CoreCmpPartialEqCounts : core.cmp.PartialEq net.Counts
+  net.Counts := {
+  eq := net.Counts.Insts.CoreCmpPartialEqCounts.eq
+}
+
+/-- [fictionet_core::net::{impl core::cmp::Eq for fictionet_core::net::Counts}::assert_fields_are_eq]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Counts.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : net.Counts) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::net::{impl core::cmp::Eq for fictionet_core::net::Counts}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Counts.Insts.CoreCmpEq : core.cmp.Eq net.Counts := {
+  partialEqInst := net.Counts.Insts.CoreCmpPartialEqCounts
+  assert_fields_are_eq := net.Counts.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::net::{fictionet_core::net::Counts}::count]:
+    Source: 'core/src/net.rs' -/
+def net.Counts.count
+  (self : net.Counts) (reason : net.Reason) : Result net.Counts := do
+  match reason with
+  | net.Reason.Malformed =>
+    let i ← self.malformed + 1#u64
+    ok { self with malformed := i }
+  | net.Reason.Unrouted =>
+    let i ← self.unrouted + 1#u64
+    ok { self with unrouted := i }
+  | net.Reason.Full => let i ← self.full + 1#u64
+                       ok { self with full := i }
+  | net.Reason.Condition =>
+    let i ← self.condition + 1#u64
+    ok { self with condition := i }
+
+/-- [fictionet_core::net::Due]
+    Source: 'core/src/net.rs' -/
+structure net.Due (P : Type _) where
+  packet : P
+  ordinal : Std.U64
+  due : Std.U128
+
+/-- [fictionet_core::net::{impl fictionet_core::heap::Before for fictionet_core::net::Due<P>}::before]:
+    Source: 'core/src/net.rs' -/
+def net.Due.Insts.Fictionet_coreHeapBefore.before
+  {P : Type _} (self : net.Due P) (other : net.Due P) : Result Bool := do
+  if self.due < other.due
+  then ok true
+  else
+    if other.due < self.due
+    then ok false
+    else ok (self.ordinal < other.ordinal)
+
+/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::heap::Before for fictionet_core::net::Due<P>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Due.Insts.Fictionet_coreHeapBefore (P : Type _) : heap.Before (net.Due
+  P) := {
+  before := net.Due.Insts.Fictionet_coreHeapBefore.before
+}
+
+/-- [fictionet_core::net::Waiting]
+    Source: 'core/src/net.rs' -/
+structure net.Waiting (P : Type _) where
+  packet : P
+  ordinal : Std.U64
+  source : Std.Usize
+  target : Std.Usize
+  base : Std.U128
+
+/-- [fictionet_core::net::Lane]
+    Source: 'core/src/net.rs' -/
+structure net.Lane where
+  scheduled : Std.Usize
+  held : Std.Usize
+
+/-- [fictionet_core::net::{impl core::clone::Clone for fictionet_core::net::Lane}::clone]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Lane.Insts.CoreCloneClone.clone
+  (self : net.Lane) : Result net.Lane := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::{impl core::clone::Clone for fictionet_core::net::Lane}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Lane.Insts.CoreCloneClone : core.clone.Clone net.Lane := {
+  clone := net.Lane.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::{impl core::marker::Copy for fictionet_core::net::Lane}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Lane.Insts.CoreMarkerCopy : core.marker.Copy net.Lane := {
+  cloneInst := net.Lane.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::net::Fate]
+    Source: 'core/src/net.rs' -/
+@[discriminant isize]
+inductive net.Fate where
+| Drop : net.Reason → net.Fate
+| Keep : Std.Usize → Std.U128 → Option Std.U64 → net.Fate
+
+/-- [fictionet_core::net::Pending]
+    Source: 'core/src/net.rs' -/
+structure net.Pending (PORTS : Std.Usize) where
+  now : Time
+  pairs : Array (Array Std.Usize PORTS) PORTS
+
+/-- [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0, PORTS>}::row]:
+    Source: 'core/src/net.rs' -/
+def net.Pending.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
+  {PORTS : Std.Usize} (self : net.Pending PORTS) (best : Option Time)
+  (window : net.setup.Window) (_ : Unit) :
+  Result (Option Time)
+  := do
+  let a ← Array.index_usize self.pairs window.from
+  let i ← Array.index_usize a window.to
+  if i = 0#usize
+  then ok best
+  else net.setup.after window self.now best
+
+/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0, PORTS>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Pending.Insts.Fictionet_coreTableFoldWindowTupleOptionTime (PORTS :
+  Std.Usize) : table.Fold (net.Pending PORTS) net.setup.Window Unit (Option
+  Time) := {
+  row := net.Pending.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
+}
+
+/-- [fictionet_core::queue::Queue]
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+structure queue.Queue (T : Type _) (N : Std.Usize) where
+  slots : Array (Option T) N
+  head : Std.Usize
+  len : Std.Usize
+
+/-- [fictionet_core::net::Network]
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+structure net.Network (P : Type _) (PORTS : Std.Usize) (ROUTES : Std.Usize)
+  (WINDOWS : Std.Usize) (SLOTS : Std.Usize) where
+  config : net.setup.Config PORTS ROUTES WINDOWS
+  lanes : Array net.Lane PORTS
+  rows : Array (Option (net.Due P)) SLOTS
+  waiting : queue.Queue (net.Waiting P) SLOTS
+  pairs : Array (Array Std.Usize PORTS) PORTS
+  edge : Option Time
+  «at» : Std.Usize
+  now : Time
+  held : Std.Usize
+  taken : Std.U64
+  delivered : Std.U64
+  drops : net.Counts
+
+/-- [fictionet_core::net::later]:
+    Source: 'core/src/net.rs' -/
+def net.later (due : Std.U128) (now : Time) : Result Std.U128 := do
+  let now1 ← lift (UScalar.cast .U128 now)
+  if due < now1
+  then ok now1
+  else ok due
+
+/-- [fictionet_core::net::sooner]:
+    Source: 'core/src/net.rs' -/
+def net.sooner
+  (best : Option Std.U128) («at» : Std.U128) : Result (Option Std.U128) := do
+  match best with
+  | none => ok (some «at»)
+  | some earlier => if earlier <= «at»
+                    then ok best
+                    else ok (some «at»)
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}]
+    Source: 'core/src/queue.rs' -/
+@[reducible]
+def queue.Queue.new.closure (T : Type _) (N : Std.Usize) := Unit
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}::call_mut]:
+    Source: 'core/src/queue.rs' -/
+def queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
+  {T : Type _} {N : Std.Usize} (c : queue.Queue.new.closure T N)
+  (tupled_args : Std.Usize) :
+  Result ((Option T) × (queue.Queue.new.closure T N))
+  := do
+  ok (none, c)
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}::call_once]:
+    Source: 'core/src/queue.rs' -/
+def
+  queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
+  {T : Type _} {N : Std.Usize} (c : queue.Queue.new.closure T N)
+  (i : Std.Usize) :
+  Result (Option T)
+  := do
+  let (o, _) ←
+    queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
+      c i
+  ok o
+
+/-- Trait implementation: [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}]
+    Source: 'core/src/queue.rs' -/
+@[reducible]
+def queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
+  Type _) (N : Std.Usize) : core.ops.function.FnOnce (queue.Queue.new.closure T
+  N) Std.Usize (Option T) := {
+  call_once :=
+    queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
+}
+
+/-- Trait implementation: [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}]
+    Source: 'core/src/queue.rs' -/
+@[reducible]
+def queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption (T :
+  Type _) (N : Std.Usize) : core.ops.function.FnMut (queue.Queue.new.closure T
+  N) Std.Usize (Option T) := {
+  FnOnceInst :=
+    queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption T N
+  call_mut :=
+    queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
+}
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new]:
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+def queue.Queue.new
+  (T : Type _) (N : Std.Usize) : Result (queue.Queue T N) := do
+  let a ←
+    core.array.from_fn N
+      (queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption T N)
+      ()
+  ok { slots := a, head := 0#usize, len := 0#usize }
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{closure}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Network.new.closure (P : Type _) (PORTS : Std.Usize) (ROUTES :
+  Std.Usize) (WINDOWS : Std.Usize) (SLOTS : Std.Usize) :=
+Unit
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_core::net::Due<P>>> for fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{closure}<P, PORTS, ROUTES, WINDOWS, SLOTS>}::call_mut]:
+    Source: 'core/src/net.rs' -/
+def
+  net.Network.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionDue.call_mut
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize}
+  (c : net.Network.new.closure P PORTS ROUTES WINDOWS SLOTS)
+  (tupled_args : Std.Usize) :
+  Result ((Option (net.Due P)) × (net.Network.new.closure P PORTS ROUTES
+    WINDOWS SLOTS))
+  := do
+  ok (none, c)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_core::net::Due<P>>> for fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{closure}<P, PORTS, ROUTES, WINDOWS, SLOTS>}::call_once]:
+    Source: 'core/src/net.rs' -/
+def
+  net.Network.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionDue.call_once
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize}
+  (c : net.Network.new.closure P PORTS ROUTES WINDOWS SLOTS) (i : Std.Usize) :
+  Result (Option (net.Due P))
+  := do
+  let (o, _) ←
+    net.Network.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionDue.call_mut
+      c i
+  ok o
+
+/-- Trait implementation: [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_core::net::Due<P>>> for fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{closure}<P, PORTS, ROUTES, WINDOWS, SLOTS>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Network.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionDue (P :
+  Type _) (PORTS : Std.Usize) (ROUTES : Std.Usize) (WINDOWS : Std.Usize) (SLOTS
+  : Std.Usize) : core.ops.function.FnOnce (net.Network.new.closure P PORTS
+  ROUTES WINDOWS SLOTS) Std.Usize (Option (net.Due P)) := {
+  call_once :=
+    net.Network.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionDue.call_once
+}
+
+/-- Trait implementation: [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_core::net::Due<P>>> for fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new::{closure}<P, PORTS, ROUTES, WINDOWS, SLOTS>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Network.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionDue (P :
+  Type _) (PORTS : Std.Usize) (ROUTES : Std.Usize) (WINDOWS : Std.Usize) (SLOTS
+  : Std.Usize) : core.ops.function.FnMut (net.Network.new.closure P PORTS
+  ROUTES WINDOWS SLOTS) Std.Usize (Option (net.Due P)) := {
+  FnOnceInst :=
+    net.Network.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionDue P
+    PORTS ROUTES WINDOWS SLOTS
+  call_mut :=
+    net.Network.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionDue.call_mut
+}
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::new]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.new
+  (P : Type _) {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (SLOTS : Std.Usize) (config : net.setup.Config PORTS ROUTES WINDOWS) :
+  Result (Option (net.Network P PORTS ROUTES WINDOWS SLOTS))
+  := do
+  let i ← net.setup.Config.impl.room config
+  if i > SLOTS
+  then ok none
+  else
+    let edge ← net.setup.Config.edge config 0#u64
+    let a := Array.repeat PORTS { scheduled := 0#usize, held := 0#usize }
+    let a1 ←
+      core.array.from_fn SLOTS
+        (net.Network.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionDue
+        P PORTS ROUTES WINDOWS SLOTS) ()
+    let q ← queue.Queue.new (net.Waiting P) SLOTS
+    let a2 := Array.repeat PORTS 0#usize
+    let a3 := Array.repeat PORTS a2
+    ok (some
+      {
+        config,
+        lanes := a,
+        rows := a1,
+        waiting := q,
+        pairs := a3,
+        edge,
+        «at» := 0#usize,
+        now := 0#u64,
+        held := 0#usize,
+        taken := 0#u64,
+        delivered := 0#u64,
+        drops :=
+          {
+            malformed := 0#u64,
+            unrouted := 0#u64,
+            full := 0#u64,
+            condition := 0#u64
+          }
+      })
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::at]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.impl.at
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (port : Std.Usize) :
+  Result ((net.Network P PORTS ROUTES WINDOWS SLOTS) × (net.Network P PORTS
+    ROUTES WINDOWS SLOTS → net.Network P PORTS ROUTES WINDOWS SLOTS))
+  := do
+  ok ({ self with «at» := port }, fun self1 => self1)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::config]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.impl.config
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result (net.setup.Config PORTS ROUTES WINDOWS)
+  := do
+  ok self.config
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::now]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.impl.now
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result Time
+  := do
+  ok self.now
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::taken]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.impl.taken
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result Std.U64
+  := do
+  ok self.taken
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::delivered]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.impl.delivered
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result Std.U64
+  := do
+  ok self.delivered
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::drops]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.impl.drops
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result net.Counts
+  := do
+  ok self.drops
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::held]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.impl.held
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result Std.Usize
+  := do
+  ok self.held
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::len]:
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+def queue.Queue.impl.len
+  {T : Type _} {N : Std.Usize} (self : queue.Queue T N) :
+  Result Std.Usize
+  := do
+  ok self.len
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::pop]:
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+def queue.Queue.pop
+  {T : Type _} {N : Std.Usize} (self : queue.Queue T N) :
+  Result ((Option T) × (queue.Queue T N))
+  := do
+  if self.len = 0#usize
+  then ok (none, self)
+  else
+    if self.head >= N
+    then ok (none, self)
+    else
+      let (o, index_mut_back) ← Array.index_mut_usize self.slots self.head
+      let (item, o1) := core.option.Option.take o
+      let i ← self.head + 1#usize
+      let i1 ← if i >= N
+                 then ok 0#usize
+                 else ok i
+      let i2 ← self.len - 1#usize
+      let a := index_mut_back o1
+      ok (item, { slots := a, head := i1, len := i2 })
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::push]:
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+def queue.Queue.push
+  {T : Type _} {N : Std.Usize} (self : queue.Queue T N) (item : T) :
+  Result ((core.result.Result Unit T) × (queue.Queue T N))
+  := do
+  if self.len >= N
+  then ok (core.result.Result.Err item, self)
+  else
+    let room ← N - self.head
+    let «at» ←
+      if self.len < room
+      then self.head + self.len
+      else self.len - room
+    massert («at» < N)
+    let (o, index_mut_back) ← Array.index_mut_usize self.slots «at»
+    let a := index_mut_back o
+    let a1 ← Array.update a «at» (some item)
+    let i ← self.len + 1#usize
+    ok (core.result.Result.Ok (), { self with slots := a1, len := i })
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::schedule]:
+    Source: 'core/src/net.rs' -/
+def net.Network.schedule
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (target : Std.Usize) (row : net.Due P) :
+  Result (net.Network P PORTS ROUTES WINDOWS SLOTS)
+  := do
+  let o ← net.setup.Config.start self.config target
+  match o with
+  | none => ok self
+  | some start =>
+    let l ← Array.index_usize self.lanes target
+    let a ←
+      heap.push (net.Due.Insts.Fictionet_coreHeapBefore P) self.rows start
+        l.scheduled row
+    let i ← l.scheduled + 1#usize
+    let (l1, index_mut_back) ← Array.index_mut_usize self.lanes target
+    let a1 := index_mut_back { l1 with scheduled := i }
+    ok { self with lanes := a1, rows := a }
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::reconsider]:
+    Source: 'core/src/net.rs' -/
+def net.Network.reconsider
+  {P : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS :
+  Std.Usize} {SLOTS : Std.Usize} (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (notes : F) :
+  Result ((net.Network P PORTS ROUTES WINDOWS SLOTS) × F)
+  := do
+  let (o, q) ← queue.Queue.pop self.waiting
+  match o with
+  | none => ok ({ self with waiting := q }, notes)
+  | some held =>
+    let c ←
+      net.setup.Config.condition self.config self.now held.source held.target
+    match c with
+    | net.setup.Condition.Open extra =>
+      let a ← Array.index_usize self.pairs held.source
+      let i ← Array.index_usize a held.target
+      let i1 ← i - 1#usize
+      let (a1, index_mut_back) ← Array.index_mut_usize self.pairs held.source
+      let a2 ← Array.update a1 held.target i1
+      let i2 ← net.later held.base self.now
+      let i3 ← lift (UScalar.cast .U128 extra)
+      let due ← i2 + i3
+      let a3 := index_mut_back a2
+      let self1 ←
+        net.Network.schedule { self with waiting := q, pairs := a3 }
+          held.target { packet := held.packet, ordinal := held.ordinal, due }
+      ok (self1, notes)
+    | net.setup.Condition.Drop =>
+      let a ← Array.index_usize self.pairs held.source
+      let i ← Array.index_usize a held.target
+      let i1 ← i - 1#usize
+      let (a1, index_mut_back) ← Array.index_mut_usize self.pairs held.source
+      let a2 ← Array.update a1 held.target i1
+      let l ← Array.index_usize self.lanes held.target
+      let i2 ← l.held - 1#usize
+      let (l1, index_mut_back1) ←
+        Array.index_mut_usize self.lanes held.target
+      let i3 ← self.held - 1#usize
+      let c1 ← net.Counts.count self.drops net.Reason.Condition
+      let (_, notes1) ←
+        coreopsfunctionFnMutFTupleDroppedTupleInst.call_mut notes
+          ({ packet := held.packet, reason := net.Reason.Condition } :
+          net.Dropped P)
+      let a3 := index_mut_back1 { l1 with held := i2 }
+      let a4 := index_mut_back a2
+      ok
+        ({
+           self
+             with
+             lanes := a3, waiting := q, pairs := a4, held := i3, drops := c1
+         }, notes1)
+    | net.setup.Condition.Hold =>
+      let (_, q1) ← queue.Queue.push q held
+      ok ({ self with waiting := q1 }, notes)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::advance]: loop body 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop_body]
+def net.Network.advance_loop.body
+  {P : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS :
+  Std.Usize} {SLOTS : Std.Usize} (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (notes : F)
+  (left : Std.Usize) :
+  Result (ControlFlow ((net.Network P PORTS ROUTES WINDOWS SLOTS) × F ×
+    Std.Usize) ((net.Network P PORTS ROUTES WINDOWS SLOTS) × F))
+  := do
+  if left > 0#usize
+  then
+    let (self1, notes1) ←
+      net.Network.reconsider coreopsfunctionFnMutFTupleDroppedTupleInst self
+        notes
+    let left1 ← left - 1#usize
+    ok (cont (self1, notes1, left1))
+  else ok (done (self, notes))
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::advance]: loop 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop]
+def net.Network.advance_loop
+  {P : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS :
+  Std.Usize} {SLOTS : Std.Usize} (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (notes : F)
+  (left : Std.Usize) :
+  Result ((net.Network P PORTS ROUTES WINDOWS SLOTS) × F)
+  := do
+  loop
+    (fun (self1, notes1, left1) => net.Network.advance_loop.body
+      coreopsfunctionFnMutFTupleDroppedTupleInst self1 notes1 left1)
+    (self, notes, left)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::advance]:
+    Source: 'core/src/net.rs' -/
+def net.Network.advance
+  {P : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS :
+  Std.Usize} {SLOTS : Std.Usize} (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (now : Time) (notes : F) :
+  Result ((net.Network P PORTS ROUTES WINDOWS SLOTS) × F)
+  := do
+  let i := self.now
+  let i1 ← if i < now
+             then ok now
+             else ok i
+  match self.edge with
+  | none => ok ({ self with now := i1 }, notes)
+  | some edge =>
+    if i1 < edge
+    then ok ({ self with now := i1 }, notes)
+    else
+      let left ← queue.Queue.impl.len self.waiting
+      let (self1, notes1) ←
+        net.Network.advance_loop coreopsfunctionFnMutFTupleDroppedTupleInst
+          { self with now := i1 } notes left
+      let o ← net.setup.Config.edge self1.config self1.now
+      ok ({ self1 with edge := o }, notes1)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::fate]:
+    Source: 'core/src/net.rs' -/
+def net.Network.fate
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (source : Std.Usize) (bytes : Slice Std.U8) :
+  Result net.Fate
+  := do
+  let o ← net.header.destination bytes
+  match o with
+  | none => ok (net.Fate.Drop net.Reason.Malformed)
+  | some wanted =>
+    let o1 ← net.setup.Config.port_for self.config wanted
+    match o1 with
+    | none => ok (net.Fate.Drop net.Reason.Unrouted)
+    | some target =>
+      let o2 ← net.setup.Config.link self.config source
+      match o2 with
+      | none => ok (net.Fate.Drop net.Reason.Unrouted)
+      | some near =>
+        let o3 ← net.setup.Config.link self.config target
+        match o3 with
+        | none => ok (net.Fate.Drop net.Reason.Unrouted)
+        | some far =>
+          let i := self.now
+          let i1 ← lift (UScalar.cast .U128 i)
+          let i2 ← lift (UScalar.cast .U128 near.delay)
+          let i3 ← i1 + i2
+          let i4 ← lift (UScalar.cast .U128 far.delay)
+          let base ← i3 + i4
+          let c ←
+            net.setup.Config.condition self.config self.now source target
+          match c with
+          | net.setup.Condition.Open extra =>
+            let l ← Array.index_usize self.lanes target
+            if far.holds <= l.held
+            then ok (net.Fate.Drop net.Reason.Full)
+            else ok (net.Fate.Keep target base (some extra))
+          | net.setup.Condition.Drop => ok (net.Fate.Drop net.Reason.Condition)
+          | net.setup.Condition.Hold =>
+            let l ← Array.index_usize self.lanes target
+            if far.holds <= l.held
+            then ok (net.Fate.Drop net.Reason.Full)
+            else ok (net.Fate.Keep target base none)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::first_due]:
+    Source: 'core/src/net.rs' -/
+def net.Network.first_due
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (port : Std.Usize) :
+  Result (Option Std.U128)
+  := do
+  let o ← net.setup.Config.start self.config port
+  match o with
+  | none => ok none
+  | some start =>
+    if port >= PORTS
+    then ok none
+    else
+      let l ← Array.index_usize self.lanes port
+      if l.scheduled = 0#usize
+      then ok none
+      else
+        if start >= SLOTS
+        then ok none
+        else
+          let o1 ← Array.index_usize self.rows start
+          match o1 with
+          | none => ok none
+          | some first => ok (some first.due)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::deliver]:
+    Source: 'core/src/net.rs' -/
+def net.Network.deliver
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (port : Std.Usize) :
+  Result ((Option P) × (net.Network P PORTS ROUTES WINDOWS SLOTS))
+  := do
+  let b ← net.setup.Config.attached self.config port
+  if b
+  then
+    let o ← net.setup.Config.start self.config port
+    match o with
+    | none => ok (none, self)
+    | some start =>
+      let o1 ← net.Network.first_due self port
+      match o1 with
+      | none => ok (none, self)
+      | some due =>
+        let i := self.now
+        let i1 ← lift (UScalar.cast .U128 i)
+        if i1 < due
+        then ok (none, self)
+        else
+          let l ← Array.index_usize self.lanes port
+          let (o2, a) ←
+            heap.pop (net.Due.Insts.Fictionet_coreHeapBefore P) self.rows start
+              l.scheduled
+          match o2 with
+          | none => ok (none, { self with rows := a })
+          | some row =>
+            let i2 ← l.scheduled - 1#usize
+            let (l1, index_mut_back) ← Array.index_mut_usize self.lanes port
+            let a1 := index_mut_back { l1 with scheduled := i2 }
+            let l2 ← Array.index_usize a1 port
+            let i3 ← l2.held - 1#usize
+            let (l3, index_mut_back1) ← Array.index_mut_usize a1 port
+            let i4 ← self.held - 1#usize
+            let i5 ← self.delivered + 1#u64
+            let a2 := index_mut_back1 { l3 with held := i3 }
+            ok (some row.packet,
+              { self with lanes := a2, rows := a, held := i4, delivered := i5 })
+  else ok (none, self)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::lane_wake]:
+    Source: 'core/src/net.rs' -/
+def net.Network.lane_wake
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (port : Std.Usize) (best : Option Std.U128) :
+  Result (Option Std.U128)
+  := do
+  let o ← net.Network.first_due self port
+  match o with
+  | none => ok best
+  | some due => let i ← net.later due self.now
+                net.sooner best i
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::wake]: loop body 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop_body]
+def net.Network.wake_loop.body
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (best : Option Std.U128) (port : Std.Usize) :
+  Result (ControlFlow ((Option Std.U128) × Std.Usize) (Option Std.U128))
+  := do
+  if port < PORTS
+  then
+    let best1 ← net.Network.lane_wake self port best
+    let port1 ← port + 1#usize
+    ok (cont (best1, port1))
+  else ok (done best)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::wake]: loop 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop]
+def net.Network.wake_loop
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (best : Option Std.U128) (port : Std.Usize) :
+  Result (Option Std.U128)
+  := do
+  loop
+    (fun (best1, port1) => net.Network.wake_loop.body self best1 port1)
+    (best, port)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::wake]:
+    Source: 'core/src/net.rs' -/
+def net.Network.wake
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result (Option Std.U128)
+  := do
+  let best ← net.Network.wake_loop self none 0#usize
+  let t ← net.setup.Config.impl.windows self.config
+  let o ←
+    table.Table.fold
+      (net.Pending.Insts.Fictionet_coreTableFoldWindowTupleOptionTime PORTS) t
+      { now := self.now, pairs := self.pairs } none
+  match o with
+  | none => ok best
+  | some boundary =>
+    let i ← lift (UScalar.cast .U128 boundary)
+    net.sooner best i
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::arrive]:
+    Source: 'core/src/net.rs' -/
+def net.Network.arrive
+  {P : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS :
+  Std.Usize} {SLOTS : Std.Usize} (coreconvertAsRefPSliceU8Inst :
+  core.convert.AsRef P (Slice Std.U8))
+  (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
+  (net.Dropped P) Unit) (self : net.Network P PORTS ROUTES WINDOWS SLOTS)
+  (packet : P) (notes : F) :
+  Result ((net.Network P PORTS ROUTES WINDOWS SLOTS) × F)
+  := do
+  let s ← coreconvertAsRefPSliceU8Inst.as_ref packet
+  let fate ← net.Network.fate self self.at s
+  let i ← self.taken + 1#u64
+  match fate with
+  | net.Fate.Drop reason =>
+    let c ← net.Counts.count self.drops reason
+    let (_, notes1) ←
+      coreopsfunctionFnMutFTupleDroppedTupleInst.call_mut notes
+        ({ packet, reason } : net.Dropped P)
+    ok ({ self with taken := i, drops := c }, notes1)
+  | net.Fate.Keep target base extra =>
+    let l ← Array.index_usize self.lanes target
+    let i1 ← l.held + 1#usize
+    let (l1, index_mut_back) ← Array.index_mut_usize self.lanes target
+    let i2 ← self.held + 1#usize
+    match extra with
+    | none =>
+      let a ← Array.index_usize self.pairs self.at
+      let i3 ← Array.index_usize a target
+      let i4 ← i3 + 1#usize
+      let (a1, index_mut_back1) ← Array.index_mut_usize self.pairs self.at
+      let a2 ← Array.update a1 target i4
+      let (_, q) ←
+        queue.Queue.push self.waiting
+          ({ packet, ordinal := self.taken, source := self.at, target, base } :
+          net.Waiting P)
+      let a3 := index_mut_back { l1 with held := i1 }
+      let a4 := index_mut_back1 a2
+      ok
+        ({
+           self
+             with
+             lanes := a3, waiting := q, pairs := a4, held := i2, taken := i
+         }, notes)
+    | some extra1 =>
+      let a := index_mut_back { l1 with held := i1 }
+      let i3 ← lift (UScalar.cast .U128 extra1)
+      let i4 ← base + i3
+      let self1 ←
+        net.Network.schedule { self with lanes := a, held := i2, taken := i }
+          target { packet, ordinal := self.taken, due := i4 }
+      ok (self1, notes)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::take]: loop body 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop_body]
+def net.Network.take_loop.body
+  {P : Type _} {I : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES :
+  Std.Usize} {WINDOWS : Std.Usize} {SLOTS : Std.Usize}
+  (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice Std.U8))
+  (SourceInst : Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit) (inputs : I)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (notes : F) :
+  Result (ControlFlow (I × (net.Network P PORTS ROUTES WINDOWS SLOTS) × F)
+    ((net.Network P PORTS ROUTES WINDOWS SLOTS) × I × F))
+  := do
+  let (o, inputs1) ← SourceInst.next inputs
+  match o with
+  | none => ok (done (self, inputs1, notes))
+  | some packet =>
+    let (self1, notes1) ←
+      net.Network.arrive coreconvertAsRefPSliceU8Inst
+        coreopsfunctionFnMutFTupleDroppedTupleInst self packet notes
+    ok (cont (inputs1, self1, notes1))
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::take]: loop 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop]
+def net.Network.take_loop
+  {P : Type _} {I : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES :
+  Std.Usize} {WINDOWS : Std.Usize} {SLOTS : Std.Usize}
+  (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice Std.U8))
+  (SourceInst : Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit) (inputs : I)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (notes : F) :
+  Result ((net.Network P PORTS ROUTES WINDOWS SLOTS) × I × F)
+  := do
+  loop
+    (fun (inputs1, self1, notes1) => net.Network.take_loop.body
+      coreconvertAsRefPSliceU8Inst SourceInst
+      coreopsfunctionFnMutFTupleDroppedTupleInst inputs1 self1 notes1)
+    (inputs, self, notes)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::take]:
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Network.take
+  {P : Type _} {I : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES :
+  Std.Usize} {WINDOWS : Std.Usize} {SLOTS : Std.Usize}
+  (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice Std.U8))
+  (SourceInst : Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (inputs : I) (notes : F) :
+  Result ((net.Network P PORTS ROUTES WINDOWS SLOTS) × I × F)
+  := do
+  net.Network.take_loop coreconvertAsRefPSliceU8Inst SourceInst
+    coreopsfunctionFnMutFTupleDroppedTupleInst inputs self notes
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::step]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.step
+  {P : Type _} {I : Type _} {F : Type _} {PORTS : Std.Usize} {ROUTES :
+  Std.Usize} {WINDOWS : Std.Usize} {SLOTS : Std.Usize}
+  (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice Std.U8))
+  (SourceInst : Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit)
+  (self : net.Network P PORTS ROUTES WINDOWS SLOTS) (now : Time) (inputs : I)
+  (notes : F) :
+  Result ((Bool × (Option Std.U128)) × (net.Network P PORTS ROUTES WINDOWS
+    SLOTS) × I × F)
+  := do
+  let (self1, notes1) ←
+    net.Network.advance coreopsfunctionFnMutFTupleDroppedTupleInst self now
+      notes
+  let attached ← net.setup.Config.attached self1.config self1.at
+  let (self2, inputs1, notes2) ←
+    if attached
+    then
+      net.Network.take coreconvertAsRefPSliceU8Inst SourceInst
+        coreopsfunctionFnMutFTupleDroppedTupleInst self1 inputs notes1
+    else ok (self1, inputs, notes1)
+  let o ← net.Network.wake self2
+  ok ((attached, o), self2, inputs1, notes2)
+
+/-- [fictionet_core::net::{impl fictionet_core::Source<P> for fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}::next]:
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+def net.Network.Insts.Fictionet_coreSource.next
+  {P : Type _} {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  {SLOTS : Std.Usize} (self : net.Network P PORTS ROUTES WINDOWS SLOTS) :
+  Result ((Option P) × (net.Network P PORTS ROUTES WINDOWS SLOTS))
+  := do
+  net.Network.deliver self self.at
+
+/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::Source<P> for fictionet_core::net::Network<P, PORTS, ROUTES, WINDOWS, SLOTS>}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Network.Insts.Fictionet_coreSource (P : Type _) (PORTS : Std.Usize)
+  (ROUTES : Std.Usize) (WINDOWS : Std.Usize) (SLOTS : Std.Usize) : Source
+  (net.Network P PORTS ROUTES WINDOWS SLOTS) P := {
+  next := net.Network.Insts.Fictionet_coreSource.next
+  ready := Source.ready.default P
+  skip := Source.skip.default P
 }
 
 /-- [fictionet_core::piece::Piece]
@@ -1422,24 +3946,13 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.next
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
         self.start
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
+    match o with
+    | none => ok (none, self)
+    | some _ =>
       let o1 ← lift (Usize.checked_add self.start 1#usize)
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ok (some val, { self with start := val1 })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o2 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            Std.U8 residual
-        ok (o2, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o1 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          Std.U8 residual
-      ok (o1, self)
+      match o1 with
+      | none => ok (none, self)
+      | some start => ok (o, { self with start })
 
 /-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
     Source: 'core/src/piece.rs' -/
@@ -1464,91 +3977,18 @@ def piece.take
   (held : Option (piece.Piece B)) (n : Std.Usize) :
   Result ((Option (piece.Piece B)) × (Option (piece.Piece B)))
   := do
-  let (o, held1) := core.option.Option.take held
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst val
+  let (o, _) := core.option.Option.take held
+  match o with
+  | none => ok (core.option.Option.take held)
+  | some whole =>
+    let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst whole
     if n >= i
-    then ok (some val, held1)
+    then ok (core.option.Option.take held)
     else
-      let «end» ← lift (core.num.Usize.saturating_add val.start n)
-      let t ← corecloneCloneInst.clone val.bytes
-      ok (some { val with bytes := t, «end» }, some
-        { val with start := «end» })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        (piece.Piece B) residual
-    ok (o1, held1)
-
-/-- [fictionet_core::queue::Queue]
-    Source: 'core/src/queue.rs'
-    Visibility: public -/
-structure queue.Queue (T : Type _) (N : Std.Usize) where
-  slots : Array (Option T) N
-  head : Std.Usize
-  len : Std.Usize
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}]
-    Source: 'core/src/queue.rs' -/
-@[reducible]
-def queue.Queue.new.closure (T : Type _) (N : Std.Usize) := Unit
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}::call_mut]:
-    Source: 'core/src/queue.rs' -/
-def queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
-  {T : Type _} {N : Std.Usize} (c : queue.Queue.new.closure T N)
-  (tupled_args : Std.Usize) :
-  Result ((Option T) × (queue.Queue.new.closure T N))
-  := do
-  ok (none, c)
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}::call_once]:
-    Source: 'core/src/queue.rs' -/
-def
-  queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
-  {T : Type _} {N : Std.Usize} (c : queue.Queue.new.closure T N)
-  (i : Std.Usize) :
-  Result (Option T)
-  := do
-  let (o, _) ←
-    queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
-      c i
-  ok o
-
-/-- Trait implementation: [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}]
-    Source: 'core/src/queue.rs' -/
-@[reducible]
-def queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
-  Type _) (N : Std.Usize) : core.ops.function.FnOnce (queue.Queue.new.closure T
-  N) Std.Usize (Option T) := {
-  call_once :=
-    queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
-}
-
-/-- Trait implementation: [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}]
-    Source: 'core/src/queue.rs' -/
-@[reducible]
-def queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption (T :
-  Type _) (N : Std.Usize) : core.ops.function.FnMut (queue.Queue.new.closure T
-  N) Std.Usize (Option T) := {
-  FnOnceInst :=
-    queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption T N
-  call_mut :=
-    queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
-}
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new]:
-    Source: 'core/src/queue.rs'
-    Visibility: public -/
-def queue.Queue.new
-  (T : Type _) (N : Std.Usize) : Result (queue.Queue T N) := do
-  let a ←
-    core.array.from_fn N
-      (queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption T N)
-      ()
-  ok { slots := a, head := 0#usize, len := 0#usize }
+      let «end» ← lift (core.num.Usize.saturating_add whole.start n)
+      let t ← corecloneCloneInst.clone whole.bytes
+      ok (some { whole with bytes := t, «end» }, some
+        { whole with start := «end» })
 
 /-- [fictionet_core::queue::{impl core::default::Default for fictionet_core::queue::Queue<T, N>}::default]:
     Source: 'core/src/queue.rs'
@@ -1565,66 +4005,12 @@ def queue.Queue.Insts.CoreDefaultDefault (T : Type _) (N : Std.Usize) :
   default := queue.Queue.Insts.CoreDefaultDefault.default T N
 }
 
-/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::len]:
-    Source: 'core/src/queue.rs'
-    Visibility: public -/
-def queue.Queue.impl.len
-  {T : Type _} {N : Std.Usize} (self : queue.Queue T N) :
-  Result Std.Usize
-  := do
-  ok self.len
-
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::is_empty]:
     Source: 'core/src/queue.rs'
     Visibility: public -/
 def queue.Queue.is_empty
   {T : Type _} {N : Std.Usize} (self : queue.Queue T N) : Result Bool := do
   ok (self.len = 0#usize)
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::push]:
-    Source: 'core/src/queue.rs'
-    Visibility: public -/
-def queue.Queue.push
-  {T : Type _} {N : Std.Usize} (self : queue.Queue T N) (item : T) :
-  Result ((core.result.Result Unit T) × (queue.Queue T N))
-  := do
-  if self.len >= N
-  then ok (core.result.Result.Err item, self)
-  else
-    let room ← N - self.head
-    let «at» ←
-      if self.len < room
-      then self.head + self.len
-      else self.len - room
-    massert («at» < N)
-    let (o, index_mut_back) ← Array.index_mut_usize self.slots «at»
-    let a := index_mut_back o
-    let a1 ← Array.update a «at» (some item)
-    let i ← self.len + 1#usize
-    ok (core.result.Result.Ok (), { self with slots := a1, len := i })
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::pop]:
-    Source: 'core/src/queue.rs'
-    Visibility: public -/
-def queue.Queue.pop
-  {T : Type _} {N : Std.Usize} (self : queue.Queue T N) :
-  Result ((Option T) × (queue.Queue T N))
-  := do
-  if self.len = 0#usize
-  then ok (none, self)
-  else
-    if self.head >= N
-    then ok (none, self)
-    else
-      let (o, index_mut_back) ← Array.index_mut_usize self.slots self.head
-      let (item, o1) := core.option.Option.take o
-      let i ← self.head + 1#usize
-      let i1 ← if i >= N
-                 then ok 0#usize
-                 else ok i
-      let i2 ← self.len - 1#usize
-      let a := index_mut_back o1
-      ok (item, { slots := a, head := i1, len := i2 })
 
 /-- [fictionet_core::stack::example::Evens]
     Source: 'core/src/stack/example.rs' -/
@@ -2435,80 +4821,6 @@ def stack.Stack.impl.upper
   := do
   ok self.upper.machine
 
-/-- Trait declaration: [fictionet_core::table::Matches]
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-structure table.Matches (Self : Type _) (K : Type _) where
-  «matches» : Self → K → Result Bool
-
-/-- [fictionet_core::table::Table]
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
-  rows : Array (Option (K × V)) N
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}]
-    Source: 'core/src/table.rs' -/
-@[reducible]
-def table.Table.new.closure (K : Type _) (V : Type _) (N : Std.Usize) := Unit
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_mut]:
-    Source: 'core/src/table.rs' -/
-def
-  table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
-  {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)
-  (tupled_args : Std.Usize) :
-  Result ((Option (K × V)) × (table.Table.new.closure K V N))
-  := do
-  ok (none, c)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_once]:
-    Source: 'core/src/table.rs' -/
-def
-  table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair.call_once
-  {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)
-  (i : Std.Usize) :
-  Result (Option (K × V))
-  := do
-  let (o, _) ←
-    table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
-      c i
-  ok o
-
-/-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
-    Source: 'core/src/table.rs' -/
-@[reducible]
-def table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair (K
-  : Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnOnce
-  (table.Table.new.closure K V N) Std.Usize (Option (K × V)) := {
-  call_once :=
-    table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair.call_once
-}
-
-/-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
-    Source: 'core/src/table.rs' -/
-@[reducible]
-def table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair (K :
-  Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnMut
-  (table.Table.new.closure K V N) Std.Usize (Option (K × V)) := {
-  FnOnceInst :=
-    table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair K V
-    N
-  call_mut :=
-    table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
-}
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-def table.Table.new
-  (K : Type _) (V : Type _) (N : Std.Usize) : Result (table.Table K V N) := do
-  let a ←
-    core.array.from_fn N
-      (table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair K
-      V N) ()
-  ok { rows := a }
-
 /-- [fictionet_core::table::{impl core::default::Default for fictionet_core::table::Table<K, V, N>}::default]:
     Source: 'core/src/table.rs'
     Visibility: public -/
@@ -2523,131 +4835,6 @@ def table.Table.Insts.CoreDefaultDefault (K : Type _) (V : Type _) (N :
   Std.Usize) : core.default.Default (table.Table K V N) := {
   default := table.Table.Insts.CoreDefaultDefault.default K V N
 }
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def table.Table.find_loop.body
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M)
-  («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize (Option Std.Usize))
-  := do
-  if «at» < N
-  then
-    let o ← Array.index_usize self.rows «at»
-    let found ←
-      match o with
-      | none => ok false
-      | some p => let (key, _) := p
-                  MatchesInst.«matches» wanted key
-    if found
-    then ok (done (some «at»))
-    else let at1 ← «at» + 1#usize
-         ok (cont at1)
-  else ok (done none)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop]
-def table.Table.find_loop
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M)
-  («at» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  loop
-    (fun at1 => table.Table.find_loop.body MatchesInst self wanted at1)
-    «at»
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[reducible]
-def table.Table.find
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M) :
-  Result (Option Std.Usize)
-  := do
-  table.Table.find_loop MatchesInst self wanted 0#usize
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop body 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def table.Table.vacant_loop.body
-  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
-  («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize (Option Std.Usize))
-  := do
-  if «at» < N
-  then
-    let o ← Array.index_usize self.rows «at»
-    let b := core.option.Option.is_none o
-    if b
-    then ok (done (some «at»))
-    else let at1 ← «at» + 1#usize
-         ok (cont at1)
-  else ok (done none)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop]
-def table.Table.vacant_loop
-  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
-  («at» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  loop
-    (fun at1 => table.Table.vacant_loop.body self at1)
-    «at»
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[reducible]
-def table.Table.vacant
-  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N) :
-  Result (Option Std.Usize)
-  := do
-  table.Table.vacant_loop self 0#usize
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::key]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-def table.Table.key
-  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
-  («at» : Std.Usize) :
-  Result (Option K)
-  := do
-  if «at» >= N
-  then ok none
-  else
-    let o ← Array.index_usize self.rows «at»
-    match o with
-    | none => ok none
-    | some p => let (key, _) := p
-                ok (some key)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-def table.Table.get
-  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
-  («at» : Std.Usize) :
-  Result (Option V)
-  := do
-  if «at» >= N
-  then ok none
-  else
-    let o ← Array.index_usize self.rows «at»
-    match o with
-    | none => ok none
-    | some p => let (_, value) := p
-                ok (some value)
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get_mut]:
     Source: 'core/src/table.rs'
@@ -2679,24 +4866,6 @@ def table.Table.get_mut
           let a := index_mut_back (some (t, t1))
           ({ rows := a } : table.Table K V N)
       ok (some value, back)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::insert]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-def table.Table.insert
-  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
-  (key : K) (value : V) :
-  Result ((core.result.Result Std.Usize (K × V)) × (table.Table K V N))
-  := do
-  let o ← table.Table.vacant self
-  match o with
-  | none => ok (core.result.Result.Err (key, value), self)
-  | some «at» =>
-    massert («at» < N)
-    let (o1, index_mut_back) ← Array.index_mut_usize self.rows «at»
-    let a := index_mut_back o1
-    let a1 ← Array.update a «at» (some (key, value))
-    ok (core.result.Result.Ok «at», { rows := a1 })
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::remove]:
     Source: 'core/src/table.rs'

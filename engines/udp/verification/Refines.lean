@@ -313,7 +313,7 @@ one row. -/
 def BoundRel {B : Type} {N M : Usize} (t : fictionet_core.table.Table Binding (Inbox B M) N)
     (bound : List UdpSpec.Binding) : Prop :=
   (∀ b, (∃ i, ∃ h : i < t.rows.val.length, TableProofs.keyOf t.rows.val[i] = some b) ↔
-    binding b ∈ bound) ∧ TableProofs.Distinct t.rows.val
+    binding b ∈ bound) ∧ TableProofs.Distinct t.rows.val ∧ ∀ x ∈ bound, ∃ k, binding k = x
 
 theorem exact_pure (w : Binding) :
     TableProofs.Pure Exact.Insts.Fictionet_coreTableMatchesBinding w

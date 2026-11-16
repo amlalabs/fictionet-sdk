@@ -6,7 +6,7 @@
 The table indexes the endpoint messaging scope described below. Each row
 paraphrases the mandatory requirement and names its existing definition in
 `Http1Spec`. Alternatives permitted by the RFC remain alternatives. Connection
-requirements currently stated here are indexed too; moving them is separate work.
+requirements are indexed in the engine's `Http1EngineSpec.Connection` module.
 
 | RFC section | Mandatory requirement | Definition |
 | --- | --- | --- |
@@ -39,26 +39,13 @@ requirements currently stated here are indexed too; moving them is separate work
 | 9112 6.3 item 5 | Such a request requires 400 and closure; a user agent closes and discards such a response. | `AnswersError`, `ClientAllowedUnder` |
 | 9112 6.3 item 6 | Short fixed-length messages are incomplete and require closure. | `ReadBody.length`, `ClientAllowedUnder` |
 | 9112 6.3 | Requests with content use valid Content-Length or chunked; chunked requires known HTTP/1.1 support. | `RequestSendOk` |
-| 9112 6.3 | Extra bytes after the last response cannot become a separate response. | `ClientAllowed`, `ClientTraceOk` |
 | 9112 7.1 | Parse and decode chunked; hexadecimal chunk sizes cannot overflow or lose precision. | `ChunkSizeLine`, `hexValue`, `RecvChunked`, `ReadBody.chunked` |
 | 9112 7.1.1 | Ignore unrecognized chunk extensions. | `ReadBody.chunked`, `ChunkedBody.content` |
 | 9112 7.1.2 | Retained trailers stay separate or are merged only as their field definitions explicitly permit. | `FieldsDelivered`, `TrailerPartition` |
 | 9112 7.4 | Do not name chunked in TE; accompany TE with a TE connection option. | `RequestSendOk` |
 | 9112 8 | A client records premature closure or failed chunked decoding as incomplete. | `ClientAllowedUnder` |
-| 9112 9.2 | Retain outstanding request order and associate responses with the first request awaiting a final response. | `ClientTraceOk`, `ClientAllowed` |
-| 9112 9.2 | Without outstanding requests, data cannot be a valid response. | `ClientAllowed`, `ClientTraceOk` |
-| 9112 9.3 | Nonpersistent clients send close in every request; nonpersistent servers send it in every non-1xx response. | `RequestSendOk`, `ResponseSendOk`, `ClientTraceOk`, `ServerTraceOk` |
-| 9112 9.3 | Read the entire request or close after responding; read the entire response before reusing the connection. | `ClientTraceOk`, `ServerTraceOk`, `RecvRequest`, `RecvResponse` |
-| 9112 9.3.2 | Send pipelined responses in request order; do not immediately pipeline retries of a failed pipeline. | `ServerTraceOk`, `ClientTraceOk` |
-| 9112 9.6 | A client sending close sends no further requests and closes after the final response. | `ClientTraceOk` |
-| 9112 9.6 | A server receiving close closes after the corresponding final response and processes no further requests. | `ServerTraceOk` |
-| 9112 9.6 | A server sending close closes after that response and processes no further requests. | `ResponseSendOk`, `ServerTraceOk` |
-| 9112 9.6 | A client receiving close stops sending and closes after that response. | `ClientTraceOk`, `RecvResponse` |
-| 9112 9.7 | HTTP over TLS is TLS application data. | `TlsTraceOk` |
-| 9112 9.8 | Clients send a closure alert before closing; servers attempt a closure-alert exchange. | `TlsTraceOk` |
 | 9110 2.2 | Do not generate elements that violate their grammar or syntax reserved for another role. | `RequestSendOk`, `ResponseSendOk`, `KnownFieldsGrammar` |
 | 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | GAP: `Limits` bounds reception, but neither `RequestSendOk` nor `ResponseSendOk` relates generated lengths to those limits across messages. |
-| 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | GAP: `ServerTraceOk` orders requests but carries no user agent identity or secured, agent-specific connection evidence. |
 | 9110 4.2.1, 4.2.2 | Do not generate or accept http or https targets with empty hosts. | `AbsUri.httpHostOk`, `RequestSendOk`, `ReconstructedTarget` |
 | 9110 4.2.4 | Do not generate userinfo in http or https request targets. | `RequestSendOk` |
 | 9110 5.3 | Do not repeat field lines unless the field permits list recombination, with the Set-Cookie exception. | `NoForbiddenRepeats` |
@@ -71,7 +58,6 @@ requirements currently stated here are indexed too; moving them is separate work
 | 9110 5.6.4 | Interpret quoted-pair as the octet after the backslash. | `QuotedBody.pair`, `QuotedString` |
 | 9110 5.6.7 | Receive all three HTTP-date formats; send only IMF-fixdate without additional whitespace. | `HttpDateRecv`, `ImfFixdate`, `KnownFieldsGrammar` |
 | 9110 5.6.7 | Interpret an RFC 850 date more than fifty years ahead as the most recent matching year in the past. | `HttpDateRecv` |
-| 9110 6.1 | Retain request knowledge while interpreting its response. | `FramingCtx`, `ClientAllowed`, `ClientTraceOk` |
 | 9110 6.2 | A client or server sends only a version to which it conforms. | `RequestSendOk`, `ResponseSendOk` |
 | 9110 6.5.1 | Do not merge trailers unless the field definition permits and defines merging. | `FieldsDelivered` |
 | 9110 6.5.1 | Generate trailers only when their field definitions permit trailers. | `headerOnlyField`, `RequestSendOk`, `ResponseSendOk` |
@@ -84,7 +70,6 @@ requirements currently stated here are indexed too; moving them is separate work
 | 9110 7.8 | A 426 names acceptable protocols in descending preference. | `ResponseSendOk` |
 | 9110 7.8 | Switch only if the new protocol honors the request semantics. | `ResponseSendOk` |
 | 9110 7.8 | Upgrade requires its Connection option; ignore Upgrade in HTTP/1.0 requests. | `RequestSendOk`, `ResponseSendOk` |
-| 9110 7.8 | With both Upgrade and Expect, send 100 before 101. | `ServerTraceOk` |
 | 9110 8.6 | HEAD and 304 Content-Length must equal the corresponding GET representation length. | `ResponseSendOk` |
 | 9110 8.6 | No Content-Length in 1xx, 204 or successful CONNECT responses. | `ResponseSendOk` |
 | 9110 8.6 | Decimal lengths cannot overflow or lose precision. | `decValue`, `ContentLength` |
@@ -99,7 +84,6 @@ requirements currently stated here are indexed too; moving them is separate work
 | 9110 10.1.1 | An origin sends an immediate final response or 100; it does not wait for content before 100. | `ServerAllowed`, `Progress` |
 | 9110 10.1.4, 12.4.2 | No chunked in TE; include its Connection option; generate at most three fractional quality digits. | `RequestSendOk`, `QValue` |
 | 9110 15 | Understand status classes and treat an unknown valid status as its class's x00. | `StatusTreatment` |
-| 9110 15.2 | No 1xx to HTTP/1.0 clients; clients parse informational responses preceding a final response. | `ResponseSendOk`, `RecvResponse`, `ClientTraceOk`, `ServerTraceOk` |
 | 9110 15.2.2, 15.5.22 | 101 and 426 include Upgrade. | `ResponseSendOk` |
 | 9110 15.3.6 | Do not generate content in a 205 response. | `ResponseSendOk` |
 | 5322 3.3 via 9110 5.6.7 | Calendar dates, weekday and time-of-day are semantically valid. | `HttpDate.Valid` |
@@ -143,7 +127,7 @@ What it states:
   that expects 100-continue, and that an HTTP/1.0 request's expectation is
   ignored. Which of these the server has already done for the current request
   is `Progress`.
-* The connection rules (`ClientTraceOk`, `ServerTraceOk`): association of
+* The engine's connection rules (`ClientTraceOk`, `ServerTraceOk`): association of
   responses to requests, persistence, "close", pipelining order, parallel
   processing of pipelined requests only for safe methods, the switch
   to another protocol after 101 and to a tunnel after a 2xx to CONNECT,
@@ -2617,218 +2601,6 @@ def ClientRecommended (known : Nat → Bool) (cl : ClientFieldLimit) (defs : Fie
     ∀ ch r0, RecvResponse ch method input conn r0 a →
       ¬ chunkedHasParams r0.headers ∧ ¬ compressionHasParams r0.headers
 
-/-! ## HTTP over TLS actions (RFC 9112 9.7, 9.8)
-
-TLS record cryptography belongs to TLS. These events state the HTTP layer's
-obligations toward that layer, including closure independently of HTTP framing.
--/
-
-/-- HTTP's actions on a TLS connection (RFC 9112 9.7, 9.8). An unexpected
-transport failure is distinct from a local decision to close. -/
-inductive TlsEvent where
-  | handshakeComplete
-  | sendHttpApplicationData (bytes : Bytes)
-  | attemptClosureAlert
-  | sendClosureAlert
-  | receiveClosureAlert
-  | close
-  | transportFailure
-deriving DecidableEq, Repr
-
-/-- Every HTTP octet is sent as TLS application data after the handshake.
-Clients send a closure alert before closing; servers at least attempt the
-exchange. Neither waits for a peer alert as a prerequisite to local closure
-(RFC 9112 9.7, 9.8). Prefixes may end while the connection remains open. -/
-def TlsTraceOk (isClient : Bool) (es : List TlsEvent) : Prop :=
-  ∀ pre e post, es = pre ++ e :: post →
-    TlsEvent.close ∉ pre ∧ TlsEvent.transportFailure ∉ pre ∧
-    (∀ bs, e = .sendHttpApplicationData bs → .handshakeComplete ∈ pre ∧
-      TlsEvent.sendClosureAlert ∉ pre) ∧
-    (e = .close → if isClient then TlsEvent.sendClosureAlert ∈ pre
-      else TlsEvent.attemptClosureAlert ∈ pre ∨ TlsEvent.sendClosureAlert ∈ pre)
-
-/-! ## Connection rules (RFC 9112 Section 9) -/
-
-/-- What a client sees and does on one connection, in order. -/
-inductive ClientEvent where
-  /-- sent a request; `close`: it carried the "close" connection option -/
-  | sendRequest (method : Bytes) (close : Bool)
-  /-- received a complete response with this status, framed and interpreted as a
-  response to a request with method `method` (the `method` given to
-  `ClientAllowed`); `persists`: per RFC 9112 9.3 the connection persists after it -/
-  | recvResponse (method : Bytes) (status : Nat) (persists : Bool)
-  /-- received bytes that are not CRLF with no request outstanding -/
-  | recvUnsolicited
-  /-- delivered a received message as a valid response -/
-  | deliverUnsolicited
-  /-- the client closed the connection -/
-  | close
-deriving DecidableEq, Repr
-
-/-- The list of outstanding requests after a prefix of events, by method, in the
-order sent: each sent request stays until a final (non-1xx) response is
-associated with it, and each response is associated with the first outstanding
-request (RFC 9112 9.2). -/
-def outstandingMethods (es : List ClientEvent) : List Bytes :=
-  es.foldl (fun acc e => match e with
-    | .sendRequest m _ => acc ++ [m]
-    | .recvResponse _ s _ => if isInformational s then acc else acc.drop 1
-    | _ => acc) []
-
-/-- Number of final responses among the events. -/
-def finals (es : List ClientEvent) : Nat :=
-  (es.filter (fun e => match e with
-    | .recvResponse _ s _ => !isInformational s
-    | _ => false)).length
-
-def sends (es : List ClientEvent) : Nat :=
-  (es.filter (fun e => match e with | .sendRequest _ _ => true | _ => false)).length
-
-/-- Client connection rules, over every prefix `pre` followed by event `e`:
-* RFC 9112 9.6: after sending "close", no further requests; RFC 9112 9.3, 9.6:
-  after a response after which the connection does not persist, no further
-  requests.
-* RFC 9112 9.2: a client "MUST associate each received response message on that
-  connection to the first outstanding request that has not yet received a final
-  (non-1xx) response": each response is framed with the method of that request
-  (which decides HEAD and CONNECT framing, RFC 9112 6.3); data with no
-  outstanding request is never delivered as a valid response.
-* RFC 9112 9.3.2: on a connection opened to retry requests (`retry`), no second
-  request is sent before the first has its final response.
-* RFC 9112 9.3: a client that does not support persistent connections
-  (`persistent = false`) sends "close" in every request.
-* RFC 9112 9.6: a client that sent "close" closes the connection after reading
-  the final response to that request. -/
-def ClientTraceOk (retry persistent : Bool) (es : List ClientEvent) : Prop :=
-  ∀ pre e post, es = pre ++ e :: post →
-    -- RFC 9112 9.2, 9.6; RFC 9110 7.8, 9.3.6: HTTP ends at closure or switch
-    ClientEvent.close ∉ pre ∧
-    ((∃ m s p, ClientEvent.recvResponse m s p ∈ pre ∧
-      (s = 101 ∨ (m = str "CONNECT" ∧ isSuccessful s = true))) → e = .close) ∧
-    (∀ m c, e = .sendRequest m c →
-      (∀ m' , ¬ (ClientEvent.sendRequest m' true ∈ pre)) ∧
-      (∀ m' s, ClientEvent.recvResponse m' s false ∉ pre) ∧
-      (retry = true → sends pre ≥ 1 → finals pre ≥ 1) ∧
-      (persistent = false → c = true)) ∧
-    (e = .deliverUnsolicited → False) ∧
-    (∀ m s p, e = .recvResponse m s p → (outstandingMethods pre).head? = some m ∧
-      (p = false → post.head? = some .close ∨ post = [])) ∧
-    (∀ m m' s p, ClientEvent.sendRequest m true ∈ pre → e = .recvResponse m' s p →
-      isInformational s = false →
-      sends pre = finals pre + 1 → post.head? = some .close ∨ post = [])
-
-/-- What a server sees and does on one connection, in order. -/
-inductive ServerEvent where
-  /-- received request number `i` (0-based) with this method, version and header
-  fields -/
-  | recvRequest (i : Nat) (method : Bytes) (version : Version) (fields : List Field)
-  /-- began processing request `i` -/
-  | process (i : Nat)
-  /-- finished processing request i; sending its response may still be pending
-  (RFC 9112 9.3.2 distinguishes parallel processing from response order) -/
-  | finishProcessing (i : Nat)
-  /-- sent a response to request `i` with this status; `close`: it carried "close" -/
-  | sendResponse (i : Nat) (status : Nat) (close : Bool)
-  /-- closed (or half-closed, RFC 9112 9.6) the connection -/
-  | close
-deriving DecidableEq, Repr
-
-/-- Request `i` carried the "close" connection option. -/
-def ServerEvent.reqCloses (pre : List ServerEvent) (i : Nat) : Prop :=
-  ∃ m v fs, ServerEvent.recvRequest i m v fs ∈ pre ∧ hasConnectionOption fs (str "close")
-
-/-- A response with status `s` to request `i` ends HTTP/1.1 on the connection:
-101 switches to the protocol named in the response (RFC 9110 7.8, 15.2.2: the
-server switches "immediately after the empty line that terminates the 101
-response"), and a 2xx to CONNECT makes the connection a tunnel (RFC 9110 9.3.6;
-RFC 9112 6.3 item 2). -/
-def ServerEvent.switchesAt (pre : List ServerEvent) (i s : Nat) : Prop :=
-  s = 101 ∨ (isSuccessful s = true ∧ ∃ v fs, ServerEvent.recvRequest i (str "CONNECT") v fs ∈ pre)
-
-/-- Some request before `j` got a response that ended HTTP/1.1 on the connection. -/
-def ServerEvent.switchedBefore (pre : List ServerEvent) (j : Nat) : Prop :=
-  ∃ i s c, i < j ∧ ServerEvent.sendResponse i s c ∈ pre ∧ ServerEvent.switchesAt pre i s
-
-/-- Safe methods: "Of the request methods defined by this specification, the
-GET, HEAD, OPTIONS, and TRACE methods are defined to be safe" (RFC 9110 9.2.1);
-methods defined elsewhere: the caller says. Methods are case-sensitive
-(RFC 9110 9.1). -/
-def safeMethodKnown (other : Bytes → Bool) (m : Bytes) : Bool :=
-  if m == str "GET" || m == str "HEAD" || m == str "OPTIONS" || m == str "TRACE" then true
-  else if m == str "POST" || m == str "PUT" || m == str "DELETE" || m == str "CONNECT" then false
-  else other m
-
-/-- Request `i` has had its final (non-1xx) response. -/
-def ServerEvent.answered (pre : List ServerEvent) (i : Nat) : Prop :=
-  ∃ s c, ServerEvent.sendResponse i s c ∈ pre ∧ isInformational s = false
-
-/-- Request `i` was received with method `m`. -/
-def ServerEvent.methodOf (pre : List ServerEvent) (i : Nat) (m : Bytes) : Prop :=
-  ∃ v fs, ServerEvent.recvRequest i m v fs ∈ pre
-
-/-- Processing still overlaps the next operation (RFC 9112 9.3.2). An earlier
-response also establishes completion when no separate finish event was recorded. -/
-def ServerEvent.processing (pre : List ServerEvent) (i : Nat) : Prop :=
-  ServerEvent.process i ∈ pre ∧ ServerEvent.finishProcessing i ∉ pre ∧
-    ¬ ServerEvent.answered pre i
-
-/-- Server connection rules:
-* RFC 9112 9.3.2: "A server MAY process a sequence of pipelined requests in
-  parallel if they all have safe methods (Section 9.2.1 of [HTTP])": the server
-  overlaps processing only when the concurrently processed requests have safe
-  methods. Completing processing is distinct from transmitting a response.
-* RFC 9112 9.3.2: responses go out in the order the requests were received: a
-  response to request `i` only after final responses to all earlier requests.
-* RFC 9112 9.6: after receiving "close", or sending "close", the server processes
-  no further requests, and closes after the applicable response.
-* RFC 9110 15.2: no 1xx response to an HTTP/1.0 request, and none to a request
-  after its final response.
-* RFC 9112 9.3: a server that does not support persistent connections sends
-  "close" in every non-1xx response.
-* RFC 9110 7.8, 9.3.6: after a 101 response, or a 2xx response to CONNECT, the
-  bytes that follow on the connection are the new protocol or tunnel data, not
-  HTTP/1.1 requests: after the switch, no further HTTP receive, processing or
-  response events occur. Later pipelined requests may already have been read.
-* RFC 9110 7.8: "If a server receives both an Upgrade and an Expect header field
-  with the \"100-continue\" expectation, the server MUST send a 100 (Continue)
-  response before sending a 101 (Switching Protocols) response." -/
-def ServerTraceOk (persistent : Bool) (safe : Bytes → Bool) (es : List ServerEvent) : Prop :=
-  ∀ pre e post, es = pre ++ e :: post →
-    -- RFC 9112 9.2, 9.6: one ordered request sequence on a live HTTP connection
-    ServerEvent.close ∉ pre ∧
-    ((∃ i s c, ServerEvent.sendResponse i s c ∈ pre ∧
-      ServerEvent.switchesAt pre i s) → e = .close) ∧
-    (∀ i s c, e = .sendResponse i s c →
-      (∃ m v fs, ServerEvent.recvRequest i m v fs ∈ pre) ∧
-      ¬ ServerEvent.answered pre i ∧
-      (∀ j, j < i → ∃ s' c', ServerEvent.sendResponse j s' c' ∈ pre ∧ isInformational s' = false) ∧
-      (isInformational s = true → ∀ m v fs, ServerEvent.recvRequest i m v fs ∈ pre → v ≠ http10) ∧
-      -- RFC 9110 15.2: an interim response comes "prior to completing the
-      -- requested action and sending a final response"
-      (isInformational s = true → ¬ ServerEvent.answered pre i) ∧
-      (persistent = false → isInformational s = false → c = true) ∧
-      (s = 101 → ∀ m v fs, ServerEvent.recvRequest i m v fs ∈ pre →
-        countOf fs (str "Upgrade") > 0 → hasExpect100 fs →
-        ∃ c', ServerEvent.sendResponse i 100 c' ∈ pre) ∧
-      ¬ ServerEvent.switchedBefore pre i) ∧
-    (∀ j m v fs, e = .recvRequest j m v fs →
-      j = (pre.filter (fun ev => match ev with | .recvRequest .. => true | _ => false)).length ∧
-      ¬ ServerEvent.switchedBefore pre j) ∧
-    (∀ i, e = .process i →
-      (∃ m v fs, ServerEvent.recvRequest i m v fs ∈ pre) ∧
-      ServerEvent.process i ∉ pre ∧ ¬ ServerEvent.answered pre i ∧
-      (∀ j, j < i → ¬ ServerEvent.reqCloses pre j) ∧
-      (∀ j s, ¬ ServerEvent.sendResponse j s true ∈ pre) ∧
-      ¬ ServerEvent.switchedBefore pre i ∧
-      -- RFC 9112 9.3.2: parallel processing only of safe methods
-      (∀ j, ServerEvent.processing pre j →
-        ∀ k m, (k = j ∨ k = i) → ServerEvent.methodOf pre k m →
-          safeMethodKnown safe m = true)) ∧
-    (∀ i, e = .finishProcessing i → ServerEvent.process i ∈ pre ∧
-      ServerEvent.finishProcessing i ∉ pre) ∧
-    (∀ i s c, e = .sendResponse i s c →
-      (c = true ∨ (isInformational s = false ∧ ServerEvent.reqCloses pre i)) →
-      post.head? = some .close ∨ post = [])
 
 /-! ## Senders: what a request must look like -/
 
@@ -3260,39 +3032,12 @@ rejects an empty Transfer-Encoding value under 6.3. -/
 theorem empty_transfer_encoding_sender : SenderTransferEncoding [] [] :=
   ⟨[], Or.inl ⟨rfl, rfl⟩, Each2.nil⟩
 
-/-- RFC 9110 9.2.1: external extension metadata cannot make POST safe. -/
-theorem post_is_not_safe (other : Bytes → Bool) :
-    safeMethodKnown other (str "POST") = false := by
-  simp [safeMethodKnown, str, chr]
 
 /-- RFC 9110 9.3.6: a successful CONNECT with no HTTP content still tunnels. -/
 theorem connect_no_content_tunnels :
     Framing strictChoices ⟨false, str "CONNECT", 204, []⟩ (.ok .tunnel) := by
   simp [Framing, isInformational, isSuccessful, str, chr]
 
-/-- RFC 9112 9.6: a closed connection cannot carry another request. -/
-theorem client_close_is_terminal :
-    ¬ ClientTraceOk false true [.close, .sendRequest (str "GET") false] := by
-  intro h
-  exact (h [.close] (.sendRequest (str "GET") false) [] rfl).1 (by simp)
-
-/-- RFC 9110 7.8: HTTP messages cannot follow a protocol switch. -/
-theorem client_switch_is_terminal :
-    ¬ ClientTraceOk false true [.sendRequest (str "GET") false,
-      .recvResponse (str "GET") 101 true, .sendRequest (str "GET") false] := by
-  intro h
-  have step := h [.sendRequest (str "GET") false, .recvResponse (str "GET") 101 true]
-    (.sendRequest (str "GET") false) [] rfl
-  have switched := step.2.1 ⟨str "GET", 101, true, by simp, Or.inl rfl⟩
-  cases switched
-
-/-- RFC 9112 9.2: a server response requires a received request. -/
-theorem server_response_requires_request :
-    ¬ ServerTraceOk true (fun _ => false) [.sendResponse 0 200 false] := by
-  intro h
-  have step := (h [] (.sendResponse 0 200 false) [] rfl).2.2.1 0 200 false rfl
-  rcases step.1 with ⟨m, v, fs, hm⟩
-  simp at hm
 
 def bigLimits : Limits := ⟨8000, 65536, 64, 65536, 8192⟩
 
@@ -3527,6 +3272,49 @@ private theorem quoted_plain (s : Bytes) (h : s.all isQdtext = true) :
   | cons x xs ih =>
     simp only [List.all_cons, Bool.and_eq_true] at h
     exact QuotedBody.qdtext h.1 (ih h.2)
+
+private theorem quoted_list_pair (a b : Bytes)
+    (ha : a.all isQdtext = true) (hb : b.all isQdtext = true) :
+    let qa := [bDQUOTE] ++ a ++ [bDQUOTE]
+    let qb := [bDQUOTE] ++ b ++ [bDQUOTE]
+    RecipientList quotedString (qa ++ [bComma, bSP] ++ qb) [qa, qb] ∧
+      Each2 QuotedString [qa, qb] [a, b] := by
+  let qa := [bDQUOTE] ++ a ++ [bDQUOTE]
+  let qb := [bDQUOTE] ++ b ++ [bDQUOTE]
+  change RecipientList quotedString (qa ++ [bComma, bSP] ++ qb) [qa, qb] ∧
+    Each2 QuotedString [qa, qb] [a, b]
+  have hqa := quoted_plain a ha
+  have hqb := quoted_plain b hb
+  refine ⟨⟨qa, [bComma, bSP] ++ qb, some qa, [qb], by simp [List.append_assoc],
+    Or.inr ⟨by simp [qa], ⟨a, hqa⟩, rfl⟩, ?_, rfl⟩,
+    Each2.cons hqa (Each2.cons hqb Each2.nil)⟩
+  simpa [qb] using RecipientListTail.cons (p := quotedString)
+    (w1 := []) (w2 := [bSP]) (x := [bDQUOTE] ++ b ++ [bDQUOTE]) (rest := [])
+    (e := some ([bDQUOTE] ++ b ++ [bDQUOTE]))
+    ⟨0, rfl⟩ (star_oneOf _ _ (by decide))
+    (Or.inr ⟨by simp, ⟨b, hqb⟩, rfl⟩) RecipientListTail.nil
+
+/-- RFC 9110 5.5: Example-URIs has two quoted members; the first URI's
+comma stays inside its decoded value. -/
+example :
+    RecipientList quotedString
+      (str "\"http://example.com/a.html,foo\", \"http://without-a-comma.example.com/\"")
+      [str "\"http://example.com/a.html,foo\"", str "\"http://without-a-comma.example.com/\""] ∧
+    Each2 QuotedString
+      [str "\"http://example.com/a.html,foo\"", str "\"http://without-a-comma.example.com/\""]
+      [str "http://example.com/a.html,foo", str "http://without-a-comma.example.com/"] := by
+  exact quoted_list_pair (str "http://example.com/a.html,foo")
+    (str "http://without-a-comma.example.com/") (by decide) (by decide)
+
+/-- RFC 9110 5.5: Example-Dates has two quoted members, preserving each
+date's embedded comma in its decoded value. -/
+example :
+    RecipientList quotedString (str "\"Sat, 04 May 1996\", \"Wed, 14 Sep 2005\"")
+      [str "\"Sat, 04 May 1996\"", str "\"Wed, 14 Sep 2005\""] ∧
+    Each2 QuotedString [str "\"Sat, 04 May 1996\"", str "\"Wed, 14 Sep 2005\""]
+      [str "Sat, 04 May 1996", str "Wed, 14 Sep 2005"] := by
+  exact quoted_list_pair (str "Sat, 04 May 1996") (str "Wed, 14 Sep 2005")
+    (by decide) (by decide)
 
 private theorem media_with_parameter (ty sub name raw : Bytes)
     (space : Bytes) (ht : token ty) (hs : token sub) (hn : token name)
@@ -4247,5 +4035,395 @@ example : RequestSendOk hostRoutingContext hostRoutingRequest
       countOf, combinedValue, SendBody, ConnectionOptionsOk, connectionSpecificKnown,
       endToEndKnown, hasExpect100, hasConnectionOption, ciEq, lowerBytes, str, chr,
       lowerByte, AbsUri.hostInfo, Authority.withoutUserinfo, Authority.render]
+
+/-! ## INTERFACE
+
+The codec as the HTTP/1 connection engine (`engines/http1/verification`) uses it.
+Every obligation below is stated with the predicates above, so each rule stays
+where it is.
+
+* Below: an ordered, reliable byte stream that says how it ended (`ConnEnd`;
+  RFC 9112 8, 9.8).
+* Above: the engine. It names the message to read next (`Side`), consumes the
+  decoder's `Event`s in order, and submits messages to the encoder.
+* Decoder: reads one message from its first octet. It reports the head as soon
+  as the head is complete, the content as it arrives, and the end of the body;
+  or a diagnosed error. It stops at the message boundary. The octets after it
+  belong to the next message, or to the new protocol after a 101 or a
+  successful CONNECT (RFC 9112 6.3, 9.2; RFC 9110 7.8, 9.3.6). Rust:
+  `Message::<CAP>::request()` or `Message::<CAP>::response(method)`, stepped
+  over the stream, with `end()` when the stream ends. Its `Event` spans resolve
+  to the octets they name, and its field events make up the head.
+* Encoder: turns a submitted message into octets: the head, then each piece of
+  content, then the end of the body. It refuses what it cannot send correctly,
+  and a refused call writes nothing (RFC 9112 2-7; RFC 9110 5-8).
+* Configuration: fixed for the connection. `DecoderConfig` holds the limits,
+  the recipient choices, the understood codings and the field definitions; for
+  a client also the known status codes and its field-line limit.
+
+`DecoderObligations` and `EncoderObligations`, at the end, are what a codec
+implementation proves.
+-/
+
+namespace Interface
+
+/-- The message the decoder reads next (RFC 9112 6.3 item 1, 9.2): a request,
+or the response to the oldest outstanding request, given that request's method
+and fields. -/
+inductive Side where
+  | request
+  | response (method : Bytes) (requestFields : List Field)
+deriving DecidableEq, Repr
+
+/-- Decoder configuration, fixed for one connection. -/
+structure DecoderConfig where
+  limits : Limits
+  choices : Choices
+  /-- The transfer codings a server decodes; chunked always (RFC 9112 6.1). -/
+  understood : TransferCoding → Bool
+  defs : FieldDefs
+  /-- The status codes a client recognizes (RFC 9110 15). -/
+  knownStatus : Nat → Bool
+  /-- A client's limit on received field lines (RFC 9110 5.4). -/
+  fieldLimit : ClientFieldLimit
+
+/-- What the decoder reports, in stream order. The engine consumes these as its
+codec inputs. -/
+inductive Event where
+  /-- A request head as delivered, with content and trailers empty (RFC 9112
+  2.1, 3, 5, 6.3). -/
+  | requestHead (r : Request) (kind : BodyKind)
+  /-- A request head with an error whose answer may keep the connection. The
+  head frames the request, so its body is read and dropped (RFC 9112 9.3). The
+  request is never delivered. -/
+  | rejectedRequest (r : Request) (kind : BodyKind) (e : RequestError)
+  /-- A request error after which the stream is not read further. `method` is
+  the request's method when the request-line was read, else empty. -/
+  | rejectedHead (e : RequestError) (method : Bytes)
+  /-- A complete request whose fields hold control characters outside a safe
+  context, which makes it invalid (RFC 9110 5.5). -/
+  | unsafeRequest (method : Bytes)
+  /-- A response head as delivered, with content and trailers empty (RFC 9112
+  4, 5, 6.3). -/
+  | responseHead (r : Response) (kind : BodyKind)
+  /-- A response the client closes the connection on and discards (RFC 9112 6.3
+  items 3 and 5; RFC 9110 5.5, 8.6). `framing` is the framing error when that is
+  the reason. -/
+  | rejectedResponse (framing : Option FramingError)
+  /-- Content octets, never empty, after removing the final chunked coding
+  (RFC 9112 7.1). -/
+  | content (data : Bytes)
+  /-- The body ended, with its trailer fields (RFC 9112 6.3, 7.1.2). A body that
+  runs to the close has no such event: the end of the stream ends it. -/
+  | endBody (trailers : List Field)
+  /-- The body cannot be read to its end (RFC 9112 7.1, 8; RFC 9110 5.4,
+  15.5.14). For a response, `e` is `badChunked` and the response is
+  incomplete. -/
+  | brokenBody (e : RequestError)
+  /-- The body ended, but its trailer fields hold control characters outside a
+  safe context, which makes the message invalid (RFC 9110 5.5). The message is
+  dropped and the connection closed. -/
+  | unsafeTrailers
+deriving DecidableEq, Repr
+
+/-- The kinds that frame no octets after the head, so the message is complete
+with its head (RFC 9112 6.3 items 1, 2, 6 and 7; RFC 9110 7.8). -/
+def headOnly : BodyKind → Bool
+  | .none | .length 0 | .tunnel | .switched => true
+  | _ => false
+
+/-- The kinds whose body runs until the server closes (RFC 9112 6.3 items 4
+and 8). -/
+def toClose : BodyKind → Bool
+  | .untilClose _ | .untilCloseOpaque => true
+  | _ => false
+
+/-- Content events, each nonempty, carrying these octets in order. -/
+def ContentEvents (content : Bytes) (evs : List Event) : Prop :=
+  ∃ pieces : List Bytes, (∀ p ∈ pieces, p ≠ []) ∧ concat pieces = content ∧
+    evs = pieces.map Event.content
+
+/-- The events after a head of this kind, for a body read to its end with this
+content and these trailers (RFC 9112 6.3, 7.1). -/
+def BodyEvents (kind : BodyKind) (content : Bytes) (trailers : List Field)
+    (evs : List Event) : Prop :=
+  if headOnly kind = true then content = [] ∧ trailers = [] ∧ evs = []
+  else if toClose kind = true then trailers = [] ∧ ContentEvents content evs
+  else ∃ pre, ContentEvents content pre ∧ evs = pre ++ [.endBody trailers]
+
+/-- What the decoder has reported after reading octets from a message's first
+octet. -/
+structure Report where
+  events : List Event
+  /-- `none`: the message needs more octets. Otherwise what follows the message
+  on the stream (RFC 9112 6.3, 9.3; RFC 9110 7.8, 9.3.6). -/
+  stop : Option After
+
+/-- A decoder, as the obligations see it. `read cfg side input conn` is its
+report after reading `input` from the first octet of a message, and the end of
+the stream when `conn` is not `open`. -/
+structure Decoder where
+  read : DecoderConfig → Side → Bytes → ConnEnd → Report
+
+/-- The server outcomes this protocol allows for the octets of the current
+request, before anything was sent for it. -/
+abbrev ServerOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd)
+    (out : ServerOutcome) : Prop :=
+  ServerAllowedUnder cfg.limits cfg.choices cfg.understood cfg.defs .fresh input conn out
+
+/-- The client outcomes this protocol allows for the octets of the current
+response. -/
+abbrev ClientOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
+    (input : Bytes) (conn : ConnEnd) (out : ClientOutcome) : Prop :=
+  ClientAllowedUnder cfg.choices cfg.knownStatus cfg.fieldLimit cfg.defs method requestFields
+    input conn out
+
+/-- The body of the current request can be read to its end on these octets. -/
+def RequestBodyEnds (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) : Prop :=
+  ∃ rl fs ah kind, headFrames cfg.choices input rl fs ah ∧
+    Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) ∧
+    ∃ c t r tl, ReadBody cfg.choices cfg.choices.foldAllowed conn kind ah c t (some r) tl
+
+/-- A request head the decoder may deliver: it decodes, its framing is valid,
+it is delivered as RFC 9110 5.3 and RFC 9112 3.2.2 allow, and no mandatory error
+applies to the head's own octets. Errors found later in the body are reported
+with `brokenBody`. -/
+def RequestHeadOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (r : Request)
+    (kind : BodyKind) : Prop :=
+  ∃ rl fs ah, headDecodes cfg.choices input rl fs ah ∧
+    Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) ∧
+    Delivers cfg.defs (headRequest rl fs kind) r ∧
+    ¬ ∃ e, RequestErrorAt cfg.limits cfg.choices cfg.understood
+      (input.take (input.length - ah.length)) conn e ∧ ErrorOptional e = false
+
+/-- A rejected request head whose body the decoder still frames, on a
+connection that persists after it, so the server reads on at the next request
+(RFC 9112 5.1, 5.2, 9.3, 9.6; `RequestEnd`). -/
+def RejectedRequestOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (r : Request)
+    (kind : BodyKind) (e : RequestError) : Prop :=
+  RequestErrorAt cfg.limits cfg.choices cfg.understood input conn e ∧
+  ErrorMustClose e = false ∧
+  ∃ rl fs ah, headFrames cfg.choices input rl fs ah ∧ ¬ closeRequired cfg.choices rl.version fs ∧
+    Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) ∧ r = headRequest rl fs kind
+
+/-- The last event of a request the decoder stops after its head, and what the
+server may then answer: an error found on the octets so far, also in a body
+that frames correctly (RFC 9112 5.2, 7.1; RFC 9110 5.4, 15.5.14), or trailer
+fields with unsafe controls (RFC 9110 5.5). Either way the server closes. -/
+def RequestStopOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) : Event → Prop
+  | .brokenBody e => RequestErrorAt cfg.limits cfg.choices cfg.understood input conn e ∧
+      ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s none)
+  | .unsafeTrailers => ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)
+  | _ => False
+
+/-- After a request head: the rest of the request, more content to come, a stop
+on an error, or a body cut short by the end of the stream (RFC 9112 6.3, 7.1, 8,
+9.3). `whole` states the outcome of a request read to its end. -/
+def RequestBodyOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (kind : BodyKind)
+    (whole : Bytes → List Field → Bytes → Prop) (rep : Report) (evs : List Event) : Prop :=
+  (∃ content trailers rest, BodyEvents kind content trailers evs ∧
+    rep.stop = some (.next rest) ∧ whole content trailers rest) ∨
+  (∃ c, ContentEvents c evs ∧ rep.stop = none ∧ conn = .open ∧
+    bodyPending cfg.choices input conn) ∨
+  (∃ c pre last, headOnly kind = false ∧ ContentEvents c pre ∧ evs = pre ++ [last] ∧
+    rep.stop = some .close ∧ RequestStopOk cfg input conn last) ∨
+  (∃ c, ContentEvents c evs ∧ conn ≠ .open ∧ rep.stop = some .close ∧
+    ¬ RequestBodyEnds cfg input conn)
+
+/-- A server decoder's report on the octets of the current request
+(RFC 9112 2.2-9.3; RFC 9110 5.4, 5.5, 10.1.1). -/
+def RequestReportOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (rep : Report) :
+    Prop :=
+  match rep.events with
+  | [] =>
+    -- waiting, also when reading on to the end of a request it cannot deliver
+    (conn = .open ∧ rep.stop = none ∧ ServerOk cfg input conn .wait) ∨
+    -- the stream ended before a request head (RFC 9112 8)
+    (conn ≠ .open ∧ rep.stop = some .close ∧
+      (input ≠ [] → ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)))
+  | .requestHead r kind :: evs =>
+    r.content = [] ∧ r.trailers = [] ∧ RequestHeadOk cfg input conn r kind ∧
+    RequestBodyOk cfg input conn kind
+      (fun content trailers rest =>
+        ∃ close, ServerOk cfg input conn (.accept { r with content, trailers } rest close))
+      rep evs
+  | .rejectedRequest r kind e :: evs =>
+    RejectedRequestOk cfg input conn r kind e ∧
+    RequestBodyOk cfg input conn kind
+      (fun content trailers rest =>
+        (∃ rl fs ah tlen, headFrames cfg.choices input rl fs ah ∧
+          ReadBody cfg.choices true conn kind ah content trailers (some rest) tlen) ∧
+        ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s (some rest)))
+      rep evs
+  | .rejectedHead e _ :: evs =>
+    evs = [] ∧ rep.stop = some .close ∧
+    ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s none)
+  | .unsafeRequest _ :: evs =>
+    evs = [] ∧ rep.stop = some .close ∧
+    ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)
+  | _ :: _ => False
+
+/-- A response head the decoder may deliver (RFC 9112 4, 5, 6.3; RFC 9110 5.4). -/
+def ResponseHeadOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
+    (input : Bytes) (r : Response) (kind : BodyKind) : Prop :=
+  ∃ sl fs ah, respHeadDecodes cfg.choices input sl fs ah ∧
+    Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.ok kind) ∧
+    DeliversResponse cfg.fieldLimit cfg.defs method requestFields
+      ⟨sl.version, sl.code, sl.reason, fs, [], respCodingsOf kind, []⟩ r
+
+/-- A client decoder's report on the octets of the current response
+(RFC 9112 4-9; RFC 9110 5.4, 5.5, 15). -/
+def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
+    (input : Bytes) (conn : ConnEnd) (rep : Report) : Prop :=
+  match rep.events with
+  | [] =>
+    (rep.stop = none ∧ ClientOk cfg method requestFields input conn .wait) ∨
+    (conn ≠ .open ∧ rep.stop = some .close ∧
+      ClientOk cfg method requestFields input conn .incomplete)
+  | .responseHead r kind :: evs =>
+    r.content = [] ∧ r.trailers = [] ∧ ResponseHeadOk cfg method requestFields input r kind ∧
+    ((∃ content trailers a, BodyEvents kind content trailers evs ∧ rep.stop = some a ∧
+        ∃ t, ClientOk cfg method requestFields input conn
+          (.response { r with content, trailers } t a)) ∨
+      (∃ c, ContentEvents c evs ∧ rep.stop = none ∧
+        ClientOk cfg method requestFields input conn .wait) ∨
+      ((∃ c, ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked]) ∧
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .incomplete) ∨
+      -- RFC 9110 5.5: trailer fields with unsafe controls; close and discard
+      (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧ evs = pre ++ [.unsafeTrailers] ∧
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .discard))
+  | .rejectedResponse framing :: evs =>
+    evs = [] ∧ rep.stop = some .close ∧
+    ClientOk cfg method requestFields input conn .discard ∧
+    ∀ x, framing = some x → ∃ sl fs ah, respHeadDecodes cfg.choices input sl fs ah ∧
+      Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.error x)
+  | _ :: _ => False
+
+/-- The obligations of a decoder implementation for one connection's
+configuration. `server` says which side the connection is: a server reads
+requests, a client reads responses. -/
+structure DecoderObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool) : Prop where
+  /-- RFC 9112 6.1: a server decodes chunked. -/
+  understandsChunked : server = true →
+    ∀ tc, isChunked tc = true → tc.params = [] → cfg.understood tc = true
+  /-- RFC 9112 2.2: a server ignores at least one empty line before the
+  request-line. -/
+  ignoresEmptyLine : server = true → cfg.choices.emptyLinesBeforeRequest ≥ 1
+  /-- RFC 9112 3: a server supports request-lines of at least 8000 octets. -/
+  requestLines : server = true → ∀ rl : RequestLine, rl.Valid → rl.render.length ≤ 8000 →
+    rl.target.render.length ≤ cfg.limits.maxTarget ∧ rl.method.length ≤ cfg.limits.maxMethod
+  /-- Reading more octets, or the end of the stream, only adds events to an
+  unfinished message's report: no event is retracted or changed. -/
+  streams : ∀ side input more conn, (dec.read cfg side input .open).stop = none →
+    (dec.read cfg side input .open).events <+: (dec.read cfg side (input ++ more) conn).events
+  /-- Every report on a request. -/
+  request : server = true →
+    ∀ input conn, RequestReportOk cfg input conn (dec.read cfg .request input conn)
+  /-- Every report on a response. -/
+  response : server = false → ∀ method requestFields input conn,
+    ResponseReportOk cfg method requestFields input conn
+      (dec.read cfg (.response method requestFields) input conn)
+
+/-- An encoder, as the obligations see it, over its own state `σ`. Each call
+gives the octets to write, or refuses (`none`) and writes nothing. After a head,
+`none` as the next state means the message is complete. Rust: the `Put*`
+emitters, driven by a writer that tracks the body. -/
+structure Encoder (σ : Type) where
+  request : ClientSendCtx → Request → BodyKind → Option (Bytes × Option σ)
+  /-- The `Bool` says the server closes the connection after this response. -/
+  response : ServerSendCtx → Response → BodyKind → Bool → Option (Bytes × Option σ)
+  content : σ → Bytes → Option (Bytes × σ)
+  finish : σ → List Field → Option Bytes
+
+/-- The octets of these content pieces and the state after them, when every
+call succeeds. -/
+def Encoder.contents {σ : Type} (enc : Encoder σ) : σ → List Bytes → Option (Bytes × σ)
+  | st, [] => some ([], st)
+  | st, p :: ps =>
+    match enc.content st p with
+    | some (out, st') => (enc.contents st' ps).map (fun r => (out ++ r.1, r.2))
+    | none => none
+
+/-- The octets of a whole message of this kind from its head's encoding, when
+every call succeeds. A complete head takes no content and no trailers. A body
+that runs to the close has no end of its own: closing the connection ends it
+(RFC 9112 6.3 item 8), so it takes no trailers and no `finish`. -/
+def Encoder.message {σ : Type} (enc : Encoder σ) (kind : BodyKind) :
+    Option (Bytes × Option σ) → List Bytes → List Field → Option Bytes
+  | some (h, none), [], [] => some h
+  | some (h, some st), pieces, trailers =>
+    match enc.contents st pieces with
+    | some (out, st') =>
+      if toClose kind = true then
+        match trailers with
+        | [] => some (h ++ out)
+        | _ :: _ => none
+      else (enc.finish st' trailers).map (fun e => h ++ out ++ e)
+    | none => none
+  | _, _, _ => none
+
+/-- The obligations of an encoder implementation. Sender context comes from the
+connection (see the engine's `Interface.RequestCtxOk` and
+`Interface.ResponseCtxOk`). -/
+structure EncoderObligations {σ : Type} (enc : Encoder σ) : Prop where
+  /-- RFC 9112 6.3: a request head is complete exactly when its kind frames no
+  octets after it. -/
+  requestHeadOnly : ∀ ctx r kind h st, enc.request ctx r kind = some (h, st) →
+    (st = none ↔ headOnly kind = true)
+  responseHeadOnly : ∀ ctx r kind closes h st, enc.response ctx r kind closes = some (h, st) →
+    (st = none ↔ headOnly kind = true)
+  /-- Every request written is one a user agent may send. -/
+  requestSound : ∀ ctx r kind pieces trailers bytes, r.content = [] → r.trailers = [] →
+    (∀ p ∈ pieces, p ≠ []) →
+    enc.message kind (enc.request ctx r kind) pieces trailers = some bytes →
+    RequestSendOk ctx { r with content := concat pieces, trailers } bytes
+  /-- Every response written is one an origin server may send, with the
+  SHOULD-level rules on Date and on announcing closure. -/
+  responseSound : ∀ ctx r kind closes pieces trailers bytes, r.content = [] → r.trailers = [] →
+    (∀ p ∈ pieces, p ≠ []) →
+    enc.message kind (enc.response ctx r kind closes) pieces trailers = some bytes →
+    ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes
+  /-- A request a user agent may send, framed as its kind says, is not
+  refused. -/
+  requestComplete : ∀ ctx r kind pieces trailers bytes, r.content = [] → r.trailers = [] →
+    (∀ p ∈ pieces, p ≠ []) → (headOnly kind = true → pieces = [] ∧ trailers = []) →
+    Framing strictChoices ⟨true, [], 0, r.headers⟩ (.ok kind) →
+    RequestSendOk ctx { r with content := concat pieces, trailers } bytes →
+    enc.message kind (enc.request ctx r kind) pieces trailers ≠ none
+  /-- A response an origin server may send, framed as its kind says, is not
+  refused. -/
+  responseComplete : ∀ ctx r kind closes pieces trailers bytes, r.content = [] →
+    r.trailers = [] → (∀ p ∈ pieces, p ≠ []) →
+    (headOnly kind = true → pieces = [] ∧ trailers = []) →
+    Framing strictChoices ⟨false, ctx.method, r.status, r.headers⟩ (.ok kind) →
+    ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes →
+    enc.message kind (enc.response ctx r kind closes) pieces trailers ≠ none
+
+/-- The head of a request a user agent may send is not refused. -/
+theorem EncoderObligations.requestHead {σ : Type} {enc : Encoder σ} (h : EncoderObligations enc)
+    {ctx : ClientSendCtx} {r : Request} {kind : BodyKind} {pieces : List Bytes}
+    {trailers : List Field} {bytes : Bytes} (hc : r.content = []) (ht : r.trailers = [])
+    (hp : ∀ p ∈ pieces, p ≠ []) (ho : headOnly kind = true → pieces = [] ∧ trailers = [])
+    (hf : Framing strictChoices ⟨true, [], 0, r.headers⟩ (.ok kind))
+    (hs : RequestSendOk ctx { r with content := concat pieces, trailers } bytes) :
+    enc.request ctx r kind ≠ none := by
+  intro hn
+  exact h.requestComplete ctx r kind pieces trailers bytes hc ht hp ho hf hs
+    (by rw [hn]; cases pieces <;> cases trailers <;> rfl)
+
+/-- The head of a response an origin server may send is not refused. -/
+theorem EncoderObligations.responseHead {σ : Type} {enc : Encoder σ} (h : EncoderObligations enc)
+    {ctx : ServerSendCtx} {r : Response} {kind : BodyKind} {closes : Bool}
+    {pieces : List Bytes} {trailers : List Field} {bytes : Bytes} (hc : r.content = [])
+    (ht : r.trailers = []) (hp : ∀ p ∈ pieces, p ≠ [])
+    (ho : headOnly kind = true → pieces = [] ∧ trailers = [])
+    (hf : Framing strictChoices ⟨false, ctx.method, r.status, r.headers⟩ (.ok kind))
+    (hs : ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes) :
+    enc.response ctx r kind closes ≠ none := by
+  intro hn
+  exact h.responseComplete ctx r kind closes pieces trailers bytes hc ht hp ho hf hs
+    (by rw [hn]; cases pieces <;> cases trailers <;> rfl)
+
+end Interface
 
 end Http1Spec

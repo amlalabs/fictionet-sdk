@@ -1,4 +1,5 @@
 import Http1ProtoSpec
+import Http1EngineSpec.Connection
 
 /-!
 # HTTP/1 connection engine
@@ -39,6 +40,7 @@ remain with the owners specified below.
 | 9112 9.6 | A client receiving close ceases sending and closes after reading that response. | `receiveResponse`, `stopBody`, `finishReceive`, `close` |
 | 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, ordered TLS transport contract |
 | 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, ordered TLS transport contract |
+| 9110 2.4 | Interpret received elements, including extensions, by their defined semantics, unless experience or configuration establishes that the sender implements them incorrectly. | Codec contract: protocol `Http1Spec.Framing`, `Http1Spec.ReadBody`; connection control: `exchange`, `receiveRequest`, `receiveResponse`, `expects100`, `effectiveStatus`, `UpgradeReceived`, `Move`. GAP: arbitrary extension semantics and sender-specific workaround evidence are not modeled; the permitted exception does not exempt ordinary senders. |
 | 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | GAP: `Exchange` and `Move.serverHead` do not model user agent identity or evidence that a secured connection is specific to that agent. |
 | 9110 5.4 | Answer diagnosed oversized request fields with an appropriate 4xx. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
 | 9110 6.1 | Retain request knowledge while interpreting its response. | `Exchange`, `decoderMethod`, `Move.clientFinal` |
@@ -89,10 +91,9 @@ application (RFC 9110 3.3, 7.3, 7.6, 9.3.6; RFC 9111).
   Actual resource execution uses process/processed; merely parsing or
   delivering a head is not processing. A final response ends that request's
   processing. This distinguishes safe parallel execution from pipelined I/O.
-* The Request, Response, Version, Target, Authority, AbsUri, Field, TransferCoding and BodyKind below have the names and shapes of the
-  corresponding Http1Spec types. Body input/output is a streaming projection
-  of Request.content/Response.content and their trailers. These temporary
-  declarations are to be replaced by imports, not by a second parser.
+* Request, Response, Version, Target, Authority, AbsUri, Field, TransferCoding
+  and BodyKind import the corresponding Http1Spec types. Body input/output is
+  a streaming projection of Request.content/Response.content and their trailers.
 * Codec contract: incoming heads and bodies satisfy RecvRequestHead, RecvResponse, Framing and ReadBody for their current context, or yield the
   applicable RequestError/FramingError instead. In particular the codec
   enforces Host, target forms, limits, exact numeral conversion, chunking, field syntax and all allowed repairs. Content is the actual ordered
@@ -153,96 +154,23 @@ set_option autoImplicit false
 
 /-! ## Protocol values, without wire grammar -/
 
-/-- Http1Spec.Bytes: RFC 9112 2.2, octets rather than Unicode characters. -/
-abbrev Bytes := List UInt8
+abbrev Bytes := Http1Spec.Bytes
+abbrev bytes := Http1Spec.str
 
-/-- ASCII constants for semantic comparisons only (RFC 9110 5.1). -/
-def bytes (s : String) : Bytes := s.toList.map (fun c => c.toNat.toUInt8)
-
-/-- Http1Spec.Version: RFC 9112 2.3. -/
-structure Version where
-  major : Nat
-  minor : Nat
-  deriving DecidableEq, Repr
-
-/-- RFC 9110 2.5, 6.2: higher minor versions retain compatible semantics. -/
-def Version.atLeast11 (v : Version) : Bool := v.major == 1 && 1 ≤ v.minor
-
-/-- Http1Spec.Authority: RFC 3986 3.2; validated by the protocol codec. -/
-structure Authority where
-  userinfo : Option Bytes
-  host : Bytes
-  port : Option Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.AbsUri: RFC 3986 4.3; validated by the protocol codec. -/
-structure AbsUri where
-  scheme : Bytes
-  authority : Option Authority
-  path : Bytes
-  query : Option Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Target: RFC 9112 3.2.1-3.2.4. -/
-inductive Target where
-  | origin (path : Bytes) (query : Option Bytes)
-  | absolute (uri : AbsUri)
-  | authority (host : Bytes) (port : Bytes)
-  | asterisk
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Field: RFC 9110 5, preserving order and original values. -/
-structure Field where
-  name : Bytes
-  value : Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.TransferCoding: RFC 9110 10.1.4, parameters already unquoted. -/
-structure TransferCoding where
-  name : Bytes
-  params : List (Bytes × Bytes)
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.BodyKind: RFC 9112 6.3; switched is RFC 9110 7.8. -/
-inductive BodyKind where
-  | none | tunnel | switched
-  | chunked (others : List TransferCoding)
-  | untilClose (codings : List TransferCoding)
-  | untilCloseOpaque
-  | length (n : Nat)
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Request: RFC 9112 3, 6, 7.1.2. For head events, content and
-trailers are empty. hostInfo is already selected per RFC 9112 3.2.2. -/
-structure Request where
-  method : Bytes
-  target : Target
-  version : Version
-  headers : List Field
-  content : Bytes
-  codings : List TransferCoding
-  trailers : List Field
-  hostInfo : Option Bytes
-  deriving DecidableEq, Repr
-
-/-- Http1Spec.Response: RFC 9112 4, 6, 7.1.2. An opaque Transfer-Encoding
-retains codings = none, rather than pretending no coding was present. -/
-structure Response where
-  version : Version
-  status : Nat
-  reason : Bytes
-  headers : List Field
-  content : Bytes
-  codings : Option (List TransferCoding)
-  trailers : List Field
-  deriving DecidableEq, Repr
+abbrev Version := Http1Spec.Version
+abbrev Authority := Http1Spec.Authority
+abbrev AbsUri := Http1Spec.AbsUri
+abbrev Target := Http1Spec.Target
+abbrev Field := Http1Spec.Field
+abbrev TransferCoding := Http1Spec.TransferCoding
+abbrev BodyKind := Http1Spec.BodyKind
+abbrev Request := Http1Spec.Request
+abbrev Response := Http1Spec.Response
 
 /-! ## Connection-relevant field semantics -/
 
-/-- RFC 9110 5.1, 7.6.1, 10.1.1: ASCII case-insensitive comparison. -/
-def lower (x : UInt8) : UInt8 := if 65 ≤ x && x ≤ 90 then x + 32 else x
-
-def ci (a b : Bytes) : Bool := a.map lower == b.map lower
+abbrev lower := Http1Spec.lowerByte
+abbrev ci := Http1Spec.ciEq
 
 /-- RFC 9110 5.2-5.3: all field lines, in order. -/
 def valuesOf (fs : List Field) (name : String) : List Bytes :=
@@ -1255,10 +1183,10 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.server = true → s.write = .ready → s.pending = e :: rest → e.error = some (reason, status) →
       Move cfg facts s .drive
         (let location := match reason with
-           | .redirect uri => [Field.mk (bytes "Location") uri]
+           | .redirect uri => [Http1Spec.Field.mk (bytes "Location") uri]
            | _ => []
          let date := match cfg.dateAt s.now with
-           | some utc => [Field.mk (bytes "Date") utc]
+           | some utc => [Http1Spec.Field.mk (bytes "Date") utc]
            | none => []
          let r : Response := {
            version := ⟨1, 1⟩, status, reason := []
@@ -1715,5 +1643,311 @@ example : ¬ ∃ r : Run {} noFacts, r.state 0 = initial false ∧
   rintro ⟨r, hs, hi, ho⟩
   apply unsolicited_hello_rejected
   exact ⟨r.state 1, by simpa [hs, hi, ho, unsolicitedHello] using r.step 0⟩
+
+/-! ## INTERFACE in Lean
+
+The boundary of INTERFACE above, as definitions. Inputs are `Input`; outputs
+are `Observation`: `TransportOut` goes to the codec's encoder, `UserOut` to the
+application. Configuration is `Config` with `ApplicationFacts`, plus the
+codec's `Http1Spec.Interface.DecoderConfig`.
+
+* Below: the codec of `Http1ProtoSpec`. `CodecFeeds` gives the inputs for a
+  message from the decoder's report: `CodecInput` turns its events into
+  inputs, `EofInput` the end of the stream; `.blank` and `.extra` come from
+  skipped empty lines and from octets a client gets with no request
+  outstanding. The engine writes through an encoder (`Encodes`), with the
+  sender context `RequestCtxOk` and `ResponseCtxOk` fix from this state.
+  `Obligations.consumes` assumes `Http1Spec.Interface.DecoderObligations`;
+  `Http1Spec.Interface.EncoderObligations.requestHead` and `responseHead` give
+  that the encoder takes the head of every message the RFC lets the sender
+  send.
+* Above: the application's `Command`s and the `UserOut` FIFO, as `Transition`
+  states them.
+
+`Obligations`, at the end, is what an engine implementation proves.
+-/
+
+namespace Interface
+
+/-- The engine diagnosis for a protocol request error (RFC 9112 2.2-8; RFC 9110
+4.2, 5.4, 9.3.6, 10.1.1, 15). Whitespace before a colon and a rejected obs-fold
+are answered as RFC 9112 2.2 recommends: 400, then closure. No protocol error
+maps to `oldTransferEncoding`, `repeatedChunked` or `extensionsTooLarge`: the
+protocol delivers an HTTP/1.0 request with Transfer-Encoding and requires
+closing after it (`Http1Spec.closeRequired`, here `faultyReuse`), and has no
+error for chunked applied twice or for chunk extensions over a limit. -/
+inductive ErrorFor : Http1Spec.RequestError → Error → Prop where
+  | wsBeforeColon : ErrorFor .wsBeforeColon .malformed
+  | obsFold : ErrorFor .obsFold .malformed
+  | host : ErrorFor .host .badHost
+  | targetTooLong : ErrorFor .targetTooLong .targetTooLong
+  | headerTooLarge : ErrorFor .headerTooLarge .fieldsTooLarge
+  | trailerTooLarge : ErrorFor .trailerTooLarge .fieldsTooLarge
+  | methodTooLong : ErrorFor .methodTooLong .methodTooLong
+  | connectPort : ErrorFor .connectPort .badTargetPort
+  | httpEmptyHost : ErrorFor .httpEmptyHost .badHost
+  | userinfo : ErrorFor .userinfo .badHost
+  | expectationFailed : ErrorFor .expectationFailed .expectationFailed
+  | teNotChunkedFinal : ErrorFor (.framing .teNotChunkedFinal) .nonfinalChunked
+  | invalidContentLength : ErrorFor (.framing .invalidContentLength) .invalidLength
+  | bothClTe : ErrorFor (.framing .bothClTe) .bothFraming
+  | repeatedClRejected : ErrorFor (.framing .repeatedClRejected) .repeatedLength
+  | invalidTransferEncoding : ErrorFor (.framing .invalidTransferEncoding) .nonfinalChunked
+  | unknownCoding : ErrorFor .unknownCoding .unknownCoding
+  | chunkedParams : ErrorFor .chunkedParams .codingParameters
+  | compressionParams : ErrorFor .compressionParams .codingParameters
+  | badChunked : ErrorFor .badChunked .brokenChunked
+  | badRequestLine : ErrorFor .badRequestLine .malformed
+  /-- RFC 9112 3.2: a 301 with the request-target correctly encoded. -/
+  | redirect (location : Bytes) : ErrorFor .badRequestLine (.redirect location)
+  | versionNotSupported : ErrorFor .versionNotSupported .unsupportedVersion
+  | lengthRequired : ErrorFor .lengthRequired .lengthRequired
+  | contentTooLarge : ErrorFor .contentTooLarge .contentTooLarge
+  | malformed : ErrorFor .malformed .malformed
+
+/-- Every status the engine may send for the diagnosis is one the protocol
+allows for the error. -/
+theorem ErrorFor.status {e : Http1Spec.RequestError} {x : Error} {s : Nat}
+    (h : ErrorFor e x) (hs : ErrorStatus x s) : Http1Spec.ErrorStatusOk e s := by
+  cases h <;>
+    simp_all [ErrorStatus, Http1Spec.ErrorStatusOk, Http1Spec.isClientError,
+      Http1Spec.isErrorStatus] <;> omega
+
+/-- An error after which the protocol requires closure gets a diagnosis the
+engine closes after. -/
+theorem ErrorFor.closes {e : Http1Spec.RequestError} {x : Error} (h : ErrorFor e x) :
+    Http1Spec.ErrorMustClose e = true → ErrorCloses x = true := by
+  cases h <;> simp [Http1Spec.ErrorMustClose, ErrorCloses]
+
+/-- The engine diagnosis for a response the client discards (RFC 9112 6.3
+items 3 and 5; RFC 9110 5.5, 8.6). -/
+def responseError : Option Http1Spec.FramingError → Error
+  | some .invalidContentLength => .invalidLength
+  | some .bothClTe => .bothFraming
+  | some .repeatedClRejected => .repeatedLength
+  | some .teNotChunkedFinal => .nonfinalChunked
+  | some .invalidTransferEncoding | none => .malformed
+
+/-- How a decoder event becomes an engine input, for the side being read. -/
+inductive CodecInput : Http1Spec.Interface.Side → Http1Spec.Interface.Event → Input → Prop where
+  | requestHead (r : Request) (kind : BodyKind) :
+      CodecInput .request (.requestHead r kind) (.requestHead r kind)
+  | rejectedRequest (r : Request) (kind : BodyKind) (e : Http1Spec.RequestError) (x : Error) :
+      ErrorFor e x → CodecInput .request (.rejectedRequest r kind e) (.rejectedRequest r kind x)
+  | rejectedHead (e : Http1Spec.RequestError) (method : Bytes) (x : Error) :
+      ErrorFor e x → CodecInput .request (.rejectedHead e method) (.rejectedHead x method)
+  | unsafeRequest (method : Bytes) :
+      CodecInput .request (.unsafeRequest method) (.rejectedHead .malformed method)
+  | brokenRequest (e : Http1Spec.RequestError) (x : Error) :
+      ErrorFor e x → CodecInput .request (.brokenBody e) (.brokenBody x)
+  | responseHead (method : Bytes) (fields : List Field) (r : Response) (kind : BodyKind) :
+      CodecInput (.response method fields) (.responseHead r kind) (.responseHead r kind)
+  | rejectedResponse (method : Bytes) (fields : List Field)
+      (framing : Option Http1Spec.FramingError) :
+      CodecInput (.response method fields) (.rejectedResponse framing)
+        (.rejectedHead (responseError framing) method)
+  | brokenResponse (method : Bytes) (fields : List Field) (e : Http1Spec.RequestError) :
+      CodecInput (.response method fields) (.brokenBody e) (.brokenBody .brokenChunked)
+  /-- RFC 9110 5.5: the message is dropped after its head was delivered; the
+  server answers 400 and closes, the client records an error and closes. -/
+  | unsafeTrailers (side : Http1Spec.Interface.Side) :
+      CodecInput side .unsafeTrailers (.brokenBody .malformed)
+  | content (side : Http1Spec.Interface.Side) (data : Bytes) :
+      CodecInput side (.content data) (.content data)
+  | endBody (side : Http1Spec.Interface.Side) (trailers : List Field) :
+      CodecInput side (.endBody trailers) (.endBody trailers)
+
+/-- RFC 9112 8, 9.8: the end of the stream, after the events of every message
+completed before it. Over TLS, `closed` means a valid closure alert arrived.
+`leftover` says octets of an unfinished head remain. -/
+inductive EofInput : Http1Spec.ConnEnd → Bool → Input → Prop where
+  | closed (leftover : Bool) : EofInput .closed leftover (.eof true leftover)
+  | closedWithError (leftover : Bool) : EofInput .closedWithError leftover (.eof false leftover)
+
+/-- The decoder's head-only kinds are the engine's empty bodies, plus the
+switches, which hand the connection over (RFC 9112 6.3; RFC 9110 7.8, 9.3.6). -/
+theorem headOnly_of_emptyBody (k : BodyKind) :
+    emptyBody k = true → Http1Spec.Interface.headOnly k = true := by
+  cases k <;> (try rename_i n; cases n) <;> simp [emptyBody, Http1Spec.Interface.headOnly]
+
+theorem emptyBody_of_headOnly (k : BodyKind) : Http1Spec.Interface.headOnly k = true →
+    k ≠ .tunnel → k ≠ .switched → emptyBody k = true := by
+  cases k <;> (try rename_i n; cases n) <;> simp [emptyBody, Http1Spec.Interface.headOnly]
+
+/-- A body that runs to the close is the same notion on both sides. -/
+theorem closeDelimited_eq_toClose (k : BodyKind) :
+    closeDelimited k = Http1Spec.Interface.toClose k := by
+  cases k <;> rfl
+
+/-- RFC 9112 6.1, 6.3; RFC 9110 10.1.1: the context a request is encoded in
+comes from this connection, not chosen to excuse a violation. `wait` is the
+command's `waitFor100`. -/
+def RequestCtxOk (cfg : Config) (s : State) (wait : Bool) (ctx : Http1Spec.ClientSendCtx) :
+    Prop :=
+  ctx.peerIs11 = (cfg.peerKnown11 || s.peer11) ∧ ctx.waitsFor100 = wait
+
+/-- RFC 9110 6.6.1, 7.8, 8.6, 10.1.1, 15.2: the context a response is encoded in
+is the request it answers and this connection's clock. -/
+def ResponseCtxOk (cfg : Config) (s : State) (e : Exchange) (ctx : Http1Spec.ServerSendCtx) :
+    Prop :=
+  ctx.method = e.request.method ∧ ctx.requestVersion = e.request.version ∧
+  ctx.requestFields = e.request.headers ∧ ctx.beforeContentRead = !e.received ∧
+  ctx.hasClock = (cfg.dateAt s.now).isSome
+
+/-- The states a connection reaches from construction by transitions of this
+spec (RFC 9112 9.1). -/
+inductive Reachable (cfg : Config) (facts : ApplicationFacts) : State → Prop where
+  | start (server : Bool) (recovery : Option Recovery) :
+      Reachable cfg facts (initial server recovery)
+  | step {s t : State} {i : Input} {o : Observation} :
+      Reachable cfg facts s → Transition cfg facts s i o t → Reachable cfg facts t
+
+/-- The message the decoder reads next in this state (RFC 9112 9.2): a request
+for a server; for a client, the response to the oldest outstanding request,
+with that request's method and fields (`decoderMethod`). A client with no
+outstanding request has none. -/
+def DecoderSide (s : State) : Option Http1Spec.Interface.Side :=
+  if s.server then some .request
+  else s.pending.head?.map (fun e => .response e.request.method e.request.headers)
+
+/-- The inputs the lower layer gives the engine for `bytes`, read from the first
+octet of the next message while the engine reads heads, with the stream's end
+`conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
+
+* `.blank` for empty lines the decoder skips before the start-line, at most as
+  many as it ignores (RFC 9112 2.2, 9.2; `Move.serverBlank`, `Move.clientBlank`);
+* then the image under `CodecInput` of each event the decoder reports;
+* then, when the stream has ended and the report stops the connection, the end
+  of the stream (`EofInput`), with `leftover` when octets came but no event did.
+  A report that ends at a message boundary leaves the end to the next message.
+* A client with no outstanding request reads no message: octets are `.extra`
+  (RFC 9112 6.3, 9.2; `Move.extra`), and an end with no octets is the end of
+  the stream. -/
+def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
+    (s : State) (bytes : Bytes) (conn : Http1Spec.ConnEnd) (inputs : List Input) : Prop :=
+  match DecoderSide s with
+  | some side =>
+    let rep := dec.read dcfg side bytes conn
+    ∃ blanks evs eof, blanks ≤ dcfg.choices.emptyLinesBefore s.server ∧
+      Http1Spec.Each2 (CodecInput side) rep.events evs ∧
+      (if conn ≠ .open ∧ rep.stop = some .close then
+        ∃ i, EofInput conn (rep.events.isEmpty && !bytes.isEmpty) i ∧ eof = [i]
+       else eof = []) ∧
+      inputs = List.replicate blanks .blank ++ evs ++ eof
+  | none =>
+    (bytes ≠ [] ∧ inputs = [.extra bytes]) ∨
+    (bytes = [] ∧ conn ≠ .open ∧ ∃ i, EofInput conn false i ∧ inputs = [i])
+
+/-- Whether the server closes after this response, as the encoder is told:
+the `Connection: close` option of an interim response, and `closesResponse`
+for a final one (RFC 9112 9.3, 9.6). -/
+def ResponseCloses (e : Exchange) (r : Response) (kind : BodyKind) : Bool :=
+  if informational r.status then option r.headers "close" else closesResponse e r kind
+
+/-- The `waitFor100` of a request command; no other input writes a request. -/
+def commandWait : Input → Bool
+  | .app (.request _ _ wait) | .app (.retry _ _ _ wait) => wait
+  | _ => false
+
+/-- The transport outputs a step from `s` to `t` queued: what follows the
+longest part of `t`'s FIFO kept, in order, from `s`'s, which a step only drains
+or cancels (`cancelRequests`). -/
+def NewWrites (s t : State) (outs : List TransportOut) : Prop :=
+  ∃ kept, t.transport = kept ++ outs ∧ kept.Sublist s.transport ∧
+    ∀ kept' outs', t.transport = kept' ++ outs' → kept'.Sublist s.transport →
+      kept'.length ≤ kept.length
+
+/-- The encoder calls behind transport outputs queued in state `s`, from the
+encoder state of the message being written (`none`: between messages). A head
+is encoded in the context `RequestCtxOk` or `ResponseCtxOk` gives from `s`, a
+response for the oldest pending request; content and the end of the body in the
+message's encoder state. No call is refused. Closing ends the message: a body
+that runs to the close has no end of its own (RFC 9112 2-7, 6.3 item 8, 9.6;
+RFC 9110 5-8). -/
+inductive Encodes {ε : Type} (cfg : Config) (enc : Http1Spec.Interface.Encoder ε) (s : State)
+    (wait : Bool) : Option ε → List TransportOut → Option ε → Prop where
+  | nil (w : Option ε) : Encodes cfg enc s wait w [] w
+  | request {r : Request} {kind : BodyKind} {ctx : Http1Spec.ClientSendCtx} {h : Bytes}
+      {w w' : Option ε} {outs : List TransportOut} :
+      RequestCtxOk cfg s wait ctx → enc.request ctx r kind = some (h, w) →
+      Encodes cfg enc s wait w outs w' →
+      Encodes cfg enc s wait none (.writeRequest r kind :: outs) w'
+  | response {e : Exchange} {rest : List Exchange} {r : Response} {kind : BodyKind}
+      {ctx : Http1Spec.ServerSendCtx} {h : Bytes} {w w' : Option ε} {outs : List TransportOut} :
+      s.pending = e :: rest → ResponseCtxOk cfg s e ctx →
+      enc.response ctx r kind (ResponseCloses e r kind) = some (h, w) →
+      Encodes cfg enc s wait w outs w' →
+      Encodes cfg enc s wait none (.writeResponse r kind :: outs) w'
+  | data {st st' : ε} {data out : Bytes} {w' : Option ε} {outs : List TransportOut} :
+      enc.content st data = some (out, st') → Encodes cfg enc s wait (some st') outs w' →
+      Encodes cfg enc s wait (some st) (.data data :: outs) w'
+  | finish {st : ε} {trailers : List Field} {out : Bytes} {w' : Option ε}
+      {outs : List TransportOut} :
+      enc.finish st trailers = some out → Encodes cfg enc s wait none outs w' →
+      Encodes cfg enc s wait (some st) (.finish trailers :: outs) w'
+  | halfClose {w w' : Option ε} {outs : List TransportOut} :
+      Encodes cfg enc s wait none outs w' → Encodes cfg enc s wait w (.halfClose :: outs) w'
+  | close {w w' : Option ε} {outs : List TransportOut} :
+      Encodes cfg enc s wait none outs w' → Encodes cfg enc s wait w (.close :: outs) w'
+
+/-- An engine implementation over its own state `σ`, writing through an encoder
+with state `ε`: construction on an established connection (RFC 9112 9.1), one
+step per input, which accepts it or refuses it with no effect, the view of its
+state as `State`, and the encoder state of the message it is writing. Rust: the
+engine calls the encoder when it takes an application message, so the encoder
+refusing a message refuses the command (INTERFACE: "Invalid application
+messages are rejected by that codec before submission"). -/
+structure Engine (σ ε : Type) where
+  start : Bool → Option Recovery → σ
+  step : σ → Input → Option (σ × Observation)
+  view : σ → State
+  writing : σ → Option ε
+
+/-- Inputs taken in order while the connection is live; once the engine has
+closed or handed the connection over, the lower layer feeds it nothing more. -/
+def Engine.run {σ ε : Type} (impl : Engine σ ε) : σ → List Input → Option σ
+  | st, [] => some st
+  | st, i :: is =>
+    if (impl.view st).live then
+      match impl.step st i with
+      | some (st', _) => impl.run st' is
+      | none => none
+    else some st
+
+/-- The obligations of an engine implementation for a configuration, the
+application's facts, the decoder below with its configuration, and the encoder
+it writes through. -/
+structure Obligations (cfg : Config) (facts : ApplicationFacts)
+    (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
+    {ε : Type} (enc : Http1Spec.Interface.Encoder ε) {σ : Type} (impl : Engine σ ε) : Prop where
+  /-- RFC 9112 9.1: construction after establishment, for either side, with
+  any recovery the owner carries over, between messages. -/
+  start : ∀ server recovery, impl.view (impl.start server recovery) = initial server recovery ∧
+    impl.writing (impl.start server recovery) = none
+  /-- Every accepted input is a transition of this spec, with its observation. -/
+  step : ∀ st i st' o, impl.step st i = some (st', o) →
+    Transition cfg facts (impl.view st) i o (impl.view st')
+  /-- Above the encoder: every transport output a step queues is encoded, in
+  the context this state gives, and the encoder refuses none of them. -/
+  writes : ∀ st i st' o outs, Reachable cfg facts (impl.view st) →
+    impl.step st i = some (st', o) → NewWrites (impl.view st) (impl.view st') outs →
+    Encodes cfg enc (impl.view st) (commandWait i) (impl.writing st) outs (impl.writing st')
+  /-- An input this spec allows, whose writes the encoder takes, is accepted:
+  both FIFOs drain, and enabled internal work happens on `drive` (RFC 9112 9;
+  RFC 9110 10.1.1). -/
+  accepts : ∀ st i o t, Reachable cfg facts (impl.view st) →
+    Transition cfg facts (impl.view st) i o t →
+    (∀ outs, NewWrites (impl.view st) t outs →
+      ∃ w, Encodes cfg enc (impl.view st) (commandWait i) (impl.writing st) outs w) →
+    (impl.step st i).isSome = true
+  /-- Above the decoder: given a decoder that meets its obligations, every input
+  the lower layer gives for a message is taken, in order (RFC 9112 2.2, 6.3, 8,
+  9.2, 9.3). -/
+  consumes : ∀ st bytes conn inputs, Reachable cfg facts (impl.view st) →
+    (impl.view st).read = .head →
+    Http1Spec.Interface.DecoderObligations dec dcfg (impl.view st).server →
+    CodecFeeds dcfg dec (impl.view st) bytes conn inputs → (impl.run st inputs).isSome = true
+
+end Interface
 
 end HttpSpec

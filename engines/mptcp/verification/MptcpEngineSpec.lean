@@ -6,11 +6,11 @@ MPTCP connection behavior from RFC 8684 sections 3, 4 and 5.
 
 ## MUST table
 
-Wire lengths, bit requirements and malformed-option handling belong to
-`MptcpProtoSpec` (`decode`, `Encodes`, `CapableErrorReaction`). This table
-covers the stateful v1 endpoint. Random key quality is a duty of the entropy
-service supplying `RandomSource`; this function-valued structure does not
-prove unpredictability. Stateless key regeneration and obsolete v0 behavior
+Wire lengths and bit requirements belong to `MptcpProtoSpec` (`decode`,
+`Encodes`). The reactions to a rejected MP_CAPABLE (RFC 8684 section 3.1,
+"silently ignored" and "treated as invalid and ignored") are
+`CapableErrorReaction` in `MptcpEngineSpec.ProtocolRules`. This table covers
+the stateful v1 endpoint. Stateless key regeneration and obsolete v0 behavior
 are outside this endpoint's scope.
 
 | RFC section | MUST or MUST NOT obligation | Definition |
@@ -19,6 +19,7 @@ are outside this endpoint's scope.
 | 3, 3.4.1, 3.4.2 | Validate TCP sequence and ACK before processing signals | `receive`, `tcpAcceptable`, `TcpBinding` |
 | 3.1 | Reply with a version at most the offered version | `receiveSyn` |
 | 3.1 | Keys are unique among live connections | `startOpen`, `receiveSyn`, `tick` |
+| 3.1 | Keys are hard to guess | `RandomSourceHardToGuess`; `startOpen`, `receiveSyn` draw keys only from `RandomSource.keys` |
 | 3.1 | Send MP_CAPABLE on the first ACK even without data | `receiveCapable` |
 | 3.1 | Compromised negotiation stops MPTCP and future options | `receiveCapable`, `Allowed`, `act`, `plain` |
 | 3.1 | Do not establish new paths before DSS is received | `JoinAllowed`, `receiveJoinSyn` |
@@ -37,10 +38,9 @@ are outside this endpoint's scope.
 | 3.2 | Reset unknown-token or locally refused JOIN | `receiveJoinSyn` |
 | 3.2 | Reset incorrect SYN/ACK HMAC | `receiveJoin` |
 | 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
-| 3.2 | Reset on unexpected JOIN ACK | `receiveJoin`, `tcpAcceptable` |
 | 3.2 | Reset SYN/ACK missing MP_JOIN | `receiveJoin` |
 | 3.2 | Demultiplex SYNs by token | `receiveJoinSyn` (host token lookup is the interface duty below) |
-| 3.3 | Reset when a mapping checksum is missing or unnegotiated | `mappingValid`, `receive` |
+| 3.3 | Reset when a mapping checksum is missing or unnegotiated | `receiveMapping` |
 | 3.3.1 | Never change a declared mapping | `Compatible`, `DispatchAllowed`, `mappingValid` |
 | 3.3.1 | Do not send Urgent Pointer over data outside one contiguous mapping | `DispatchAllowed`, `dispatch` |
 | 3.3.1 | Keep full DSNs internally | `State`, `wire`, `resolve` |
@@ -72,7 +72,7 @@ are outside this endpoint's scope.
 | 3.7 | Noncontiguous failed data causes RST with MP_FAIL and discard | `checksumFailure`, `receiveFail` |
 | 3.7 | After infinite mapping use only subflow ACKs | `receiveSingle`, `canFree`, `dispatch` |
 | 3.7 | Never return to MPTCP after fallback | `receive`, `Allowed`, `dispatch` |
-| 3.8, 3.9.3 | Incorrect JOIN handshake resets the subflow | `receiveJoin`, `receiveJoinSyn` |
+| 3.8, 3.9.3 | Reset JOIN for an unknown token, failed HMAC authentication, or missing MP_JOIN in SYN/ACK | `receiveJoin`, `receiveJoinSyn` |
 
 Sections 3.5 and 5 have no uppercase MUST or MUST NOT; fast-close
 authentication, source quality and address authentication still have the
@@ -309,6 +309,16 @@ an implementation binds this source to its cryptographic entropy service. -/
 structure RandomSource where
   keys : Nat → UInt64
   nonces : Nat → UInt32
+
+/-- RFC 8684 section 3.1: "The key MUST be hard to guess." The assumption on
+the entropy service behind `RandomSource`: it is a family of sources over
+equally likely seeds, and each of the first `draws` key draws is hard to
+guess from the keys drawn before it and from every nonce (`keysHardToGuess`).
+A run that ends in state `s` has used `s.keyDraw` key draws. An implementation
+binds `RandomSource` to an entropy service that meets it. -/
+def RandomSourceHardToGuess {Seed : Type} (seeds : List Seed) (draws : Nat)
+    (source : Seed → RandomSource) : Prop :=
+  keysHardToGuess seeds draws (fun x => (source x).keys) (fun x => (source x).nonces)
 
 /-- RFC 8684 section 3: observable TCP requests and application deliveries. -/
 inductive Output where
@@ -1614,6 +1624,119 @@ example : promote (2 ^ 32 + 2) (2 ^ 32 - 1) 32 = 2 ^ 32 - 1 ∧
 example : (defaultJoin { dataFinBefore with original := some tuple } 1
     (.v4 [192, 0, 2, 1]) (.v4 [192, 0, 2, 3]) 0 1 (some 8443)).map
       (fun j => j.tuple.remoteEnd.port) = some 8443 := by decide
+
+-- Section 3.4's typical operation, viewed at B: A joins from A2 to B1,
+-- then advertises A2 on A1-B1. Address ID two ties both signals together.
+private def a1 : Endpoint := ⟨.v4 [192, 0, 2, 1], 1234⟩
+private def a2 : Endpoint := ⟨.v4 [192, 0, 2, 3], 1234⟩
+private def b1 : Endpoint := ⟨.v4 [192, 0, 2, 2], 443⟩
+private def initialPath : Path :=
+  { id := 0, tuple := ⟨b1, a1⟩, phase := .established }
+private def addressBefore : State :=
+  { config := {}, phase := .established, localKey := 2, peerKey := 1,
+    dssSeen := true, original := some ⟨b1, a1⟩, initialPath := some 0,
+    paths := [initialPath],
+    localAddresses := [{ id := 0, address := b1.address, port := b1.port }],
+    remoteAddresses := [{ id := 0, address := a1.address, port := a1.port, observed := [a1] }] }
+private def addressRandom : RandomSource := ⟨fun _ => 2, fun _ => 4⟩
+private def incomingJoin : Segment :=
+  { path := 1, tuple := ⟨b1, a2⟩, syn := true, ack := false, seq := 0,
+    options := [.joinSyn false 2 (token 2) 3] }
+private def incomingPath : Path :=
+  { id := 1, tuple := ⟨b1, a2⟩, phase := .joinReceived, remoteId := 2,
+    nonce := 4, peerNonce := 3, due := some 1000 }
+private def joinReceived : State :=
+  { addressBefore with
+    paths := [initialPath, incomingPath],
+    nonceDraw := 1, usedNonces := [4],
+    remoteAddresses := addressBefore.remoteAddresses ++
+      [{ id := 2, address := a2.address, port := a2.port, observed := [a2] }],
+    output := [.transmit {
+      path := 1, tuple := ⟨b1, a2⟩, syn := true, seq := 0,
+      options := [.joinSynAck false 0 (u64 ((joinHmac 2 1 4 3).take 8)) 4] }],
+    signalCounts := [(1, 1, 0)] }
+
+example : receive addressRandom addressBefore incomingJoin true = joinReceived := by
+  simp [receive, joinOption?, receiveJoinSyn, addressRandom, addressBefore, incomingJoin,
+    localAddressId, observe, putPath, emit, getPath, joinReceived,
+    incomingPath, initialPath]
+
+private def incomingAck : Segment :=
+  { path := 1, tuple := ⟨b1, a2⟩,
+    options := [.joinAck ((joinHmac 1 2 3 4).take 20)] }
+private def joinEstablished : State :=
+  { joinReceived with
+    everJoined := true,
+    paths := [initialPath, { incomingPath with phase := .established, due := none }],
+    output := joinReceived.output ++ [.transmit { path := 1, tuple := ⟨b1, a2⟩ }] }
+
+example : receive addressRandom joinReceived incomingAck true = joinEstablished := by
+  simp [receive, tcpAcceptable, fastCloseKey?, receiveJoin, capable?, joinOption?,
+    incomingAck, incomingPath, joinReceived, joinEstablished, addressBefore,
+    initialPath, putPath, emit, getPath]
+
+private def a2Advertisement : AddAddr :=
+  { addrId := 2, addr := a2.address, port := some a2.port,
+    truncHmac := some (addressMac 1 2
+      { addrId := 2, addr := a2.address, port := some a2.port }) }
+private def advertisementPacket : Segment :=
+  { path := 0, tuple := ⟨b1, a1⟩, options := [.addAddr a2Advertisement] }
+private def advertisementEcho : Output :=
+  .transmit {
+    path := 0, tuple := ⟨b1, a1⟩,
+    options := [.addAddr { a2Advertisement with echo := true, truncHmac := none }] }
+private def addressCorrelated : State :=
+  { joinEstablished with
+    remoteAddresses := addressBefore.remoteAddresses ++
+      [{ id := 2, address := a2.address, port := a2.port, advertised := true, observed := [a2] }],
+    output := joinEstablished.output ++ [advertisementEcho],
+    signalCounts := [(1, 1, 0), (0, 1, 1)] }
+
+-- The advertisement preserves the established A2-B1 path and its observed
+-- endpoint under the same Address ID. B echoes it without sending another SYN.
+example : receiveAddress joinEstablished advertisementPacket a2Advertisement true =
+    addressCorrelated := by
+  simp [receiveAddress, joinEstablished, joinReceived, addressBefore,
+    a2Advertisement, advertisementPacket, addressCorrelated, advertisementEcho,
+    addressMac, initialPath, incomingPath, emit, getPath]
+
+example : (addressCorrelated.paths.find? (·.remoteId == 2)).map
+      (fun p => (p.phase, p.tuple.remoteEnd)) = some (.established, a2) ∧
+    (addressCorrelated.remoteAddresses.find? (·.id == 2)).map
+      (fun a => (a.advertised, a.observed)) = some (true, [a2]) ∧
+    addressCorrelated.paths.length = 2 ∧ addressCorrelated.joinRequired = [] := by
+  decide
+
+-- If B never received A's SYN, the same advertisement learns A2 without
+-- inventing an observed path. B may initiate toward A2 using the original ports.
+private def addressWithoutSyn : State :=
+  { addressBefore with
+    remoteAddresses := addressBefore.remoteAddresses ++
+      [{ id := 2, address := a2.address, port := a2.port, advertised := true }],
+    output := [advertisementEcho], signalCounts := [(0, 1, 1)] }
+private def outgoingJoin : Join :=
+  { path := 1, tuple := ⟨b1, a2⟩, localId := 0, remoteId := 2 }
+
+example : receiveAddress addressBefore advertisementPacket a2Advertisement true =
+    addressWithoutSyn := by
+  simp [receiveAddress, addressBefore, a2Advertisement, advertisementPacket,
+    addressWithoutSyn, advertisementEcho, addressMac, initialPath, emit, getPath]
+
+example : defaultJoin addressWithoutSyn 1 b1.address a2.address 0 2
+      (some a2.port) = some outgoingJoin ∧
+    JoinAllowed addressRandom addressWithoutSyn outgoingJoin ∧
+    (addressWithoutSyn.remoteAddresses.find? (·.id == 2)).map (·.observed) = some [] ∧
+    addressWithoutSyn.paths = [initialPath] := by
+  simp [defaultJoin, JoinAllowed, addressWithoutSyn, addressBefore,
+    outgoingJoin, initialPath, getPath, a1, a2, b1]
+
+example : (startJoin addressRandom addressWithoutSyn outgoingJoin).output =
+    [advertisementEcho, .transmit {
+      path := 1, tuple := ⟨b1, a2⟩, syn := true, ack := false, seq := 0,
+      options := [.joinSyn false 0 (token 1) 4] }] ∧
+    (getPath (startJoin addressRandom addressWithoutSyn outgoingJoin) 1).map
+      (·.phase) = some .joinSent := by
+  constructor <;> rfl
 
 end Examples
 end MptcpEngine
