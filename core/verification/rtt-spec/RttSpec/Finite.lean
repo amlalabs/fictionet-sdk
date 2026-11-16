@@ -147,10 +147,31 @@ theorem clear_refines (before : State) (exact : Tcp.State) (forget : Bool)
   · exact ⟨by trivial, timer, count, flag⟩
   · exact ⟨estimates, timer, count, flag⟩
 
+/-- A finite clock never turns the horizon sentinel into permission to send. -/
+theorem retransmit_refines (before : State) (exact : Tcp.State) (now last : Nat)
+    (refines : Refines before exact) (clock : now < clockLimit)
+    (allowed : Tcp.mayRetransmit now last before.rto = true) :
+    Tcp.mayRetransmit now last exact.rto = true := by
+  have timer := refines.2.1
+  simp only [Tcp.mayRetransmit, decide_eq_true_eq] at *
+  omega
+
+theorem deadline_refines (before : State) (exact : Tcp.State) (idle start time : Nat)
+    (refines : Refines before exact) (clock : idle < clockLimit)
+    (scheduled : withinLifetime idle start before.rto = .deadline time) :
+    start + exact.rto ≤ time := by
+  have timer := refines.2.1
+  have selected := lifetime_exact idle start before.rto
+  rw [scheduled] at selected
+  dsimp only at selected
+  omega
+
 #print axioms observe_refines
 #print axioms expire_refines
 #print axioms beginData_refines
 #print axioms clear_refines
+#print axioms retransmit_refines
+#print axioms deadline_refines
 
 end FiniteTcp
 
