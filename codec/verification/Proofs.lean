@@ -1009,32 +1009,50 @@ theorem counted_run_eq_byte (s : CountedState) (hf0 : ∃ f, countedFull s = ok 
 
 end Counted
 
+/-- `full` and `byte` agree with their meaning on the states of `Q`, and a
+byte keeps a state of `Q` in `Q`. A part's laws on the states it reaches
+from its start are one. -/
+structure StepsOn {P : Type} (PI : parse.Bytewise P) (full : P → Bool) (byte : P → U8 → P)
+    (Q : P → Prop) : Prop where
+  full_eq : ∀ s, Q s → PI.full s = ok (full s)
+  byte_eq : ∀ s, Q s → ∀ b, PI.byte s b = ok (byte s b)
+  byte_mem : ∀ s b, Q s → Q (byte s b)
+
+/-- Feeding keeps a state of `Q` in `Q`. -/
+theorem StepsOn.feed_mem {P : Type} {PI : parse.Bytewise P} {full : P → Bool}
+    {byte : P → U8 → P} {Q : P → Prop} (h : StepsOn PI full byte Q) (l : List U8) :
+    ∀ s, Q s → Q (feed full byte s l).1 := by
+  induction l with
+  | nil => intro s hs; simpa [feed] using hs
+  | cons b l ih =>
+    intro s hs
+    by_cases hf : full s = true
+    · simpa [feed, hf] using hs
+    · simpa [feed, hf] using ih _ (h.byte_mem s b hs)
+
 section Listed
 
 variable {T V E R W LE : Type} (L : layout.Layout T V E R W LE)
-  (fullP : R → Bool) (byteP : R → U8 → R) (lawP : Lawful L.parseBytewiseInst fullP byteP)
+  (fullP : R → Bool) (byteP : R → U8 → R)
 
 local notation "BL" => layout.Listed.Insts.Fictionet_codecParseBytewise L
 local notation "ListedState" => layout.Listed T R E
 
-include lawP
-
-theorem listed_full_eq (s : ListedState) :
+theorem listed_full_eq (s : ListedState)
+    (hP : L.parseBytewiseInst.full s.part = ok (fullP s.part)) :
     layout.Listed.Insts.Fictionet_codecParseBytewise.full L s =
       ok (s.given || (s.count.any (fun n => decide (s.done >= n)) || fullP s.part)) := by
   unfold layout.Listed.Insts.Fictionet_codecParseBytewise.full
   cases hg : s.given <;> cases hc : s.count <;>
-    simp [core.option.Option.is_some_and, lawP.full_eq,
+    simp [core.option.Option.is_some_and, hP,
       layout.BytewiseListed.full.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once]
   split <;> simp_all
 
-omit lawP in
 theorem listed_loop_stop (s : ListedState) (result : core.result.Result Unit E) :
     layout.Listed.settle_loop L s false result = ok (result, s) := by
   rw [layout.Listed.settle_loop]
   rfl
 
-omit lawP in
 theorem listed_loop_error (s : ListedState) (e : E) :
     layout.Listed.settle_loop L s true (core.result.Result.Err e) =
       ok (core.result.Result.Err e, s) := by
@@ -1043,68 +1061,28 @@ theorem listed_loop_error (s : ListedState) (e : E) :
 
 theorem listed_settle_open (s : ListedState)
     (hc : s.count.any (fun n => decide (s.done >= n)) = false)
+    (hP : L.parseBytewiseInst.full s.part = ok (fullP s.part))
     (hf : fullP s.part = false) :
     layout.Listed.settle L s = ok (core.result.Result.Ok (), s) := by
   cases s with
   | mk part count done used inside given out =>
-    simp only at hc hf
+    simp only at hc hf hP
     rw [layout.Listed.settle, layout.Listed.settle_loop]
     cases count with
     | none =>
       simp [core.result.Result.is_ok, core.option.Option.is_some_and,
-        lawP.full_eq, hf, listed_loop_stop]
+        hP, hf, listed_loop_stop]
     | some n =>
       have hlt : ¬ done >= n := by simpa using hc
       simp [core.result.Result.is_ok, core.option.Option.is_some_and,
         layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once,
-        lawP.full_eq, hf, listed_loop_stop, hlt]
+        hP, hf, listed_loop_stop, hlt]
 
+variable {Q : R → Prop} (hQ : StepsOn L.parseBytewiseInst fullP byteP Q)
 
-variable (next_total : ∀ s, ∃ v,
-    L.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next s = ok v)
-  (reset_total : ∀ s, ∃ v, L.parseParseInst.reset s = ok v)
-  (from_total : ∀ e, ∃ v, L.coreconvertFromSelf_ErrorFlawInst.from e = ok v)
-  (error_into_total : ∀ e, ∃ v, L.coreconvertIntoInst.into e = ok v)
-
-include next_total reset_total from_total error_into_total
-
-omit reset_total in
-theorem listed_settle_zero_total (s : ListedState) (hz : s.inside = 0#usize) :
-    ∃ v, layout.Listed.settle_loop L s true (core.result.Result.Ok ()) = ok v := by
-  rw [layout.Listed.settle_loop]
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | apply bind_total _ _ (next_total _); rintro ⟨o, r⟩
-    | apply bind_total _ _ (from_total _); intro e
-    | apply bind_total _ _ (error_into_total _); intro e
-    | simp only [lawP.full_eq, hz, core.result.Result.is_ok, core.option.Option.is_some_and,
-        layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once,
-        core.convert.IntoFrom.into, lift, bind_ok,
-        listed_loop_stop, listed_loop_error, layout.Listed.finish, layout.List.new, uncurry]
-    | split
-
-theorem listed_settle_total (s : ListedState) :
-    ∃ v, layout.Listed.settle L s = ok v := by
-  rw [layout.Listed.settle, layout.Listed.settle_loop]
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | apply bind_total _ _ (next_total _); rintro ⟨o, r⟩
-    | apply bind_total _ _ (from_total _); intro e
-    | apply bind_total _ _ (error_into_total _); intro e
-    | apply bind_total _ _ (reset_total _); intro r
-    | apply listed_settle_zero_total L fullP byteP lawP next_total from_total error_into_total _ rfl
-    | simp only [lawP.full_eq, core.result.Result.is_ok, core.option.Option.is_some_and,
-        layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once,
-        core.convert.IntoFrom.into, lift, bind_ok,
-        listed_loop_stop, listed_loop_error, layout.Listed.finish, layout.List.new, uncurry]
-    | split
-
-
-include lawP
-omit next_total reset_total from_total error_into_total
-
+include hQ in
 theorem listed_feed_open (s : ListedState) (l : List U8) (part : R) (n : Usize)
-    (hg : s.given = false)
+    (hq : Q s.part) (hg : s.given = false)
     (hc : s.count.any (fun limit => decide (s.done >= limit)) = false)
     (hfeed : feed fullP byteP s.part l = (part, [])) (hf : fullP part = false)
     (hn : n.val = l.length) (hu : s.used.val + n.val ≤ Usize.max)
@@ -1126,7 +1104,7 @@ theorem listed_feed_open (s : ListedState) (l : List U8) (part : R) (n : Usize)
     have hfp := feed_open fullP byteP s.part part (b :: rest) hfeed hf
     have hparent : layout.Listed.Insts.Fictionet_codecParseBytewise.full L s = ok false := by
       simpa only [hg, hc, hfp, Bool.false_or, Bool.or_false] using
-        listed_full_eq L fullP byteP lawP s
+        listed_full_eq L fullP s (hQ.full_eq _ hq)
     have hmeaning := fullMeaning_of_eq BL s false hparent
     have htail : feed fullP byteP (byteP s.part b) rest = (part, []) := by
       simpa [feed, hfp] using hfeed
@@ -1138,11 +1116,12 @@ theorem listed_feed_open (s : ListedState) (l : List U8) (part : R) (n : Usize)
       simp only [List.length_cons] at hn
       omega)
     let s2 : ListedState := { s with part := byteP s.part b, used, inside }
-    have hsettle := listed_settle_open L fullP byteP lawP s2 hc hfp1
+    have hq2 : Q s2.part := hQ.byte_mem _ b hq
+    have hsettle := listed_settle_open L fullP s2 hc (hQ.full_eq _ hq2) hfp1
     have hbyte : (BL).byte s b = ok s2 := by
       change layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = ok s2
       rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, hparent]
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, lawP.byte_eq, hused, hins, lift]
+      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hQ.byte_eq _ hq, hused, hins, lift]
       dsimp only [s2] at hsettle
       simp only [hsettle, bind_ok, uncurry]
       rfl
@@ -1161,28 +1140,23 @@ theorem listed_feed_open (s : ListedState) (l : List U8) (part : R) (n : Usize)
       have := usize_sat_add_val s.inside n
       simp only [List.length_cons] at hn
       scalar_tac
-    have ht := ih s2 part n1 hg hc htail hf hn1
+    have ht := ih s2 part n1 hq2 hg hc htail hf hn1
       (by simp only [s2, husedv]; simp only [List.length_cons] at hn; omega)
       (by simp only [s2, hinsv]; simp only [List.length_cons] at hn; omega)
     simpa only [feed, hmeaning, Bool.false_eq_true, ↓reduceIte, hb, s2, huf, hif] using ht
 
-
-include next_total reset_total from_total error_into_total
-
-theorem listed_byte_total (s : ListedState) (b : U8) :
-    ∃ t, layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = ok t := by
-  rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte,
-    listed_full_eq L fullP byteP lawP s]
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | apply bind_total _ _ (listed_settle_total L fullP byteP lawP next_total reset_total from_total error_into_total _)
-      rintro ⟨result, state⟩
-    | apply bind_total _ _ (from_total _); intro e
-    | simp only [lawP.byte_eq, core.convert.IntoFrom.into, lift, bind_ok, uncurry]
-    | split
-
-
-theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
+include hQ in
+/-- `Listed`'s `run` takes bytes as `byte` would, on a state whose item
+parser is at a state of `Q`: given the item parser's `run` there, and that
+`settle` returns once the item parser has taken the bytes `run` gives it. -/
+theorem listed_run_eq_byte (s : ListedState) (hq : Q s.part)
+    (hrun : ∀ r : Slice U8, fullP s.part = false →
+      ∃ n t, L.parseBytewiseInst.run s.part r = ok (n, t) ∧ n.val ≤ r.val.length ∧
+        feed fullP byteP s.part (r.val.take n.val) = (t, []))
+    (hset : ∀ (l : List U8) (part : R) (used inside : Usize),
+      feed fullP byteP s.part l = (part, []) →
+        ∃ v, layout.Listed.settle L { s with part := part, used := used, inside := inside } = ok v)
+    (r : Slice U8) :
     ∃ n t, (BL).run s r = ok (n, t) ∧ n.val ≤ r.val.length ∧
       feed (fullMeaning BL) (byteMeaning BL) s (r.val.take n.val) = (t, []) := by
   by_cases hf : (s.given ||
@@ -1190,7 +1164,7 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
   · refine ⟨0#usize, s, ?_, by simp, by simp [feed]⟩
     change layout.Listed.Insts.Fictionet_codecParseBytewise.run L s r = _
     rw [layout.Listed.Insts.Fictionet_codecParseBytewise.run,
-      listed_full_eq L fullP byteP lawP s]
+      listed_full_eq L fullP s (hQ.full_eq _ hq)]
     simp only [hf, bind_ok, ↓reduceIte]
   · have hfalse : (s.given ||
         (s.count.any (fun limit => decide (s.done >= limit)) || fullP s.part)) = false := by
@@ -1200,7 +1174,7 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
     have hc := (Bool.or_eq_false_iff.mp hparts.2).1
     have hfp := (Bool.or_eq_false_iff.mp hparts.2).2
     have hfull : layout.Listed.Insts.Fictionet_codecParseBytewise.full L s = ok false := by
-      simpa only [hfalse] using listed_full_eq L fullP byteP lawP s
+      simpa only [hfalse] using listed_full_eq L fullP s (hQ.full_eq _ hq)
     let available := core.cmp.impls.OrdUsize.min
       (core.cmp.impls.OrdUsize.min (Slice.len r)
         (core.num.Usize.saturating_sub core.num.Usize.MAX s.used))
@@ -1217,7 +1191,7 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
         r { «end» := available } = ok (some piece) := by
       simp [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get,
         show available ≤ r.length by scalar_tac, piece, List.slice]
-    obtain ⟨n, part, hrun, hn, hfeed⟩ := lawP.run_eq s.part piece hfp
+    obtain ⟨n, part, hrun, hn, hfeed⟩ := hrun piece hfp
     have hnlen : n.val ≤ r.val.length := by
       rw [hpv, List.length_take] at hn
       omega
@@ -1247,12 +1221,18 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
         rw [List.length_take, Nat.min_eq_left hnlen] at hlength
         have hz : n = 0#usize := by scalar_tac
         exact hnzero hz
+      obtain ⟨⟨result, state⟩, hsettle⟩ := hset (r.val.take n.val) part
+        (core.num.Usize.saturating_add s.used n) (core.num.Usize.saturating_add s.inside n) hfeed
       let front := (r.val.take n.val).dropLast
       let b := (r.val.take n.val).getLast hnonempty
       have hsplit : r.val.take n.val = front ++ [b] :=
         (List.dropLast_append_getLast hnonempty).symm
       rw [hsplit] at hfeed
       obtain ⟨mid, hfront, hmid, hlast⟩ := feed_last fullP byteP s.part part front b hfeed
+      have hqmid : Q mid := by
+        have := hQ.feed_mem front s.part hq
+        rw [hfront] at this
+        exact this
       have hlength : n.val = front.length + 1 := by
         have he := congrArg List.length hsplit
         simpa [List.length_take, Nat.min_eq_left hnlen] using he
@@ -1262,11 +1242,11 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
           part := mid
           used := core.num.Usize.saturating_add s.used nf
           inside := core.num.Usize.saturating_add s.inside nf }
-      have hfrontParent := listed_feed_open L fullP byteP lawP
-        s front mid nf hg hc hfront hmid hnf (by omega) (by omega)
+      have hfrontParent := listed_feed_open L fullP byteP hQ
+        s front mid nf hq hg hc hfront hmid hnf (by omega) (by omega)
       have hbeforeFull : layout.Listed.Insts.Fictionet_codecParseBytewise.full L before = ok false := by
         simpa only [before, hg, hc, hmid, Bool.false_or, Bool.or_false] using
-          listed_full_eq L fullP byteP lawP before
+          listed_full_eq L fullP before (hQ.full_eq _ hqmid)
       obtain ⟨used, hused, husedv⟩ := usize_add_one before.used (by
         have := usize_sat_add_val s.used nf
         scalar_tac)
@@ -1281,13 +1261,6 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
         have := usize_sat_add_val s.inside nf
         have := usize_sat_add_val s.inside n
         scalar_tac
-      let after : ListedState := { s with
-          part := part
-          used := core.num.Usize.saturating_add s.used n
-          inside := core.num.Usize.saturating_add s.inside n }
-      obtain ⟨⟨result, state⟩, hsettle⟩ :=
-        listed_settle_total L fullP byteP lawP next_total reset_total from_total error_into_total after
-      dsimp only [after] at hsettle
       let final : ListedState := match result with
         | core.result.Result.Ok _ => state
         | core.result.Result.Err e => { state with given := true, out := some (core.result.Result.Err e) }
@@ -1295,7 +1268,7 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
         change layout.Listed.Insts.Fictionet_codecParseBytewise.byte L before b = _
         rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, hbeforeFull]
         dsimp only [before] at hused hins ⊢
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, lawP.byte_eq, hlast,
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hQ.byte_eq _ hqmid, hlast,
           hused, hins, lift, hue, hie]
         cases result <;> simp [hsettle, final, uncurry]
       have hnpos : n.val ≠ 0 := by
@@ -1329,19 +1302,8 @@ theorem listed_run_eq_byte (s : ListedState) (r : Slice U8) :
         have hmb := byteMeaning_of_eq BL before final b hbyte
         simp [feed, hmf, hmb]
 
-theorem listed_lawful :
-    Lawful BL (fullMeaning BL) (byteMeaning BL) where
-  full_eq := fullMeaning_spec BL (fun s => ⟨_, listed_full_eq L fullP byteP lawP s⟩)
-  byte_eq := byteMeaning_spec BL (listed_byte_total L fullP byteP lawP
-    next_total reset_total from_total error_into_total)
-  run_eq s r _ := listed_run_eq_byte L fullP byteP lawP
-    next_total reset_total from_total error_into_total s r
-
 #print axioms listed_run_eq_byte
 #print axioms listed_settle_open
-#check listed_run_eq_byte
-#check listed_settle_open
-#check listed_lawful
 
 end Listed
 
@@ -1362,6 +1324,5 @@ theorem leb128_output_is_taken_once (s : leb128.Leb128) :
 #print axioms uint_lawful
 #print axioms tail_lawful
 #print axioms until_lawful
-#print axioms listed_lawful
 
 end CodecInputProofs
