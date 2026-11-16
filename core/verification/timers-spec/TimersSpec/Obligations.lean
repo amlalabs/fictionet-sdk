@@ -14,6 +14,17 @@ every time, and agree with the spec on the new state and on what it returns.
 What an operation returns is compared directly, so `view` cannot hide a wrong
 answer.
 
+Two things are the caller's, not the implementation's:
+
+* The capacity. `RequiredRefinement cmp capacity i` is for the capacity the
+  caller asks for; `new` must give an empty table of exactly that size. A
+  table whose size is a type parameter (Rust's `const N: usize`) is a family
+  of implementations, one per size, and `RequiredRefinementAtEveryCapacity` asks for every size
+  a 32-bit `usize` holds.
+* The clock. Times are the world clock's `u64` ticks: `ticks` must read
+  distinct times as distinct tick counts and reach every count below
+  `tickLimit`. A `Time` that cannot tell two deadlines apart fails this.
+
 `cmp` is the key order. Rust's `Ord` documents that it is a total order; the
 two laws below are that documentation, and the caller of a table supplies
 them for its key type. They are not a property the table proves.
@@ -23,43 +34,65 @@ namespace TimersSpec
 
 open TimerTable
 
-/-- A timer table implementation with capacity `capacity`, keys `K`, and
-times `Time` read as ticks by `ticks`. -/
+/-- Times are `u64` ticks of the world clock: every count below `2^64`. -/
+def tickLimit : Nat := 2 ^ 64
+
+/-- Every capacity a 32-bit `usize` holds is below this. -/
+def capacityLimit : Nat := 2 ^ 32
+
+/-- A timer table implementation with keys `K` and times `Time` read as
+ticks by `ticks`. -/
 structure Implementation (K : Type) where
   State : Type
   Time : Type
   ticks : Time → Nat
-  capacity : Nat
   new : Option State
   arm : State → K → Time → Option (State × ArmOutcome)
   cancel : State → K → Option State
+  len : State → Option Nat
   deadline : State → K → Option (Option Time)
   nextDeadline : State → Option (Option Time)
   popDue : State → Time → Option (State × Option (K × Time))
   view : State → TimerTable K
   Inv : State → Prop
 
-/-- The obligations. Each field is one translated function's theorem. -/
+/-- The obligations of an implementation holding `capacity` timers. Each
+field after the two clock fields is one translated function's theorem. -/
 structure RequiredRefinement {K : Type} [DecidableEq K] (cmp : K → K → Ordering)
-    [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] (i : Implementation K) : Prop where
-  /-- `new` gives an empty table of the declared capacity. -/
-  new_refines : ∃ s, i.new = some s ∧ i.Inv s ∧ i.view s = empty i.capacity
-  /-- The state holds a valid table of the declared capacity. -/
-  view_valid : ∀ s, i.Inv s → (i.view s).Valid cmp ∧ (i.view s).capacity = i.capacity
+    [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] (capacity : Nat) (i : Implementation K) : Prop where
+  /-- Distinct times are distinct ticks. -/
+  ticks_injective : ∀ a b, i.ticks a = i.ticks b → a = b
+  /-- The times are exactly the `u64` tick counts. -/
+  ticks_range : ∀ n, n < tickLimit ↔ ∃ t, i.ticks t = n
+  /-- `new` gives an empty table of the caller's capacity. -/
+  new_refines : ∃ s, i.new = some s ∧ i.Inv s ∧ i.view s = empty capacity
+  /-- The state holds a valid table of the caller's capacity. -/
+  view_valid : ∀ s, i.Inv s → (i.view s).Valid cmp ∧ (i.view s).capacity = capacity
   /-- `arm` sets or replaces a deadline, or reports `full` and changes nothing. -/
   arm_refines : ∀ s k d, i.Inv s → ∃ s' o, i.arm s k d = some (s', o) ∧ i.Inv s' ∧
     (i.view s', o) = arm cmp (i.view s) k (i.ticks d)
   /-- `cancel` removes the key's timer. -/
   cancel_refines : ∀ s k, i.Inv s → ∃ s', i.cancel s k = some s' ∧ i.Inv s' ∧
     i.view s' = cancel (i.view s) k
+  /-- `len` counts the timers. -/
+  len_refines : ∀ s, i.Inv s → i.len s = some (len (i.view s))
   /-- `deadline` reads the key's deadline. -/
   deadline_refines : ∀ s k, i.Inv s → ∃ r, i.deadline s k = some r ∧
     r.map i.ticks = deadline (i.view s) k
   /-- `nextDeadline` reads the earliest deadline. -/
-  nextDeadline_refines : ∀ s, i.Inv s → ∃ r, i.nextDeadline s = some r ∧ r.map i.ticks = nextDeadline (i.view s)
+  nextDeadline_refines : ∀ s, i.Inv s → ∃ r, i.nextDeadline s = some r ∧
+    r.map i.ticks = nextDeadline (i.view s)
   /-- `popDue` removes and returns the first due timer in firing order. -/
   popDue_refines : ∀ s now, i.Inv s → ∃ s' r, i.popDue s now = some (s', r) ∧ i.Inv s' ∧
     i.view s' = (popDue (i.view s) (i.ticks now)).1 ∧
     r.map (fun e => (Timer.mk e.1 (i.ticks e.2))) = (popDue (i.view s) (i.ticks now)).2
+
+/-- What `fictionet_core`'s table proves: for a table sized by a type
+parameter, `impl N` is the table of size `N`, and it meets the obligations
+at every size a 32-bit `usize` holds. An engine whose specification needs
+`N` timers uses `RequiredRefinement cmp N (impl N)`. -/
+def RequiredRefinementAtEveryCapacity {K : Type} [DecidableEq K] (cmp : K → K → Ordering)
+    [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] (impl : Nat → Implementation K) : Prop :=
+  ∀ N, N < capacityLimit → RequiredRefinement cmp N (impl N)
 
 end TimersSpec

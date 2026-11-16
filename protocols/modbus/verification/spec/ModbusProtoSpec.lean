@@ -115,6 +115,9 @@ Sources (cited as [APP] and [TCP] below):
    response timer expiry with retries, send errors, no transaction
    available, and the server closing the connection). `SeparateFlows` is the
    connection rule of [TCP] 4.2.1 rule 5.
+6. INTERFACE, at the end (`Modbus.Interface`): the codec as the engine
+   uses it, the engine's TCP messages as wire messages, and
+   `CodecObligations`, what a codec implementation proves.
 
 ## Scope
 
@@ -1869,3 +1872,464 @@ abbrev UnitTarget := Modbus.UnitTarget
 abbrev UnitIdOk := Modbus.UnitIdOk
 
 end Spec
+
+/-! ## INTERFACE: the codec as the engine uses it
+
+Below the codec is a TCP byte stream per connection; above it is the
+Modbus TCP engine (`ModbusEngineSpec`), whose messages are the TCP
+constructors in `Spec`. This section states the codec's API as a Rust
+crate offers it (a stream reader, the two decoders, the three encoders),
+the embedding of the engine's messages into the wire messages, and, last,
+`Modbus.Interface.CodecObligations`: what an implementation of the codec
+proves. Nothing here adds a rule; every obligation is one of the
+definitions above. -/
+
+namespace Spec
+
+/-- The engine's request as the protocol's full request ([APP] 6). -/
+def Request.toWire : Request → Modbus.Request
+  | .readCoils a n => .readCoils a n
+  | .readDiscreteInputs a n => .readDiscreteInputs a n
+  | .readHoldingRegisters a n => .readHoldingRegisters a n
+  | .readInputRegisters a n => .readInputRegisters a n
+  | .writeSingleCoil a b => .writeSingleCoil a b
+  | .writeSingleRegister a v => .writeSingleRegister a v
+  | .writeMultipleCoils a vs => .writeMultipleCoils a vs
+  | .writeMultipleRegisters a vs => .writeMultipleRegisters a vs
+  | .readFileRecord subs => .readFileRecord subs
+  | .writeFileRecord subs => .writeFileRecord subs
+  | .maskWriteRegister a n o => .maskWriteRegister a n o
+  | .readWriteMultipleRegisters a n w vs => .readWriteMultipleRegisters a n w vs
+  | .readFifoQueue a => .readFifoQueue a
+  | .canopenGeneralReference d => .canopenGeneralReference d
+  | .readDeviceIdentification c o => .readDeviceIdentification c o
+  | .other fc d => .other fc d
+
+/-- A wire request as the engine's request. The serial-line functions 07,
+08, 11, 12 and 17 ([APP] 6.7-6.10, 6.13) have none. -/
+def Request.ofWire? : Modbus.Request → Option Request
+  | .readCoils a n => some (.readCoils a n)
+  | .readDiscreteInputs a n => some (.readDiscreteInputs a n)
+  | .readHoldingRegisters a n => some (.readHoldingRegisters a n)
+  | .readInputRegisters a n => some (.readInputRegisters a n)
+  | .writeSingleCoil a b => some (.writeSingleCoil a b)
+  | .writeSingleRegister a v => some (.writeSingleRegister a v)
+  | .readExceptionStatus | .diagnostics _ | .getCommEventCounter
+  | .getCommEventLog | .reportServerId => none
+  | .writeMultipleCoils a vs => some (.writeMultipleCoils a vs)
+  | .writeMultipleRegisters a vs => some (.writeMultipleRegisters a vs)
+  | .readFileRecord subs => some (.readFileRecord subs)
+  | .writeFileRecord subs => some (.writeFileRecord subs)
+  | .maskWriteRegister a n o => some (.maskWriteRegister a n o)
+  | .readWriteMultipleRegisters a n w vs => some (.readWriteMultipleRegisters a n w vs)
+  | .readFifoQueue a => some (.readFifoQueue a)
+  | .canopenGeneralReference d => some (.canopenGeneralReference d)
+  | .readDeviceIdentification c o => some (.readDeviceIdentification c o)
+  | .other fc d => some (.other fc d)
+
+/-- The engine's normal response as the protocol's ([APP] 6). -/
+def NormalResponse.toWire : NormalResponse → Modbus.NormalResponse
+  | .readCoils bs => .readCoils bs
+  | .readDiscreteInputs bs => .readDiscreteInputs bs
+  | .readHoldingRegisters vs => .readHoldingRegisters vs
+  | .readInputRegisters vs => .readInputRegisters vs
+  | .writeSingleCoil a b => .writeSingleCoil a b
+  | .writeSingleRegister a v => .writeSingleRegister a v
+  | .writeMultipleCoils a n => .writeMultipleCoils a n
+  | .writeMultipleRegisters a n => .writeMultipleRegisters a n
+  | .readFileRecord gs => .readFileRecord gs
+  | .writeFileRecord subs => .writeFileRecord subs
+  | .maskWriteRegister a n o => .maskWriteRegister a n o
+  | .readWriteMultipleRegisters vs => .readWriteMultipleRegisters vs
+  | .readFifoQueue vs => .readFifoQueue vs
+  | .canopenGeneralReference d => .canopenGeneralReference d
+  | .readDeviceIdentification r => .readDeviceIdentification r
+  | .other fc d => .other fc d
+
+/-- A wire normal response as the engine's. The serial-line responses
+have none. -/
+def NormalResponse.ofWire? : Modbus.NormalResponse → Option NormalResponse
+  | .readCoils bs => some (.readCoils bs)
+  | .readDiscreteInputs bs => some (.readDiscreteInputs bs)
+  | .readHoldingRegisters vs => some (.readHoldingRegisters vs)
+  | .readInputRegisters vs => some (.readInputRegisters vs)
+  | .writeSingleCoil a b => some (.writeSingleCoil a b)
+  | .writeSingleRegister a v => some (.writeSingleRegister a v)
+  | .readExceptionStatus _ | .diagnostics _ | .getCommEventCounter _ _
+  | .getCommEventLog _ _ _ _ | .reportServerId _ => none
+  | .writeMultipleCoils a n => some (.writeMultipleCoils a n)
+  | .writeMultipleRegisters a n => some (.writeMultipleRegisters a n)
+  | .readFileRecord gs => some (.readFileRecord gs)
+  | .writeFileRecord subs => some (.writeFileRecord subs)
+  | .maskWriteRegister a n o => some (.maskWriteRegister a n o)
+  | .readWriteMultipleRegisters vs => some (.readWriteMultipleRegisters vs)
+  | .readFifoQueue vs => some (.readFifoQueue vs)
+  | .canopenGeneralReference d => some (.canopenGeneralReference d)
+  | .readDeviceIdentification r => some (.readDeviceIdentification r)
+  | .other fc d => some (.other fc d)
+
+/-- The engine's response as the protocol's ([APP] 4.1, 7). -/
+def Response.toWire : Response → Modbus.Response
+  | .normal r => .normal r.toWire
+  | .exception fc code => .exception fc code
+
+/-- A wire response as the engine's. -/
+def Response.ofWire? : Modbus.Response → Option Response
+  | .normal r => (NormalResponse.ofWire? r).map .normal
+  | .exception fc code => some (.exception fc code)
+
+theorem Request.ofWire?_toWire (q : Request) : Request.ofWire? q.toWire = some q := by
+  cases q <;> rfl
+
+theorem Request.toWire_of_ofWire? {w : Modbus.Request} {q : Request}
+    (h : Request.ofWire? w = some q) : q.toWire = w := by
+  cases w <;> simp only [Request.ofWire?, Option.some.injEq, reduceCtorEq] at h <;>
+    (subst h; rfl)
+
+theorem Request.functionCode_toWire (q : Request) : q.toWire.functionCode = q.functionCode := by
+  cases q <;> rfl
+
+/-- Only the serial-line requests leave the engine's domain. -/
+theorem Request.ofWire?_eq_none {w : Modbus.Request} (h : Request.ofWire? w = none) :
+    w.functionCode ∈ Modbus.serialLineOnlyCodes := by
+  cases w <;> simp_all [Request.ofWire?, Modbus.Request.functionCode, Modbus.serialLineOnlyCodes]
+
+theorem NormalResponse.ofWire?_toWire (r : NormalResponse) :
+    NormalResponse.ofWire? r.toWire = some r := by
+  cases r <;> rfl
+
+theorem NormalResponse.toWire_of_ofWire? {w : Modbus.NormalResponse} {r : NormalResponse}
+    (h : NormalResponse.ofWire? w = some r) : r.toWire = w := by
+  cases w <;> simp only [NormalResponse.ofWire?, Option.some.injEq, reduceCtorEq] at h <;>
+    (subst h; rfl)
+
+theorem Response.ofWire?_toWire (r : Response) : Response.ofWire? r.toWire = some r := by
+  cases r with
+  | normal r => simp [Response.toWire, Response.ofWire?, NormalResponse.ofWire?_toWire]
+  | exception fc code => rfl
+
+theorem Response.toWire_of_ofWire? {w : Modbus.Response} {r : Response}
+    (h : Response.ofWire? w = some r) : r.toWire = w := by
+  cases w with
+  | normal w =>
+    simp only [Response.ofWire?, Option.map_eq_some_iff] at h
+    obtain ⟨r', hr', rfl⟩ := h
+    simp [Response.toWire, NormalResponse.toWire_of_ofWire? hr']
+  | exception fc code =>
+    simp only [Response.ofWire?, Option.some.injEq] at h
+    subst h; rfl
+
+end Spec
+
+namespace Modbus.Interface
+
+open Modbus
+
+/-- The codec as a Rust crate offers it. `frame` reads the head of a
+connection's receive buffer; the rest work on one PDU or one ADU. An
+encoder returns `none` when it writes nothing. -/
+structure Codec where
+  /-- What is at the head of the receive buffer ([TCP] 3.1.2). -/
+  frame : Bytes → Frame
+  /-- A request PDU ([APP] 6). -/
+  request : Bytes → Except RequestError Request
+  /-- A response PDU, read against the request it answers ([APP] 6, 7). -/
+  response : Request → Bytes → Except ResponseError Response
+  /-- The PDU of a request. -/
+  encodeRequest : Request → Option Bytes
+  /-- The PDU of a response. It takes the response alone: a server's
+  queued reply does not carry its request. -/
+  encodeResponse : Response → Option Bytes
+  /-- The bytes of an ADU: MBAP header, then PDU ([TCP] 3.1.3). -/
+  encodeAdu : Adu → Option Bytes
+
+/-- An exception response PDU: the response function code, then the
+exception code ([APP] 4.1, 7; `ResponseAdu`). -/
+def exceptionPdu (fc : Nat) (code : Byte) : Bytes := [Wire.byte fc, code]
+
+/-- A request the decoder accepts is one to 253 bytes long ([APP] 4.1). -/
+theorem decodeRequest_length {pdu : Bytes} {q : Request} (h : decodeRequest pdu = .ok q) :
+    1 ≤ pdu.length ∧ pdu.length ≤ maxPduLength := by
+  unfold decodeRequest at h
+  split at h
+  · cases h
+  · rename_i req hf
+    unfold decodeRequestFields at hf
+    split at hf
+    · cases hf
+    · split at hf
+      · cases hf
+      · next hl => simp only [List.length_cons, maxPduLength] at hl ⊢; omega
+
+/-- A decode error for a function byte with its high bit set is the
+oversize or invalid function code error ([APP] 4.1): such a PDU has no
+specified reply. -/
+theorem decodeRequest_error_highBit {fcb : Byte} {d : Bytes} {e : RequestError}
+    (hb : 0x80 ≤ fcb.val) (h : decodeRequest (fcb :: d) = .error e) :
+    e = .pduTooLong ∨ e = .invalidFunctionCode fcb.val := by
+  unfold decodeRequest decodeRequestFields at h
+  by_cases hl : (fcb :: d).length > maxPduLength
+  · simp only [hl, ite_true] at h
+    cases h; exact Or.inl rfl
+  · have hfc : fcb.val = 0 ∨ 0x80 ≤ fcb.val := Or.inr hb
+    simp only [hl, ite_false, hfc, ite_true] at h
+    cases h; exact Or.inr rfl
+
+/-- A response the decoder accepts is one to 253 bytes long ([APP] 4.1). -/
+theorem decodeResponse_length {q : Request} {pdu : Bytes} {r : Response}
+    (h : decodeResponse q pdu = .ok r) : 1 ≤ pdu.length ∧ pdu.length ≤ maxPduLength := by
+  cases pdu with
+  | nil =>
+    unfold decodeResponse at h
+    dsimp only at h
+    split_ifs at h
+  | cons fcb d =>
+    refine ⟨by simp, ?_⟩
+    apply Classical.byContradiction
+    intro hl
+    have hl' : (fcb :: d).length > maxPduLength := by omega
+    unfold decodeResponse at h
+    dsimp only at h
+    split_ifs at h
+
+/-- The bytes of a well-formed ADU read back as that ADU, leaving what
+follows it in the stream ([TCP] 3.1.2-3.1.3). -/
+theorem decodeFrame_encodeAdu (a : Adu) (rest : Bytes) (h : a.WellFormed) :
+    decodeFrame (encodeAdu a ++ rest) = .adu a rest := by
+  obtain ⟨ht, hp, h1, h2⟩ := h
+  have hu : ∀ n, n < 65536 → ∃ x y, u16 n = [x, y] ∧ be16 x y = n := by
+    intro n hn
+    refine ⟨Wire.byte (n / 256), Wire.byte (n / 256 ^ 0), rfl, ?_⟩
+    show Wire.beNat (Wire.beBytes 2 n) = n
+    rw [Wire.beNat_beBytes]; exact Nat.mod_eq_of_lt (by simpa using hn)
+  obtain ⟨t1, t0, et, bt⟩ := hu _ ht
+  obtain ⟨p1, p0, ep, bp⟩ := hu _ hp
+  obtain ⟨l1, l0, el, bl⟩ := hu (a.pdu.length + 1) (by unfold maxPduLength at h2; omega)
+  unfold encodeAdu
+  rw [et, ep, el]
+  unfold maxPduLength at h2
+  simp only [List.cons_append, List.nil_append, decodeFrame, bl, bt, bp,
+    maxPduLength, List.length_append, Nat.add_sub_cancel, List.take_left', List.drop_left']
+  have hn1 : ¬ a.pdu.length + 1 < 2 := by omega
+  have hn2 : ¬ a.pdu.length + 1 > 253 + 1 := by omega
+  have hn3 : ¬ a.pdu.length + rest.length < a.pdu.length := by omega
+  simp only [hn1, hn2, hn3, ite_false]
+
+/-- Conversely, every ADU the stream reader returns is well formed and is
+exactly the bytes it consumed ([TCP] 3.1.2-3.1.3). -/
+theorem decodeFrame_adu {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a rest) :
+    a.WellFormed ∧ bs = encodeAdu a ++ rest := by
+  unfold decodeFrame at h
+  split at h
+  · rename_i t1 t0 p1 p0 l1 l0 u tail
+    by_cases hs : be16 l1 l0 < 2
+    · simp only [hs, ite_true] at h; cases h
+    by_cases hb : be16 l1 l0 > maxPduLength + 1
+    · simp only [hs, hb, ite_true, ite_false] at h; cases h
+    by_cases hm : tail.length < be16 l1 l0 - 1
+    · simp only [hs, hb, hm, ite_true, ite_false] at h; cases h
+    simp only [hs, hb, hm, ite_false, Frame.adu.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have hlt : ∀ x y : Byte, be16 x y < 65536 := fun x y => by
+      simpa using Wire.beNat_lt [x, y]
+    have hback : ∀ x y : Byte, u16 (be16 x y) = [x, y] := fun x y =>
+      Wire.beBytes_beNat [x, y]
+    unfold maxPduLength at hb
+    have hlen : (tail.take (be16 l1 l0 - 1)).length = be16 l1 l0 - 1 := by
+      simp only [List.length_take]; omega
+    refine ⟨⟨hlt t1 t0, hlt p1 p0, by simp only [hlen]; omega,
+      by simp only [hlen, maxPduLength]; omega⟩, ?_⟩
+    unfold encodeAdu
+    simp only [hback, hlen]
+    have : be16 l1 l0 - 1 + 1 = be16 l1 l0 := by omega
+    rw [this, hback]
+    simp
+  · cases h
+
+private theorem be16_lt (x y : Byte) : be16 x y < 65536 := by
+  simpa using Wire.beNat_lt [x, y]
+
+private theorem regsOf_spec : ∀ {bs : Bytes} {vs : List Nat}, regsOf bs = some vs →
+    bs.length = 2 * vs.length ∧ ∀ v ∈ vs, v < 65536
+  | [], vs, h => by simp only [regsOf, Option.some.injEq] at h; subst h; simp
+  | [_], vs, h => by simp [regsOf] at h
+  | hi :: lo :: rest, vs, h => by
+    simp only [regsOf, Option.map_eq_some_iff] at h
+    obtain ⟨vs', h', rfl⟩ := h
+    obtain ⟨hl, hv⟩ := regsOf_spec h'
+    refine ⟨by simp only [List.length_cons, hl]; omega, ?_⟩
+    intro v hv'
+    simp only [List.mem_cons] at hv'
+    rcases hv' with rfl | hv'
+    · exact be16_lt _ _
+    · exact hv _ hv'
+
+private theorem length_unpackBits (bs : Bytes) : (unpackBits bs).length = 8 * bs.length := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [unpackBits, List.flatMap_cons, List.length_append, List.length_cons] at ih ⊢
+    rw [ih]; simp [bitsOfByte]; omega
+
+private theorem parseReadSubs_spec (bs : Bytes) : ∀ subs, parseReadSubs bs = some subs →
+    bs.length = 7 * subs.length ∧
+    ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536 := by
+  fun_induction parseReadSubs bs with
+  | case1 r f1 f0 n1 n0 l1 l0 rest ih =>
+    intro subs h
+    obtain ⟨subs', h', rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨hl, hv⟩ := ih subs' h'
+    refine ⟨by simp only [List.length_cons, hl]; omega, ?_⟩
+    intro s hs
+    simp only [List.mem_cons] at hs
+    rcases hs with rfl | hs
+    · exact ⟨be16_lt _ _, be16_lt _ _, be16_lt _ _⟩
+    · exact hv _ hs
+  | case2 => intro subs h; cases h; simp
+  | case3 => intro subs h; cases h
+
+private theorem parseWriteSubs_spec (fuel : Nat) (bs : Bytes) : ∀ subs,
+    parseWriteSubs fuel bs = some subs →
+    (subs.map (fun s => 7 + 2 * s.data.length)).sum = bs.length ∧
+    ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ ∀ v ∈ s.data, v < 65536 := by
+  fun_induction parseWriteSubs fuel bs
+  all_goals intro subs h
+  all_goals first
+    | (cases h; done)
+    | (cases h; simp)
+    | (obtain ⟨subs', h', rfl⟩ := Option.map_eq_some_iff.mp h
+       obtain ⟨hl, hv⟩ := (‹∀ subs : List FileWriteSub, parseWriteSubs _ _ = some subs → _›) subs' h'
+       obtain ⟨hl2, hv2⟩ := regsOf_spec ‹regsOf _ = some _›
+       refine ⟨?_, ?_⟩
+       · simp only [List.map_cons, List.sum_cons, List.length_cons, List.length_drop,
+           List.length_take] at hl hl2 ⊢
+         omega
+       · intro s hs
+         simp only [List.mem_cons] at hs
+         rcases hs with rfl | hs
+         · exact ⟨be16_lt _ _, be16_lt _ _, hv2⟩
+         · exact hv _ hs)
+
+private theorem fieldsValid_of_decode {pdu : Bytes} {w : Request} {q : Spec.Request}
+    (h : decodeRequestFields pdu = .ok w) (hq : Spec.Request.ofWire? w = some q) :
+    q.FieldsValid := by
+  unfold decodeRequestFields at h
+  simp only [readBitsReq, readRegsReq] at h
+  repeat' split at h
+  all_goals try cases h
+  all_goals simp only [Spec.Request.ofWire?, Option.some.injEq, reduceCtorEq] at hq
+  all_goals subst hq
+  all_goals simp only [Spec.Request.FieldsValid]
+  all_goals first
+    | exact be16_lt _ _
+    | exact ⟨be16_lt _ _, be16_lt _ _⟩
+    | exact ⟨be16_lt _ _, be16_lt _ _, be16_lt _ _⟩
+    | exact Wire.val_lt _
+    | exact ⟨be16_lt _ _, by omega, by omega⟩
+    | (obtain ⟨hl, hv⟩ := regsOf_spec ‹regsOf _ = some _›
+       first
+        | exact ⟨be16_lt _ _, by omega, by omega, hv⟩
+        | exact ⟨be16_lt _ _, by omega, by omega, be16_lt _ _, by omega, by omega, hv⟩)
+    | (obtain ⟨hl, hv⟩ := parseReadSubs_spec _ _ ‹parseReadSubs _ = some _›
+       exact ⟨by omega, by omega, Nat.le_of_not_lt ‹¬readFileResponseSize _ > _›, hv⟩)
+    | (refine ⟨be16_lt _ _, ?_⟩
+       rw [List.length_take, length_unpackBits]
+       simp only [ceil8] at *
+       omega)
+    | (simp only [List.length_cons, maxPduLength] at *; omega)
+    | (refine ⟨?_, by simp only [List.length_cons, maxPduLength] at *; omega⟩
+       unfold category at *
+       split_ifs at * <;> simp_all [assignedPublicCodes, reservedCodes]
+       omega)
+    | (obtain ⟨hl, hv⟩ := parseWriteSubs_spec _ _ _ ‹parseWriteSubs _ _ = some _›
+       rw [hl]
+       exact ⟨by omega, by omega, hv⟩)
+
+/-- The engine's static address domain is the protocol's ([APP] 4.4,
+6.14-6.15). -/
+theorem staticAddressOk_toWire (q : Spec.Request) :
+    q.staticAddressOk ↔ q.toWire.staticAddressOk = true := by
+  cases q <;>
+    simp only [Spec.Request.staticAddressOk, Spec.Request.toWire, Request.staticAddressOk,
+      List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  all_goals first
+    | omega
+    | (constructor
+       · intro hh s hs
+         obtain ⟨h1, h2, h3, h4, h5⟩ := hh s hs
+         exact ⟨⟨⟨⟨h1, h2⟩, by omega⟩, by omega⟩, h5⟩
+       · intro hh s hs
+         obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := hh s hs
+         exact ⟨h1, h2, by omega, by omega, h5⟩)
+
+/-- Every request the decoder accepts that the engine handles is in the
+engine's domain `Spec.Request.Valid` ([APP] 4.1, 4.4, 6): what the codec
+guarantees meets what the engine assumes of a `decoded` indication. -/
+theorem decodeRequest_valid {pdu : Bytes} {w : Request} {q : Spec.Request}
+    (h : decodeRequest pdu = .ok w) (hq : Spec.Request.ofWire? w = some q) : q.Valid := by
+  unfold decodeRequest at h
+  split at h
+  · cases h
+  · next req hf =>
+    split at h
+    · next hs =>
+      cases h
+      refine ⟨fieldsValid_of_decode hf hq, (staticAddressOk_toWire q).2 ?_⟩
+      rw [Spec.Request.toWire_of_ofWire? hq]; exact hs
+    · cases h
+
+/-- What a codec implementation proves. The readers are the definitions
+above, exactly. Each encoder pairs a sound direction (what it writes is
+an encoding of the value) with a complete one (a value that has an
+encoding gets one), so writing nothing does not meet them. -/
+structure CodecObligations (c : Codec) : Prop where
+  /-- MBAP framing on the stream ([TCP] 3.1.2-3.1.3). -/
+  frame : ∀ bs, c.frame bs = decodeFrame bs
+  /-- The request format ([APP] 4.1, 5, 6). -/
+  request : ∀ pdu, c.request pdu = decodeRequest pdu
+  /-- The response format and the client's confirmation check ([APP] 6,
+  7; [TCP] 4.4.1.3). -/
+  response : ∀ q pdu, c.response q pdu = decodeResponse q pdu
+  /-- A request PDU decodes to the request. -/
+  encodeRequestSound : ∀ q b, c.encodeRequest q = some b → EncodesRequest q b
+  /-- Write Multiple Coils padding is zero ([APP] 6.11, SHOULD) whenever an
+  encoding with zero padding exists; the canonical `encodeRequest` is one. -/
+  encodeRequestPadding : ∀ q b, c.encodeRequest q = some b →
+    (∃ b', EncodesRequest q b' ∧ RequestPaddingZero b') → RequestPaddingZero b
+  /-- A request that has an encoding gets one. -/
+  encodeRequestComplete : ∀ q, (∃ b, EncodesRequest q b) → (c.encodeRequest q).isSome
+  /-- A normal response PDU answers some request, and is a valid answer to
+  every request the response can answer, so the encoder needs only the
+  response. -/
+  encodeNormalSound : ∀ r b, c.encodeResponse (.normal r) = some b →
+    (∃ q, EncodesResponse q (.normal r) b) ∧
+    ∀ q, (∃ b', EncodesResponse q (.normal r) b') → EncodesResponse q (.normal r) b
+  /-- A normal response that answers some request gets an encoding. -/
+  encodeNormalComplete : ∀ r, (∃ q b, EncodesResponse q (.normal r) b) →
+    (c.encodeResponse (.normal r)).isSome
+  /-- An exception response is the two bytes of `exceptionPdu`, with a
+  response function code of 128-255, including for a request the decoder
+  rejected ([APP] 4.1, 7; [TCP] 4.4.2.5). -/
+  encodeExceptionSound : ∀ fc code b, c.encodeResponse (.exception fc code) = some b →
+    0x80 ≤ fc ∧ fc < 0x100 ∧ b = exceptionPdu fc code
+  /-- Every exception response with such a function code gets its bytes. -/
+  encodeExceptionComplete : ∀ fc code, 0x80 ≤ fc → fc < 0x100 →
+    (c.encodeResponse (.exception fc code)).isSome
+  /-- An ADU's bytes are its MBAP header and PDU ([TCP] 3.1.3). -/
+  encodeAduSound : ∀ a w, c.encodeAdu a = some w → EncodesAdu a w
+  /-- A well-formed ADU gets its bytes. -/
+  encodeAduComplete : ∀ a, a.WellFormed → (c.encodeAdu a).isSome
+
+/-- The bytes the codec writes for an ADU read back as that ADU. -/
+theorem CodecObligations.frame_encodeAdu {c : Codec} (h : CodecObligations c) {a : Adu}
+    {w : Bytes} (rest : Bytes) (he : c.encodeAdu a = some w) :
+    c.frame (w ++ rest) = .adu a rest := by
+  obtain ⟨hw, rfl⟩ := h.encodeAduSound a w he
+  rw [h.frame]; exact decodeFrame_encodeAdu a rest hw
+
+/-- A request PDU the codec writes fits an ADU. -/
+theorem CodecObligations.encodeRequest_length {c : Codec} (h : CodecObligations c) {q : Request}
+    {b : Bytes} (he : c.encodeRequest q = some b) : 1 ≤ b.length ∧ b.length ≤ maxPduLength :=
+  decodeRequest_length (h.encodeRequestSound q b he)
+
+end Modbus.Interface
