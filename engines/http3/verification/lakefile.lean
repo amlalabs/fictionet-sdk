@@ -1,7 +1,11 @@
 import Lake
 open Lake DSL
 
+require protoHttp3Spec from "../../../protocols/http3/verification/spec"
+require protoQpackSpec from "../../../protocols/qpack/verification/spec"
+
 package httpThreeSpec where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib Spec
+@[default_target] lean_lib Http3EngineSpec
