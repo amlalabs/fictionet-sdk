@@ -5,7 +5,7 @@
 
 This table covers the scope below, including lowercase requirements in
 RFC 1035 and the mandatory clarifications of RFC 2181 section 3. A row
-names the existing rule, not a new obligation. Recommendations retain
+names the rule or its operational boundary obligation. Recommendations retain
 their existing status. Engine-owned rules remain here until a move unit.
 
 | RFC section | Requirement | Definition |
@@ -78,7 +78,8 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 7766 5 | Respond on the query transport and the same TCP connection | `ResponseTransportOk` |
 | 7766 6.2.1 | Never reuse an in-flight ID on a TCP connection | `MayIssueOnConnection` |
 | 7766 6.2.1.1 | Accept pipelined TCP queries | `deframe`, `PipelinedQueriesHandled` |
-| 7766 6.2.2, 6.2.3 | Minimize concurrent connections and idle time | `ConcurrentConnectionsRecommended`, `ClientSessionIdle`, `ClientIdleCloseRecommended` |
+| 7766 6.2.2 | Minimize concurrent connections to each server | `ConcurrentConnectionsMinimized` |
+| 7766 6.2.3 | Minimize established-session idle time to each server | `ClientIdleTimeMinimized` |
 | 7766 6.2.4 | Never send pending replies after session close/interruption | `SessionUnavailable`, `ResponseTransportOk` |
 | 7766 7 | Process out-of-order responses; match connection and ID, plus every question field if present | `ResponseMatches`, `MatchOnConnection`, `TcpResponseStep` |
 | 7766 8 | Never close solely because a TCP read is incomplete | `deframe`, `TcpCloseAllowed` |
@@ -2490,14 +2491,40 @@ server connection limit, so this is a capability, not unlimited acceptance. -/
 def TcpServerSchedulingRecommended (blocksOtherWork supportsMultiple : Bool) : Prop :=
   blocksOtherWork = false ∧ supportsMultiple = true
 
-/- RFC 7766 6.2.2 and 6.2.3 additionally require clients to take care to
-minimize concurrent connections and idle time. These are operational
-implementation obligations. The RFC specifies neither a numeric optimum
-nor an optimization order between competing workloads. A finite bound or
-an unconstrained assertion of care would not express these MUSTs, and the
-wire predicates do not discharge them. The concrete recommended decisions
-are ConcurrentConnectionsRecommended, ConnectionReuseRecommended and
-ClientIdleCloseRecommended. -/
+/-- RFC 7766 6.2.2: the client's connection minimization obligation for one
+server and a fixed workload. `feasible` describes the connection counts
+achievable under the actual workload and operational constraints, including
+zone transfers and protocols layered on TCP. It must include every feasible
+alternative, not just the chosen count. Minimizing over that set expresses
+the operational objective without inventing a universal numeric limit.
+This boundary obligation is separate from the one-connection recommendation;
+the wire format alone cannot establish feasibility or optimality. -/
+def ConcurrentConnectionsMinimized (feasible : Nat → Prop) (chosen : Nat) : Prop :=
+  feasible chosen ∧ ∀ alternative, feasible alternative → chosen ≤ alternative
+
+/-- RFC 7766 6.2.3: the client's idle-time minimization obligation for one
+server's established session. `feasible` contains all achievable idle
+durations for the same workload, measured in the same clock units, respecting
+any negotiated timeout and operational constraints. The chosen duration is
+feasible and no feasible duration is shorter. This states the minimization
+objective; it does not turn the recommended immediate close into a MUST or
+choose a timeout that the RFC leaves to the deployment. -/
+def ClientIdleTimeMinimized (feasible : Nat → Prop) (chosen : Nat) : Prop :=
+  feasible chosen ∧ ∀ alternative, feasible alternative → chosen ≤ alternative
+
+example : ConcurrentConnectionsMinimized (fun n => 1 ≤ n) 1 ∧
+    ¬ ConcurrentConnectionsMinimized (fun n => 1 ≤ n) 2 := by
+  constructor
+  · exact ⟨by decide, fun _ h => h⟩
+  · intro h
+    exact (by decide : ¬ (2 ≤ 1)) (h.2 1 (by decide))
+
+example : ClientIdleTimeMinimized (fun ms => 5000 ≤ ms) 5000 ∧
+    ¬ ClientIdleTimeMinimized (fun ms => 5000 ≤ ms) 5001 := by
+  constructor
+  · exact ⟨by decide, fun _ h => h⟩
+  · intro h
+    exact (by decide : ¬ (5001 ≤ 5000)) (h.2 5000 (by decide))
 
 /-- RFC 7766 6.2.4: "DNS clients SHOULD retry unanswered queries if the
 connection closes before receiving all outstanding responses." The
