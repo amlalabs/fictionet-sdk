@@ -22,6 +22,12 @@ theorem toU_toNat (o : UdpSpec.Octet) : (toU o).toNat = o.val := by
   simp only [toU, UInt8.toNat_ofNat']
   exact Nat.mod_eq_of_lt o.isLt
 
+theorem be16_toU (x y : UdpSpec.Octet) : Udp.be16 (toU x) (toU y) = UdpSpec.word x y := by
+  have hx := toU_toNat x
+  have hy := toU_toNat y
+  show (0 * 256 + (toU x).toNat) * 256 + (toU y).toNat = 256 * x.val + y.val
+  omega
+
 /-- The IP addresses of a datagram from `s` to `d`, as the protocol spec's
 pseudo-header takes them; none when the families differ. -/
 def addrsOf : UdpSpec.Address → UdpSpec.Address → Option Udp.IpAddrs
@@ -29,87 +35,66 @@ def addrsOf : UdpSpec.Address → UdpSpec.Address → Option Udp.IpAddrs
   | .v6 s hs, .v6 d hd => some (.v6 (s.map toU) (d.map toU) (by simp [hs]) (by simp [hd]))
   | _, _ => none
 
-/-- The one's complement sum of a plain sum `n`: zero for zero, and
-otherwise the number in 1 through 65535 equal to `n` modulo 65535. -/
-def fold (n : Nat) : Nat := if n = 0 then 0 else (n - 1) % 65535 + 1
+/-- The plain sum of the 16-bit words of octets on the wire, padded with a
+zero octet (RFC 768): the sum `Wire.internetChecksum` folds. -/
+def ws (b : Udp.Bytes) : Nat := (Wire.words16 (Udp.toWire b)).sum
 
-/-- Adding 16-bit words one at a time with end-around carry (RFC 768) is
-the one's complement sum of their plain sum. -/
-theorem onesSum_eq (ws : List Nat) (h : ∀ w ∈ ws, w < 65536) :
-    Udp.onesSum ws = fold ws.sum := by
-  have key : ∀ (acc : Nat) (ws : List Nat), (∀ w ∈ ws, w < 65536) → ∀ S, acc = fold S →
-      ws.foldl Udp.onesAdd acc = fold (S + ws.sum) := by
-    intro acc ws
-    induction ws generalizing acc with
-    | nil => intro _ S hS; simpa using hS
-    | cons w ws ih =>
-      intro hw S hS
-      simp only [List.foldl_cons, List.sum_cons]
-      rw [show S + (w + ws.sum) = (S + w) + ws.sum by omega]
-      apply ih _ (fun x hx => hw x (List.mem_cons_of_mem _ hx))
-      have hw' := hw w (List.mem_cons_self ..)
-      subst hS
-      simp only [Udp.onesAdd, fold]
-      split <;> split <;> split <;> omega
-  simpa [Udp.onesSum] using key 0 ws h 0 (by simp [fold])
+/-- The protocol spec's checksum is the one's complement of the folded
+plain sum. -/
+theorem computed_eq (addrs : Udp.IpAddrs) (dg : Udp.Bytes) :
+    Udp.computedChecksum addrs dg =
+      65535 - Wire.foldCarries (ws (Udp.pseudoHeader addrs dg.length ++ Udp.zeroChecksumField dg)) :=
+  rfl
 
-theorem words_bound : ∀ l : Udp.Bytes, ∀ w ∈ Udp.words l, w < 65536
-  | [] => by simp [Udp.words]
-  | [a] => by
-    intro w hw
-    simp only [Udp.words, List.mem_singleton] at hw
-    subst hw
-    have := a.toNat_lt
-    simp [Udp.be16]; omega
-  | a :: b :: rest => by
-    intro w hw
-    simp only [Udp.words, List.mem_cons] at hw
-    rcases hw with hw | hw
-    · subst hw; have := a.toNat_lt; have := b.toNat_lt; simp [Udp.be16]; omega
-    · exact words_bound rest w hw
+theorem ws_append (a b : Udp.Bytes) (h : a.length % 2 = 0) : ws (a ++ b) = ws a + ws b := by
+  simp only [ws, Udp.toWire, List.map_append]
+  exact Wire.words16_sum_append _ _ (by simpa using h)
 
-/-- The words of octets on the wire add up to the engine spec's `words`. -/
-theorem words_sum : ∀ l : List UdpSpec.Octet, (Udp.words (l.map toU)).sum = UdpSpec.words l
-  | [] => rfl
-  | [a] => by simp [Udp.words, UdpSpec.words, Udp.be16, toU_toNat]; omega
-  | a :: b :: rest => by
-    simp only [List.map_cons, Udp.words, List.sum_cons, UdpSpec.words, UdpSpec.word,
-      words_sum rest, Udp.be16, toU_toNat]
-    omega
-
-/-- The words of an even number of octets followed by more octets. -/
-theorem words_append : ∀ (a b : Udp.Bytes), a.length % 2 = 0 →
-    Udp.words (a ++ b) = Udp.words a ++ Udp.words b
-  | [], _, _ => rfl
-  | [_], _, h => by simp at h
-  | x :: y :: rest, b, h => by
-    simp only [List.cons_append, Udp.words, List.cons.injEq, true_and]
-    exact words_append rest b (by simp at h; omega)
-
-theorem u16be_sum (n : Nat) (h : n < 65536) : (Udp.words (Udp.u16be n)).sum = n := by
-  simp only [Udp.u16be, Udp.words, List.sum_cons, List.sum_nil, Udp.be16, UInt8.toNat_ofNat']
+theorem ws_cons2 (p q : UInt8) (r : Udp.Bytes) : ws (p :: q :: r) = Udp.be16 p q + ws r := by
+  show p.toNat * 256 + q.toNat + ws r = (0 * 256 + p.toNat) * 256 + q.toNat + ws r
   omega
 
-theorem u16be_length (n : Nat) : (Udp.u16be n).length = 2 := rfl
+/-- The words of octets on the wire add up to the engine spec's `words`. -/
+theorem words_sum : ∀ l : List UdpSpec.Octet, ws (l.map toU) = UdpSpec.words l
+  | [] => rfl
+  | [a] => by
+    have := toU_toNat a
+    show (toU a).toNat * 256 + 0 = 256 * a.val
+    omega
+  | a :: b :: rest => by
+    rw [List.map_cons, List.map_cons, ws_cons2, be16_toU, words_sum rest]
+    rfl
+
+theorem u16be_sum (n : Nat) (h : n < 65536) : ws (Udp.beBytes 2 n) = n := by
+  simp only [ws, Udp.toWire, Udp.beBytes, Wire.beBytes, List.map_cons, List.map_nil, Wire.words16,
+    List.sum_cons, List.sum_nil]
+  show (Wire.byte (n / 256 ^ 1)).val * 256 + (Wire.byte (n / 256 ^ 0)).val + 0 = n
+  rw [Wire.byte_val, Wire.byte_val]
+  omega
 
 /-- The pseudo-header adds the engine spec's `pseudoSum` (RFC 768,
 RFC 8200 8.1): both families add the address words, 17 and the length. -/
 theorem pseudo_sum (s d : UdpSpec.Address) (addrs : Udp.IpAddrs) (h : addrsOf s d = some addrs)
     (len : Nat) (hlen : len < 65536) :
-    (Udp.words (Udp.pseudoHeader addrs len)).sum = UdpSpec.pseudoSum s d len := by
+    ws (Udp.pseudoHeader addrs len) = UdpSpec.pseudoSum s d len := by
   rcases s with ⟨so, hs⟩ | ⟨so, hs⟩ <;> rcases d with ⟨do', hd⟩ | ⟨do', hd⟩ <;>
     simp only [addrsOf, reduceCtorEq, Option.some.injEq] at h <;> subst h
   · simp only [Udp.pseudoHeader, UdpSpec.pseudoSum, UdpSpec.Address.octets, List.append_assoc]
-    rw [words_append _ _ (by simp [hs]), words_append _ _ (by simp [hd]),
-      words_append _ _ (by rfl)]
-    simp only [List.sum_append, words_sum, u16be_sum len hlen]
-    simp [Udp.words, Udp.be16, Udp.protocolNumber]
+    rw [ws_append _ _ (by simp [hs]), ws_append _ _ (by simp [hd]),
+      ws_append _ _ (by rfl), words_sum, words_sum, u16be_sum len hlen]
+    have : ws [0, Udp.protocolNumber] = 17 := by decide
     omega
   · simp only [Udp.pseudoHeader, UdpSpec.pseudoSum, UdpSpec.Address.octets, List.append_assoc]
-    rw [words_append _ _ (by simp [hs]), words_append _ _ (by simp [hd]),
-      words_append _ _ (by simp [Udp.u32be])]
-    simp only [List.sum_append, words_sum]
-    simp [Udp.words, Udp.be16, Udp.protocolNumber, Udp.u32be, UInt8.toNat_ofNat']
+    rw [ws_append _ _ (by simp [hs]), ws_append _ _ (by simp [hd]),
+      ws_append _ _ (by simp [Udp.beBytes]), words_sum, words_sum]
+    have h4 : ws (Udp.beBytes 4 len) = len := by
+      simp only [ws, Udp.toWire, Udp.beBytes, Wire.beBytes, List.map_cons, List.map_nil,
+        Wire.words16, List.sum_cons, List.sum_nil]
+      show (Wire.byte (len / 256 ^ 3)).val * 256 + (Wire.byte (len / 256 ^ 2)).val +
+        ((Wire.byte (len / 256 ^ 1)).val * 256 + (Wire.byte (len / 256 ^ 0)).val + 0) = len
+      rw [Wire.byte_val, Wire.byte_val, Wire.byte_val, Wire.byte_val]
+      omega
+    have : ws [0, 0, 0, Udp.protocolNumber] = 17 := by decide
     omega
 
 /-- The datagram `send` builds is an allowed encoding of its ports and
@@ -121,9 +106,12 @@ theorem datagramFor_encodes (c : UdpSpec.Send) (src : UdpSpec.Address) (addrs : 
     Udp.Encodes { addrs, checksumOff := !c.checksum }
       ⟨c.binding.port.val, c.destinationPort.val, c.payload.map toU⟩
       ((UdpSpec.datagramFor c src).map toU) := by
-  have hoct : ∀ (n : Nat) (h : n < 65536), (UdpSpec.octets ⟨n, h⟩).map toU = Udp.u16be n := by
+  have hoct : ∀ (n : Nat) (h : n < 65536), (UdpSpec.octets ⟨n, h⟩).map toU = Udp.beBytes 2 n := by
     intro n h
-    simp [UdpSpec.octets, Udp.u16be, toU]
+    simp only [UdpSpec.octets, Udp.beBytes, Wire.beBytes, List.map_cons, List.map_nil,
+      List.cons.injEq, and_true]
+    constructor <;> apply UInt8.toNat_inj.mp <;> rw [toU_toNat] <;>
+      exact ((Wire.byte_val _).trans (by dsimp only; omega)).symm
   obtain ⟨S, hS⟩ : ∃ S, S = UdpSpec.pseudoSum src c.destination (c.payload.length + 8) +
       c.binding.port.val + c.destinationPort.val + (c.payload.length + 8) +
       UdpSpec.words c.payload := ⟨_, rfl⟩
@@ -145,28 +133,26 @@ theorem datagramFor_encodes (c : UdpSpec.Send) (src : UdpSpec.Address) (addrs : 
       have hz : Udp.zeroChecksumField (Udp.layout ⟨c.binding.port.val, c.destinationPort.val,
           c.payload.map toU⟩ 0) = Udp.layout ⟨c.binding.port.val, c.destinationPort.val,
           c.payload.map toU⟩ 0 := by
-        simp [Udp.zeroChecksumField, Udp.layout, Udp.u16be]
+        simp [Udp.zeroChecksumField, Udp.layout, Udp.beBytes, Wire.beBytes]; rfl
       have hl : (Udp.layout ⟨c.binding.port.val, c.destinationPort.val, c.payload.map toU⟩ 0).length =
           c.payload.length + 8 := by
-        simp [Udp.layout, Udp.u16be, Udp.headerLen]
-      have hsum : (Udp.words (Udp.pseudoHeader addrs (c.payload.length + 8) ++
-          Udp.layout ⟨c.binding.port.val, c.destinationPort.val, c.payload.map toU⟩ 0)).sum = S := by
+        simp [Udp.layout, Udp.beBytes, Udp.headerLen]; omega
+      have hsum : ws (Udp.pseudoHeader addrs (c.payload.length + 8) ++
+          Udp.layout ⟨c.binding.port.val, c.destinationPort.val, c.payload.map toU⟩ 0) = S := by
         have hpe : (Udp.pseudoHeader addrs (c.payload.length + 8)).length % 2 = 0 := by
-          cases addrs <;> simp_all [Udp.pseudoHeader, Udp.u16be, Udp.u32be]
-        rw [words_append _ _ hpe, List.sum_append,
-          pseudo_sum src c.destination addrs haddrs _ (by omega)]
+          cases addrs <;> simp_all [Udp.pseudoHeader, Udp.beBytes]
+        rw [ws_append _ _ hpe, pseudo_sum src c.destination addrs haddrs _ (by omega)]
         simp only [Udp.layout, Udp.headerLen, List.append_assoc, List.length_map]
-        rw [words_append _ _ (by simp [Udp.u16be]), words_append _ _ (by simp [Udp.u16be]),
-          words_append _ _ (by simp [Udp.u16be]),
-          words_append _ _ (by simp [Udp.u16be])]
-        simp only [List.sum_append, u16be_sum _ c.binding.port.isLt,
-          u16be_sum _ c.destinationPort.isLt, u16be_sum _ (show 8 + c.payload.length < 65536 by omega),
-          u16be_sum 0 (by decide), words_sum, hS]
+        rw [ws_append _ _ (by simp [Udp.beBytes]), ws_append _ _ (by simp [Udp.beBytes]),
+          ws_append _ _ (by simp [Udp.beBytes]), ws_append _ _ (by simp [Udp.beBytes]),
+          u16be_sum _ c.binding.port.isLt, u16be_sum _ c.destinationPort.isLt,
+          u16be_sum _ (show 8 + c.payload.length < 65536 by omega), u16be_sum 0 (by decide),
+          words_sum, hS]
         omega
       have hr : Udp.routingAddrs addrs [] = addrs := by cases addrs <;> rfl
-      simp only [Udp.computedChecksum, Udp.SendCtx.checksumAddrs, hr, hz, hl]
-      rw [onesSum_eq _ (words_bound _), hsum]
-      simp only [Udp.transmittedChecksum, Udp.onesComplement, fold]
+      simp only [computed_eq, Udp.SendCtx.checksumAddrs, hr, hz, hl]
+      rw [hsum, Wire.foldCarries_eq]
+      simp only [Udp.transmittedChecksum]
       split <;> split <;> omega
 
 /-- A send the spec's `sendResult` accepts fits the 16-bit Length field. -/
@@ -259,9 +245,6 @@ theorem send_encodes (a : UdpSpec.State) (hs : UdpSpec.SourceSound a.ip a.addres
 def toHdr (h : UdpSpec.Header) : Udp.Header :=
   ⟨h.sourcePort, h.destinationPort, h.length, h.checksum⟩
 
-theorem be16_toU (x y : UdpSpec.Octet) : Udp.be16 (toU x) (toU y) = UdpSpec.word x y := by
-  simp [Udp.be16, UdpSpec.word, toU_toNat]; omega
-
 /-- Both specs read the same header. -/
 theorem parse_header (l : List UdpSpec.Octet) (h : UdpSpec.Header) (hh : UdpSpec.header l = some h) :
     Udp.parseHeader (l.map toU) = some (toHdr h) := by
@@ -308,13 +291,13 @@ theorem checksum_matches (ctx : Udp.RecvCtx) (s d : UdpSpec.Address)
         (rest.take k).map toU).length = k + 8 := by
       simp; omega
     have hpe : (Udp.pseudoHeader ctx.addrs (k + 8)).length % 2 = 0 := by
-      cases ha : ctx.addrs <;> simp_all [Udp.pseudoHeader, Udp.u16be, Udp.u32be]
+      cases ha : ctx.addrs <;> simp_all [Udp.pseudoHeader, Udp.beBytes]
     have hz0 : Udp.be16 0 0 = 0 := rfl
-    unfold Udp.ChecksumMatches Udp.computedChecksum UdpSpec.sumChecks
-    rw [hD, hDl, hZ, hT, hk, onesSum_eq _ (words_bound _), words_append _ _ hpe, List.sum_append,
-      pseudo_sum s d ctx.addrs hctx _ hlen16]
-    simp only [toHdr, Udp.words, List.sum_cons, be16_toU, hz0, UdpSpec.words, words_sum]
-    simp only [Udp.transmittedChecksum, Udp.onesComplement, fold]
+    unfold Udp.ChecksumMatches UdpSpec.sumChecks
+    rw [computed_eq, hD, hDl, hZ, hT, hk, ws_append _ _ hpe, pseudo_sum s d ctx.addrs hctx _ hlen16,
+      Wire.foldCarries_eq]
+    simp only [toHdr, ws_cons2, be16_toU, hz0, UdpSpec.words, words_sum]
+    simp only [Udp.transmittedChecksum]
     split <;> split <;> omega
 
 /-- What IP tells UDP about a datagram, as the protocol spec's receive

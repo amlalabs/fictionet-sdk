@@ -877,4 +877,150 @@ def floorLimits : Limits where
   value_floor := fun _ => Nat.le_refl _
   octets_floor := fun _ => Nat.le_refl _
 
+/-! ## Interface: the codec as the HTTP/3 engine uses it
+
+Below the codec are the octets of QUIC streams: the peer's encoder and
+decoder streams after their stream type (Section 4.2), and encoded field
+sections, which are HEADERS payloads and PUSH_PROMISE payloads after the
+Push ID (RFC 9114 Sections 7.2.2 and 7.2.5). Above it is the HTTP/3 engine
+(`Http3EngineSpec`), which holds both dynamic tables and every rule that
+spans more than one instruction or section.
+
+A codec is six calls (`Codec`). The reads are stateless: an instruction
+read returns one instruction and the octets after it, and a section read
+returns the raw prefix fields (`Prefix`) and the representations in order.
+Required Insert Count reconstruction and Base (Section 4.5.1) need the
+decoder's maximum capacity and insert count, so the engine does them. An
+instruction read that is `truncated` means the octets end inside the
+instruction and more must arrive; the engine's adapter waits
+(`Http3Engine.Interface.readNext`). The writes return octets the matching
+`Octets` relation allows. `CodecObligations`, at the end, is what a codec implementation
+proves. -/
+
+namespace Interface
+
+/-- The fields of an encoded field section prefix as read from the wire
+(Section 4.5.1): the encoded Required Insert Count, the Sign bit and Delta
+Base. -/
+structure Prefix where
+  encodedRequired : Nat
+  sign : Bool
+  delta : Nat
+  deriving DecidableEq, Repr
+
+/-- Section 4.5.1: reading the prefix, Required Insert Count (8+) then Sign
+and Delta Base (7+). The same reads `PrefixOctets` states. -/
+def readPrefix (lim : Limits) : Bytes → Except Fail (Prefix × Bytes)
+  | [] => .error .truncated
+  | b0 :: r0 =>
+    match readInt lim .requiredInsertCount 8 b0 r0 with
+    | .error e => .error e
+    | .ok (enc, r1) =>
+      match r1 with
+      | [] => .error .truncated
+      | b1 :: r2 =>
+        match readInt lim .deltaBase 7 b1 r2 with
+        | .error e => .error e
+        | .ok (delta, r) => .ok (⟨enc, b1.toNat ≥ 0x80, delta⟩, r)
+
+/-- Section 4.5: representations until the section's octets are used up.
+Each takes at least one octet, so the octet count is enough fuel. -/
+def readRepsAux (lim : Limits) : Nat → Bytes → Except Fail (List Rep)
+  | _, [] => .ok []
+  | 0, _ :: _ => .error .truncated
+  | f + 1, b :: bs =>
+    match parseRep lim (b :: bs) with
+    | .error e => .error e
+    | .ok (r, rest) =>
+      match readRepsAux lim f rest with
+      | .error e => .error e
+      | .ok rs => .ok (r :: rs)
+
+/-- See `readRepsAux`. -/
+def readReps (lim : Limits) (bs : Bytes) : Except Fail (List Rep) :=
+  readRepsAux lim bs.length bs
+
+/-- Sections 4.5.1 to 4.5.6: one complete encoded field section, read into
+its prefix fields and its representations in order. A section that ends
+inside a representation is `truncated`: the frame carrying it is complete. -/
+def readSection (lim : Limits) (bs : Bytes) : Except Fail (Prefix × List Rep) :=
+  match readPrefix lim bs with
+  | .error e => .error e
+  | .ok (p, rest) =>
+    match readReps lim rest with
+    | .error e => .error e
+    | .ok reps => .ok (p, reps)
+
+/-- Section 4.5: an ordered sequence of representations, each with any
+permitted encoding. -/
+inductive RepsOctets : List Rep → Bytes → Prop where
+  | nil : RepsOctets [] []
+  | cons : RepOctets r bytes → RepsOctets rs rest → RepsOctets (r :: rs) (bytes ++ rest)
+
+/-- Section 4.5: an encoded field section for the decoder's maximum table
+capacity, Required Insert Count `ric` and Base `base`: the prefix, then the
+representations in order. -/
+def SectionOctets (maxTableCapacity ric base : Nat) (reps : List Rep) (bytes : Bytes) : Prop :=
+  ∃ p rs, PrefixOctets maxTableCapacity ric base p ∧ RepsOctets reps rs ∧ bytes = p ++ rs
+
+/-- A codec's calls. Rust: the QPACK crate's instruction and field section
+readers and writers that the HTTP/3 engine's adapter calls. -/
+structure Codec where
+  /-- Read one encoder instruction from the front of the octets. -/
+  readEncoder : Limits → Bytes → Except Fail (EncoderInstr × Bytes)
+  /-- Read one decoder instruction from the front of the octets. -/
+  readDecoder : Limits → Bytes → Except Fail (DecoderInstr × Bytes)
+  /-- Read one complete encoded field section. -/
+  readSection : Limits → Bytes → Except Fail (Prefix × List Rep)
+  /-- Write one encoder instruction. -/
+  writeEncoder : EncoderInstr → Bytes
+  /-- Write one decoder instruction. -/
+  writeDecoder : DecoderInstr → Bytes
+  /-- Write a field section for the decoder's maximum table capacity, the
+  Required Insert Count, the Base and the representations. -/
+  writeSection : Nat → Nat → Nat → List Rep → Bytes
+
+/-! ### Checks -/
+
+/-- RFC 9204 Appendix B.1: the section is the prefix with Required Insert
+Count 0 and Base 0, then one literal with static name reference 1. -/
+example : readSection floorLimits
+    [0x00, 0x00, 0x51, 0x0b, 0x2f, 0x69, 0x6e, 0x64, 0x65, 0x78, 0x2e, 0x68, 0x74, 0x6d, 0x6c] =
+    .ok (⟨0, false, 0⟩, [.literalRef false (.static 1) (ascii "/index.html")]) := by
+  decide +kernel
+
+/-- The B.1 section is one the writer may produce for maximum capacity 0,
+Required Insert Count 0 and Base 0. -/
+example : SectionOctets 0 0 0 [.literalRef false (.static 1) (ascii "/index.html")]
+    [0x00, 0x00, 0x51, 0x0b, 0x2f, 0x69, 0x6e, 0x64, 0x65, 0x78, 0x2e, 0x68, 0x74, 0x6d, 0x6c] := by
+  refine ⟨[0x00, 0x00], [0x51, 0x0b, 0x2f, 0x69, 0x6e, 0x64, 0x65, 0x78, 0x2e, 0x68, 0x74, 0x6d,
+    0x6c], ⟨floorLimits, 0x00, [0x00], 0, [0x00], 0x00, [], 0, ?_⟩, ?_, rfl⟩
+  · refine ⟨rfl, by decide, by decide, rfl, by decide, by decide⟩
+  · have h := RepsOctets.cons (r := .literalRef false (.static 1) (ascii "/index.html"))
+      (bytes := [0x51, 0x0b, 0x2f, 0x69, 0x6e, 0x64, 0x65, 0x78, 0x2e, 0x68, 0x74, 0x6d, 0x6c])
+      ⟨floorLimits, by decide +kernel⟩ RepsOctets.nil
+    simpa using h
+
+/-! ### Obligations -/
+
+/-- What a codec implementation proves. -/
+structure CodecObligations (c : Codec) : Prop where
+  /-- Encoder instructions are read as Section 4.3 states, in the stated
+  detection order. -/
+  readEncoder : ∀ lim b, c.readEncoder lim b = parseEncoderInstr lim b
+  /-- Decoder instructions are read as Section 4.4 states. -/
+  readDecoder : ∀ lim b, c.readDecoder lim b = parseDecoderInstr lim b
+  /-- Field sections are read as Sections 4.5.1 to 4.5.6 state. -/
+  readSection : ∀ lim b, c.readSection lim b = readSection lim b
+  /-- A written encoder instruction is one encoding of it (Sections 4.1, 4.3). -/
+  writeEncoder : ∀ i, EncoderInstrOctets i (c.writeEncoder i)
+  /-- A written decoder instruction is one encoding of it (Sections 4.1, 4.4). -/
+  writeDecoder : ∀ i, DecoderInstrOctets i (c.writeDecoder i)
+  /-- A written field section is one encoding of its prefix and
+  representations (Sections 4.5.1 to 4.5.6). -/
+  writeSection : ∀ maxTableCapacity ric base reps,
+    SectionOctets maxTableCapacity ric base reps (c.writeSection maxTableCapacity ric base reps)
+
+end Interface
+
 end Qpack
