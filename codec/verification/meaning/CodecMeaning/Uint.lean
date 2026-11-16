@@ -225,11 +225,11 @@ theorem uint_feed (he : PushReads endian wire) (hn : NumberReads number max ofNa
 given what its byte order's `push` and its number type compute. -/
 theorem uint_reads (he : PushReads endian wire) (hn : NumberReads number max ofNat)
     (s : parse.Uint E T N) (hs : parse.Uint.new E T N = ok s) :
-    (uintParser N endian number).Reads s (uintReads N wire max ofNat) := by
+    (uintParser N endian number).ReadsFrom s (uintReads N wire max ofNat) := by
   simp only [parse.Uint.new, ok.injEq] at hs
   subst hs
-  refine ⟨uint_lawful N endian number he.total
-    (by obtain ⟨m, hm, _⟩ := hn.max_eq; exact ⟨m, hm⟩) hn.total, fun l => ?_⟩
+  refine ⟨Parser.lawfulFrom_of_lawful _ (uint_lawful N endian number he.total
+    (by obtain ⟨m, hm, _⟩ := hn.max_eq; exact ⟨m, hm⟩) hn.total) _, fun l => ?_⟩
   by_cases hbad : N.val = 0 ∨ 8 < N.val
   · have hfull : (uintParser N endian number).full
         { so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () } =
@@ -479,7 +479,8 @@ reads the number of its width in its byte order. -/
 /-- `u8` (`Uint<1, Be, u8>`) reads one byte as its value. -/
 theorem u8_reads (s : parse.Uint parse.Be U8 1#usize)
     (hs : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser = ok s) :
-    (layoutParser U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError).Reads s
+    (layoutParser U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError).ReadsFrom
+      s
       (uintReads 1#usize beNat 255 (uintOf .U8)) :=
   uint_reads 1#usize _ _ be_push u8_number s hs
 
@@ -489,7 +490,7 @@ theorem u16_be_reads (s : parse.Uint parse.Be U16 2#usize)
       parse.Be.Insts.Fictionet_codecParseEndian = ok s) :
     (layoutParser
       (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-        parse.Be.Insts.Fictionet_codecParseEndian)).Reads s
+        parse.Be.Insts.Fictionet_codecParseEndian)).ReadsFrom s
       (uintReads 2#usize beNat 65535 (uintOf .U16)) :=
   uint_reads 2#usize _ _ be_push u16_number s hs
 
@@ -499,7 +500,7 @@ theorem u16_le_reads (s : parse.Uint parse.Le U16 2#usize)
       parse.Le.Insts.Fictionet_codecParseEndian = ok s) :
     (layoutParser
       (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-        parse.Le.Insts.Fictionet_codecParseEndian)).Reads s
+        parse.Le.Insts.Fictionet_codecParseEndian)).ReadsFrom s
       (uintReads 2#usize leNat 65535 (uintOf .U16)) :=
   uint_reads 2#usize _ _ le_push u16_number s hs
 
@@ -509,7 +510,7 @@ theorem u32_be_reads (s : parse.Uint parse.Be U32 4#usize)
       parse.Be.Insts.Fictionet_codecParseEndian = ok s) :
     (layoutParser
       (layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
-        parse.Be.Insts.Fictionet_codecParseEndian)).Reads s
+        parse.Be.Insts.Fictionet_codecParseEndian)).ReadsFrom s
       (uintReads 4#usize beNat 4294967295 (uintOf .U32)) :=
   uint_reads 4#usize _ _ be_push u32_number s hs
 
@@ -519,7 +520,7 @@ theorem u32_le_reads (s : parse.Uint parse.Le U32 4#usize)
       parse.Le.Insts.Fictionet_codecParseEndian = ok s) :
     (layoutParser
       (layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
-        parse.Le.Insts.Fictionet_codecParseEndian)).Reads s
+        parse.Le.Insts.Fictionet_codecParseEndian)).ReadsFrom s
       (uintReads 4#usize leNat 4294967295 (uintOf .U32)) :=
   uint_reads 4#usize _ _ le_push u32_number s hs
 
@@ -529,7 +530,7 @@ theorem u64_be_reads (s : parse.Uint parse.Be U64 8#usize)
       parse.Be.Insts.Fictionet_codecParseEndian = ok s) :
     (layoutParser
       (layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError
-        parse.Be.Insts.Fictionet_codecParseEndian)).Reads s
+        parse.Be.Insts.Fictionet_codecParseEndian)).ReadsFrom s
       (uintReads 8#usize beNat 18446744073709551615 (uintOf .U64)) :=
   uint_reads 8#usize _ _ be_push u64_number s hs
 
@@ -539,7 +540,7 @@ theorem u64_le_reads (s : parse.Uint parse.Le U64 8#usize)
       parse.Le.Insts.Fictionet_codecParseEndian = ok s) :
     (layoutParser
       (layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError
-        parse.Le.Insts.Fictionet_codecParseEndian)).Reads s
+        parse.Le.Insts.Fictionet_codecParseEndian)).ReadsFrom s
       (uintReads 8#usize leNat 18446744073709551615 (uintOf .U64)) :=
   uint_reads 8#usize _ _ le_push u64_number s hs
 

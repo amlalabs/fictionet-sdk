@@ -7,4 +7,4 @@ require protoCharsetsSpec from "../../../charsets/verification/spec"
 package protoKeysSpec where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
 
-@[default_target] lean_lib Spec
+@[default_target] lean_lib KeysProtoSpec
