@@ -26,66 +26,12 @@ noncomputable section
 
 namespace fictionet_engine_udp
 
-/-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
-axiom core.convert.TryFromTUNever.Blanket.try_from
-  {T : Type _} {U : Type _} (IntoInst : core.convert.Into U T) :
-  U → Result (core.result.Result T Never)
-
-/-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
-@[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
-def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
-  core.convert.Into U T) : core.convert.TryFrom T U Never := {
-  try_from := core.convert.TryFromTUNever.Blanket.try_from IntoInst
-}
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U16
-    core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
-def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
-  Std.U16 Std.U64 core.num.error.TryFromIntError := {
-  try_from := U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
-
-/-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u32}::saturating_mul]
-    Visibility: public -/
-@[rust_fun "core::num::{u32}::saturating_mul"]
-axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
-
-/-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shr"]
-axiom core.num.U64.checked_shr
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
     Source: '/rustc/library/core/src/option.rs'
@@ -105,15 +51,6 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
   core.fmt.Debug T) : core.fmt.Debug (Option T) := {
   fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
 }
-
-/-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
-axiom core.option.OptionShared0T.copied
-  {T : Type _} (markerCopyInst : core.marker.Copy T) :
-  Option T → Result (Option T)
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
     Source: '/rustc/library/core/src/option.rs'
@@ -200,44 +137,6 @@ def core.result.Result.Insts.CoreCmpPartialEqResult {T : Type _} {E : Type _}
   (core.result.Result T E) := {
   eq := core.result.Result.Insts.CoreCmpPartialEqResult.eq cmpPartialEqInst
     cmpPartialEqInst1
-}
-
-/-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first"]
-axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
-
-/-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_chunk]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_chunk"]
-axiom core.slice.Slice.first_chunk
-  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
-
-/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs'
-    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
-@[rust_fun
-  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
-  :
-  Result (fictionet_codec.parse.Fed T)
-  := do
-  fictionet_codec.parse.Fed.Last.constructor args
-
-/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs'
-    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
-  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
-  (fictionet_codec.parse.Fed T) := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
 }
 
 /-- [fictionet_engine_udp::Address]
