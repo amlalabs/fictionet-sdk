@@ -13,15 +13,15 @@ values are drawn by the engines.
 
 | Source | Requirement | Definition | Obligation |
 | --- | --- | --- | --- |
-| RFC 9293 3.4.1 (MUST-8) | ISNs come from a 32-bit clock that increases until it wraps; M is the 4-microsecond timer | `isnClock`, `isnClock_advances` | `IsnObligations.iss_spec` |
+| RFC 9293 3.4.1 (MUST-8) | ISNs come from a 32-bit clock that increments at least once every roughly 4 microseconds and wraps | `isnClock`, `IsnRate`, `isnClock_advances`, `isnClock_rate` | `IsnObligations.iss_spec`, `IsnObligations.rate_ok`, `IsnObligations.ticks_pos` |
 | RFC 9293 3.4.1 (SHLD-1), RFC 6528 3 | ISN = M + F(localip, localport, remoteip, remoteport, secretkey) | `isn`, `SocketPair`, `isnF` | `IsnObligations.iss_spec` |
-| RFC 9293 3.4.1 (MUST-9), RFC 6528 3 | F() is not computable from the outside: F is `prf` under a key drawn from the engine's stream, a window no other draw uses | `isnF`, `prf`, `Secret.isnKey` | `IsnObligations.iss_spec`, `Separate.apart` |
+| RFC 9293 3.4.1 (MUST-9), RFC 6528 3 | F() is not computable from the outside: F is `prf` under a key drawn from the engine's stream, a window no other draw uses | `isnF`, `prf`, `Secret.isnKey` | `IsnObligations.iss_spec`, `IsnObligations.separate` (`Separate.apart`) |
 | RFC 6528 4 | Random secrets are chosen per RFC 4086 | `Generator` (choice), `chacha20` | `Obligations` (core) |
 | RFC 5452 9.2 | Unpredictable query ID over the full range 0-65535 | `queryId`, `queryId_full_range`, `queryId_injective` | `ResolverObligations.queryId` |
-| RFC 5452 9.2 | Unpredictable source port | `PortAlgorithm.Unpredictable`, `selectPort` | `ResolverObligations.unpredictable`, `ResolverObligations.port_selected` |
-| RFC 5452 9.2 | Source ports from the range of available ports (53, or 1024 and above) that is as large as possible and practicable | `DnsPortRange` | `ResolverObligations.range` |
+| RFC 5452 9.2 | Unpredictable source port | `PortAlgorithm.Unpredictable`, `selectPort` | `ResolverObligations.unpredictable`, `PortObligations.port_selected`, `PortObligations.port_live` |
+| RFC 5452 9.2 | Source ports from the range of available ports (53, or 1024 and above) that is as large as possible and practicable | `DnsUsablePort`, `DnsPortRange` (choice: 53 left out), `DnsPortRange.usable` | `ResolverObligations.range` |
 | RFC 5452 9.2 | Different source ports for simultaneous outstanding queries | `DistinctSourcePorts` | `ResolverObligations.distinct` |
-| RFC 6056 2.2 | The selected port gives a unique five-tuple (`check_suitable_port`) | `selectPort_sound` | `PortObligations.select_spec` |
+| RFC 6056 2.2 | The selected port gives a unique five-tuple (`check_suitable_port`) | `selectPort_sound` | `PortObligations.select_spec`, `PortObligations.port_selected` |
 | RFC 6056 3.3 | Ephemeral port selection obfuscates the port (Algorithms 1-5) | `PortAlgorithm`, `selectPort` | `PortObligations.select_spec` |
 | RFC 6056 3.3.3, 3.3.4 | F() and G() are keyed hashes under secret keys | `portHash`, `prf`, `PortState` | `PortObligations.key₁_drawn`, `PortObligations.key₂_drawn` |
 | RFC 6056 3.3.4 | table[i] = random() % 65536 at creation; TABLE_LENGTH entries | `alg4Table`, `selectPort_state` | `PortObligations.table_init`, `PortObligations.table_length` |
@@ -35,17 +35,18 @@ values are drawn by the engines.
 | RFC 9000 8.1.4 | An address validation token MUST be difficult to guess (128 random bits suffice) | `tokenNonce`, `TokenNonceLength` | `QuicServerObligations` |
 | RFC 9000 8.2.1 | Unpredictable data in every PATH_CHALLENGE frame | `pathChallengeData` | `QuicObligations.pathChallengeData` |
 | RFC 9000 10.3 (SHOULD, picked) | Stateless reset filler indistinguishable from random | `resetFiller` | `QuicObligations.resetFiller` |
-| RFC 9000 10.3.2 | The stateless reset token MUST be difficult to guess | `ResetTokens`, `resetToken`, `prf`, `resetToken_length` | `QuicObligations.resetToken`, `QuicObligations.reset_key` |
+| RFC 9000 10.3.2 | The stateless reset token MUST be difficult to guess | `ResetTokens`, `resetToken`, `prf`, `resetToken_length` | `QuicObligations.resetToken`, `QuicObligations.reset_key`, `QuicObligations.reset_key_fixed` |
+| RFC 9000 10.3.2 | A connection ID from a connection reset by revealing its token MUST NOT be reused for new connections at nodes sharing the static key | `issueConnectionId`, `drawFresh_fresh` | `QuicObligations.statelessReset_spec`, `QuicObligations.revealed_grows`, `QuicObligations.avoid_revealed` |
 | RFC 9000 10.3.2 | Static-key tokens: one connection ID length for all connections (or a recoverable length), and no zero-length connection ID | `ResetTokens.CidRule`, `CidLength` | `QuicObligations.reset_cids`, `QuicObligations.cid_length` |
 | RFC 9000 17.4 | Disable the spin bit for a random one in every 16 paths or connection IDs | `spinDisabled`, `SpinDenominator` | `QuicObligations.spinDisabled`, `QuicObligations.spin_denominator` |
 | RFC 9000 17.4 (RECOMMENDED, picked) | A disabled spin bit is set to a random value | `spinValue` | `QuicObligations.spinValue` |
 | RFC 8446 4.1.2 | ClientHello.random: 32 bytes from a secure random number generator | `clientRandom` | `TlsClientObligations.clientRandom` |
 | RFC 8446 4.1.2 | Compatibility mode: a new 32-byte legacy_session_id, SHOULD be unpredictable | `legacySessionId` | `TlsClientObligations.legacySessionId` |
-| RFC 8446 4.1.3 | ServerHello.random is random except the overwritten last 8 bytes, independent of ClientHello.random | `Sentinel`, `serverRandom`, `serverRandom_spec` | `TlsServerObligations.serverRandom`, `Separate` |
+| RFC 8446 4.1.3 | ServerHello.random is random except the overwritten last 8 bytes, independent of ClientHello.random | `Sentinel`, `serverRandom`, `serverRandom_spec` | `TlsServerObligations.serverRandom`, `TlsServerObligations.separate` |
 | RFC 8446 4.3.2 | certificate_request_context (opaque<0..2^8-1>) unique in the connection, SHOULD be unpredictable | `requestContext`, `ContextLength`, `drawFresh_fresh` | `TlsServerObligations.requestContext`, `TlsServerObligations.context_length`, `TlsServerObligations.contexts_grow` |
 | RFC 8446 4.6.1 | A fresh ticket_age_add for each ticket | `ticketAgeAdd` | `TlsServerObligations.ticketAgeAdd` |
 | RFC 8446 C.1 | A cryptographically secure pseudorandom number generator | `Generator` (choice), `chacha20` | `Obligations` (core) |
-| Fictionet: isolation | Each row's stream is a separate fork; a connection's draws depend only on its own operations | `isolated`, `step_local`, `Separate.rows_disjoint` | `Separate`, the `RealizesRow` fields |
+| Fictionet: isolation | Each row's stream is a separate fork; a connection's draws depend only on its own operations; a removed row's window is never handed out again | `isolated`, `step_local`, `Separate.rows_disjoint` | the `separate` field of every role, the `RealizesRow` fields |
 | Fictionet: reproducibility | Every draw is a function of the root seed and the fork path | `reachable_derive`, `fill_derive` | `Obligations` (core) |
 | Fictionet: chunking | Drawing a then b bytes equals drawing a + b | `fill_append` | `Obligations.fill_spec` |
 | Fictionet: uniform bounded draws | Rejection sampling maps uniform words uniformly below the bound | `below_uniform`, `below_lt` | `Obligations.below_spec` |
@@ -91,8 +92,11 @@ hold clones of one stream: each row's stream is a separate fork, and no
 keystream byte serves two purposes. An engine proves this as `Separate`:
 it presents where in its keystream each row's fork and each secret was
 taken (`Engine.window`), and those windows share no byte, lie behind the
-engine's position, and are never handed out again (`Separate.rows_disjoint`
-is the consequence for two rows). Under this rule `isolated` says what a
+engine's position, and are never handed out again; a row has a window
+exactly while it is live, so a row that is removed and created again gets a
+new fork (`Separate.rows_disjoint` is the consequence for two rows). Every
+role structure carries `Separate` as its `separate` field. Under this rule
+`isolated` says what a
 connection draws depends only on the operations on its own stream, and
 `step_local` with `run_reads_forward` says no keystream byte is handed out
 twice.
@@ -118,13 +122,23 @@ same unit for every engine; the world states how many ticks make a second.
   the generator, so that every secret rests on one assumption: the generator
   is a pseudorandom function of its seed. Keys are 32 bytes (RFC 6528 4: 128
   bits "should be adequate").
-* The ISN clock: not a choice. SHLD-1 says M is "the 4 microsecond timer",
-  so `isnClock` counts 250000 a second on the world's clock.
+* The ISN clock rate (`IsnRate`): RFC 9293 3.4.1 says the counter
+  "typically increments at least once every roughly 4 microseconds" and
+  "cycles approximately every 4.55 hours". Exactly 4 microseconds is 250000
+  counts a second; a 4.55-hour cycle of 2^32 counts is 2^18 = 262144 counts a
+  second. Any rate from 250000 to 262144 counts a second is allowed. Faster
+  clocks would shorten the cycle the RFC relies on to outlast the MSL.
 * The port selection algorithm among RFC 6056 Algorithms 1-5 (Algorithm 1
   only where RFC 6056 5 permits it, and a resolver only 1 or 2), the port
   range, the excluded ports (`suitable`), Algorithm 3's starting
   next_ephemeral ("Could be random"), the table length of Algorithm 4, and N
   of Algorithm 5.
+* A resolver's source ports (RFC 5452 9.2): the RFC allows "53, or 1024 and
+  above" (`DnsUsablePort`). The RFC 6056 algorithms number the ports of one
+  contiguous range, min_ephemeral to max_ephemeral, and 53 lies outside
+  1024-65535, so this spec picks 1024-65535 (`DnsPortRange`), one port fewer
+  than the RFC's set. Every port it selects is a `DnsUsablePort`
+  (`DnsPortRange.usable`).
 * Lengths of connection IDs (1 to 20 bytes, one length for every
   connection: zero-length connection IDs are not offered), of a client's
   first Destination Connection ID (8 to 20), of the random part of address
@@ -159,10 +173,11 @@ Left out, each with its reason:
 * RFC 5452 9.1 (matching a response to its query) and 9.3: response
   handling, which belongs to the DNS engine spec. RFC 6056 4 (NAPT): no
   Fictionet engine translates ports.
-* RFC 9000 10.3.2, "A connection ID from a connection that is reset by
-  revealing the stateless reset token MUST NOT be reused for new
-  connections": it needs the QUIC engine's record of reset connections, so
-  the QUIC spec states it. "The same stateless reset token MUST NOT be used
+* RFC 9000 10.3.2, nodes other than the engine that share its static key:
+  the reuse rule for reset connections is stated for one engine
+  (`QuicObligations.avoid_revealed`); a world that gives two engines one key
+  must give them one record of revealed connection IDs.
+* RFC 9000 10.3.2, "The same stateless reset token MUST NOT be used
   for multiple connection IDs": the RFC adds that endpoints "are not
   required to compare new values against all previous values"; tokens here
   are 16 drawn bytes or `prf` outputs for distinct connection IDs.
@@ -171,7 +186,9 @@ Left out, each with its reason:
   2^64 are not offered here; the crypto spec draws its keys with `fill`.
 * What the client checks in a server random (the downgrade sentinels and the
   HelloRetryRequest value of RFC 8446 4.1.3) and the sentinel values
-  themselves: wire rules of the TLS spec, which passes its sentinel to
+  themselves: wire rules of the TLS spec, which passes its downgrade sentinel
+  to `serverRandom`. The HelloRetryRequest random is a fixed 32-byte value
+  (the SHA-256 of "HelloRetryRequest"), not a draw, and does not go through
   `serverRandom`.
 * SSH cookies and padding, MPTCP keys and nonces, DHCP transaction IDs and
   backoff, NDP random delays: those specs draw with `fill`, `word32` and
@@ -944,12 +961,17 @@ end
 /-! ## TCP initial sequence numbers (RFC 9293 3.4.1, RFC 6528) -/
 
 /-- RFC 9293 3.4.1 (MUST-8): "a 32-bit counter that typically increments at
-least once every roughly 4 microseconds", and in SHLD-1 "M is the 4
-microsecond timer". M at world time `t`, for a world clock of
-`ticksPerSecond` ticks per second: 250000 increments a second, wrapping at
-2^32. The world's tick rate is configuration; the clock rate is not a
-choice. -/
-def isnClock (ticksPerSecond t : Nat) : Nat := t * 250000 / ticksPerSecond % 2 ^ 32
+least once every roughly 4 microseconds", which "cycles approximately every
+4.55 hours". The rate in counts a second is a choice between the two figures
+the RFC names: 250000 (4 microseconds exactly) and 2^18 (2^32 counts in 4.55
+hours). -/
+def IsnRate (rate : Nat) : Prop := 250000 ≤ rate ∧ rate ≤ 2 ^ 18
+
+/-- RFC 9293 3.4.1 (MUST-8, SHLD-1: "M is the 4 microsecond timer"): M at
+world time `t`, counting `rate` a second on a world clock of
+`ticksPerSecond` ticks a second, wrapping at 2^32. The world's tick rate is
+configuration; the rate is the engine's choice under `IsnRate`. -/
+def isnClock (rate ticksPerSecond t : Nat) : Nat := t * rate / ticksPerSecond % 2 ^ 32
 
 /-- RFC 9293 3.4.1: "the connection's identifying parameters (localip,
 localport, remoteip, remoteport)". -/
@@ -975,38 +997,48 @@ def isnF (G : Generator) (key : Seed) (p : SocketPair) : Nat :=
 
 /-- RFC 9293 3.4.1 (MUST-8, SHLD-1) and RFC 6528 3: ISN = M + F(localip,
 localport, remoteip, remoteport, secretkey), modulo 2^32. -/
-def isn (G : Generator) (ticksPerSecond : Nat) (key : Seed) (t : Nat) (p : SocketPair) : Nat :=
-  (isnClock ticksPerSecond t + isnF G key p) % 2 ^ 32
+def isn (G : Generator) (rate ticksPerSecond : Nat) (key : Seed) (t : Nat) (p : SocketPair) :
+    Nat :=
+  (isnClock rate ticksPerSecond t + isnF G key p) % 2 ^ 32
 
 /-- RFC 9293 3.4.1: two incarnations of one connection get ISNs as far apart
 as the clock moved, modulo 2^32; F() only shifts each connection's ISN
 space. -/
-theorem isn_difference (G : Generator) (ticksPerSecond : Nat) (key : Seed) (p : SocketPair)
+theorem isn_difference (G : Generator) (rate ticksPerSecond : Nat) (key : Seed) (p : SocketPair)
     (t t' : Nat) :
-    (isn G ticksPerSecond key t' p + 2 ^ 32 - isn G ticksPerSecond key t p) % 2 ^ 32 =
-      (isnClock ticksPerSecond t' + 2 ^ 32 - isnClock ticksPerSecond t) % 2 ^ 32 := by
+    (isn G rate ticksPerSecond key t' p + 2 ^ 32 - isn G rate ticksPerSecond key t p) % 2 ^ 32 =
+      (isnClock rate ticksPerSecond t' + 2 ^ 32 - isnClock rate ticksPerSecond t) % 2 ^ 32 := by
   unfold isn
-  have h1 : isnClock ticksPerSecond t < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
-  have h2 : isnClock ticksPerSecond t' < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
+  have h1 : isnClock rate ticksPerSecond t < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
+  have h2 : isnClock rate ticksPerSecond t' < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
   omega
 
-/-- RFC 9293 3.4.1: the clock never stands still for more than 4
-microseconds: from `t` to `t + ticksPerSecond / 250000` ticks (4 microseconds
-of world time, when the world counts at least 250000 ticks a second) the
-unwrapped count grows by at least one. -/
-theorem isnClock_advances (ticksPerSecond t : Nat) (h : 250000 ≤ ticksPerSecond) :
-    t * 250000 / ticksPerSecond + 1 ≤
-      (t + ticksPerSecond / 250000 + 1) * 250000 / ticksPerSecond := by
+/-- RFC 9293 3.4.1: the clock keeps its rate on any world clock: over `d`
+ticks the unwrapped count grows by at least `d * rate / ticksPerSecond`. -/
+theorem isnClock_rate (rate ticksPerSecond t d : Nat) :
+    t * rate / ticksPerSecond + d * rate / ticksPerSecond ≤
+      (t + d) * rate / ticksPerSecond := by
+  rw [Nat.add_mul]; exact Nat.div_add_div_le_add_div
+
+/-- RFC 9293 3.4.1: the clock never stands still for more than one count's
+time: from `t` to `t + ticksPerSecond / rate + 1` ticks (at most one count
+period and one tick, when the world counts at least `rate` ticks a second)
+the unwrapped count grows by at least one. Under `IsnRate` one count period
+is at most 4 microseconds. -/
+theorem isnClock_advances (rate ticksPerSecond t : Nat) (hr : 0 < rate)
+    (h : rate ≤ ticksPerSecond) :
+    t * rate / ticksPerSecond + 1 ≤
+      (t + ticksPerSecond / rate + 1) * rate / ticksPerSecond := by
   have hp : 0 < ticksPerSecond := by omega
   rw [Nat.le_div_iff_mul_le hp]
-  have h1 : t * 250000 / ticksPerSecond * ticksPerSecond ≤ t * 250000 := Nat.div_mul_le_self _ _
-  have h2 : ticksPerSecond ≤ (ticksPerSecond / 250000 + 1) * 250000 := by
-    have := Nat.lt_div_mul_add (a := ticksPerSecond) (b := 250000) (by norm_num)
+  have h1 : t * rate / ticksPerSecond * ticksPerSecond ≤ t * rate := Nat.div_mul_le_self _ _
+  have h2 : ticksPerSecond ≤ (ticksPerSecond / rate + 1) * rate := by
+    have := Nat.lt_div_mul_add (a := ticksPerSecond) (b := rate) hr
     rw [Nat.add_mul]; omega
-  calc (t * 250000 / ticksPerSecond + 1) * ticksPerSecond
-      = t * 250000 / ticksPerSecond * ticksPerSecond + ticksPerSecond := by ring
-    _ ≤ t * 250000 + (ticksPerSecond / 250000 + 1) * 250000 := by omega
-    _ = (t + ticksPerSecond / 250000 + 1) * 250000 := by ring
+  calc (t * rate / ticksPerSecond + 1) * ticksPerSecond
+      = t * rate / ticksPerSecond * ticksPerSecond + ticksPerSecond := by ring
+    _ ≤ t * rate + (ticksPerSecond / rate + 1) * rate := by omega
+    _ = (t + ticksPerSecond / rate + 1) * rate := by ring
 
 /-! ## DNS query IDs and source ports (RFC 5452 9.2) -/
 
@@ -1052,14 +1084,22 @@ theorem PortRange.count_pos (r : PortRange) : 0 < r.count := by
 range 1024-65535". -/
 def PortRange.Recommended (r : PortRange) : Prop := r.low = 1024 ∧ r.high = 65535
 
+/-- RFC 5452 9.2: "the range of available ports (53, or 1024 and above)". -/
+def DnsUsablePort (port : Nat) : Prop := port = 53 ∨ (1024 ≤ port ∧ port < 65536)
+
 /-- RFC 5452 9.2: a resolver's source port comes "from the range of available
 ports (53, or 1024 and above) that is as large as possible and practicable".
 The range is all of 1024-65535; ports that are not practicable (held by
 local services, blocked by the operator) are left out through `suitable`,
 the RFC 6056 list of unavailable ports, so the range itself is always the
-largest. Port 53 is left out: a resolver that also listens on 53 cannot use
-it as a source port for outstanding queries. -/
+largest. Port 53 is left out, a choice: RFC 6056 selection draws from one
+contiguous range and 53 is not next to 1024-65535. -/
 def DnsPortRange (r : PortRange) : Prop := r.low = 1024 ∧ r.high = 65535
+
+/-- RFC 5452 9.2: every port of the resolver's range is one the RFC allows. -/
+theorem DnsPortRange.usable (r : PortRange) (h : DnsPortRange r) (p : Nat) (hl : r.low ≤ p)
+    (hh : p ≤ r.high) : DnsUsablePort p := by
+  unfold DnsPortRange at h; unfold DnsUsablePort; omega
 
 /-- RFC 6056 3.3.3: what F() and G() are computed from: "the local IP
 address, remote IP address, remote port". -/
@@ -1630,14 +1670,21 @@ example : (fill chacha20 ((Stream.new zeroSeed).skip 2) 2).1.map (·.val) ≠ [0
 ("it cycles approximately every 4.55 hours"). On a nanosecond world clock it
 reads the same at 1000000 ticks; on a millisecond clock it moves by 250 per
 tick. -/
-example : isnClock 1000000 1000 = 250 := by decide
-example : isnClock 1000000 (4 * 2 ^ 32 + 8) = 2 := by decide
-example : isnClock 1000000000 1000000 = 250 := by decide
-example : isnClock 1000 1 = 250 := by decide
+example : isnClock 250000 1000000 1000 = 250 := by decide
+example : isnClock 250000 1000000 (4 * 2 ^ 32 + 8) = 2 := by decide
+example : isnClock 250000 1000000000 1000000 = 250 := by decide
+example : isnClock 250000 1000 1 = 250 := by decide
 
-/-- RFC 9293 3.4.1: 2^32 counts of 4 microseconds are about 4.77 hours,
-between 4 and 5 hours. (The RFC's 4.55 hours counts 4 microseconds as 2^-18
-seconds.) -/
+/-- RFC 9293 3.4.1: both figures the RFC gives are allowed rates: 4
+microseconds a count, and 2^32 counts in 4.55 hours (2^18 a second cycles in
+16384 seconds, 4.55 hours to two places). A millisecond counter and a
+gigahertz counter are not. -/
+example : IsnRate 250000 ∧ IsnRate (2 ^ 18) := by unfold IsnRate; decide
+example : 2 ^ 32 / 2 ^ 18 = 16384 ∧ 455 * 36 ≤ 16384 ∧ 16384 < 456 * 36 := by decide
+example : ¬ IsnRate 1000 ∧ ¬ IsnRate 1000000000 := by unfold IsnRate; decide
+
+/-- RFC 9293 3.4.1: at 250000 a second, 2^32 counts are about 4.77 hours,
+between 4 and 5 hours. -/
 example : 4 * 3600 * 1000000 < 4 * 2 ^ 32 ∧ 4 * 2 ^ 32 < 5 * 3600 * 1000000 := by decide
 
 /-- RFC 9293 3.4.1 (MUST-9): F() depends on the key. With the default
@@ -1660,7 +1707,7 @@ example : ((prf chacha20 zeroSeed []).bytes.take 2).map (·.val) = vector1.take 
 /-- RFC 9293 3.4.1: with F giving the pair `2^32 - 1` more than the clock,
 the ISN wraps. -/
 example (G : Generator) (key : Seed) (p : SocketPair) (h : isnF G key p = 2 ^ 32 - 1) :
-    isn G 1000000 key 1000 p = 249 := by
+    isn G 250000 1000000 key 1000 p = 249 := by
   simp [isn, h, isnClock]
 
 /-- RFC 6056 3.3.3: Algorithm 3 with every port suitable gives
@@ -1690,6 +1737,10 @@ example : ¬ PortAlgorithm.Unpredictable .hashed := fun h => h
 
 /-- RFC 5452 9.2: a resolver may not shrink its range to 1024-2047. -/
 example : ¬ DnsPortRange ⟨1024, 2047, by decide, by decide⟩ := by simp [DnsPortRange]
+
+/-- RFC 5452 9.2: 53 and 1024 and above are available; 54-1023 are not. -/
+example : DnsUsablePort 53 ∧ DnsUsablePort 1024 ∧ ¬ DnsUsablePort 54 ∧ ¬ DnsUsablePort 1023 := by
+  unfold DnsUsablePort; decide
 
 /-- RFC 6056 3.3.4: entry `i` of Algorithm 4's table is keystream bytes
 `2 i` and `2 i + 1`: from the zero seed, entry 1 is e0 ad little-endian. -/
@@ -1792,8 +1843,8 @@ structure Obligations (G : Generator) (i : Implementation) : Prop where
 
 /-! ## Obligations of engines that draw
 
-An engine proves `Separate` once, then the obligations of each role it
-plays: `IsnObligations` (TCP), `PortObligations` (any transport that picks
+An engine proves `Separate` once and gives it as the `separate` field of
+each role it plays: `IsnObligations` (TCP), `PortObligations` (any transport that picks
 ephemeral ports), `ResolverObligations` (a DNS resolver),
 `QuicObligations` with `QuicClientObligations` or `QuicServerObligations`,
 and `TlsClientObligations` or `TlsServerObligations`. Every field of a role
@@ -1861,15 +1912,19 @@ inductive Engine.Reached (E : Engine) (seed : Seed) : E.State → Prop
 /-- The INTERFACE rule: each row's stream is a separate fork of the engine's
 stream, and no keystream byte serves two purposes. The engine's stream is
 the creation seed and only moves forward; a row's stream is seeded by the 32
-bytes of its window; every window lies behind the engine's position and
-shares no byte with another; a window a transition hands out is new, past
-every byte used before; and a row's stream does not move back. -/
+bytes of its window, and a row has a window exactly while it is live; every
+window lies behind the engine's position and shares no byte with another; a
+window a transition hands out is new, past every byte used before; and a
+row's stream does not move back. A row that is removed loses its window, so
+creating it again takes a new window and a new seed: it never replays the
+old row's keystream. -/
 structure Separate (G : Generator) (E : Engine) : Prop where
   create_stream : ∀ seed, (E.stream (E.create seed)).seed = seed
   stream_forward : ∀ seed e e', E.Reached seed e → E.Next e e' →
     (E.stream e').seed = (E.stream e).seed ∧ (E.stream e).pos ≤ (E.stream e').pos
   row_fork : ∀ seed e k s, E.Reached seed e → E.row e k = some s →
     ∃ p, E.window e (.row k) = some p ∧ s.seed = childSeed G ⟨seed, p⟩
+  row_window : ∀ seed e k, E.Reached seed e → E.row e k = none → E.window e (.row k) = none
   behind : ∀ seed e u p, E.Reached seed e → E.window e u = some p →
     p + u.length ≤ (E.stream e).pos
   apart : ∀ seed e u v p q, E.Reached seed e → u ≠ v → E.window e u = some p →
@@ -1908,46 +1963,81 @@ def RealizesRow (E : Engine) {α : Type} (f : E.State → E.Key → Option (α �
     | some (a, s') => ∃ e', f e k = some (a, e') ∧ E.Next e e' ∧ E.row e' k = some s'
     | none => f e k = none
 
-/-- What the engine remembers per row only grows, and grows only by `f`:
-across a transition that keeps row `k`, `used` is unchanged, or `f` made the
-transition and added the value it returned. -/
+/-- A row that is created by a transition gets a window past every byte the
+engine had used: it never takes the window, so never the seed, of a row
+that was removed. -/
+theorem Separate.new_row_fresh {G : Generator} {E : Engine} (hS : Separate G E) {seed : Seed}
+    {e e' : E.State} (hr : E.Reached seed e) (hn : E.Next e e') {k : E.Key} {p : Nat}
+    (hk : E.row e k = none) (hp : E.window e' (.row k) = some p) : (E.stream e).pos ≤ p := by
+  rcases hS.window_fresh seed e e' _ p hr hn hp with h | h
+  · rw [hS.row_window seed e k hr hk] at h; cases h
+  · exact h
+
+/-- What the engine remembers per row grows exactly by `f`: across a
+transition that keeps row `k` (the row is live and its window is the same),
+when `f` on row `k` makes that transition and returns `c`, `used` gains `c`
+at the end; any other transition leaves `used` unchanged. -/
 def Grows (E : Engine) (used : E.State → E.Key → List Bytes)
     (f : E.State → E.Key → Option (Bytes × E.State)) : Prop :=
   ∀ seed e e' k, E.Reached seed e → E.Next e e' → (E.row e k).isSome →
     E.window e' (.row k) = E.window e (.row k) →
-    used e' k = used e k ∨ ∃ c, f e k = some (c, e') ∧ used e' k = used e k ++ [c]
+    (∀ c, f e k = some (c, e') → used e' k = used e k ++ [c]) ∧
+      ((∀ c, f e k ≠ some (c, e')) → used e' k = used e k)
 
 /-! ### TCP -/
 
 /-- RFC 9293 3.4.1 and RFC 6528 3: what a TCP engine proves about `iss e t
 p`, its initial send sequence number in state `e` at world time `t` for the
 socket pair `p`, on a world clock of `ticksPerSecond` ticks a second (the
-world's configuration, not the engine's). The key is the engine's
-`Secret.isnKey` window. -/
-structure IsnObligations (G : Generator) (E : Engine) (ticksPerSecond : Nat)
+world's configuration, not the engine's), with its clock counting `rate` a
+second (the engine's choice). The key is the engine's `Secret.isnKey`
+window. -/
+structure IsnObligations (G : Generator) (E : Engine) (ticksPerSecond rate : Nat)
     (iss : E.State → Nat → SocketPair → Nat) : Prop where
+  /-- The INTERFACE rule: the ISN key is a window no other draw uses. -/
+  separate : Separate G E
+  /-- The world's clock ticks. -/
+  ticks_pos : 0 < ticksPerSecond
+  /-- RFC 9293 3.4.1 (MUST-8): roughly every 4 microseconds. -/
+  rate_ok : IsnRate rate
   /-- RFC 9293 3.4.1 (MUST-8, MUST-9, SHLD-1), RFC 6528 3: ISN = M + F(pair,
-  key), with M the 4-microsecond clock and F `isnF` under the drawn key. -/
+  key), with M the clock and F `isnF` under the drawn key. -/
   iss_spec : ∀ seed e, E.Reached seed e → ∃ q, E.window e (.secret .isnKey) = some q ∧
-    ∀ t p, iss e t p = isn G ticksPerSecond (keyAt G seed q) t p
+    ∀ t p, iss e t p = isn G rate ticksPerSecond (keyAt G seed q) t p
 
 /-! ### Ephemeral ports and resolvers -/
 
 /-- RFC 6056 and RFC 5452 9.2: port selection as an engine presents it.
 `select e k d` picks a port for row `k` toward destination `d`, drawing from
 the row's stream (Algorithms 1, 2 and 5); `suitable e` is
-check_suitable_port and `portState e` the selection state. -/
+check_suitable_port and `portState e` the selection state. `sourcePort e k`
+is the ephemeral port row `k` uses as its source port (`none` when it has
+none, or bound a port the application named); the protocol spec that
+imports this one puts it on the wire. -/
 structure PortImplementation (E : Engine) where
   algorithm : PortAlgorithm
   range : PortRange
   suitable : E.State → Nat → Bool
   portState : E.State → PortState
   select : E.State → E.Key → Option Destination → Option (Option Nat × E.State)
+  sourcePort : E.State → E.Key → Option Nat
 
 /-- What an engine proves about its ephemeral ports, under the world's
 `config` (RFC 6056 5). -/
 structure PortObligations (G : Generator) (E : Engine) (config : PortConfig)
     (i : PortImplementation E) : Prop where
+  /-- The INTERFACE rule: the keys, table and start are windows no other
+  draw uses. -/
+  separate : Separate G E
+  /-- Only live rows have a source port. -/
+  port_live : ∀ seed e k p, E.Reached seed e → i.sourcePort e k = some p → (E.row e k).isSome
+  /-- RFC 6056 3.3 and RFC 5452 9.2: a row's source port is one selection
+  made for it while it was live: across a transition it is the port the row
+  already had (the same row: its window unchanged), or the port `select`
+  returned for the row in that transition. -/
+  port_selected : ∀ seed e e' k p, E.Reached seed e → E.Next e e' → i.sourcePort e' k = some p →
+    (E.window e' (.row k) = E.window e (.row k) ∧ i.sourcePort e k = some p) ∨
+      ∃ s d, E.row e k = some s ∧ i.select e k d = some (some p, e')
   /-- RFC 6056 5 and 3.3. -/
   allowed : i.algorithm.Allowed config
   /-- RFC 6056 3.3.3 and 3.3.4: secret_key (secret_key1) is drawn. -/
@@ -2002,23 +2092,22 @@ theorem PortObligations.table_length {G : Generator} {E : Engine} {config : Port
         rw [hst, (selectPort_state G _ _ _ _ _ _ _ _ _ hd).2.2, ih]
 
 /-- RFC 5452 9.2: a resolver: port selection, the source port of each
-outstanding query (row), and the query ID draw. -/
+outstanding query (row, `sourcePort`), and the query ID draw. -/
 structure ResolverImplementation (E : Engine) extends PortImplementation E where
-  sourcePort : E.State → E.Key → Option Nat
   queryId : E.State → E.Key → Option (Nat × E.State)
 
-/-- What a resolver proves, under the world's `config`. -/
+/-- What a resolver proves, under the world's `config`. `Separate` comes
+with `ports`. -/
 structure ResolverObligations (G : Generator) (E : Engine) (config : PortConfig)
     (i : ResolverImplementation E) : Prop where
-  /-- RFC 6056, through which the source port is chosen. -/
+  /-- RFC 6056, through which the source port is chosen; it includes
+  `PortObligations.port_selected`, so a query's port is a selection made for
+  its live row. -/
   ports : PortObligations G E config i.toPortImplementation
   /-- RFC 5452 9.2: "an unpredictable source port". -/
   unpredictable : i.algorithm.Unpredictable
   /-- RFC 5452 9.2: "as large as possible and practicable". -/
   range : DnsPortRange i.range
-  /-- RFC 5452 9.2: a query's source port is one selection made for it. -/
-  port_selected : ∀ seed e e' k p, E.Reached seed e → E.Next e e' → i.sourcePort e' k = some p →
-    i.sourcePort e k = some p ∨ ∃ d, i.select e k d = some (some p, e')
   /-- RFC 5452 9.2: "multiple different source ports simultaneously". -/
   distinct : ∀ seed e, E.Reached seed e → DistinctSourcePorts (i.sourcePort e)
   /-- RFC 5452 9.2: "an unpredictable query ID ... the full range". -/
@@ -2037,6 +2126,11 @@ structure QuicImplementation (E : Engine) where
   pathChallengeData : E.State → E.Key → Option (Bytes × E.State)
   resetTokens : ResetTokens
   resetToken : E.State → E.Key → Bytes → Option (Bytes × E.State)
+  /-- RFC 9000 10.3: the token of a stateless reset the engine sends for a
+  packet to connection ID `cid`; `none` when it sends none. -/
+  statelessReset : E.State → Bytes → Option (Bytes × E.State)
+  /-- The connection IDs whose stateless reset token the engine has sent. -/
+  revealed : E.State → List Bytes
   resetFiller : E.State → E.Key → Nat → Option (Bytes × E.State)
   spinDenominator : Nat
   spinDisabled : E.State → E.Key → Option (Bool × E.State)
@@ -2044,6 +2138,9 @@ structure QuicImplementation (E : Engine) where
 
 /-- What every QUIC endpoint proves. -/
 structure QuicObligations (G : Generator) (E : Engine) (i : QuicImplementation E) : Prop where
+  /-- The INTERFACE rule: each connection's stream is its own fork, and the
+  static key is a window no other draw uses. -/
+  separate : Separate G E
   /-- RFC 9000 19.15 and 17.2; one length for every connection ID. -/
   cid_length : CidLength i.cidLength
   /-- RFC 9000 10.3.2: the static-key design's connection ID rule. -/
@@ -2067,10 +2164,30 @@ structure QuicObligations (G : Generator) (E : Engine) (i : QuicImplementation E
   /-- RFC 9000 10.3.2: the static key is drawn. -/
   reset_key : i.resetTokens = .keyed → ∀ seed e, E.Reached seed e →
     ∃ q, E.window e (.secret .resetKey) = some q
+  /-- RFC 9000 10.3.2: the key is static: once drawn, its window never moves,
+  so the token of a connection ID stays the one the peer was given. -/
+  reset_key_fixed : i.resetTokens = .keyed → ∀ seed e e' q, E.Reached seed e → E.Next e e' →
+    E.window e (.secret .resetKey) = some q → E.window e' (.secret .resetKey) = some q
   /-- RFC 9000 10.3 and 10.3.2: "difficult to guess". -/
   resetToken : ∀ cid, RealizesRow E (fun e k => i.resetToken e k cid)
     (fun seed e _ => Entropy.resetToken G i.resetTokens
       (keyAt G seed ((E.window e (.secret .resetKey)).getD 0)) cid)
+  /-- RFC 9000 10.3 and 10.3.2: sending a stateless reset is a transition
+  that records the connection ID as revealed; with a static key the token is
+  the keyed token of the connection ID. -/
+  statelessReset_spec : ∀ seed e cid t e', E.Reached seed e →
+    i.statelessReset e cid = some (t, e') →
+      E.Next e e' ∧ cid ∈ i.revealed e' ∧
+        (i.resetTokens = .keyed → ∃ q, E.window e (.secret .resetKey) = some q ∧
+          t = (prf G (keyAt G seed q) cid).bytes.take 16)
+  /-- The record of revealed connection IDs is never cleared. -/
+  revealed_grows : ∀ seed e e', E.Reached seed e → E.Next e e' → i.revealed e ⊆ i.revealed e'
+  /-- RFC 9000 10.3.2: "A connection ID from a connection that is reset by
+  revealing the stateless reset token MUST NOT be reused for new connections
+  at nodes that share a static key": with a static key, a new ID differs
+  from every revealed one. -/
+  avoid_revealed : i.resetTokens = .keyed → ∀ seed e k, E.Reached seed e → (E.row e k).isSome →
+    i.revealed e ⊆ i.avoid e k
   /-- RFC 9000 10.3: "indistinguishable from random". -/
   resetFiller : ∀ len, RealizesRow E (fun e k => i.resetFiller e k len)
     (fun _ _ _ => Entropy.resetFiller G len)
@@ -2088,6 +2205,7 @@ structure QuicClientImplementation (E : Engine) where
 /-- What a QUIC client proves besides `QuicObligations`. -/
 structure QuicClientObligations (G : Generator) (E : Engine) (i : QuicClientImplementation E) :
     Prop where
+  separate : Separate G E
   initial_length : InitialDcidLength i.initialDcidLength
   initialDestinationId : RealizesRow E i.initialDestinationId
     (fun _ _ _ => Entropy.initialDestinationId G i.initialDcidLength)
@@ -2101,6 +2219,7 @@ structure QuicServerImplementation (E : Engine) where
 /-- What a QUIC server proves besides `QuicObligations`. -/
 structure QuicServerObligations (G : Generator) (E : Engine) (i : QuicServerImplementation E) :
     Prop where
+  separate : Separate G E
   token_length : TokenNonceLength i.tokenNonceLength
   tokenNonce : RealizesRow E i.tokenNonce (fun _ _ _ => Entropy.tokenNonce G i.tokenNonceLength)
 
@@ -2114,6 +2233,8 @@ structure TlsClientImplementation (E : Engine) where
 /-- What a TLS client proves. -/
 structure TlsClientObligations (G : Generator) (E : Engine) (i : TlsClientImplementation E) :
     Prop where
+  /-- The INTERFACE rule. -/
+  separate : Separate G E
   /-- RFC 8446 4.1.2. -/
   clientRandom : RealizesRow E i.clientRandom (fun _ _ _ => Entropy.clientRandom G)
   legacySessionId : RealizesRow E i.legacySessionId (fun _ _ _ => Entropy.legacySessionId G)
@@ -2129,6 +2250,9 @@ structure TlsServerImplementation (E : Engine) where
 /-- What a TLS server proves. -/
 structure TlsServerObligations (G : Generator) (E : Engine) (i : TlsServerImplementation E) :
     Prop where
+  /-- The INTERFACE rule: the server random is independent of the client's
+  (RFC 8446 4.1.3) because each connection draws from its own fork. -/
+  separate : Separate G E
   /-- RFC 8446 4.1.3. -/
   serverRandom : ∀ sentinel, RealizesRow E (fun e k => i.serverRandom e k sentinel)
     (fun _ _ _ => Entropy.serverRandom G sentinel)
@@ -2152,5 +2276,16 @@ example (G : Generator) :
   intro E h
   have := h.clientRandom zeroSeed () () _ .create rfl
   simp [clientRandom, take] at this
+
+/-- RFC 9000 5.1 and RFC 8446 4.3.2: an engine that hands out a value and
+never records it fails `Grows`, so it cannot meet `issued_grows` or
+`contexts_grow`. -/
+example :
+    let E : Engine := ⟨Unit, Unit, fun _ => (), fun _ _ => True, fun _ => Stream.new zeroSeed,
+      fun _ _ => some (Stream.new zeroSeed), fun _ _ => some 0⟩
+    ¬ Grows E (fun _ _ => []) (fun _ _ => some ([], ())) := by
+  intro E h
+  have := (h zeroSeed () () () .create trivial rfl rfl).1 [] rfl
+  simp at this
 
 end Entropy
