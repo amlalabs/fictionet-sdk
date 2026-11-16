@@ -832,6 +832,7 @@ fn application_and_transport_close_commands_reach_the_peer_in_both_versions() ->
                 .ok_or(Error::Encoding)?;
             let tag = end.checked_sub(16).ok_or(Error::Encoding)?;
             let (frame, _) = parse(
+                Time(0),
                 wire::Frame::parser(),
                 datagram.bytes.get(start..tag).ok_or(Error::Encoding)?,
             )?;
