@@ -15,7 +15,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock and externally unpredictable ISNs | `IssSource`, `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.5 | Support simultaneous open | `receiveSegment` starts the crossed handshake; `receiveSynchronized` incorrectly challenges its SYN-ACK |
+| 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `crossedSynAck`, `receiveSynchronized` complete it |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
 | 9293 §3.6 | Keep active closes in TIME-WAIT for twice MSL | `enterTimeWait`, `poll`, `TimerAdvance` |
@@ -56,7 +56,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | 9293 §3.9.1.8 | Report soft errors with connection and error details | `receiveIcmp`, `Effect.icmpReport`, `Host.collect` |
 | 9293 §3.9.1.9 | Allow application Diffserv selection | `stepCore`, `Tcb.diffserv`, `Outgoing.diffserv` |
 | 9293 §3.9.2.1 | Allow TTL configuration | `stepCore`, `Tcb.ttl`, `Outgoing.ttl` |
-| 9293 §3.9.2.1 | Ignore unfamiliar IP options | `Arrival` decoded-IP service boundary |
+| 9293 §3.9.2.1 | Ignore unfamiliar IP options | `Arrival` carries no IP option field other than the interpreted `returnRoute`, so no other option can change behavior |
 | 9293 §3.9.2.1 | Allow an application source route and preserve its priority | `stepCore`, `Tcb.routeFromUser`, `Host.configured` |
 | 9293 §3.9.2.1 | Save and use the received return route | `Arrival.returnRoute`, `stepCore`, `enqueue` |
 | 9293 §3.9.2.2 | Demultiplex and act on ICMP errors | `Host.icmp`, `receiveIcmp` |
@@ -98,7 +98,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | 5681 §4.2 | Send delayed ACKs within five hundred milliseconds | `Allowed`, `acknowledge`, `poll`, `TimerAdvance` |
 | 5681 §4.2 | At most one ACK per arrival except window updates | `acknowledge`, `holdAcks`, `finishEffects`, `deliver` |
 | 7323 §§2.2–2.3 | Bilateral scaling offers, SYN exception, shift selection and clamping | `negotiate`, `offeredWindow`, `advertised`, `render`, `ValidConfig` |
-| 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight` records the promise but `acceptable` does not honor it; `ackWindow`, `mayDispatch` handle sender shrinkage |
+| 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight`, `honoredWindow`, `acceptable`, `retainText`, `receiveFin`; `ackWindow`, `mayDispatch` handle sender shrinkage |
 | 7323 §2.4 | Initial transmissions fit the current peer window | `mayDispatch`, `dispatch` |
 | 7323 §3.2 | Echo recent timestamps with ACK and ignore echoes without ACK | `decorate`, `takeTimestampSample` |
 | 7323 §3.2 | Keep negotiated timestamps on non-reset segments | `decorate`, `finishEffects` |
@@ -812,14 +812,22 @@ def readable : State → Bool
 abbrev inWindow (next : Int) (window : Nat) (position : Int) : Prop :=
   next ≤ position ∧ position < next + (window : Int)
 
-/-- RFC 9293 section 3.10.7.4, table six: all four segment acceptability cases. -/
+/-- RFC 7323 section 2.4, rule 1: "The receiver MUST honor, as in window, any
+    segment that would have been in window for any <ACK> sent by the receiver."
+    The window honored on arrival reaches the largest right edge any ACK sent
+    (`maxRcvRight`), even after RCV.WND shrank. -/
+def honoredWindow (t : Tcb) : Nat := max t.rcvWindow (t.maxRcvRight - t.rcvNext).toNat
+
+/-- RFC 9293 section 3.10.7.4, table six: all four segment acceptability cases,
+    over the honored window (RFC 7323 section 2.4). -/
 abbrev acceptable (t : Tcb) (p : Segment) : Prop :=
   let pos := liftSeq t.rcvNext p.seq
+  let window := honoredWindow t
   if segmentLength p = 0 then
-    if t.rcvWindow = 0 then pos = t.rcvNext else inWindow t.rcvNext t.rcvWindow pos
-  else t.rcvWindow > 0 ∧
-    (inWindow t.rcvNext t.rcvWindow pos ∨
-     inWindow t.rcvNext t.rcvWindow (pos + segmentLength p - 1))
+    if window = 0 then pos = t.rcvNext else inWindow t.rcvNext window pos
+  else window > 0 ∧
+    (inWindow t.rcvNext window pos ∨
+     inWindow t.rcvNext window (pos + segmentLength p - 1))
 
 /-- RFC 9293 section 3.9.2.3: endpoint and address validation after decoding. -/
 def validEnvelope (a : Arrival) : Bool :=
@@ -1084,7 +1092,7 @@ def retainText (t : Tcb) (p : Segment) : List (Int × UInt8) :=
   p.data.zipIdx.foldl (fun held entry =>
     if t.heldFin.any (fun f => decide (f ≤ liftSeq t.rcvNext p.seq +
       (if p.syn then 1 else 0) + entry.2)) then held else
-    retainByte t.rcvNext t.rcvWindow (t.receiveCapacity - t.ready.length) held
+    retainByte t.rcvNext (honoredWindow t) (t.receiveCapacity - t.ready.length) held
       (liftSeq t.rcvNext p.seq + (if p.syn then 1 else 0) + entry.2) entry.1) t.held
 
 /-- RFC 9293 section 3.10.7.4: drain only contiguous text, removing each position once. -/
@@ -1118,7 +1126,7 @@ def AckNeed.join : AckNeed → AckNeed → AckNeed
     full-sized segment (2*RMSS octets, SHLD-19); other in-order text may wait. -/
 def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
   if !readable t.state || p.data.isEmpty then (t, .none) else
-  if t.rcvWindow = 0 then (t, .immediate) else
+  if honoredWindow t = 0 then (t, .immediate) else
   let start := liftSeq t.rcvNext p.seq + (if p.syn then 1 else 0)
   let held := retainText t p
   let drained := drain (min held.length ((t.heldFin.getD
@@ -1158,9 +1166,9 @@ def takeFin (t : Tcb) : Tcb :=
 def receiveFin (t : Tcb) (p : Segment) : Tcb × List Effect × AckNeed :=
   let position := liftSeq t.rcvNext p.seq + (if p.syn then 1 else 0) + p.data.length
   let fresh := p.fin && readable t.state && !t.peerFin &&
-    decide (inWindow t.rcvNext t.rcvWindow position)
+    decide (inWindow t.rcvNext (honoredWindow t) position)
   let finAt := if fresh then some (min position (t.heldFin.getD position)) else t.heldFin
-  if readable t.state && !t.peerFin && finAt == some t.rcvNext && decide (t.rcvWindow > 0) then
+  if readable t.state && !t.peerFin && finAt == some t.rcvNext && decide (honoredWindow t > 0) then
     let v := takeFin t
     if t.ready.isEmpty && !t.endSent then
       ({ v with endSent := true }, [.endOfStream], .immediate)
@@ -1191,7 +1199,7 @@ def receiveData (t : Tcb) (p : Segment) : Tcb × List Effect × AckNeed :=
   let u := receiveUrgent t p
   let finAt := liftSeq t.rcvNext p.seq + (if p.syn then 1 else 0) + p.data.length
   let primed := if p.fin && readable t.state &&
-      decide (inWindow t.rcvNext t.rcvWindow finAt) then
+      decide (inWindow t.rcvNext (honoredWindow t) finAt) then
       { u.1 with
         heldFin := some (min finAt (t.heldFin.getD finAt)),
         held := u.1.held.filter (fun e => decide (e.1 < finAt)) }
@@ -1589,11 +1597,22 @@ def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect ×
     else if liftSeq t.sndUna a > t.sndNext then (t, [acknowledgment t], false)
     else completeAck t c p (liftSeq t.sndUna a)
 
+/-- RFC 9293 section 3.5, figure 7 (MUST-10, support simultaneous open): in an
+    active SYN-RECEIVED the peer's SYN-ACK repeats its SYN at the position just
+    before RCV.NXT, carries nothing else, and acknowledges our SYN
+    (SND.UNA < SEG.ACK =< SND.NXT). Its SYN is trimmed (section 3.10.7.4, first
+    step) and its ACK completes the handshake. -/
+abbrev crossedSynAck (t : Tcb) (p : Segment) : Prop :=
+  t.state = .synReceived ∧ ¬t.passive ∧ p.syn ∧ segmentLength p = 1 ∧
+    liftSeq t.rcvNext p.seq + 1 = t.rcvNext ∧
+    p.ack.any (fun a => decide (t.sndUna < liftSeq t.sndUna a ∧ liftSeq t.sndUna a ≤ t.sndNext))
+
 /-- RFC 9293 section 3.10.7.4: sequence check, RST, SYN, ACK, then urgent
     pointer, text and FIN, in that order. An unacceptable segment gets an ACK
     and is dropped. An in-window RST that is not exact, and any SYN in a
     synchronized state other than a passive SYN-RECEIVED, get a throttled
-    challenge ACK (RFC 5961 sections 3 and 4). In a passive SYN-RECEIVED an
+    challenge ACK (RFC 5961 sections 3 and 4), except the crossed SYN-ACK of a
+    simultaneous open (`crossedSynAck`, RFC 9293 section 3.5). In a passive SYN-RECEIVED an
     acceptable segment whose SYN lies in the window returns the connection to
     LISTEN; a SYN before the window is trimmed off and the rest is processed. -/
 def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false) : Tcb × List Effect × Bool :=
@@ -1604,6 +1623,7 @@ def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false
     if liftSeq t.rcvNext p.seq = t.rcvNext then quiet (receiveReset t)
     else if inWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then quiet (challenge t)
     else (t, [], false)
+  else if crossedSynAck t p then receiveAccepted (updateRecent t p) c (trimSyn t p)
   else if p.syn ∧ ¬(t.state = .synReceived ∧ t.passive) then quiet (challenge t)
   else if t.state = .timeWait ∧ p.fin ∧ liftSeq t.rcvNext p.seq + segmentLength p = t.rcvNext then
     let u := enterTimeWait (updateRecent t p)
@@ -3245,12 +3265,13 @@ example :
   cbv
   decide
 
-/-- The existing SYN challenge rule also fires during an active crossed handshake. -/
+/-- RFC 5961 section 4 and RFC 9293 section 3.10.7.4: in an active SYN-RECEIVED
+    a SYN-ACK that does not acknowledge our SYN still draws a challenge ACK. -/
 example :
-    (receiveSynchronized {
-      state := .synReceived, passive := false,
-      sndUna := 100, sndNext := 101, rcvNext := 301 } {}
-      (message (seq := 300) (ack := some 101) (syn := true))).1.state = .synReceived := by
+    let t : Tcb := {
+      state := .synReceived, passive := false, sndUna := 100, sndNext := 101, rcvNext := 301 }
+    let r := receiveSynchronized t {} (message (seq := 300) (ack := some 100) (syn := true))
+    r.1.state = .synReceived ∧ r.2.1 = [acknowledgment t] := by
   decide +kernel
 
 private def rfcOldSyn := step { rfcConfig with state := .listen, passive := true } {} 0
@@ -3374,6 +3395,29 @@ example :
       (options := [.timestamps 65 131])) 500).rtt = b.rtt := by
   rfl
 
+/-- RFC 7323 appendix E: losing the first ACK inflates the later window-update sample. -/
+example :
+    let before : Tcb := {
+      state := .established, timestampsActive := true, now := 1 / 1000,
+      sndUna := 100, sndNext := 101, rcvNext := 200, sndWindow := 10,
+      outstanding := [{ start := 100, data := [0], sentAt := 1 / 1000,
+                        firstSentAt := 1 / 1000 }] }
+    let sent := finishEffects before before
+      [.segment (message (seq := 100) (ack := some 200) (data := [0]))]
+    let lost := message (seq := 200) (ack := some 101) (window := 0)
+      (options := [.timestamps 2 1])
+    let update := message (seq := 200) (ack := some 101) (window := 10)
+      (options := [.timestamps 5 1])
+    let early := takeTimestampSample { sent.1 with now := 2 / 1000 } lost 101
+    let later := (receiveAck { sent.1 with now := 5 / 1000 } {} update 101).1
+    (rfcSegments sent.2).map Segment.timestamps = [some (1, 0)] ∧
+      sent.1.tsHistory = [(1, 1 / 1000, 101)] ∧
+      sent.1.sndUna = 100 ∧ sent.1.rtt.measured = false ∧
+      early.rtt.srtt = 1 / 1000 ∧
+      later.sndUna = 101 ∧ later.sndWindow = 10 ∧ later.rtt.measured = true ∧
+      later.rtt.srtt = 4 / 1000 := by
+  decide +kernel
+
 /-- RFC 7323 appendix F's scaling arithmetic and section 2.4's promise after an actual retraction. -/
 example :
     advertised { receiveScale := 7, rcvWindow := 300 } = 2 ∧
@@ -3385,16 +3429,21 @@ example :
       (message (seq := 1296) (data := [0])) := by
   decide +kernel
 
-/-- RFC 7323 section 2.4: the public hold command cannot revoke an earlier receive promise. -/
+/-- RFC 7323 appendix F and section 2.4: ACK 1040 advertised 2 (right edge
+    1296); after five more bytes the next ACK 1045 can only advertise 1 (right
+    edge 1173), a retracted window. The receiver still honors byte 1295, also
+    after the application holds the window, and its actual window ends at 1300. -/
 example :
     let before : Tcb := {
       state := .established, scaling := true, receiveScale := 7,
       receiveCapacity := 300, ready := List.replicate 45 0,
       rcvNext := 1045, rcvWindow := 255, maxRcvRight := 1296 }
     let paused := (step before {} 0 (.holdWindow true)).1
-    acceptable before (message (seq := 1295) (data := [0])) ∧
-      paused.rcvWindow = 0 ∧ paused.maxRcvRight = 1296 ∧
-      acceptable paused (message (seq := 1295) (data := [0])) := by
+    1045 + advertised before * 2 ^ 7 = 1173 ∧
+      paused.rcvWindow = 255 ∧ paused.maxRcvRight = 1296 ∧
+      acceptable paused (message (seq := 1295) (data := [7])) ∧
+      (receiveData paused (message (seq := 1295) (data := [7]))).1.held = [(1295, 7)] ∧
+      ¬acceptable paused (message (seq := 1300) (data := [7])) := by
   decide +kernel
 
 section
@@ -3435,13 +3484,134 @@ private theorem rfcSackSort (starts : List Nat)
       (fun a b => a.1 ≤ b.1) = (rfcSackHeld starts).map (fun e => (e.1, e.1 + 1)) :=
   List.mergeSort_of_pairwise (rfcSackSorted starts ordered)
 
+/-- In-order positions `next, next + 1, ...` holding zero bytes. -/
+private def rfcRun (next : Int) (count : Nat) : List (Int × UInt8) :=
+  (List.range count).map fun i : Nat => (next + (i : Int), (0 : UInt8))
+
+private theorem rfcRun_succ (next : Int) (count : Nat) :
+    rfcRun next (count + 1) = rfcRun next count ++ [(next + count, 0)] := by
+  simp [rfcRun, List.range_succ]
+
+private theorem rfcRun_cons (next : Int) (count : Nat) :
+    rfcRun next (count + 1) = (next, 0) :: rfcRun (next + 1) count := by
+  simp only [rfcRun, List.range_succ_eq_map, List.map_cons, List.map_map]
+  congr 1
+  · simp
+  · apply List.map_congr_left
+    intro i _
+    simp only [Function.comp_apply]
+    congr 1
+    omega
+
+private theorem rfcRun_length (next : Int) (count : Nat) : (rfcRun next count).length = count := by
+  simp [rfcRun]
+
+/-- Retaining the next in-order byte extends the run. -/
+private theorem rfcRetain_next (next : Int) (window capacity count : Nat)
+    (hw : count < window) (hc : count < capacity) :
+    retainByte next window capacity (rfcRun next count) (next + count) 0 =
+      rfcRun next (count + 1) := by
+  have fresh : ¬(rfcRun next count).any (fun e => e.1 == next + count) = true := by
+    simp only [rfcRun, List.any_map, List.any_eq_true, List.mem_range, Function.comp_apply,
+      beq_iff_eq, not_exists, not_and]
+    intro i hi
+    omega
+  have inside : inWindow next window (next + count) := ⟨by omega, by omega⟩
+  have room : (rfcRun next count).length < capacity := by rw [rfcRun_length]; exact hc
+  unfold retainByte
+  rw [rfcRun_succ]
+  split
+  · rfl
+  · rename_i outside
+    exact absurd ⟨inside, room, fresh⟩ outside
+
+/-- Retaining a run of zero bytes from position `next + start` extends the run. -/
+private theorem rfcRetain_run (next : Int) (window capacity : Nat) :
+    ∀ (count start : Nat), start + count ≤ window → start + count ≤ capacity →
+      ((List.replicate count (0 : UInt8)).zip (List.range' start count)).foldl
+        (fun held entry => retainByte next window capacity held (next + entry.2) entry.1)
+        (rfcRun next start) = rfcRun next (start + count)
+  | 0, start, _, _ => by simp
+  | count + 1, start, hw, hc => by
+    simp only [List.replicate_succ, List.range'_succ, List.zip_cons_cons, List.foldl_cons]
+    rw [rfcRetain_next next window capacity start (by omega) (by omega),
+      rfcRetain_run next window capacity count (start + 1) (by omega) (by omega)]
+    congr 1
+    omega
+
+/-- Draining an in-order run returns all its bytes and leaves nothing held. -/
+private theorem rfcDrain_run : ∀ (count : Nat) (next : Int),
+    drain count next (rfcRun next count) = (List.replicate count 0, next + count, [])
+  | 0, next => by simp [drain, rfcRun]
+  | count + 1, next => by
+    rw [rfcRun_cons]
+    have hfilter : (((next, (0 : UInt8)) :: rfcRun (next + 1) count).filter
+        (fun e => e.1 != next)) = rfcRun (next + 1) count := by
+      rw [List.filter_cons_of_neg (by simp)]
+      apply List.filter_eq_self.mpr
+      intro e he
+      simp only [rfcRun, List.mem_map, List.mem_range] at he
+      obtain ⟨i, _, rfl⟩ := he
+      simp only [bne_iff_ne, ne_eq]
+      omega
+    simp only [drain, hfilter, rfcDrain_run count (next + 1)]
+    simp only [List.find?_cons, beq_self_eq_true, List.replicate_succ, Prod.mk.injEq, true_and,
+      and_true]
+    omega
+
+/-- The receive state after an in-order run of `count` zero bytes is delivered. -/
+private def rfcDelivered (t : Tcb) (count : Nat) : Tcb := { t with
+  held := [], ready := t.ready ++ List.replicate count 0, rcvNext := t.rcvNext + count,
+  rcvWindow := t.rcvWindow - count, unackedBytes := t.unackedBytes + count,
+  unackedSegments := t.unackedSegments + if t.localMss ≤ count then 1 else 0,
+  sackTrigger := none }
+
+/-- RFC 9293 section 3.10.7.4: an in-order run of zero bytes into an empty
+    reassembly queue is delivered whole. -/
+private theorem rfcReceive_run (t : Tcb) (p : Segment) (count : Nat)
+    (hstate : readable t.state = true) (hdata : p.data = List.replicate count 0)
+    (hcount : 0 < count) (hsyn : p.syn = false) (hseq : liftSeq t.rcvNext p.seq = t.rcvNext)
+    (hheld : t.held = []) (hfin : t.heldFin = none)
+    (hw : count ≤ honoredWindow t) (hc : count ≤ t.receiveCapacity - t.ready.length) :
+    (receiveText t p).1 = rfcDelivered t count := by
+  have hretain : retainText t p = rfcRun t.rcvNext count := by
+    unfold retainText
+    rw [hdata, hheld, hfin, List.zipIdx_eq_zip_range', List.length_replicate]
+    simp only [Option.any_none, Bool.false_eq_true, ite_false, hsyn, hseq, Int.add_zero]
+    have := rfcRetain_run t.rcvNext (honoredWindow t) (t.receiveCapacity - t.ready.length)
+      count 0 (by omega) (by omega)
+    simpa [rfcRun] using this
+  unfold receiveText
+  have hne : (p.data.isEmpty) = false := by
+    rw [hdata]; cases count with
+    | zero => omega
+    | succ n => rfl
+  have hwin : (honoredWindow t = 0) = False := by
+    apply propext; constructor <;> intro h <;> first | omega | exact h.elim
+  simp only [hstate, hne, Bool.not_true, Bool.or_false, Bool.false_eq_true, ite_false, hwin,
+    hretain, rfcRun_length, hfin, Option.getD_none, hsyn, hseq]
+  rw [show min count ((t.rcvNext + (count : Int) - t.rcvNext).toNat) = count by omega,
+    rfcDrain_run]
+  cases count with
+  | zero => omega
+  | succ n => simp [hdata, hfin, rfcDelivered]
+
 /-- RFC 2018 section 7, first case: four contiguous packets advance the cumulative ACK. -/
 example :
     let initial : Tcb := { state := .established, rcvNext := 5000, rcvWindow := 10000, sackPeer := true }
     let received := [5000, 5500, 6000, 6500].foldl (fun t seq =>
       (receiveText t (message (seq := seq) (data := List.replicate 500 0))).1) initial
     received.rcvNext = 7000 ∧ received.held = [] ∧ reportBlocks received = [] := by
-  decide_cbv
+  intro initial
+  rw [List.foldl_cons, List.foldl_cons, List.foldl_cons, List.foldl_cons, List.foldl_nil]
+  rw [rfcReceive_run initial _ 500 rfl rfl (by decide) rfl (by decide) rfl rfl (by decide) (by decide),
+    rfcReceive_run (rfcDelivered initial 500) _ 500 rfl rfl (by decide) rfl (by decide) rfl rfl
+      (by decide) (by decide),
+    rfcReceive_run (rfcDelivered (rfcDelivered initial 500) 500) _ 500 rfl rfl (by decide) rfl
+      (by decide) rfl rfl (by decide) (by decide),
+    rfcReceive_run (rfcDelivered (rfcDelivered (rfcDelivered initial 500) 500) 500) _ 500 rfl rfl
+      (by decide) rfl (by decide) rfl rfl (by decide) (by decide)]
+  decide +kernel
 
 /-- RFC 2018 section 7, second case: the gap leaves seven successively larger blocks. -/
 example :
