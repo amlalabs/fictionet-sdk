@@ -2422,4 +2422,443 @@ example (final : Connection) : ¬ Run config fresh duplicateStreamRun final := b
 
 end Examples
 
+/-! ## Interface in Lean
+
+The INTERFACE section at the top, as predicates. The engine API is the
+existing relation:
+
+* Configuration: `Config` with `ConfigValid`; the negotiated QUIC and TLS
+  facts, `Negotiated` with `NegotiatedValid`; and the adapter's QPACK read
+  limits and receiver choices, `Adapter`.
+* Inputs: `Event`. Outputs: the `Lower` queue (QUIC stream commands) and
+  the `Upper` queue (HTTP application events), which `Event.drain` removes
+  a prefix of.
+* Transitions: `Step`, with the alternatives `Result` and `WireChoices`
+  permit.
+
+Between QUIC and the engine sits an adapter, part of the engine
+implementation. It uses the HTTP/3 codec (`Http3Spec.Interface`) and the
+QPACK codec (`Qpack.Interface`). It delivers `peerOpen` for a stream before
+any of its octets.
+
+* Receive: `readNext` turns the front of one stream's buffered octets into
+  the next `Event`, by the stream's kind in the engine state, and
+  `finishInput` turns a clean end into one. Each fault it reports is one
+  the engine accepts (`readNext_codecFault`, `finishInput_codecFault`).
+* Send: `StreamBytes` gives the octets a drained `Lower` command writes on
+  its stream. Field sections are written for the peer's maximum table
+  capacity, which `EncodesFields` also uses.
+
+`Progress` is a property of the driver that supplies send opportunities,
+resumes, expiries and drains, not of a step function, so it is not an
+obligation here. `Obligations`, at the end, is what an implementation
+proves. -/
+
+namespace Interface
+
+open Qpack.Interface (Prefix)
+
+/-- Receiver choices the adapter attaches to inputs. Rust: engine
+configuration.
+
+* `stopUnknown`: stop reading a unidirectional stream of unknown type
+  rather than discard its data (RFC 9114 section 6.2).
+* `rejectDuplicates`: reject duplicate setting identifiers (section 7.2.4, MAY).
+* `rejectExcess`: reject a Required Insert Count larger than needed
+  (RFC 9204 section 2.2.1, MAY).
+* `repair`: the permitted Content-Length and authority repair
+  (`repairFields`; RFC 9110 section 8.6). -/
+structure Policy where
+  stopUnknown : Bool
+  rejectDuplicates : Bool
+  rejectExcess : Bool
+  repair : Bool
+  deriving DecidableEq, Repr
+
+/-- The adapter's configuration: QPACK read limits (RFC 9204 section 7.4)
+and the receiver choices. -/
+structure Adapter where
+  limits : Qpack.Limits
+  policy : Policy
+
+/-- RFC 9114 sections 4.1, 6.1 and 6.2.2: kinds that carry HTTP messages. -/
+def _root_.Http3Engine.Kind.message : Kind → Bool
+  | .request | .push _ => true
+  | _ => false
+
+/-- RFC 9114 sections 6.2.1 and 7: kinds whose octets are frames. -/
+def _root_.Http3Engine.Kind.framed : Kind → Bool
+  | .control | .request | .push _ => true
+  | _ => false
+
+/-- RFC 9204 section 4.5.1: the engine's section for a read prefix and
+representations, reconstructed against this direction's maximum table
+capacity and the insert count when the section arrives. When reconstruction
+or Base fails, the stored values fail `PrefixValid` (`prefixValid_sectionOf`),
+and `receiveFrame` raises connection QPACK_DECOMPRESSION_FAILED. -/
+def sectionOf (maximum inserts : Nat) (p : Prefix) (lines : List Rep) : Section :=
+  let required := (reconstructRequired maximum inserts p.encodedRequired).getD 0
+  { required, base := (prefixBase required p.sign p.delta).getD 0,
+    encodedRequired := p.encodedRequired, sign := p.sign, delta := p.delta, lines }
+
+theorem prefixValid_sectionOf {maximum inserts : Nat} {p : Prefix} {lines : List Rep} :
+    PrefixValid maximum inserts (sectionOf maximum inserts p lines) ↔
+      ∃ required base, reconstructRequired maximum inserts p.encodedRequired = some required ∧
+        prefixBase required p.sign p.delta = some base := by
+  unfold PrefixValid sectionOf
+  constructor
+  · rintro ⟨h1, h2⟩
+    exact ⟨_, _, h1, h2⟩
+  · rintro ⟨r, b, h1, h2⟩
+    simp only [h1, Option.getD_some, h2, and_self]
+
+/-- A section the adapter does not read. A frame carries it only where the
+engine never decodes it: `placementError` rejects the frame, the stream is
+no longer read, or the stream kind carries no messages. -/
+def unread : Section := ⟨0, 0, 0, false, 0, []⟩
+
+/-- The frame with its field section replaced. -/
+def _root_.Http3Engine.Frame.withSection : Frame → Section → Frame
+  | .headers _, sec => .headers sec
+  | .pushPromise push _, sec => .pushPromise push sec
+  | f, _ => f
+
+/-- Placement does not look at a field section, so the adapter can decide
+whether to read one before reading it (RFC 9114 sections 4.4, 6.2.1, 7.2). -/
+theorem placementError_withSection (c : Config) (s : Connection) (r : Stream) (f : Frame)
+    (sec : Section) : placementError c s r (f.withSection sec) = placementError c s r f := by
+  cases f <;> rfl
+
+/-- RFC 9114 sections 4.1, 7.2.2 and 7.2.5, and RFC 9204 sections 4.5, 6
+and 7.4: a HEADERS or PUSH_PROMISE frame `f` (carrying `unread`) whose
+encoded field section is `bytes`. The section is read only where the engine
+decodes it: on a message stream it still reads, with no placement error.
+A section that does not read is QPACK_DECOMPRESSION_FAILED. The adapter
+reports it as a connection error, which RFC 9114 section 8 permits in place
+of the stream error RFC 9204 section 7.4 names. The engine's `Section`
+holds read representations, so reading happens when the frame arrives,
+before the engine checks what the same section might also break with a
+required connection error (its prefix, the blocked-stream limit, a static
+index); a stream error reported first would demote that scope. -/
+def fieldInput (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream) (f : Frame)
+    (bytes : Bytes) : Event :=
+  if r.kind.message && r.receivingOpen && (placementError c s r f).isNone then
+    match Qpack.Interface.readSection a.limits bytes with
+    | .error _ => .malformed id ⟨.decompression, .connection⟩
+    | .ok (p, lines) =>
+      .frame id (f.withSection (sectionOf (settingsValues c.localSettings).table
+        s.qpack.decoding.insertCount p lines))
+        a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair
+  else .frame id f a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair
+
+/-- RFC 9114 sections 7.1, 7.2 and 7.2.8: the input for one complete frame
+split from stream `id`, whose state is `r`.
+
+* A layout error is a connection error of type H3_FRAME_ERROR
+  (`Http3Spec.checkPayload`).
+* A reserved HTTP/2 frame type is passed on as an unknown frame, which
+  `placementError` rejects with H3_FRAME_UNEXPECTED (section 7.2.8). A
+  reserved HTTP/2 setting is passed on in SETTINGS, which `controlFrame`
+  rejects with H3_SETTINGS_ERROR (section 7.2.4.1).
+* Field sections are read by `fieldInput`. -/
+def frameInput (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
+    (raw : Http3Spec.RawFrame) : Event :=
+  let deliver (f : Frame) : Event :=
+    .frame id f a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair
+  if Http3Spec.isReservedH2FrameType raw.type then deliver (.unknown raw.type raw.payload)
+  else match (Http3Spec.checkPayload raw).frame with
+  | none => .malformed id ⟨.frame, .connection⟩
+  | some (.data d) => deliver (.data d)
+  | some (.headers bytes) => fieldInput a c s id r (.headers unread) bytes
+  | some (.cancelPush push) => deliver (.cancelPush push)
+  | some (.settings ps) => deliver (.settings ps)
+  | some (.pushPromise push bytes) => fieldInput a c s id r (.pushPromise push unread) bytes
+  | some (.goaway n) => deliver (.goaway n)
+  | some (.maxPushId push) => deliver (.maxPushId push)
+  | some (.unknown t d) => deliver (.unknown t d)
+
+/-- What the adapter does next with a stream's buffered octets. -/
+inductive Read where
+  /-- The octets end inside the next element: wait for more. -/
+  | more
+  /-- Deliver this input; `rest` is the octets after what it used. -/
+  | input (event : Event) (rest : Bytes)
+  /-- The engine no longer reads this stream: drop the octets (RFC 9000
+  section 3.5). -/
+  | discard
+
+/-- RFC 9114 sections 6.1, 6.2, 6.2.2 and 7.1, and RFC 9204 sections 4.2
+and 7.4: the next input from the front of stream `id`'s buffered octets, by
+the stream's kind in the engine state.
+
+* The type of a peer's unidirectional stream, then a push stream's push ID:
+  one variable-length integer each (`Http3Spec.decodeVarint`).
+* Control, request and push streams: one frame (`Http3Spec.splitFrame`,
+  `frameInput`).
+* Encoder and decoder streams: one instruction. Octets that end inside it
+  wait; any other read failure is a connection error of the stream's type.
+* A stream of unknown type: its data, which the engine ignores. -/
+def readNext (a : Adapter) (c : Config) (s : Connection) (id : Nat) (bytes : Bytes) : Read :=
+  match s.streams id with
+  | none => .more
+  | some r =>
+    if !r.receivingOpen then .discard
+    else match bytes with
+    | [] => .more
+    | b :: bs =>
+      match r.kind with
+      | .prefix =>
+        match Http3Spec.decodeVarint (b :: bs) with
+        | none => .more
+        | some (t, rest) => .input (.prefix id t a.policy.stopUnknown) rest
+      | .pushPrefix =>
+        match Http3Spec.decodeVarint (b :: bs) with
+        | none => .more
+        | some (push, rest) => .input (.pushId id push) rest
+      | .control | .request | .push _ =>
+        match Http3Spec.splitFrame (b :: bs) with
+        | none => .more
+        | some (raw, rest) => .input (frameInput a c s id r raw) rest
+      | .encoder =>
+        match Qpack.parseEncoderInstr a.limits (b :: bs) with
+        | .ok (i, rest) => .input (.encoder id i) rest
+        | .error .truncated => .more
+        | .error _ => .input (.malformed id ⟨.encoderStream, .connection⟩) []
+      | .decoder =>
+        match Qpack.parseDecoderInstr a.limits (b :: bs) with
+        | .ok (i, rest) => .input (.decoder id i) rest
+        | .error .truncated => .more
+        | .error _ => .input (.malformed id ⟨.decoderStream, .connection⟩) []
+      | .ignored => .input (.unknownData id (b :: bs)) []
+
+/-- RFC 9114 sections 6.2 and 7.1: the clean end of stream `id`, with
+`left` octets unread. On a frame stream still being read, octets left
+inside a truncated frame are a connection error of type H3_FRAME_ERROR.
+Otherwise the engine gets the end (`receiveFinish`): an unread stream type
+is harmless, and a critical stream's end is H3_CLOSED_CRITICAL_STREAM. -/
+def finishInput (s : Connection) (id : Nat) (left : Bytes) : Event :=
+  match s.streams id with
+  | some r =>
+    if r.kind.framed && r.receivingOpen && !left.isEmpty then .malformed id ⟨.frame, .connection⟩
+    else .finish id
+  | none => .finish id
+
+private theorem framedFault {s : Connection} {id : Nat} {r : Stream}
+    (hs : s.streams id = some r) (hk : r.kind.framed = true) :
+    CodecFault s id ⟨.frame, .connection⟩ := by
+  refine ⟨r, hs, Or.inl ⟨rfl, rfl, ?_⟩⟩
+  cases h : r.kind <;> simp_all [Kind.framed]
+
+private theorem messageFault {s : Connection} {id : Nat} {r : Stream} {scope : Scope}
+    (hs : s.streams id = some r) (hk : r.kind.message = true) :
+    CodecFault s id ⟨.decompression, scope⟩ := by
+  refine ⟨r, hs, Or.inr (Or.inr (Or.inr ⟨rfl, ?_⟩))⟩
+  cases h : r.kind <;> simp_all [Kind.message]
+
+private theorem fieldInput_fault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
+    {r : Stream} {f : Frame} {bytes : Bytes} {fault : Fault}
+    (hs : s.streams id = some r) (h : fieldInput a c s id r f bytes = .malformed id' fault) :
+    id' = id ∧ CodecFault s id fault := by
+  unfold fieldInput at h
+  split at h
+  · rename_i hm
+    split at h
+    · cases h
+      simp only [Bool.and_eq_true] at hm
+      exact ⟨rfl, messageFault hs hm.1.1⟩
+    · cases h
+  · cases h
+
+/-- Every fault the adapter reports for a frame is one the engine accepts
+(`CoreStep.malformed`). -/
+theorem frameInput_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
+    {r : Stream} {raw : Http3Spec.RawFrame} {fault : Fault}
+    (hs : s.streams id = some r) (hk : r.kind.framed = true)
+    (h : frameInput a c s id r raw = .malformed id' fault) :
+    id' = id ∧ CodecFault s id fault := by
+  unfold frameInput at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+      exact ⟨rfl, framedFault hs hk⟩
+    all_goals first
+      | cases h
+      | exact fieldInput_fault hs h
+
+/-- Every fault `readNext` reports is one the engine accepts
+(`CoreStep.malformed`). -/
+theorem readNext_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
+    {bytes rest : Bytes} {fault : Fault}
+    (h : readNext a c s id bytes = .input (.malformed id' fault) rest) :
+    id' = id ∧ CodecFault s id fault := by
+  unfold readNext at h
+  split at h
+  · cases h
+  · rename_i r hs
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        all_goals (repeat' split at h) <;> (try cases h)
+        all_goals first
+          | exact ⟨rfl, ⟨r, hs, Or.inr (Or.inl ⟨rfl, rfl, by assumption⟩)⟩⟩
+          | exact ⟨rfl, ⟨r, hs, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption⟩))⟩⟩
+          | exact frameInput_codecFault hs (by simp_all [Kind.framed]) (Read.input.inj h).1
+
+/-- Every fault `finishInput` reports is one the engine accepts. -/
+theorem finishInput_codecFault {s : Connection} {id id' : Nat} {left : Bytes} {fault : Fault}
+    (h : finishInput s id left = .malformed id' fault) : id' = id ∧ CodecFault s id fault := by
+  unfold finishInput at h
+  split at h
+  · rename_i r hs
+    split at h
+    · rename_i hc
+      cases h
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨rfl, framedFault hs hc.1.1⟩
+    · cases h
+  · cases h
+
+/-- RFC 9114 section 7.2 and RFC 9204 section 4.5: the frame an engine
+frame is sent as, with its field section encoded for the peer's maximum
+table capacity `maximum`. -/
+def WireFrame (maximum : Nat) : Frame → Http3Spec.Frame → Prop
+  | .data d, w => w = .data d
+  | .headers sec, w => ∃ bytes, Qpack.Interface.SectionOctets maximum sec.required sec.base
+      sec.lines bytes ∧ w = .headers bytes
+  | .cancelPush push, w => w = .cancelPush push
+  | .settings ps, w => w = .settings ps
+  | .pushPromise push sec, w => ∃ bytes, Qpack.Interface.SectionOctets maximum sec.required
+      sec.base sec.lines bytes ∧ w = .pushPromise push bytes
+  | .goaway n, w => w = .goaway n
+  | .maxPushId push, w => w = .maxPushId push
+  | .unknown t d, w => w = .unknown t d
+
+/-- RFC 9114 sections 6.2, 6.2.2 and 7.1, and RFC 9204 sections 4.2 to
+4.4: the octets a lower command writes on its stream, as (stream, octets);
+`none` for commands that write no stream octets (they are QUIC stream and
+connection operations). A stream header is its type, then for a push stream
+the push ID (`Http3Spec.EncodesUniHeader`), written by `open` and
+`pushHeader`. -/
+def StreamBytes (maximum : Nat) : Lower → Option (Nat × Bytes) → Prop
+  | .open id (some t), out => ∃ bytes, Http3Spec.VarintEncoding t bytes ∧ out = some (id, bytes)
+  | .pushHeader id push, out =>
+    ∃ bytes, Http3Spec.VarintEncoding push bytes ∧ out = some (id, bytes)
+  | .frame id f, out =>
+    ∃ w bytes, WireFrame maximum f w ∧ Http3Spec.EncodesFrame w bytes ∧ out = some (id, bytes)
+  | .encoder id i, out => ∃ bytes, Qpack.EncoderInstrOctets i bytes ∧ out = some (id, bytes)
+  | .decoder id i, out => ∃ bytes, Qpack.DecoderInstrOctets i bytes ∧ out = some (id, bytes)
+  | .raw id bytes, out => out = some (id, bytes)
+  | _, out => out = none
+
+/-- An implementation: its start, its step, the adapter's two reads, the
+writer for drained lower commands, and the view of its state as a
+`Connection`. A step returns `none` for an input it does not take. -/
+structure Engine (σ : Type) where
+  start : Config → Negotiated → σ
+  step : σ → Event → Option σ
+  read : σ → Nat → Bytes → Read
+  finish : σ → Nat → Bytes → Event
+  write : σ → Lower → Option (Nat × Bytes)
+  view : σ → Connection
+
+/-- The states reached from a start with `config` and valid negotiated facts. -/
+inductive Engine.Reachable {σ : Type} (impl : Engine σ) (config : Config) : σ → Prop where
+  | start (n : Negotiated) : NegotiatedValid config n →
+      Engine.Reachable impl config (impl.start config n)
+  | step {st next : σ} (event : Event) : Engine.Reachable impl config st →
+      impl.step st event = some next → Engine.Reachable impl config next
+
+/-- The implementation's run over a list of inputs. -/
+def Engine.run {σ : Type} (impl : Engine σ) : σ → List Event → Option σ
+  | st, [] => some st
+  | st, event :: rest => (impl.step st event).bind fun next => impl.run next rest
+
+/-- An implementation whose steps from reachable states are spec steps runs
+as the spec's `Run` from every reachable state. -/
+theorem run_refines {σ : Type} {impl : Engine σ} {config : Config}
+    (hstep : ∀ st event next, impl.Reachable config st → impl.step st event = some next →
+      Step config (impl.view st) event (impl.view next))
+    {st final : σ} (hr : impl.Reachable config st) {events : List Event}
+    (h : impl.run st events = some final) : Run config (impl.view st) events (impl.view final) := by
+  induction events generalizing st with
+  | nil =>
+    simp only [Engine.run, Option.some.injEq] at h
+    subst h
+    exact .nil _
+  | cons event rest ih =>
+    simp only [Engine.run] at h
+    cases hs : impl.step st event with
+    | none => simp [hs] at h
+    | some next =>
+      simp only [hs, Option.bind_some] at h
+      exact .cons _ _ _ _ _ (hstep st event next hr hs) (ih (.step event hr hs) h)
+
+/-! ### Checks
+
+A peer's control stream on the example client: its type octet, then an
+empty SETTINGS frame, then a frame still arriving. -/
+
+private def peerControl : Connection :=
+  putStream Examples.started 3 { kind := .prefix, isLocal := false, sendingOpen := false }
+
+private def controlOpen : Connection :=
+  putStream Examples.started 3 { kind := .control, isLocal := false, sendingOpen := false }
+
+private def keepAll : Policy := ⟨false, false, false, false⟩
+
+example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config peerControl 3 [0x00, 0x04, 0x00] =
+    .input (.prefix 3 0 false) [0x04, 0x00] := rfl
+
+example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config controlOpen 3 [0x04, 0x00, 0x07] =
+    .input (.frame 3 (.settings []) false false false) [0x07] := rfl
+
+example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config controlOpen 3 [0x07] = .more := rfl
+
+/-- A truncated frame at a clean end of the control stream is H3_FRAME_ERROR. -/
+example : finishInput controlOpen 3 [0x07] = .malformed 3 ⟨.frame, .connection⟩ := by
+  simp [finishInput, controlOpen, putStream, Kind.framed]
+
+/-- The control stream header the example client opens is the single octet 0x00. -/
+example : StreamBytes 0 (.open 2 (some 0)) (some (2, [0x00])) :=
+  ⟨[0x00], ⟨0, by decide, rfl, by decide, by decide⟩, rfl⟩
+
+/-! ### Obligations -/
+
+/-- What an implementation proves, with the adapter configuration `a`. -/
+structure Obligations {σ : Type} (a : Adapter) (impl : Engine σ) : Prop where
+  /-- With valid configuration and negotiated facts it starts in `initial`. -/
+  start : ∀ config n, ConfigValid config → NegotiatedValid config n →
+    impl.view (impl.start config n) = initial config n
+  /-- Every input it takes is a spec step. -/
+  stepSound : ∀ config st event next, ConfigValid config → impl.Reachable config st →
+    impl.step st event = some next → Step config (impl.view st) event (impl.view next)
+  /-- Every input the spec lets it take is taken. -/
+  stepComplete : ∀ config st event after, ConfigValid config → impl.Reachable config st →
+    Step config (impl.view st) event after → ∃ next, impl.step st event = some next
+  /-- Stream octets are read as `readNext` states. -/
+  read : ∀ config st id bytes, ConfigValid config → impl.Reachable config st →
+    impl.read st id bytes = readNext a config (impl.view st) id bytes
+  /-- A clean stream end is delivered as `finishInput` states. -/
+  finish : ∀ config st id left, ConfigValid config → impl.Reachable config st →
+    impl.finish st id left = finishInput (impl.view st) id left
+  /-- A drained lower command writes octets `StreamBytes` allows, with field
+  sections for the peer's maximum table capacity. -/
+  write : ∀ config st out, ConfigValid config → impl.Reachable config st →
+    StreamBytes (impl.view st).peerSettings.table out (impl.write st out)
+
+/-- An implementation that meets `Obligations` starts in a valid initial
+state and runs as the spec's `Run` over every list of inputs it takes. -/
+theorem start_run {σ : Type} {a : Adapter} {impl : Engine σ} (ob : Obligations a impl)
+    {config : Config} {n : Negotiated} (hc : ConfigValid config) (hn : NegotiatedValid config n)
+    {events : List Event} {final : σ} (h : impl.run (impl.start config n) events = some final) :
+    Run config (initial config n) events (impl.view final) := by
+  have hr := run_refines (fun st event next hst hs => ob.stepSound config st event next hc hst hs)
+    (Engine.Reachable.start n hn) h
+  rwa [ob.start config n hc hn] at hr
+
+end Interface
+
 end Http3Engine
