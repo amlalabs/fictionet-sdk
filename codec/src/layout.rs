@@ -2445,16 +2445,16 @@ macro_rules! layout {
                             }
                         }, )+
                         $( $name::$flagged(tag, value) => {
-                            if tag & $bit != 0 {
+                            if *tag & $bit != 0 {
                                 return Err(<$error>::from(Flaw::Tag));
                             }
-                            match $crate::layout::tagged::<$tag, $fwire, $error>(&(tag | $bit), value, bytes) {
+                            match $crate::layout::tagged::<$tag, $fwire, $error>(&(*tag | $bit), value, bytes) {
                                 Ok(emitter) => Ok(Emitter::$flagged(emitter)),
                                 Err(error) => Err(error),
                             }
                         } )?
                         $( $name::$other(tag, value) => {
-                            if tag & FLAG != 0 {
+                            if *tag & FLAG != 0 {
                                 return Err(<$error>::from(Flaw::Tag));
                             }
                             if named(*tag) {
