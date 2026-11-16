@@ -1,6 +1,128 @@
 /-
 # QUIC wire format: a specification written from the RFCs
 
+## MUST and MUST NOT coverage
+
+Rows enumerate the mandatory rules in the scope below. Names are in
+`QuicSpec` unless qualified; alternatives permitted by an RFC remain alternatives. State rules
+already present here are indexed here until a separate move proves equivalence.
+Cryptographic source security remains the external obligation described below.
+
+| RFC section | Mandatory obligation | Definition |
+| --- | --- | --- |
+| 9000 2.1 | Never reuse a stream identifier | `FrameSendOk`; stream lifetime: `QuicStreamSpec.Names`, `QuicStreamSpec.MachineStep` |
+| 9000 2.2 | Offer ordered byte-stream delivery and buffer out-of-order bytes | `QuicStreamSpec.StreamStep`, `QuicStreamSpec.EngineDuties` |
+| 9000 2.2 | Preserve bytes at repeated offsets; stay within peer credit | `FrameSendOk` |
+| 9000 3.2 | Create lower streams of the same type first | `RecvState.advance`, `RecvState.advanceFrame` |
+| 9000 3.3 | No sends from terminal sender states; no STREAM or STREAM_DATA_BLOCKED after reset | `FrameSendOk` |
+| 9000 3.5 | Answer STOP_SENDING in Ready or Send with RESET_STREAM | `ResponseDue`, `FrameResponsesOk` |
+| 9000 4.1 | Never exceed connection or stream credit; close on excess | `FrameSendOk`, `FrameViolation.streamOverStreamLimit`, `FrameViolation.streamOverConnLimit`, `FrameViolation.resetOverStreamLimit`, `FrameViolation.resetOverConnLimit` |
+| 9000 4.1, 4.6 | Ignore non-increasing MAX_DATA, MAX_STREAM_DATA and MAX_STREAMS | `peerLimitAfter`, `RecvState.advanceFrame` |
+| 9000 4.2, 4.6 | Never wait for BLOCKED frames before extending credit | `QuicStreamSpec.EngineDuties` |
+| 9000 4.4 | Preserve opposite direction's flow-control state after reset | `RecvState.advanceFrame`; stream lifetime: `QuicStreamSpec.resetSend`, `QuicStreamSpec.resetStream` |
+| 9000 4.5 | Account final sizes at connection level; never send beyond final size | `RecvState.advanceFrame`, `SendState.advance`, `FrameSendOk` |
+| 9000 4.6 | Stream counts at most two to the sixtieth; never exceed advertised count; close on excess | `FrameSendOk`, `FrameViolation.maxStreamsTooBig`, `FrameViolation.overStreamLimit` |
+| 9000 5.1 | Uncorrelated issued connection IDs; no duplicate issuance | `SendCtx.cidSource`, `FrameSendOk` |
+| 9000 5.1 | Concurrent zero-ID connections cannot share the same local tuple without excluding migration and reuse | `QuicEndpointSpec.Fresh`, `QuicEndpointSpec.ConfigValid` |
+| 9000 5.1.1 | Increment each new ID sequence by one; respect peer active-ID limit | `FrameSendOk`, `ownActiveAfter` |
+| 9000 5.1.1 | Accept every unretired issued ID; close on excessive active peer IDs | `RecvConnOk`, `FrameViolation.ncidOverLimit` |
+| 9000 5.1.2 | Stop using and retire IDs below the increased cutoff; never forget without retirement | `RecvState.advanceFrame`, `ResponseDue`, `FrameResponsesOk`, `DcidSendOk` |
+| 9000 5.2.1; 9369 4.1 | Discard wrong versions, except compatible original-version Initial and zero-RTT | `MustDiscardHeader`, `KeyGenAllowed` |
+| 9000 5.2.2 | Drop undersized unsupported-version datagrams and other unmatched server packets | `UnsupportedRecvAllowed`, `UnmatchedRecvAllowed` |
+| 9000 6.1 | Never answer Version Negotiation with Version Negotiation | `VnSendOk` |
+| 9000 6.2 | Discard VN after processed traffic or containing selected version; otherwise abandon for a single-version client | `VnMustDiscard`, `VnRecvAllowed` |
+| 9000 7.2 | First client destination ID at least eight bytes; retain it until first Initial or Retry | `DcidSendOk`, `PacketSendCtx.advance` |
+| 9000 7.2 | Change destination ID only for the first Initial or Retry, then use peer-issued IDs | `DcidSendOk`, `CoalescedIdentityProgress` |
+| 9000 7.2 | Reject subsequent long headers with changed handshake source ID | `MustDiscardHeader`, `CoalescedIdentityProgress` |
+| 9000 8, 8.1 | Unvalidated-address output at most three times attributed datagram bytes, including discarded packets | `AmpAllows`, `DatagramSendCtx.bytesReceived`, `DatagramSendOk` |
+| 9000 8.2.1 | Unpredictable challenge data; expand to twelve hundred bytes unless amplification forbids it | `FrameSendOk`, `DatagramSendOk` |
+| 9000 8.2.1 | Never discard a datagram solely for a small PATH_CHALLENGE or PATH_RESPONSE | `RecvAllowed`, `discard_ignores_datagram_len` |
+| 9000 8.2.1, 8.2.3 | Repeat validation with an expanded challenge after an undersized successful exchange | `PathMtuRevalidated`, `PathValidationState.step` |
+| 9000 8.2.2 | Respond with identical data, on the challenge path, at most once | `ResponseDue`, `FrameSendOk`, `SendState.advance` |
+| 9000 8.2.2 | Do not delay PATH_RESPONSE except for congestion control; receiver cannot require response arrival on challenge path | `PathResponseDuty` in the connection module; `PathValidationState.step` |
+| 9000 8.2.2 | Expand response datagrams unless amplification forbids expansion; never exceed that allowance | `DatagramSendOk`, `AmpAllows` |
+| 9000 8.2.3 | Match the actual challenge and validate its path even if the response arrives elsewhere | `PathValidationState.step`, `PathMtuRevalidated` |
+| 9000 10.2.3 | Confirmed close uses one-RTT; convert early application close to transport close and clear reason | `FrameSendOk`, `Frame.PermittedIn` |
+| 9000 10.3, 11 | Use CONNECTION_CLOSE for stateful fatal errors; never reset an associated connection | `StatelessResetSendOk` |
+| 9000 10.3 | Reset shorter than three times trigger; discard packets too short to be valid | `StatelessResetSendOk`, `RecvOutcomeExact` |
+| 9000 10.3 | Emit short-header reset; recognize reset tokens on either header form | `StatelessResetEnc`, `MustTreatAsReset` |
+| 9000 10.3.1 | Compare tokens when first packet is unmatched or cannot decrypt; drain on match and stop sending | `MustTreatAsReset`, `RecvOutcomeExact`, `UnmatchedRecvAllowed` |
+| 9000 10.3.1 | Check only used and unretired IDs; compare without leaking token values | `RecvConn.resetTokens`, `TailIsResetToken` |
+| 9000 10.3.2 | Unguessable reset tokens; no token shared across IDs | `SendCtx.resetTokenSource`, `FrameSendOk` |
+| 9000 10.3.3 | Reset strictly shrinks unless retained state prevents loops | `StatelessResetSendOk` |
+| 9000 12.2 | Never coalesce different destination IDs | `DatagramSendOk` |
+| 9000 12.2 | Process coalesced packets individually, continuing after decryption failure | `CoalescedChecks`, `CoalescedRecvAllowed` |
+| 9000 12.3 | Increase packet numbers without reuse; stop silently at exhaustion | `PnSequenceOk`, `PacketSendOk`, `RecvOutcomeExact` |
+| 9000 12.3 | Suppress duplicates only after authentication; discard numbers not certainly new | `CertainNew`, `RecvOutcomeExact` |
+| 9000 12.4 | Nonempty frame payload; reject empty payload and forbidden packet/frame combinations | `PayloadSendOk`, `PayloadSpecificError`, `FrameViolation.notPermitted` |
+| 9000 12.4 | Unknown frame type is FRAME_ENCODING_ERROR; emit shortest frame type encoding | `NoFrameAt`, `PayloadSpecificError`, `FrameEnc` |
+| 9000 12.5 | Application close only in application space; ACKs refer only to their own space | `Frame.PermittedIn`, `FrameViolation`, `FrameSendOk` |
+| 9000 13.1 | ACK only successfully processed packets | `SendCtx.received`, `FrameSendOk` |
+| 9000 13.2.5 | Exclude uncontrolled delays from ACK Delay | `AckDelaySendOk` |
+| 9000 13.3 | RESET_STREAM contents never change on retransmission; accept stale credit frames | `FrameSendOk`, `RecvState.advanceFrame` |
+| 9000 13.4.1 | Report available ECN marks, counting each packet in its own number space | `SendCtx`, `FrameSendOk` |
+| 9000 14, 14.1 | Do not close solely for datagram size; discard server Initial below twelve hundred bytes, with the explicit optional close | `RecvOutcomeExact`, `SmallInitialCloseAllowed` |
+| 9000 14.1 | Pad client Initial and ack-eliciting server Initial datagrams; enforce amplification | `DatagramSendOk` |
+| 9000 17.1 | Full number before ACK; afterward encode a range strictly above twice the unacknowledged gap | `PnLenOk`, `pnTruncate` |
+| 9000 17.2, 17.3.1 | Fixed bit one except VN; discard zero fixed bit | `PacketImage`, `MustDiscardHeader` |
+| 9000 17.2 | Both long-header IDs at most twenty bytes; drop oversized IDs | `LongPnImage`, `MustDiscardHeader` |
+| 9000 17.2, 17.3.1 | Reserved bits zero before protection; authenticated nonzero bits are PROTOCOL_VIOLATION | `PacketSendOk`, `RecvOutcomeExact` |
+| 9000 17.2.1 | Ignore VN unused bits; zero version; echo both IDs; no version-specific CID restriction on response | `PacketImage`, `VnSendOk`, `VnRecvAllowed` |
+| 9000 17.2.1 | At most one VN response per datagram | `ResponsesToDatagramOk` |
+| 9000 17.2.2 | Server Initial token empty; client rejects or errors on nonempty token | `PacketSendOk`, `RecvOutcomeExact` |
+| 9000 17.2.3; 9001 5.6 | New packet numbers after zero-RTT loss; never send zero-RTT after installing one-RTT keys | `PacketSendOk`, `PnSequenceOk` |
+| 9000 17.2.4 | Handshake packets contain only permitted frames | `FrameViolation.notPermitted`, `FrameSendOk` |
+| 9000 17.2.5.1 | At most one Retry per datagram; use original version and client source ID as destination | `ResponsesToDatagramOk`, `RetrySendOk` |
+| 9000 17.2.5.2 | Discard Retry after processed traffic, second Retry, original-ID source, invalid tag or empty token; ignore unused bits | `MustDiscardHeader`, `RetryAccepted`, `RetryTagValid` |
+| 9000 17.2.5.3 | Preserve client source ID, handshake message and all number spaces after Retry | `InitialAfterRetryOk`, `PnResetAfterRetry`, `RecvOutcomeExact` |
+| 9000 17.4 | Unsupported or administratively disabled spin stays disabled; disable a random fraction of at least one in sixteen | `SpinPolicyOk`, `SpinUseAllowed` |
+| 9000 17.4 | Ignore incoming spin when disabled | `SpinBitOk` |
+| 9000 19.3 | Handle both ACK formats | `BodyEnc`, `FrameSendOk` |
+| 9000 19.3.1 | Negative expanded ACK number is FRAME_ENCODING_ERROR | `FrameViolation.ackNegative` |
+| 9000 19.4 | RESET_STREAM on send-only stream is STREAM_STATE_ERROR | `FrameViolation.resetSendOnly` |
+| 9000 19.5 | STOP_SENDING on uncreated local or receive-only stream is STREAM_STATE_ERROR | `FrameViolation.stopUncreated`, `FrameViolation.stopRecvOnly` |
+| 9000 19.6 | CRYPTO end below two to the sixty-second; otherwise encoding or buffer error | `FrameViolation.cryptoTooFarFE`, `FrameViolation.cryptoTooFarCB` |
+| 9000 19.7 | Nonempty NEW_TOKEN; empty token is encoding error; clients never send it; servers reject it | `FrameSendOk`, `FrameViolation.newTokenEmpty`, `FrameViolation.newTokenAtServer` |
+| 9000 19.8 | Reject STREAM on uncreated local or send-only stream | `FrameViolation.streamUncreated`, `FrameViolation.streamSendOnly` |
+| 9000 19.8 | STREAM end below two to the sixty-second; otherwise encoding or flow-control error | `FrameViolation.streamTooFarFE`, `FrameViolation.streamTooFarFC` |
+| 9000 19.9, 19.10 | Enforce total final-size and per-stream maxima, including early data; reject excess | `FrameSendOk`, `FrameViolation.streamOverConnLimit`, `FrameViolation.streamOverStreamLimit`, `FrameViolation.resetOverConnLimit`, `FrameViolation.resetOverStreamLimit` |
+| 9000 19.10 | Reject MAX_STREAM_DATA on uncreated local or receive-only stream | `FrameViolation.msdUncreated`, `FrameViolation.msdRecvOnly` |
+| 9000 19.11 | Bound counts; ignore non-increasing maxima; enforce stream count at both ends | `FrameSendOk`, `RecvState.advanceFrame`, `FrameViolation.maxStreamsTooBig`, `FrameViolation.overStreamLimit` |
+| 9000 19.13 | STREAM_DATA_BLOCKED on send-only stream is STREAM_STATE_ERROR | `FrameViolation.sdbSendOnly` |
+| 9000 19.14 | STREAMS_BLOCKED above two to the sixtieth is STREAM_LIMIT_ERROR or FRAME_ENCODING_ERROR | `FrameViolation.streamsBlockedTooBigSL`, `FrameViolation.streamsBlockedTooBigFE` |
+| 9000 19.15 | Validate ID length; cutoff no greater than sequence; reject when using zero-length destination IDs | `BodyEnc`, `FrameSendOk`, `FrameViolation.ncidRetireAboveSeq`, `FrameViolation.ncidZeroLen` |
+| 9000 19.15 | Exact duplicate ID frame is not itself an error; ignore non-increasing cutoff | `FrameViolation.ncidConflict`, `RecvState.advanceFrame` |
+| 9000 19.15 | Retire IDs arriving below an earlier cutoff unless already retired | `ResponseDue`, `FrameResponsesOk` |
+| 9000 19.16 | Reject unsent sequence or retirement with zero-length local IDs; never retire the packet's destination ID | `FrameViolation.retireUnsent`, `FrameViolation.retireZeroLen`, `FrameSendOk` |
+| 9000 19.17 | Echo challenge data in PATH_RESPONSE | `ResponseDue`, `FrameResponsesOk` |
+| 9000 19.20 | Only server sends HANDSHAKE_DONE, after completion; server receiving it errors | `FrameSendOk`, `FrameViolation.handshakeDoneAtServer` |
+| 9001 4.1.2 | Close packet level depends on actual confirmation | `FrameSendOk` |
+| 9001 5.4, 5.4.1 | Apply header protection after payload protection with the cipher's key and prescribed bit mask | `HpProtected`, `hpMask`, `hpApply`, `hpRemove` |
+| 9001 5.4.2 | Sample sixteen bytes at number offset plus four; discard incomplete sample | `hpSample`, `SampleComplete`, `RecvOutcomeExact` |
+| 9001 5.5 | Discard unauthenticatable packets, including apparent key updates; higher numbers cannot use older generations | `AuthFails`, `KeyGenAllowed`, `RecvOutcomeExact` |
+| 9001 5.6 | Server never sends zero-RTT; client never decrypts it | `PacketSendOk`, `MustDiscardHeader` |
+| 9001 5.7 | Never decrypt one-RTT before TLS completion | `KeyGenAllowed` |
+| 9001 6 | Never send TLS KeyUpdate; received complete message is CRYPTO_ERROR with unexpected_message | `FrameSendOk`, `FrameViolation.tlsKeyUpdate`, `TlsMsgWhole` |
+| 9001 6.1 | No update before confirmation or before ACK of current phase; retain old keys until new-key success | `OneRttGenOk`, `RecvConnOk` |
+| 9001 6.2 | Match send generation to successfully received new generation before acknowledging it | `OneRttGenOk`, `FrameSendOk` |
+| 9001 6.3 | Hold current and next receive keys and try eligible generations | `RecvConnOk`, `MustTryGen` |
+| 9001 6.4 | Increasing numbers use same or newer keys; old keys after newer lower-number success are KEY_UPDATE_ERROR | `PacketSendOk`, `OldKeysAfterNew`, `RecvOutcomeExact` |
+| 9001 6.6 | Count sends per key, stop spent keys and update before exceeding confidentiality limit | `KeySendState`, `ConfWithin`, `PacketSendOk` |
+| 9001 6.6 | Stop unusable connection; count failed authentication across keys and immediately close on integrity excess | `IntegWithin`, `IntegrityCrossed`, `RecvOutcomeExact` |
+| 9001 Appendix B | Larger usage limits require packets bounded to two to the eleventh bytes | `SmallPacketOk`, `DatagramSendOk` |
+| 9368 2.1, 4 | Clients never send VN; servers ignore VN; client discards VN containing original version or following acted-on VN | `VnSendOk`, `VnMustDiscard`, `VnRecvAllowed` |
+| 9368 2.2, 2.3 | Only explicitly compatible, supported and advertised version can be selected | `VersionSelectionOk` |
+| 9368 3 | Client includes chosen version in authenticated available versions | `VersionInformationParsed`, `VersionInformationExchangeOk` |
+| 9368 4 | Parse both peers' information; reject malformed length, any zero version, or client chosen version absent from available list | `VersionInformationParsed`, `VersionInformationViolation.malformed` |
+| 9368 4 | Server checks client's original chosen version; client checks negotiated version was offered | `VersionInformationViolation`, `VersionSelectionOk` |
+| 9368 4, 8 | After acted-on VN require server information and validate available list against original selection; legacy substitution only for version one | `EffectiveVersionInformation`, `VersionInformationViolation`, `VersionInformationAcceptAllowed` |
+| 9369 3 | Version two retains version-one requirements except the specified wire and crypto constants | `Version.wire`, `LongType.bits`, `initialSalt`, `retryKey`, `retryNonce`, `labelKey`, `labelIv`, `labelHp`, `labelKu` |
+| 9369 4 | Version-two endpoints send, process and validate version information | `VersionInformationSendOk`, `VersionInformationExchangeOk` |
+| 9369 4.1 | Retry and its continuation keep original version; server CRYPTO uses negotiated version | `RetrySendOk`, `InitialAfterRetryOk`, `PacketSendOk` |
+| 9369 4.1 | Retain original Initial receive keys until negotiated Handshake succeeds; Handshake and one-RTT use negotiated version and others are dropped | `RecvConnOk`, `MustDiscardHeader`, `PacketKeysOk`, `KeyGenAllowed` |
+| 9369 4.1 | Zero-RTT stays in original version | `PacketKeysOk`, `KeyGenAllowed` |
+| 9369 5 | Validate originating version of address tokens and never reuse across versions | `ServerTokenAcceptOk`, `PacketSendOk` |
+
 Sources (RFC text from https://www.rfc-editor.org/rfc/):
 * RFC 9000 (QUIC transport): sections 12 (packets and frames), 16
   (variable-length integers), 17 (packet formats), 19 (frame types and
@@ -99,12 +221,26 @@ Left out, with reasons:
   version_information payload and its validation are included because
   RFC 9369 section 4 requires them. Other values that come from parameters
   (ack_delay_exponent, active_connection_id_limit, stream and flow control
-  limits, stateless_reset_token) are parameters here.
+  limits, stateless_reset_token) are parameters here. RFC 9000 section 7.4's
+  "MUST NOT send a parameter more than once" and its duplicate-receipt error
+  are stated on the decoded identifier list by the connection spec
+  (engines/quic-conn): `ParameterValues` (`identifiers.Nodup`), a premise of
+  `Step.configure`, and `Step.badParameters`.
 * The AEAD algorithms, AES, ChaCha20, HKDF and the key schedule (RFC 9001
   5.1, 5.2, 5.3 and the "quic ku" derivation of 6.1): cryptographic
   primitives defined by FIPS 197, RFC 8439, RFC 5869, NIST SP 800-38D and
   TLS 1.3, not wire format of these RFCs. They are parameters here; the
   labels and salts that version 2 changes are stated.
+* Timing and other side channels (RFC 9001 6.3: "MUST NOT generate a timing
+  side-channel signal that might indicate that the Key Phase bit was
+  invalid"; 9.5: header protection removal, packet number recovery and
+  packet protection removal "MUST be applied together without timing and
+  other side channels", and sending "MUST be free from side channels that
+  would reveal the packet number or its encoded size"). These relations
+  state which results a packet may have, not how long computing them takes
+  or what else it leaks; Lean definitions have no observable time, so no
+  definition here states these MUSTs. They constrain the implementation of
+  `HpPrims`, `AeadOpen` and the receive path, and are not claimed.
 * The contents of the TLS messages carried in CRYPTO frames (RFC 8446 and
   RFC 9001 section 4): they belong to the TLS spec. CRYPTO frames are
   covered as byte streams. The one QUIC rule on those messages, the RFC 9001
@@ -112,7 +248,7 @@ Left out, with reasons:
   the message framing of RFC 8446 section 4 to find message boundaries.
 * RFC 9368 sections 2.1 to 2.4 and 6 require connection history for
   handshake conversion, version learning and restart. Those transitions
-  are specified in engines/quic-conn/verification/Spec.lean by
+  are specified in engines/quic-conn/verification/QuicConnEngineSpec.lean by
   CompatibleFirstFlight, Step.convert, recordReceive, Restart and
   VersionNegotiatedExecution. They are required engine obligations, not
   endpoint exclusions. This file owns packet encodings, per-packet version
@@ -3775,5 +3911,131 @@ example : ¬ VersionInformationParsed .server ⟨1, []⟩
 example : VnMustDiscard False .v1 (fun _ => True) [0]
     (.versionNegotiation 0 [] [1] [Version.v2.wire]) := by
   exact .inr (.inr (.inr (by decide)))
+
+/-! ## RFC examples and rejected inputs
+
+The varint and packet-number examples from RFC 9000 Appendix A are checked
+beside their definitions above. The following vectors check QUIC's header
+mask application and sampling against RFC 9001 and RFC 9369 Appendix A.
+Their published masks and ciphertext are inputs: AES, ChaCha20, HKDF and
+AEAD correctness remain outside this wire specification's scope.
+-/
+
+/-- RFC 9001 and RFC 9369 Appendix A.2: actual ClientHello CRYPTO data. -/
+private def clientHelloExample : Bytes := ofHex
+  ("010000ed0303ebf8fa56f12939b9584a3896472ec40bb863cfd3e868" ++
+   "04fe3a47f06a2b69484c00000413011302010000c000000010000e00000b6578" ++
+   "616d706c652e636f6dff01000100000a00080006001d00170018001000070005" ++
+   "04616c706e000500050100000000003300260024001d00209370b2c9caa47fba" ++
+   "baf4559fedba753de171fa71f50f1ce15d43e994ec74d748002b000302030400" ++
+   "0d0010000e0403050306030203080408050806002d00020101001c0002400100" ++
+   "3900320408ffffffffffffffff05048000ffff07048000ffff08011001048000" ++
+   "75300901100f088394c8f03e51570806048000ffff")
+
+example : FrameEnc True (.crypto 0 clientHelloExample)
+    (ofHex "060040f1" ++ clientHelloExample) := by
+  refine ⟨6, [6], ofHex "0040f1" ++ clientHelloExample, rfl,
+    ⟨0, by decide⟩, by decide, rfl, ofHex "0040f1", ?_, rfl⟩
+  exact .cons (b := [0]) (bs := [0x40, 0xf1]) (⟨0, by decide⟩)
+    (.cons (v := clientHelloExample.length) (b := [0x40, 0xf1]) (⟨1, by decide +kernel⟩) .nil)
+
+/-- RFC 9001 Appendix A.4: complete Retry image with the published tag. -/
+example : PacketImage 0
+    (.retry .v1 15 [] (ofHex "f067a5502a4262b5") (ofHex "746f6b656e")
+      (ofHex "04a265ba2eff4d829058fb3f0f2496ba"))
+    (ofHex "ff000000010008f067a5502a4262b5746f6b656e04a265ba2eff4d829058fb3f0f2496ba") 0 := by
+  unfold PacketImage
+  decide
+
+/-- RFC 9369 Appendix A.4: complete version-two Retry image. -/
+example : PacketImage 0
+    (.retry .v2 15 [] (ofHex "f067a5502a4262b5") (ofHex "746f6b656e")
+      (ofHex "c8646ce8bfe33952d955543665dcc7b6"))
+    (ofHex "cf6b3343cf0008f067a5502a4262b5746f6b656ec8646ce8bfe33952d955543665dcc7b6") 0 := by
+  unfold PacketImage
+  decide
+
+/-- RFC 9001 Appendix A.2: client Initial header protection. -/
+example : hpApply (ofHex "437b9aec36") 18
+    (ofHex "c300000001088394c8f03e5157080000449e00000002") =
+    ofHex "c000000001088394c8f03e5157080000449e7b9aec34" := by decide
+
+/-- RFC 9001 Appendix A.3: server Initial uses two packet-number bytes. -/
+example : hpApply (ofHex "2ec0d8356a") 18
+    (ofHex "c1000000010008f067a5502a4262b50040750001") =
+    ofHex "cf000000010008f067a5502a4262b5004075c0d9" := by decide
+
+/-- RFC 9001 Appendix A.4: Retry authenticates an original ID absent from the packet. -/
+example : retryPseudoPacket (ofHex "8394c8f03e515708")
+    (ofHex "ff000000010008f067a5502a4262b5746f6b656e") =
+    ofHex "088394c8f03e515708ff000000010008f067a5502a4262b5746f6b656e" := by decide
+
+/-- RFC 9001 Appendix A.5: the short header's three-byte packet number. -/
+example : pnTruncate 654360564 3 = 49140 := by decide
+
+example : hpApply (ofHex "aefefe7d03") 1 (ofHex "4200bff4") =
+    ofHex "4cfe4189" := by decide
+
+example : hpRemove (ofHex "aefefe7d03") 1
+    (ofHex "4cfe4189655e5cd55c41f69080575d7999c25a5bfb") =
+    ofHex "4200bff4655e5cd55c41f69080575d7999c25a5bfb" := by decide
+
+example : hpSample 1 (ofHex "4cfe4189655e5cd55c41f69080575d7999c25a5bfb") =
+    ofHex "5e5cd55c41f69080575d7999c25a5bfb" := by decide
+
+example : SampleComplete 1 (ofHex "4cfe4189655e5cd55c41f69080575d7999c25a5bfb") := by
+  unfold SampleComplete hpSampleLen
+  decide
+
+/-- RFC 9369 Appendix A.2 and A.3: version-two Initial headers. -/
+example : hpApply (ofHex "94a0c95e80") 18
+    (ofHex "d36b3343cf088394c8f03e5157080000449e00000002") =
+    ofHex "d76b3343cf088394c8f03e5157080000449ea0c95e82" := by decide
+
+example : hpApply (ofHex "4dd92e91ea") 18
+    (ofHex "d16b3343cf0008f067a5502a4262b50040750001") =
+    ofHex "dc6b3343cf0008f067a5502a4262b5004075d92f" := by decide
+
+/-- RFC 9369 Appendix A.4 and A.5: Retry input and minimal short header. -/
+example : retryPseudoPacket (ofHex "8394c8f03e515708")
+    (ofHex "cf6b3343cf0008f067a5502a4262b5746f6b656e") =
+    ofHex "088394c8f03e515708cf6b3343cf0008f067a5502a4262b5746f6b656e" := by decide
+
+example : hpApply (ofHex "97580e32bf") 1 (ofHex "4200bff4") =
+    ofHex "5558b1c6" := by decide
+
+example : hpRemove (ofHex "97580e32bf") 1
+    (ofHex "5558b1c60ae7b6b932bc27d786f4bc2bb20f2162ba") =
+    ofHex "4200bff40ae7b6b932bc27d786f4bc2bb20f2162ba" := by decide
+
+example : hpSample 1 (ofHex "5558b1c60ae7b6b932bc27d786f4bc2bb20f2162ba") =
+    ofHex "e7b6b932bc27d786f4bc2bb20f2162ba" := by decide
+
+/-- RFC 9000 section 19.11: a server with unidirectional limit three can
+open streams three, seven and eleven, but not fifteen. -/
+example : ([3, 7, 11].map streamInitiator = [.server, .server, .server]) ∧
+    ([3, 7, 11].map streamDir = [.uni, .uni, .uni]) ∧
+    ([3, 7, 11].map streamIndex = [0, 1, 2]) ∧ streamIndex 15 = 3 := by decide
+
+/-- RFC 9000 section 19.3.1: a gap omits two plus Gap packet numbers. -/
+example : ackIntervals 10 2 [⟨1, 1⟩] = [(8, 10), (4, 5)] := by decide
+
+/-- RFC 9000 sections 12.4, 16 and 19.3.1, and RFC 9001 section 5.4.2:
+reject a truncated varint, nonminimal sender frame type, negative ACK
+range and incomplete header-protection sample. -/
+example : ¬ VarintEnc 37 (ofHex "40") := by
+  unfold VarintEnc
+  decide
+
+example : ¬ VarintMinEnc 1 (ofHex "4001") := by
+  simp [VarintMinEnc, varintMinLen, ofHex, ofHex.go]
+
+example : AckNegative 0 1 [] := by
+  unfold AckNegative ackIntervals ackFollowing
+  decide
+
+example : ¬ SampleComplete 1 (ofHex "4cfe4189655e5cd55c41f69080575d7999c25a5b") := by
+  unfold SampleComplete hpSampleLen
+  decide
 
 end QuicSpec

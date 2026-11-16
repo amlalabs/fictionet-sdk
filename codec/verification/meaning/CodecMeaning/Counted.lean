@@ -76,7 +76,7 @@ local notation "settleC" =>
 
 /-- A length parser that has taken bytes without finishing wants more:
 `next` gives nothing and leaves it as it is. -/
-theorem next_open {D : Bytes → Verdict V C} {s0 : R} (hR : (layoutParser L).Reads s0 D)
+theorem next_open {D : Bytes → Verdict V C} {s0 : R} (hR : (layoutParser L).ReadsFrom s0 D)
     (p : Bytes) (σ : R) (h : (layoutParser L).feed s0 p = (σ, []))
     (hf : (layoutParser L).full σ = false) :
     (layoutParser L).next σ = ok (none, σ) := by
@@ -107,14 +107,14 @@ theorem next_open {D : Bytes → Verdict V C} {s0 : R} (hR : (layoutParser L).Re
     rw [(Prod.mk.inj hfeed).1]
     exact hnext
 
-variable (lawP : Lawful L.parseBytewiseInst (layoutParser L).full (layoutParser L).byte)
-
-include lawP in
-theorem counted_full_open (c : layout.Counted R) (hg : c.given = false) (hl : c.left = none) :
+/-- While the length is read, `Counted` is full when the length parser is,
+at a state the length parser reaches. -/
+theorem counted_full_open {s0 : R} (hL : (layoutParser L).LawfulFrom s0) (c : layout.Counted R)
+    (hr : (layoutParser L).Reach s0 c.length) (hg : c.given = false) (hl : c.left = none) :
     (BC).full c = ok ((layoutParser L).full c.length) := by
   simp only [layout.Counted.Insts.Fictionet_codecParseBytewise.full, hg, hl,
     Bool.false_eq_true, ↓reduceIte, bind_ok, core.option.Option.is_none]
-  exact lawP.full_eq _
+  exact hL.full_eq _ hr
 
 theorem counted_settle_none (c : layout.Counted R) (t : R) (hg : c.given = false)
     (hl : c.left = none) (hn : (layoutParser L).next c.length = ok (none, t)) :
@@ -244,21 +244,23 @@ theorem counted_next_eq (c t : layout.Counted R) (h : settleC c = ok t) :
   simp [layoutParser, layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw.next, h,
     core.option.Option.take]
 
-include lawP in
 /-- A byte into the length: the length parser takes it, then the parser
 settles. -/
-theorem counted_byte_open (c : layout.Counted R) (b : U8) (hg : c.given = false)
+theorem counted_byte_open {s0 : R} (hL : (layoutParser L).LawfulFrom s0) (c : layout.Counted R)
+    (hr : (layoutParser L).Reach s0 c.length) (b : U8) (hg : c.given = false)
     (hl : c.left = none) (hf : (layoutParser L).full c.length = false) :
     (BC).byte c b = settleC { c with length := (layoutParser L).byte c.length b } := by
   have hfull : layout.Counted.Insts.Fictionet_codecParseBytewise.full L.parseParseInst
       L.coreconvertIntoInst L.parseBytewiseInst number c = ok false := by
-    have := counted_full_open L number lawP c hg hl
+    have := counted_full_open L number hL c hr hg hl
     rw [hf] at this
     exact this
+  have hb : L.parseBytewiseInst.byte c.length b = ok ((layoutParser L).byte c.length b) :=
+    hL.byte_eq _ hr b
   rcases c with ⟨len', head, count, left, given, out⟩
-  simp only at hl hfull ⊢
+  simp only at hl hfull hb ⊢
   subst hl
-  simp [layout.Counted.Insts.Fictionet_codecParseBytewise.byte, hfull, lawP.byte_eq]
+  simp [layout.Counted.Insts.Fictionet_codecParseBytewise.byte, hfull, hb]
 
 variable
   (next_total : ∀ s, ∃ v,
@@ -272,7 +274,7 @@ the length is still open it has taken them all, and once the length is
 full the parser settles it and goes on from there with the bytes the
 length left. -/
 theorem counted_feed_length {D : Bytes → Verdict V C} {s0 : R}
-    (hR : (layoutParser L).Reads s0 D) :
+    (hR : (layoutParser L).ReadsFrom s0 D) :
     ∀ (q p : Bytes) (c : layout.Counted R), c.given = false → c.left = none →
       (layoutParser L).feed s0 p = (c.length, []) → (layoutParser L).full c.length = false →
       ((layoutParser L).full ((layoutParser L).feed c.length q).1 = false →
@@ -282,7 +284,7 @@ theorem counted_feed_length {D : Bytes → Verdict V C} {s0 : R}
         ∃ t, settleC { c with length := ((layoutParser L).feed c.length q).1 } = ok t ∧
           (layoutParser PL).feed c q =
             (layoutParser PL).feed t ((layoutParser L).feed c.length q).2) := by
-  have lawP := hR.lawful
+  have hL := hR.lawful
   intro q
   induction q with
   | nil =>
@@ -295,14 +297,15 @@ theorem counted_feed_length {D : Bytes → Verdict V C} {s0 : R}
   | cons b q ih =>
     intro p c hg hl hp hf
     have hfC : (layoutParser PL).full c = false :=
-      fullMeaning_of_eq _ _ _ ((counted_full_open L number lawP c hg hl).trans (by rw [hf]))
+      fullMeaning_of_eq _ _ _ ((counted_full_open L number hL c (Parser.reach_of_feed _ .start hp)
+        hg hl).trans (by rw [hf]))
     have hmf : (layoutParser L).feed c.length (b :: q) =
         (layoutParser L).feed ((layoutParser L).byte c.length b) q := by
       simp [Parser.feed, feed, hf]
     have hCf : (layoutParser PL).feed c (b :: q) =
         (layoutParser PL).feed ((layoutParser PL).byte c b) q := by
       simp [Parser.feed, feed, hfC]
-    have hbyte := counted_byte_open L number lawP c b hg hl hf
+    have hbyte := counted_byte_open L number hL c (Parser.reach_of_feed _ .start hp) b hg hl hf
     rw [hmf, hCf]
     have hp' : (layoutParser L).feed s0 (p ++ [b]) = ((layoutParser L).byte c.length b, []) := by
       simp only [Parser.feed]
@@ -328,45 +331,195 @@ theorem counted_feed_length {D : Bytes → Verdict V C} {s0 : R}
       exact ih (p ++ [b]) { c with length := (layoutParser L).byte c.length b } hg hl hp' hσf
 
 
-omit lawP in
 theorem counted_full_given (c : layout.Counted R) (hg : c.given = true) :
     (layoutParser PL).full c = true :=
   fullMeaning_of_eq _ _ _ (by
     simp [layoutParser, layout.Counted.Insts.Fictionet_codecParseBytewise.full, hg])
 
-omit lawP in
 /-- A parser that has given its verdict hands it over. -/
 theorem counted_next_given (c : layout.Counted R) (hg : c.given = true) :
     (layoutParser PL).next c = ok (c.out, { c with out := none }) :=
   counted_next_eq L number c c (counted_settle_given L number c hg)
 
-omit lawP in
+/-! ### The states `Counted` reaches -/
+
+/-- The states `Counted` reaches from its start, with its length parser
+starting at `s0`: a verdict was given (never a value with more to
+follow); or nothing is held yet and either the length parser is at the
+state some bytes leave it from `s0`, or some counted bytes are still
+wanted. -/
+def CountedReached (s0 : R) (c : layout.Counted R) : Prop :=
+  (c.given = true ∧ ∀ v, c.out ≠ some (.Ok (.More v))) ∨
+    (c.given = false ∧ c.out = none ∧
+      ((c.left = none ∧ ∃ p, (layoutParser L).feed s0 p = (c.length, [])) ∨
+        ∃ n : Usize, c.left = some n ∧ 0 < n.val))
+
+/-- A length parser reading `Single` verdicts, full after bytes from its
+start, gives a value or a refusal next. -/
+theorem length_next_full {D : Bytes → Verdict V C} {s0 : R}
+    (hR : (layoutParser L).ReadsFrom s0 D) (hD : ∀ l, (D l).Single) (p : Bytes) (σ : R)
+    (h : (layoutParser L).feed s0 p = (σ, [])) (hf : (layoutParser L).full σ = true) :
+    (∃ v t, (layoutParser L).next σ = ok (some (.Ok (.Last v)), t)) ∨
+      ∃ e t, (layoutParser L).next σ = ok (some (.Err e), t) :=
+  (layoutParser L).next_of_full hR.meets
+    (fun l v n rest hl => by have := hD l; rw [hl] at this; exact this) p h hf
+
+/-- Settling while the length is read, at the state some bytes leave the
+length parser from `s0`, stays among the states `Counted` reaches. -/
+theorem counted_settle_reached {D : Bytes → Verdict V C} {len : V → Nat}
+    {flaw : C → error.Flaw} {s0 : R} (hR : (layoutParser L).ReadsFrom s0 D)
+    (hD : ∀ l, (D l).Single) (hw : ∀ v, ∃ w : U64, number.wide v = ok w ∧ w.val = len v)
+    (hi : ∀ e, L.coreconvertIntoInst.into e = ok (flaw e)) (c : layout.Counted R)
+    (hg : c.given = false) (hl : c.left = none) (ho : c.out = none) (p : Bytes)
+    (hp : (layoutParser L).feed s0 p = (c.length, [])) :
+    ∃ t, settleC c = ok t ∧ CountedReached L s0 t := by
+  cases hf : (layoutParser L).full c.length
+  · have hn := next_open L hR p _ hp hf
+    refine ⟨_, counted_settle_none L number c _ hg hl hn, Or.inr ⟨hg, ho, Or.inl ⟨hl, p, hp⟩⟩⟩
+  · rcases length_next_full L hR hD p _ hp hf with ⟨v, t, hn⟩ | ⟨e, t, hn⟩
+    · refine ⟨_, counted_settle_last L number hw c t v hg hl hn, ?_⟩
+      by_cases hm : len v ≤ Usize.max
+      · by_cases hz : len v = 0
+        · simp only [hz, ↓reduceIte]
+          exact Or.inl ⟨rfl, by simp⟩
+        · simp only [hm, hz, ↓reduceIte]
+          refine Or.inr ⟨hg, ho, Or.inr ⟨_, rfl, ?_⟩⟩
+          rw [usize_of_val _ hm]
+          omega
+      · simp only [hm, ↓reduceIte]
+        exact Or.inl ⟨rfl, by simp⟩
+    · exact ⟨_, counted_settle_err L number hi c t e hg hl hn, Or.inl ⟨rfl, by simp⟩⟩
+
+/-- On the states it reaches, `Counted`'s `full` returns, and its `byte`
+returns and stays among them. -/
+theorem counted_reached_byte {D : Bytes → Verdict V C} {len : V → Nat}
+    {flaw : C → error.Flaw} {s0 : R} (hR : (layoutParser L).ReadsFrom s0 D)
+    (hD : ∀ l, (D l).Single) (hw : ∀ v, ∃ w : U64, number.wide v = ok w ∧ w.val = len v)
+    (hi : ∀ e, L.coreconvertIntoInst.into e = ok (flaw e)) (c : layout.Counted R)
+    (hc : CountedReached L s0 c) :
+    (∃ f, (BC).full c = ok f) ∧ ∀ b, ∃ c', (BC).byte c b = ok c' ∧ CountedReached L s0 c' := by
+  rcases hc with ⟨hg, hno⟩ | ⟨hg, ho, ⟨hl, p, hp⟩ | ⟨n, hl, hn⟩⟩
+  · have hf : layout.Counted.Insts.Fictionet_codecParseBytewise.full L.parseParseInst
+        L.coreconvertIntoInst L.parseBytewiseInst number c = ok true := by
+      simp [layout.Counted.Insts.Fictionet_codecParseBytewise.full, hg]
+    refine ⟨⟨true, hf⟩, fun b => ⟨c, ?_, Or.inl ⟨hg, hno⟩⟩⟩
+    show layout.Counted.Insts.Fictionet_codecParseBytewise.byte L.parseParseInst
+      L.coreconvertIntoInst L.parseBytewiseInst number c b = ok c
+    simp [layout.Counted.Insts.Fictionet_codecParseBytewise.byte, hf]
+  · have hr := Parser.reach_of_feed _ .start hp
+    have hf := counted_full_open L number hR.lawful c hr hg hl
+    refine ⟨⟨_, hf⟩, fun b => ?_⟩
+    cases hfl : (layoutParser L).full c.length
+    · have hp' : (layoutParser L).feed s0 (p ++ [b]) = ((layoutParser L).byte c.length b, []) := by
+        simp only [Parser.feed]
+        rw [feed_append _ _ _ _ _ _ hp]
+        simp [feed, hfl]
+      obtain ⟨t, ht, htr⟩ := counted_settle_reached L number hR hD hw hi
+        { c with length := (layoutParser L).byte c.length b } hg hl ho (p ++ [b]) hp'
+      exact ⟨t, (counted_byte_open L number hR.lawful c hr b hg hl hfl).trans ht, htr⟩
+    · refine ⟨c, ?_, Or.inr ⟨hg, ho, Or.inl ⟨hl, p, hp⟩⟩⟩
+      have hf' : layout.Counted.Insts.Fictionet_codecParseBytewise.full L.parseParseInst
+          L.coreconvertIntoInst L.parseBytewiseInst number c = ok true := by
+        rw [← hfl]; exact hf
+      show layout.Counted.Insts.Fictionet_codecParseBytewise.byte L.parseParseInst
+        L.coreconvertIntoInst L.parseBytewiseInst number c b = ok c
+      simp [layout.Counted.Insts.Fictionet_codecParseBytewise.byte, hf']
+  · have hf := counted_full_payload L number c n hg hl hn
+    refine ⟨⟨false, hf⟩, fun b => ?_⟩
+    let n1 := core.num.Usize.saturating_sub n 1#usize
+    have hn1 : n1.val = n.val - 1 := by simp [n1, usize_sat_sub_val]
+    have hb : (BC).byte c b = settleC { c with left := some n1 } := by
+      show layout.Counted.Insts.Fictionet_codecParseBytewise.byte L.parseParseInst
+        L.coreconvertIntoInst L.parseBytewiseInst number c b = _
+      simp [layout.Counted.Insts.Fictionet_codecParseBytewise.byte, hf, hl, lift, n1]
+    by_cases hpos : 0 < n1.val
+    · exact ⟨_, hb.trans (counted_settle_positive L number _ n1 hg rfl hpos),
+        Or.inr ⟨hg, ho, Or.inr ⟨n1, rfl, hpos⟩⟩⟩
+    · have hz : n1 = uintOf .Usize 0 := by
+        apply UScalar.eq_of_val_eq
+        rw [usize_of_val 0 (by scalar_tac)]
+        omega
+      refine ⟨_, hb.trans (counted_settle_done L number { c with left := some n1 } hg
+        (by rw [hz])), Or.inl ⟨rfl, ?_⟩⟩
+      intro v
+      split <;> simp
+
+/-- `Counted` gives no value with more to follow from a state it reaches. -/
+theorem counted_reached_more {D : Bytes → Verdict V C} {len : V → Nat}
+    {flaw : C → error.Flaw} {s0 : R} (hR : (layoutParser L).ReadsFrom s0 D)
+    (hD : ∀ l, (D l).Single) (hw : ∀ v, ∃ w : U64, number.wide v = ok w ∧ w.val = len v)
+    (hi : ∀ e, L.coreconvertIntoInst.into e = ok (flaw e)) (c c' : layout.Counted R)
+    (v : parse.Span) (hc : CountedReached L s0 c)
+    (hn : (layoutParser PL).next c = ok (some (.Ok (.More v)), c')) : False := by
+  rcases hc with ⟨hg, hno⟩ | ⟨hg, ho, ⟨hl, p, hp⟩ | ⟨n, hl, hpos⟩⟩
+  · rw [counted_next_given L number c hg] at hn
+    simp only [ok.injEq, Prod.mk.injEq] at hn
+    exact hno v hn.1
+  · obtain ⟨t, ht, htr⟩ := counted_settle_reached L number hR hD hw hi c hg hl ho p hp
+    rw [counted_next_eq L number c t ht] at hn
+    simp only [ok.injEq, Prod.mk.injEq] at hn
+    rcases htr with ⟨_, htno⟩ | ⟨_, hto, _⟩
+    · exact htno v hn.1
+    · rw [hto] at hn
+      cases hn.1
+  · rw [counted_next_eq L number c c (counted_settle_positive L number c n hg hl hpos), ho] at hn
+    simp at hn
+
+/-- `Counted` keeps the laws on every state it reaches, when its length
+parser reads `Single` verdicts from `s0`. -/
+theorem counted_lawful_from {D : Bytes → Verdict V C} {len : V → Nat}
+    {flaw : C → error.Flaw} {s0 : R} (hR : (layoutParser L).ReadsFrom s0 D)
+    (hD : ∀ l, (D l).Single) (hw : ∀ v, ∃ w : U64, number.wide v = ok w ∧ w.val = len v)
+    (hi : ∀ e, L.coreconvertIntoInst.into e = ok (flaw e)) (c0 : layout.Counted R)
+    (hc0 : CountedReached L s0 c0) : (layoutParser PL).LawfulFrom c0 := by
+  apply Parser.lawfulFrom_of_inv _ (CountedReached L s0) hc0
+  · intro c b hc
+    obtain ⟨c', hb, hc'⟩ := (counted_reached_byte L number hR hD hw hi c hc).2 b
+    change CountedReached L s0 (byteMeaning (BC) c b)
+    rw [byteMeaning_of_eq _ _ _ _ hb]
+    exact hc'
+  · intro c c' v hc hn
+    exact (counted_reached_more L number hR hD hw hi c c' v hc hn).elim
+  · intro c hc
+    obtain ⟨f, hf⟩ := (counted_reached_byte L number hR hD hw hi c hc).1
+    change _ = ok (fullMeaning (BC) c)
+    rw [fullMeaning_of_eq _ _ _ hf]
+    exact hf
+  · intro c hc b
+    obtain ⟨c', hb, _⟩ := (counted_reached_byte L number hR hD hw hi c hc).2 b
+    change _ = ok (byteMeaning (BC) c b)
+    rw [byteMeaning_of_eq _ _ _ _ hb]
+    exact hb
+  · intro c hc _ r
+    exact counted_run_eq_byte L number c (counted_reached_byte L number hR hD hw hi c hc).1 r
+
 /-- `Counted`, from `Prefixed`'s parser, reads `countedReads D head len
 flaw`: given that its length parser, from its start `s0`, reads `D`, a
 `Single` verdict; that a length value `v` is the number `len v` and a
 length refusal `e` becomes `flaw e`; and that the length's size is
 `head`. -/
 theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C → error.Flaw}
-    (s0 : R) (hpar : L.parser = ok s0) (hR : (layoutParser L).Reads s0 D)
+    (s0 : R) (hpar : L.parser = ok s0) (hR : (layoutParser L).ReadsFrom s0 D)
     (hD : ∀ l, (D l).Single)
     (hnext : ∀ t, ∃ v, (layoutParser L).next t = ok v)
     (hw : ∀ v, ∃ w : U64, number.wide v = ok w ∧ w.val = len v)
     (hi : ∀ e, L.coreconvertIntoInst.into e = ok (flaw e))
     (head : Usize) (hh : ∃ e, L.EMPTY = ok e ∧ L.size e = ok head)
     (s : layout.Counted R) (hs : (PL).parser = ok s) :
-    (layoutParser PL).Reads s (countedReads D head.val len flaw) := by
+    (layoutParser PL).ReadsFrom s (countedReads D head.val len flaw) := by
   obtain ⟨e0, he, hsz⟩ := hh
   simp only [layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser,
     hpar, he, hsz, bind_ok, ok.injEq] at hs
   subst hs
-  have lawP := hR.lawful
+  have hL := hR.lawful
   have next_total : ∀ s, ∃ v,
       L.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next s = ok v := hnext
   have wide_total : ∀ v, ∃ w, number.wide v = ok w := fun v => by
     obtain ⟨w, hw', _⟩ := hw v
     exact ⟨w, hw'⟩
   have into_total : ∀ e, ∃ f, L.coreconvertIntoInst.into e = ok f := fun e => ⟨_, hi e⟩
-  refine ⟨counted_lawful L number _ _ lawP next_total wide_total into_total, fun l => ?_⟩
+  refine ⟨counted_lawful_from L number hR hD hw hi _ (Or.inr ⟨rfl, rfl, Or.inl ⟨rfl, [], rfl⟩⟩),
+    fun l => ?_⟩
   -- The parser at the start.
   let c0 : layout.Counted R :=
     { length := s0, head := head, count := 0#usize, left := none, given := false, out := none }
@@ -376,7 +529,8 @@ theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C �
   by_cases h0 : (layoutParser L).full s0 = true
   · -- The length parser is full at once: it gives its verdict on no bytes.
     have hCfull : (layoutParser PL).full c0 = true :=
-      fullMeaning_of_eq _ _ _ ((counted_full_open L number lawP c0 rfl rfl).trans (by simp [c0, h0]))
+      fullMeaning_of_eq _ _ _
+        ((counted_full_open L number hL c0 .start rfl rfl).trans (by simp [c0, h0]))
     have hCfeed : (layoutParser PL).feed c0 l = (c0, l) := feed_full _ _ _ _ hCfull
     have hmfeed : (layoutParser L).feed s0 l = (s0, l) := feed_full _ _ _ _ h0
     cases hDv : D l with
@@ -425,7 +579,8 @@ theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C �
       have hC := hph.1 hfull1
       let c1 : layout.Counted R := { c0 with length := s1 }
       have hc1full : (layoutParser PL).full c1 = false :=
-        fullMeaning_of_eq _ _ _ ((counted_full_open L number lawP c1 rfl rfl).trans (by rw [hfull1]))
+        fullMeaning_of_eq _ _ _ ((counted_full_open L number hL c1
+          (Parser.reach_of_feed _ .start hf') rfl rfl).trans (by rw [hfull1]))
       have hc1next : (layoutParser PL).next c1 = ok (none, c1) := by
         rw [counted_next_eq L number _ _ (counted_settle_none L number c1 s1 rfl rfl hnext1)]
       cases en with
@@ -615,7 +770,7 @@ theorem prefixed_u8_reads (s : layout.Counted (parse.Uint parse.Be U8 1#usize))
     (layoutParser
       (layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
         U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-        U8.Insts.Fictionet_codecParseNumber)).Reads s
+        U8.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw) := by
   have hpar : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser =
       ok { so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () } := rfl
@@ -634,7 +789,7 @@ theorem prefixed_u16_be_reads (s : layout.Counted (parse.Uint parse.Be U16 2#usi
       (layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
         (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
           parse.Be.Insts.Fictionet_codecParseEndian)
-        U16.Insts.Fictionet_codecParseNumber)).Reads s
+        U16.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (countedReads (uintReads 2#usize beNat 65535 (uintOf .U16)) 2 (fun v => v.val) uintFlaw) := by
   have hpar : (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         parse.Be.Insts.Fictionet_codecParseEndian).parser =
@@ -643,6 +798,7 @@ theorem prefixed_u16_be_reads (s : layout.Counted (parse.Uint parse.Be U16 2#usi
     (fun t => uint_next_total _ t) (fun v => ⟨_, rfl, by simp⟩) (fun e => by cases e <;> rfl)
     2#usize ⟨_, rfl, rfl⟩ s hs
 
+#print axioms counted_lawful_from
 #print axioms counted_reads
 #print axioms prefixed_u8_reads
 #print axioms prefixed_u16_be_reads
@@ -661,13 +817,6 @@ theorem counted_no_end_value {V C : Type} (D : Bytes → Verdict V C) (head : Na
       · trivial
     · trivial
   all_goals trivial
-
-theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {t : β}
-    (h : (x >>= f) = ok t) : ∃ a, x = ok a ∧ f a = ok t := by
-  cases x with
-  | ret r => exact ⟨r, rfl, by simpa using h⟩
-  | vis i k => simp [vis_not_ok] at h
-  | div => simp at h
 
 section Parts
 
@@ -803,12 +952,13 @@ example (a0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (ha : (P8).parser
     (b0 : layout.Counted (parse.Uint parse.Be U16 2#usize)) (hb : (P16).parser = ok b0)
     (s : parse.Seq _ _) (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (P8).parseParseInst (P8).parseBytewiseInst (P16).parseParseInst
-      (P16).parseBytewiseInst).Reads s
+      (P16).parseBytewiseInst).ReadsFrom s
       (seqReads
         (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw)
         (countedReads (uintReads 2#usize beNat 65535 (uintOf .U16)) 2 (fun v => v.val) uintFlaw)) :=
   seq_reads (P8).parseParseInst (P8).parseBytewiseInst (P16).parseParseInst
-    (P16).parseBytewiseInst a0 b0 _ _ (prefixed_u8_reads a0 ha) (prefixed_u16_be_reads b0 hb)
+    (P16).parseBytewiseInst a0 b0 _ _ (prefixed_u8_reads a0 ha)
+    (prefixed_u16_be_reads b0 hb)
     (counted_no_end_value _ _ _ _)
     (counted_ends_again _ _ (uint_ends_again 2#usize parse.Be.Insts.Fictionet_codecParseEndian
       U16.Insts.Fictionet_codecParseNumber)) s hs
@@ -816,11 +966,12 @@ example (a0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (ha : (P8).parser
 /-- `count` one-byte-length strings. -/
 example (p0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (hp : (P8).parser = ok p0)
     (count : Usize) (s : parse.Repeat _) (hs : parse.Repeat.new p0 count = ok s) :
-    (repeatParser (P8).parseParseInst (P8).parseBytewiseInst).Reads s
+    (repeatParser (P8).parseParseInst (P8).parseBytewiseInst).ReadsFrom s
       (repeatReads
         (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw)
         count) :=
-  repeat_reads (P8).parseParseInst (P8).parseBytewiseInst p0 _ (prefixed_u8_reads p0 hp)
+  repeat_reads (P8).parseParseInst (P8).parseBytewiseInst p0 _
+    (prefixed_u8_reads p0 hp)
     (counted_no_end_value _ _ _ _) _
     (counted_keeps _ _ _ rfl (fun t => uint_reset 1#usize parse.Be.Insts.Fictionet_codecParseEndian
       U8.Insts.Fictionet_codecParseNumber t) p0 hp) count s hs
