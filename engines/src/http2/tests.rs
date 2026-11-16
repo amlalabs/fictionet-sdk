@@ -72,7 +72,10 @@ fn peer_settings<const N: usize>(m: &mut Http2<N>, setting: Setting) {
 fn headers(stream: u32, end_stream: bool) -> Input {
     Input::Frame {
         stream,
-        message: Message::Headers { end_stream },
+        message: Message::Headers {
+            end_stream,
+            fields: Fields::End,
+        },
     }
 }
 
@@ -643,7 +646,10 @@ fn pushed_requests_wait_for_one_decision_even_when_the_response_arrives_first() 
             &mut m,
             Input::Frame {
                 stream: parent,
-                message: Message::PushPromise { promised: 2 },
+                message: Message::PushPromise {
+                    promised: 2,
+                    fields: Fields::End,
+                },
             },
         );
         let Some(Event::Promised { stream, .. }) = event(&mut m) else {
@@ -1192,7 +1198,10 @@ fn a_push_promise_after_push_was_disabled_and_acknowledged_is_a_connection_error
         &mut m,
         Input::Frame {
             stream: parent_before_ack,
-            message: Message::PushPromise { promised: 2 },
+            message: Message::PushPromise {
+                promised: 2,
+                fields: Fields::End,
+            },
         },
     );
     assert!(m.error.is_none());
@@ -1207,7 +1216,10 @@ fn a_push_promise_after_push_was_disabled_and_acknowledged_is_a_connection_error
         &mut m,
         Input::Frame {
             stream: parent_before_ack,
-            message: Message::PushPromise { promised: 4 },
+            message: Message::PushPromise {
+                promised: 4,
+                fields: Fields::End,
+            },
         },
     );
     assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
@@ -1222,4 +1234,83 @@ fn client_after_preface<const N: usize>(m: &mut Http2<N>) -> u32 {
         })
     ));
     client(m)
+}
+
+fn opening(stream: u32) -> Input {
+    Input::Frame {
+        stream,
+        message: Message::Headers {
+            end_stream: false,
+            fields: Fields::More,
+        },
+    }
+}
+
+fn continuation(stream: u32, fields: Fields) -> Input {
+    Input::Frame {
+        stream,
+        message: Message::Continuation { fields },
+    }
+}
+
+#[test]
+fn a_field_block_takes_effect_once_its_last_continuation_arrives() {
+    let mut m = machine::<3>(Role::Server, 2, 10);
+    peer(&mut m, opening(1));
+    peer(&mut m, continuation(1, Fields::More));
+    assert!(matches!(m.state(1), Ok(State::Idle)) && event(&mut m).is_none());
+    peer(&mut m, continuation(1, Fields::End));
+    assert!(m.error.is_none());
+    assert!(matches!(event(&mut m), Some(Event::Request { stream: 1 })));
+    assert!(matches!(m.state(1), Ok(State::Open)));
+}
+
+#[test]
+fn anything_but_continuation_on_the_same_stream_inside_a_block_is_a_connection_error() {
+    let interlopers = [
+        Input::Frame {
+            stream: 1,
+            message: Message::Data {
+                bytes: alloc::vec![1],
+                padding: 0,
+                end_stream: false,
+            },
+        },
+        continuation(3, Fields::End),
+        ping([0; 8]),
+        headers(3, false),
+    ];
+    for interloper in interlopers {
+        let mut m = machine::<3>(Role::Server, 2, 10);
+        peer(&mut m, opening(1));
+        peer(&mut m, interloper);
+        assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+    }
+}
+
+#[test]
+fn a_continuation_without_an_open_block_is_a_connection_error() {
+    let mut m = machine::<3>(Role::Server, 2, 10);
+    peer(&mut m, headers(1, false));
+    peer(&mut m, continuation(1, Fields::End));
+    assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+}
+
+#[test]
+fn a_push_promise_block_reserves_its_stream_when_complete() {
+    let mut m = machine::<4>(Role::Client, 3, 10);
+    let parent = client(&mut m);
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: parent,
+            message: Message::PushPromise {
+                promised: 2,
+                fields: Fields::More,
+            },
+        },
+    );
+    assert!(matches!(m.state(2), Ok(State::Idle)));
+    peer(&mut m, continuation(parent, Fields::End));
+    assert!(matches!(m.state(2), Ok(State::ReservedRemote)));
 }
