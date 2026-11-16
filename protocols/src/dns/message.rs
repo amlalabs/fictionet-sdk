@@ -58,15 +58,14 @@ impl Name {
     /// discarded; the machine retains only expanded suffix lengths.
     pub fn parser(prefix: &[u8]) -> ReadName {
         let mut lengths = [0; 16384];
-        for (at, length) in lengths
-            .iter_mut()
-            .enumerate()
-            .skip(12)
-            .take(prefix.len().saturating_sub(12))
-        {
+        let mut at = 12;
+        while at < lengths.len().min(prefix.len()) {
             if let Ok((size, _)) = suffix_length(prefix, at, prefix.len()) {
-                *length = size;
+                if let Some(length) = lengths.get_mut(at) {
+                    *length = size;
+                }
             }
+            at += 1;
         }
         ReadName {
             lengths,
@@ -299,22 +298,14 @@ impl Bytewise for ReadName {
         }
 
         let offset = self.offset;
-        let result = self
-            .offset
-            .checked_add(1)
-            .ok_or(Error::Length)
-            .and_then(|end| {
+        let result = match self.offset.checked_add(1) {
+            Some(end) => {
                 self.offset = end;
-                self.scan.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        byte,
-                        offset,
-                        &mut self.lengths,
-                    ))),
-                );
+                self.scan.byte(byte, offset, &mut self.lengths);
                 self.scan.result
-            });
+            }
+            None => Err(Error::Length),
+        };
         match result {
             Ok(false) => {}
             Ok(true) => {
@@ -614,7 +605,9 @@ impl ReadMessage {
     }
 
     fn complete(&mut self, event: Event) -> Result<(), Error> {
-        let left = self.counts.get_mut(self.section).ok_or(Error::Length)?;
+        let Some(left) = self.counts.get_mut(self.section) else {
+            return Err(Error::Length);
+        };
         *left = left.checked_sub(1).ok_or(Error::Length)?;
         self.advance();
         self.out = Some(Ok(if matches!(self.stage, Stage::Done) {
@@ -659,14 +652,7 @@ impl ReadMessage {
                 }
             }
             Stage::Name => {
-                self.scan.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        byte,
-                        offset,
-                        &mut self.lengths,
-                    ))),
-                );
+                self.scan.byte(byte, offset, &mut self.lengths);
                 if self.scan.result? {
                     self.name = Name {
                         wire: Span {
@@ -684,7 +670,9 @@ impl ReadMessage {
                 }
             }
             Stage::Question | Stage::Record => {
-                let word = self.fixed.get_mut(self.have / 2).ok_or(Error::Length)?;
+                let Some(word) = self.fixed.get_mut(self.have / 2) else {
+                    return Err(Error::Length);
+                };
                 *word = *word << 8 | u16::from(byte);
                 self.have = self.have.checked_add(1).ok_or(Error::Length)?;
                 let [kind, class, high, low, length] = self.fixed;
@@ -716,14 +704,7 @@ impl ReadMessage {
                 }
             }
             Stage::Data => {
-                self.data.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        byte,
-                        offset,
-                        &mut self.lengths,
-                    ))),
-                );
+                self.data.byte(byte, offset, &mut self.lengths);
                 if let DataRule::Failed(error) = self.data {
                     return Err(error);
                 }
@@ -781,7 +762,10 @@ impl Bytewise for ReadMessage {
             .len()
             .min(available)
             .min(self.record.data.end.saturating_sub(self.offset));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -1127,140 +1111,129 @@ impl Emit for WriteMessage<'_> {
     }
 }
 
-impl<'a> SM<(u8, usize, &'a mut [u8; 16384])> for NameScan {
-    fn step<I: Source<(u8, usize, &'a mut [u8; 16384])>>(
+impl NameScan {
+    fn byte(&mut self, byte: u8, offset: usize, lengths: &mut [u8; 16384]) {
+        if matches!(self.result, Ok(false)) {
+            self.result = self.advance_byte(byte, offset, lengths);
+        }
+    }
+    fn advance_byte(
         &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
-        let mut did = false;
-        while matches!(self.result, Ok(false)) {
-            let Some((byte, offset, lengths)) = inputs.next() else {
-                break;
-            };
-            self.result = (|| {
-                if self.left != 0 {
-                    self.left = self.left.saturating_sub(1);
+        byte: u8,
+        offset: usize,
+        lengths: &mut [u8; 16384],
+    ) -> Result<bool, Error> {
+        if self.left != 0 {
+            self.left = self.left.saturating_sub(1);
+            return Ok(false);
+        }
+        let suffix = if let Some(high) = self.pointer.take() {
+            let target = usize::from(u16::from(high & 0x3f) << 8 | u16::from(byte));
+            if target < 12 || target >= self.start {
+                return Err(Error::Pointer);
+            }
+            let length = *lengths.get(target).ok_or(Error::Pointer)?;
+            if length == 0 {
+                return Err(Error::Pointer);
+            }
+            length
+        } else {
+            if offset < lengths.len() {
+                let Some(slot) = self.labels.get_mut(self.have) else {
+                    return Err(Error::Name);
+                };
+                *slot = (
+                    u16::try_from(offset).map_err(|_| Error::Length)?,
+                    self.literal,
+                );
+                self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+            }
+            match byte & 0xc0 {
+                0 => {
+                    self.literal = self
+                        .literal
+                        .checked_add(byte.saturating_add(1))
+                        .ok_or(Error::Name)?;
+                    if byte != 0 {
+                        if self.literal == 255 {
+                            return Err(Error::Name);
+                        }
+                        self.left = byte;
+                        return Ok(false);
+                    }
+                    0
+                }
+                0xc0 => {
+                    self.pointer = Some(byte);
                     return Ok(false);
                 }
-                let suffix = if let Some(high) = self.pointer.take() {
-                    let target = usize::from(u16::from(high & 0x3f) << 8 | u16::from(byte));
-                    if target < 12 || target >= self.start {
-                        return Err(Error::Pointer);
-                    }
-                    let length = *lengths.get(target).ok_or(Error::Pointer)?;
-                    if length == 0 {
-                        return Err(Error::Pointer);
-                    }
-                    length
-                } else {
-                    if offset < lengths.len() {
-                        let slot = self.labels.get_mut(self.have).ok_or(Error::Name)?;
-                        *slot = (
-                            u16::try_from(offset).map_err(|_| Error::Length)?,
-                            self.literal,
-                        );
-                        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-                    }
-                    match byte & 0xc0 {
-                        0 => {
-                            self.literal = self
-                                .literal
-                                .checked_add(byte.saturating_add(1))
-                                .ok_or(Error::Name)?;
-                            if byte != 0 {
-                                if self.literal == 255 {
-                                    return Err(Error::Name);
-                                }
-                                self.left = byte;
-                                return Ok(false);
-                            }
-                            0
-                        }
-                        0xc0 => {
-                            self.pointer = Some(byte);
-                            return Ok(false);
-                        }
-                        _ => return Err(Error::Name),
-                    }
-                };
-                let total = self.literal.checked_add(suffix).ok_or(Error::Name)?;
-                let mut valid = Ok(true);
-                for &(at, before) in self.labels.get(..self.have).ok_or(Error::Length)? {
-                    if valid.is_ok() {
-                        match (lengths.get_mut(usize::from(at)), total.checked_sub(before)) {
-                            (Some(slot), Some(size)) => *slot = size,
-                            _ => valid = Err(Error::Length),
-                        }
-                    }
+                _ => return Err(Error::Name),
+            }
+        };
+        let total = self.literal.checked_add(suffix).ok_or(Error::Name)?;
+        let mut valid = Ok(true);
+        for &(at, before) in self.labels.get(..self.have).ok_or(Error::Length)? {
+            if valid.is_ok() {
+                match (lengths.get_mut(usize::from(at)), total.checked_sub(before)) {
+                    (Some(slot), Some(size)) => *slot = size,
+                    _ => valid = Err(Error::Length),
                 }
-                valid
-            })();
-            did = true;
+            }
         }
-        if did { Some(now) } else { None }
+        valid
     }
 }
 
-impl<'a> SM<(u8, usize, &'a mut [u8; 16384])> for DataRule {
-    fn step<I: Source<(u8, usize, &'a mut [u8; 16384])>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
-        let mut did = false;
-        while !matches!(self, Self::Failed(_)) {
-            let Some((byte, offset, lengths)) = inputs.next() else {
-                break;
-            };
-            if let Err(error) = (|| {
-                match self {
-                    Self::Failed(error) => return Err(*error),
-                    Self::Opaque => {}
-                    Self::Names {
-                        skip,
-                        left,
-                        tail,
-                        scan,
-                    } => {
-                        if *skip != 0 {
-                            *skip = skip.saturating_sub(1);
-                        } else if *left != 0 {
-                            scan.step(
-                                Time(0),
-                                &mut fictionet_core::FromIter(core::iter::once((
-                                    byte, offset, lengths,
-                                ))),
-                            );
-                            if scan.result? {
-                                *left = left.saturating_sub(1);
-                                *scan = NameScan::new(offset.checked_add(1).ok_or(Error::Length)?);
-                            }
-                        } else if *tail != 0 {
-                            *tail = tail.saturating_sub(1);
-                        } else {
-                            return Err(Error::Rdata);
-                        }
-                    }
-                    Self::Characters { left, count, pair } => {
-                        if *left != 0 {
-                            *left = left.saturating_sub(1);
-                        } else {
-                            *count = count.checked_add(1).ok_or(Error::Length)?;
-                            if *pair && *count > 2 {
-                                return Err(Error::Rdata);
-                            }
-                            *left = byte;
-                        }
-                    }
-                }
-                Ok(())
-            })() {
+impl DataRule {
+    fn byte(&mut self, byte: u8, offset: usize, lengths: &mut [u8; 16384]) {
+        if !matches!(self, Self::Failed(_)) {
+            if let Err(error) = self.advance_byte(byte, offset, lengths) {
                 *self = Self::Failed(error);
             }
-            did = true;
         }
-        if did { Some(now) } else { None }
+    }
+    fn advance_byte(
+        &mut self,
+        byte: u8,
+        offset: usize,
+        lengths: &mut [u8; 16384],
+    ) -> Result<(), Error> {
+        match self {
+            Self::Failed(error) => return Err(*error),
+            Self::Opaque => {}
+            Self::Names {
+                skip,
+                left,
+                tail,
+                scan,
+            } => {
+                if *skip != 0 {
+                    *skip = skip.saturating_sub(1);
+                } else if *left != 0 {
+                    scan.byte(byte, offset, lengths);
+                    if scan.result? {
+                        *left = left.saturating_sub(1);
+                        *scan = NameScan::new(offset.checked_add(1).ok_or(Error::Length)?);
+                    }
+                } else if *tail != 0 {
+                    *tail = tail.saturating_sub(1);
+                } else {
+                    return Err(Error::Rdata);
+                }
+            }
+            Self::Characters { left, count, pair } => {
+                if *left != 0 {
+                    *left = left.saturating_sub(1);
+                } else {
+                    *count = count.checked_add(1).ok_or(Error::Length)?;
+                    if *pair && *count > 2 {
+                        return Err(Error::Rdata);
+                    }
+                    *left = byte;
+                }
+            }
+        }
+        Ok(())
     }
 }
 

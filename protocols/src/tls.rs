@@ -109,9 +109,9 @@ impl<'a> Layout<'a> for Uint24 {
 
 /// A TLS list with a three byte byte length. Only positions and an entry
 /// count are retained, regardless of the size of the list.
-pub struct List24<T: Layout<'static, Error = Error>> {
+pub struct List24<T, P = <ListOf<T> as Layout<'static>>::Parser> {
     length: <Uint24 as Layout<'static>>::Parser,
-    entries: <ListOf<T> as Layout<'static>>::Parser,
+    entries: P,
     left: Option<usize>,
     started: bool,
     done: bool,
@@ -375,7 +375,9 @@ mod change_cipher_spec {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {}
+            if self.full() {
+                return;
+            }
 
             self.out = Some(if byte == 1 {
                 Ok(Fed::Last(ChangeCipherSpec { value: byte }))
@@ -591,13 +593,16 @@ impl Bytewise for ReadExtensions {
             self.started = true;
             self.taken = self.taken.saturating_add(count);
             self.left = Some(left.saturating_sub(count));
-            let result = self.entry_result().and_then(|()| {
-                if self.left == Some(0) {
-                    self.finish()
-                } else {
-                    Ok(())
+            let result = match self.entry_result() {
+                Ok(()) => {
+                    if self.left == Some(0) {
+                        self.finish()
+                    } else {
+                        Ok(())
+                    }
                 }
-            });
+                Err(error) => Err(error),
+            };
             if let Err(error) = result {
                 self.done = true;
                 self.out = Some(Err(error));
@@ -1031,7 +1036,9 @@ mod key_update {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {}
+            if self.full() {
+                return;
+            }
 
             self.out = Some(if byte <= 1 {
                 Ok(Fed::Last(KeyUpdate {
@@ -1173,7 +1180,9 @@ mod max_fragment_length {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {}
+            if self.full() {
+                return;
+            }
 
             self.out = Some(if byte >= 1 && byte <= 4 {
                 Ok(Fed::Last(MaxFragmentLength { code: byte }))
@@ -1399,7 +1408,9 @@ mod heartbeat_mode {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {}
+            if self.full() {
+                return;
+            }
 
             self.out = Some(if byte == 1 || byte == 2 {
                 Ok(Fed::Last(HeartbeatMode { mode: byte }))
@@ -1519,7 +1530,9 @@ mod padding_byte {
         }
 
         fn byte(&mut self, byte: u8) {
-            if self.full() {}
+            if self.full() {
+                return;
+            }
 
             self.out = Some(if byte == 0 {
                 Ok(Fed::Last(PaddingByte { zero: byte }))
@@ -1985,6 +1998,27 @@ mod drive;
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn byte_parsers_stay_stopped() {
+        fn stopped<P: super::Parse + super::Bytewise>(mut parser: P, first: u8, later: u8) {
+            parser.byte(first);
+            assert!(parser.full());
+            assert!(parser.next().is_some());
+            parser.byte(later);
+            assert!(parser.full());
+            assert!(parser.next().is_none());
+        }
+        for first in 0..=u8::MAX {
+            for later in 0..=u8::MAX {
+                stopped(super::ChangeCipherSpec::parser(), first, later);
+                stopped(super::KeyUpdate::parser(), first, later);
+                stopped(super::MaxFragmentLength::parser(), first, later);
+                stopped(super::HeartbeatMode::parser(), first, later);
+                stopped(super::PaddingByte::parser(), first, later);
+            }
+        }
+    }
     use super::drive::{Kept, Tree, emit_in};
     use super::*;
     use core::fmt::Debug;

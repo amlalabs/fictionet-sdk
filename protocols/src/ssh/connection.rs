@@ -12,10 +12,10 @@
 //! payloads stay in the caller's input.
 
 use crate::ssh::{Boolean, Error, Language, MAX_PAYLOAD, Octets, ServiceName, Utf8};
-use fictionet_codec::emit::{PutBytes, room};
+use fictionet_codec::emit::{PutArray, PutBytes, PutUint};
 use fictionet_codec::layout::{Layout, ToEnd, span_at};
 use fictionet_codec::parse::Bytewise;
-use fictionet_codec::parse::{Span, rest};
+use fictionet_codec::parse::{Be, Seq, Span, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -95,7 +95,8 @@ fn signal_name(bytes: &[u8]) -> bool {
     }
     let mut found = extension && domain;
     if bytes.len() >= 3 && bytes.len() <= 4 {
-        for index in 0..13 {
+        let mut index = 0;
+        while index < 13 {
             let mut same = signal_byte(index, bytes.len()).is_none();
             let mut offset = 0usize;
             while let Some(byte) = bytes.get(offset) {
@@ -103,6 +104,7 @@ fn signal_name(bytes: &[u8]) -> bool {
                 offset = offset.saturating_add(1);
             }
             found |= same;
+            index += 1;
         }
     }
     found
@@ -137,10 +139,12 @@ impl Bytewise for ReadSignalName {
             } else if self.extension > 0 {
                 self.domain = true;
             }
-            for index in 0..13 {
+            let mut index = 0;
+            while index < 13 {
                 if signal_byte(index, offset) != Some(byte) {
                     self.candidates &= !1u64.checked_shl(index).map_or(0, |bit| bit);
                 }
+                index += 1;
             }
         }
         self.used = self.used.saturating_add(1);
@@ -150,10 +154,12 @@ impl Bytewise for ReadSignalName {
             self.out = Some(found.and_then(|found| {
                 let span = found.found();
                 let mut standard = false;
-                for index in 0..13 {
+                let mut index = 0;
+                while index < 13 {
                     standard |= signal_byte(index, span.len()).is_none()
                         && signal_byte(index, span.len().saturating_sub(1)).is_some()
                         && self.candidates & 1u64.checked_shl(index).map_or(0, |bit| bit) != 0;
+                    index += 1;
                 }
                 if self.extension == 1 && self.domain || standard {
                     Ok(Fed::Last(span))
@@ -432,9 +438,35 @@ macro_rules! named {
                 $( $variant(<$body as Layout<'static>>::Parser), )+
                 Other(<ToEnd as Layout<'static>>::Parser),
             }
-            enum PutBody<'a> {
-                $( $variant(<$body as Layout<'a>>::Emitter), )+
-                Other(PutBytes<'a>),
+            impl ReadBody {
+                fn settle(&mut self, ending: bool, base: usize, name_used: usize) -> Result<Option<$choice>, Error> {
+                    Ok(match self {
+                        $( ReadBody::$variant(reader) => {
+                            reader.step(Time(0), &mut Piece::new([]));
+                            if ending {
+                                reader.end().map_err(|error| Error::from(Into::<<$body as Layout<'static>>::Error>::into(error)))?;
+                            }
+                            match reader.next() {
+                                Some(Ok(Fed::Last(value))) =>
+                                    Some($choice::$variant(<$body as Layout<'static>>::shifted(value, base)?)),
+                                Some(Err(error)) =>
+                                    return Err(Error::from(Into::<<$body as Layout<'static>>::Error>::into(error))),
+                                _ => None,
+                            }
+                        }, )+
+                        ReadBody::Other(reader) => {
+                            if ending { reader.end()?; }
+                            match reader.next() {
+                                Some(Ok(Fed::Last(data))) => Some($choice::Other {
+                                    name: Span { start: 4, end: name_used },
+                                    data: data.shifted(base).ok_or(Flaw::Long)?,
+                                }),
+                                Some(Err(error)) => return Err(error.into()),
+                                _ => None,
+                            }
+                        }
+                    })
+                }
             }
             pub struct Reader {
                 name: <ServiceName as Layout<'static>>::Parser,
@@ -450,11 +482,13 @@ macro_rules! named {
                 out: Option<Result<Fed<$message>, Error>>,
             }
             impl Reader {
+                fn matches_name(&self, bit: u64, length: usize) -> bool {
+                    self.candidates & bit != 0 && length == self.name_used.saturating_sub(4)
+                }
                 fn choose(&self) -> ReadBody {
                     let mut bit = 1u64;
                     $(
-                        if self.candidates & bit != 0
-                            && ($name as &[u8]).len() == self.name_used.saturating_sub(4) {
+                        if self.matches_name(bit, ($name as &[u8]).len()) {
                             return ReadBody::$variant(<$body as Layout<'static>>::parser());
                         }
                         bit = bit.saturating_mul(2);
@@ -462,8 +496,7 @@ macro_rules! named {
                     let _ = bit;
                     ReadBody::Other(ToEnd::parser())
                 }
-                fn settle(&mut self, ending: bool) -> Result<(), Error> {
-                    if self.done { return Ok(()); }
+                fn settle_name(&mut self, ending: bool) -> Result<bool, Error> {
                     if !self.named {
                         if ending { self.name.end()?; }
                         match self.name.next() {
@@ -472,9 +505,12 @@ macro_rules! named {
                                 self.name_used = self.used;
                             }
                             Some(Err(error)) => return Err(error),
-                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(()) },
+                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(false) },
                         }
                     }
+                    Ok(true)
+                }
+                fn settle_head(&mut self, ending: bool) -> Result<bool, Error> {
                     if self.value.is_none() {
                         self.head.step(Time(0), &mut Piece::new([]));
                         if ending { self.head.end().map_err(|error| Error::from(error))?; }
@@ -485,35 +521,17 @@ macro_rules! named {
                                 self.body = Some(self.choose());
                             }
                             Some(Err(error)) => return Err(Error::from(error)),
-                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(()) },
+                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(false) },
                         }
                     }
-                    let request = match self.body.as_mut().ok_or(Flaw::Cut)? {
-                        $( ReadBody::$variant(reader) => {
-                            reader.step(Time(0), &mut Piece::new([]));
-                            if ending {
-                                reader.end().map_err(|error| Error::from(Into::<<$body as Layout<'static>>::Error>::into(error)))?;
-                            }
-                            match reader.next() {
-                                Some(Ok(Fed::Last(value))) =>
-                                    Some($choice::$variant(<$body as Layout<'static>>::shifted(value, self.base)?)),
-                                Some(Err(error)) =>
-                                    return Err(Error::from(Into::<<$body as Layout<'static>>::Error>::into(error))),
-                                _ => None,
-                            }
-                        }, )+
-                        ReadBody::Other(reader) => {
-                            if ending { reader.end()?; }
-                            match reader.next() {
-                                Some(Ok(Fed::Last(data))) => Some($choice::Other {
-                                    name: Span { start: 4, end: self.name_used },
-                                    data: data.shifted(self.base).ok_or(Flaw::Long)?,
-                                }),
-                                Some(Err(error)) => return Err(error.into()),
-                                _ => None,
-                            }
-                        }
-                    };
+                    Ok(true)
+                }
+                fn settle(&mut self, ending: bool) -> Result<(), Error> {
+                    if self.done || !self.settle_name(ending)? || !self.settle_head(ending)? {
+                        return Ok(());
+                    }
+                    let Some(body) = self.body.as_mut() else { return Err(Flaw::Cut.into()); };
+                    let request = body.settle(ending, self.base, self.name_used)?;
                     if let Some(request) = request {
                         self.done = true;
                         self.out = Some(Ok(Fed::Last($message {
@@ -538,7 +556,8 @@ macro_rules! named {
                     } else if self.value.is_none() {
                         self.head.byte(byte);
                     } else {
-                        match self.body.as_mut().ok_or(Flaw::Cut)? {
+                        let Some(body) = self.body.as_mut() else { return Err(Flaw::Cut.into()); };
+                        match body {
                             $( ReadBody::$variant(reader) => { reader.byte(byte); }, )+
                             ReadBody::Other(reader) => { reader.byte(byte); }
                         }
@@ -580,23 +599,18 @@ impl SM<u8> for Reader {
                 }
             }
 
-            pub struct Writer<'a> {
-                name: <ServiceName as Layout<'a>>::Emitter,
-                head: <$prefix as Layout<'a>>::Emitter,
-                body: PutBody<'a>,
+            pub enum Writer<'a> {
+                $( $variant(Seq<Seq<PutUint<4, Be>, PutArray<{ $name.len() }>>,
+                    Seq<<$prefix as Layout<'a>>::Emitter, <$body as Layout<'a>>::Emitter>>), )+
+                Other(Seq<<ServiceName as Layout<'a>>::Emitter,
+                    Seq<<$prefix as Layout<'a>>::Emitter, PutBytes<'a>>>),
             }
             impl Emit for Writer<'_> {
                 fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-                    let (name, done) = self.name.emit(out);
-                    if !done { return (name, false); }
-                    let (head, done) = self.head.emit(room(out, name));
-                    let used = name.saturating_add(head);
-                    if !done { return (used, false); }
-                    let (body, done) = match &mut self.body {
-                        $( PutBody::$variant(writer) => writer.emit(room(out, used)), )+
-                        PutBody::Other(writer) => writer.emit(room(out, used)),
-                    };
-                    (used.saturating_add(body), done)
+                    match self {
+                        $( Self::$variant(writer) => writer.emit(out), )+
+                        Self::Other(writer) => writer.emit(out),
+                    }
                 }
             }
             impl<'a> Layout<'a> for $message {
@@ -613,19 +627,23 @@ impl SM<u8> for Reader {
                 }
                 fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Writer<'a>, Error> {
                     if Self::size(value) >= MAX_PAYLOAD { return Err(Error::Length); }
-                    let (name, body) = match &value.request {
+                    match &value.request {
                         $( $choice::$variant(body) => {
-                            let tag: &[u8] = $name;
-                            (ServiceName::emitter(&Span { start: 0, end: tag.len() }, tag)?,
-                             PutBody::$variant(<$body as Layout<'a>>::emitter(body, bytes).map_err(|error| Error::from(error))?))
+                            let name = Seq::new(PutUint::new($name.len() as u64), PutArray::new(*$name));
+                            let body = <$body as Layout<'a>>::emitter(body, bytes).map_err(|error| Error::from(error))?;
+                            let head = <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(|error| Error::from(error))?;
+                            Ok(Writer::$variant(Seq::new(name, Seq::new(head, body))))
                         }, )+
                         $choice::Other { name, data } => {
                             let tag = name.of(bytes).ok_or(Flaw::Span)?;
-                            if matches!(tag, $( $name )|+) { return Err(Flaw::Tag.into()); }
-                            (ServiceName::emitter(name, bytes)?, PutBody::Other(PutBytes::new(data.of(bytes).ok_or(Flaw::Span)?)))
+                            let known = false $( || <[u8]>::eq(tag, $name) )+;
+                            if known { return Err(Flaw::Tag.into()); }
+                            let name = ServiceName::emitter(name, bytes)?;
+                            let body = PutBytes::new(data.of(bytes).ok_or(Flaw::Span)?);
+                            let head = <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(|error| Error::from(error))?;
+                            Ok(Writer::Other(Seq::new(name, Seq::new(head, body))))
                         }
-                    };
-                    Ok(Writer { name, head: <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(|error| Error::from(error))?, body })
+                    }
                 }
                 fn size(value: &Self) -> usize { Self::wire_size(value) }
                 fn shifted(mut value: Self, by: usize) -> Result<Self, Flaw> {

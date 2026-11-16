@@ -1,7 +1,7 @@
 //! Unprotected routing fields, read before packet header protection is removed.
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::view::{Name, Place, Value, View};
+use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse};
 use fictionet_core::{SM, Source, Time};
 
@@ -241,17 +241,15 @@ impl Parse for ReadRoute {
     }
 
     fn show<V: View>(&self, found: &Route, place: Place<'_>, output: &mut V) {
-        for (name, span) in [
-            ("destination", found.destination),
-            ("source", found.source),
-            ("token", found.token),
-        ] {
-            let span = place.span(span);
-            let value = match span.of(place.input) {
-                Some(bytes) => Value::Bytes(bytes),
-                None => Value::Missing,
-            };
-            output.field(Name::Is(name), span, value);
-        }
+        let destination = place.span(found.destination);
+        output.field(
+            Name::Is("destination"),
+            destination,
+            place.bytes(destination),
+        );
+        let source = place.span(found.source);
+        output.field(Name::Is("source"), source, place.bytes(source));
+        let token = place.span(found.token);
+        output.field(Name::Is("token"), token, place.bytes(token));
     }
 }
