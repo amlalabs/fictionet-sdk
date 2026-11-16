@@ -229,7 +229,10 @@ impl Bytewise for ReadOctets {
             return 0;
         };
         let count = bytes.len().min(length.saturating_sub(self.state.count));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -588,7 +591,10 @@ impl Bytewise for ReadPacket {
             return 0;
         };
         let count = bytes.len().min(value.padding.end.saturating_sub(self.used));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();

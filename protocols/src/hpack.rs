@@ -12,69 +12,75 @@ use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{SM, Source, Time};
 
 pub const ENTRY_OVERHEAD: usize = 32;
-pub const STATIC_TABLE: [(&str, &str); 61] = [
-    (":authority", ""),
-    (":method", "GET"),
-    (":method", "POST"),
-    (":path", "/"),
-    (":path", "/index.html"),
-    (":scheme", "http"),
-    (":scheme", "https"),
-    (":status", "200"),
-    (":status", "204"),
-    (":status", "206"),
-    (":status", "304"),
-    (":status", "400"),
-    (":status", "404"),
-    (":status", "500"),
-    ("accept-charset", ""),
-    ("accept-encoding", "gzip, deflate"),
-    ("accept-language", ""),
-    ("accept-ranges", ""),
-    ("accept", ""),
-    ("access-control-allow-origin", ""),
-    ("age", ""),
-    ("allow", ""),
-    ("authorization", ""),
-    ("cache-control", ""),
-    ("content-disposition", ""),
-    ("content-encoding", ""),
-    ("content-language", ""),
-    ("content-length", ""),
-    ("content-location", ""),
-    ("content-range", ""),
-    ("content-type", ""),
-    ("cookie", ""),
-    ("date", ""),
-    ("etag", ""),
-    ("expect", ""),
-    ("expires", ""),
-    ("from", ""),
-    ("host", ""),
-    ("if-match", ""),
-    ("if-modified-since", ""),
-    ("if-none-match", ""),
-    ("if-range", ""),
-    ("if-unmodified-since", ""),
-    ("last-modified", ""),
-    ("link", ""),
-    ("location", ""),
-    ("max-forwards", ""),
-    ("proxy-authenticate", ""),
-    ("proxy-authorization", ""),
-    ("range", ""),
-    ("referer", ""),
-    ("refresh", ""),
-    ("retry-after", ""),
-    ("server", ""),
-    ("set-cookie", ""),
-    ("strict-transport-security", ""),
-    ("transfer-encoding", ""),
-    ("user-agent", ""),
-    ("vary", ""),
-    ("via", ""),
-    ("www-authenticate", ""),
-];
+
+/// The static table (RFC 7541 Appendix A): the name and value at `index`,
+/// which counts from 1, if there is one.
+fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
+    match index {
+        1 => Some((b":authority", b"")),
+        2 => Some((b":method", b"GET")),
+        3 => Some((b":method", b"POST")),
+        4 => Some((b":path", b"/")),
+        5 => Some((b":path", b"/index.html")),
+        6 => Some((b":scheme", b"http")),
+        7 => Some((b":scheme", b"https")),
+        8 => Some((b":status", b"200")),
+        9 => Some((b":status", b"204")),
+        10 => Some((b":status", b"206")),
+        11 => Some((b":status", b"304")),
+        12 => Some((b":status", b"400")),
+        13 => Some((b":status", b"404")),
+        14 => Some((b":status", b"500")),
+        15 => Some((b"accept-charset", b"")),
+        16 => Some((b"accept-encoding", b"gzip, deflate")),
+        17 => Some((b"accept-language", b"")),
+        18 => Some((b"accept-ranges", b"")),
+        19 => Some((b"accept", b"")),
+        20 => Some((b"access-control-allow-origin", b"")),
+        21 => Some((b"age", b"")),
+        22 => Some((b"allow", b"")),
+        23 => Some((b"authorization", b"")),
+        24 => Some((b"cache-control", b"")),
+        25 => Some((b"content-disposition", b"")),
+        26 => Some((b"content-encoding", b"")),
+        27 => Some((b"content-language", b"")),
+        28 => Some((b"content-length", b"")),
+        29 => Some((b"content-location", b"")),
+        30 => Some((b"content-range", b"")),
+        31 => Some((b"content-type", b"")),
+        32 => Some((b"cookie", b"")),
+        33 => Some((b"date", b"")),
+        34 => Some((b"etag", b"")),
+        35 => Some((b"expect", b"")),
+        36 => Some((b"expires", b"")),
+        37 => Some((b"from", b"")),
+        38 => Some((b"host", b"")),
+        39 => Some((b"if-match", b"")),
+        40 => Some((b"if-modified-since", b"")),
+        41 => Some((b"if-none-match", b"")),
+        42 => Some((b"if-range", b"")),
+        43 => Some((b"if-unmodified-since", b"")),
+        44 => Some((b"last-modified", b"")),
+        45 => Some((b"link", b"")),
+        46 => Some((b"location", b"")),
+        47 => Some((b"max-forwards", b"")),
+        48 => Some((b"proxy-authenticate", b"")),
+        49 => Some((b"proxy-authorization", b"")),
+        50 => Some((b"range", b"")),
+        51 => Some((b"referer", b"")),
+        52 => Some((b"refresh", b"")),
+        53 => Some((b"retry-after", b"")),
+        54 => Some((b"server", b"")),
+        55 => Some((b"set-cookie", b"")),
+        56 => Some((b"strict-transport-security", b"")),
+        57 => Some((b"transfer-encoding", b"")),
+        58 => Some((b"user-agent", b"")),
+        59 => Some((b"vary", b"")),
+        60 => Some((b"via", b"")),
+        61 => Some((b"www-authenticate", b"")),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -92,11 +98,6 @@ impl From<prefix_int::Error> for Error {
             prefix_int::Error::Cut => Self::Cut,
             _ => Self::Integer,
         }
-    }
-}
-impl From<huffman::Error> for Error {
-    fn from(_: huffman::Error) -> Self {
-        Self::Huffman
     }
 }
 impl core::fmt::Display for Error {
@@ -257,7 +258,10 @@ impl Bytewise for LiteralParser {
             .len()
             .min(left)
             .min(usize::MAX.saturating_sub(self.position));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -642,22 +646,10 @@ fn show_index<V: View>(index: u64, both: bool, place: Place<'_>, view: &mut V) {
         place.at,
         Value::Number(index.into()),
     );
-    if let Some((name, value)) = index
-        .checked_sub(1)
-        .and_then(|i| usize::try_from(i).ok())
-        .and_then(|i| STATIC_TABLE.get(i))
-    {
-        view.field(
-            FieldName::Is("name"),
-            place.at,
-            Value::Text(name.as_bytes()),
-        );
+    if let Some((name, value)) = static_entry(index) {
+        view.field(FieldName::Is("name"), place.at, Value::Text(name));
         if both {
-            view.field(
-                FieldName::Is("value"),
-                place.at,
-                Value::Text(value.as_bytes()),
-            );
+            view.field(FieldName::Is("value"), place.at, Value::Text(value));
         }
     }
 }

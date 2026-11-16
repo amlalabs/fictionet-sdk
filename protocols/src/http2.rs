@@ -528,7 +528,10 @@ impl Bytewise for FrameParser {
             .len()
             .min(self.left)
             .min(usize::MAX.saturating_sub(self.read));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
