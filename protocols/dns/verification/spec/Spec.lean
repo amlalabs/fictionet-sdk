@@ -1686,9 +1686,14 @@ larger EDNS payload size). Where the reply came on a channel already at the
 TCP limit no larger one exists, and only the first part applies. -/
 def TcReplyHandling (r : Message) (replyLimit : Nat) (usedReply : Bool)
     (requeryLimit : Option Nat) : Prop :=
-  r.header.tc = true →
+  -- RFC 1035 4.2.2 and RFC 6891 6.1.2: both supported transports bound
+  -- their DNS capacity by a 16-bit size. An imaginary larger channel
+  -- cannot discharge the retry obligation.
+  replyLimit ≤ tcpMessageLimit ∧
+  (∀ n, requeryLimit = some n → n ≤ tcpMessageLimit) ∧
+  (r.header.tc = true →
     usedReply = false ∧
-    (replyLimit < 2 ^ 16 - 1 → ∃ n, requeryLimit = some n ∧ replyLimit < n)
+    (replyLimit < 2 ^ 16 - 1 → ∃ n, requeryLimit = some n ∧ replyLimit < n))
 
 /-- RFC 6891 6.2.3: stored requestor payload advertisements are tied to
 currently active transactions, never to an address for later reuse.
