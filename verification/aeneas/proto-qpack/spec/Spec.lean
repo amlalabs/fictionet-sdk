@@ -36,8 +36,16 @@ Scope: everything a QPACK encoder and decoder inside an HTTP/3 stack does.
 * Section 5: the two settings and their defaults.
 * Section 6: the three error codes, and the stream or connection scope of
   each error where the RFC states one.
-* Section 7.1.3: an intermediary must keep a never-indexed field line literal
-  with the N bit set (stated through `FieldLine.neverIndex`).
+* Sections 4.5.4 and 7.1.3: a never-indexed field line must stay a literal
+  with the N bit set, and its name and value may never be added to the
+  dynamic table (stated through `FieldLine.neverIndex` and
+  `EncoderState.neverIndexed`).
+* Section 2.2.1: a stream stays blocked until the insert count reaches the
+  Required Insert Count of every section started on it, so sections on one
+  stream decode in order (`decodeSection`, `resumeSection`).
+* Sections 2.2.2.1, 2.2.2.2: the acknowledgments and cancellations a decoder
+  must send (`DecoderState.owes`), cancellations only for streams it reset or
+  abandoned.
 * Section 7.4 and RFC 7541 Section 5.1: implementation limits on integers and
   string lengths, as decoder parameters with the floors the RFC requires.
 
@@ -911,30 +919,48 @@ larger than needed as a connection error of type QPACK_DECOMPRESSION_FAILED. -/
 structure DecoderPolicy where
   rejectExcessRequiredInsertCount : Bool
 
+/-- A field section the decoder has started reading on a blocked stream
+(Section 2.2.1): its stream, its Required Insert Count and Base from the
+prefix, and the octets of its representations, kept until the stream becomes
+unblocked. -/
+structure BlockedSection where
+  streamId : Nat
+  ric : Nat
+  base : Nat
+  rest : Bytes
+  deriving DecidableEq, Repr
+
 /-- The decoder's side of one connection.
 * `maxTableCapacity`, `blockedStreams`: the SETTINGS_QPACK_MAX_TABLE_CAPACITY
   and SETTINGS_QPACK_BLOCKED_STREAMS this decoder sent (Section 5).
 * `table`: its dynamic table.
 * `knownReceived`: the Known Received Count it has told the encoder so far
   through its instructions (Section 2.1.4).
-* `blocked`: (stream ID, Required Insert Count) of each field section waiting
-  for inserts (Section 2.2.1).
+* `blocked`: every field section the decoder has started reading on a blocked
+  stream and not yet decoded, in arrival order (Section 2.2.1).
 * `toAck`: (stream ID, Required Insert Count) of each decoded field section
   with a non-zero declared Required Insert Count not yet acknowledged,
-  oldest first (Section 2.2.2.1). -/
+  oldest first (Section 2.2.2.1).
+* `abandoned`: streams that were reset before their end or before all their
+  encoded field sections were processed, or whose reading the decoder
+  abandoned, and for which it has not yet sent a Stream Cancellation
+  (Sections 2.2.2.2, 4.4.2). -/
 structure DecoderState where
   maxTableCapacity : Nat
   blockedStreams : Nat
   table : DynTable := {}
   knownReceived : Nat := 0
-  blocked : List (Nat × Nat) := []
+  blocked : List BlockedSection := []
   toAck : List (Nat × Nat) := []
+  abandoned : List Nat := []
   deriving DecidableEq, Repr
 
 inductive SectionOutcome where
-  /-- Section 2.2.1: the Required Insert Count is above the decoder's insert
-  count; the section is decoded later, once enough inserts arrived. -/
-  | blocked (requiredInsertCount : Nat)
+  /-- Section 2.2.1: the stream is blocked, either because this section's
+  Required Insert Count is above the decoder's insert count or because an
+  earlier section on the same stream is still blocked. The section is
+  decoded later, once the stream becomes unblocked. -/
+  | blocked (s : BlockedSection)
   /-- The field lines, in the order of their representations (Section 2.2),
   and the declared Required Insert Count. -/
   | decoded (requiredInsertCount : Nat) (lines : List FieldLine)
@@ -1018,21 +1044,35 @@ where
             | none => need
           go f (line :: acc) need rest'
 
-/-- The distinct stream IDs in a list of (stream ID, RIC) pairs. -/
-def streamIds (l : List (Nat × Nat)) : List Nat := (l.map Prod.fst).eraseDups
+/-- The distinct stream IDs of the blocked sections. -/
+def streamIds (l : List BlockedSection) : List Nat := (l.map (·.streamId)).eraseDups
+
+/-- Decoding the representations of a section whose stream is not blocked,
+with Required Insert Count `ric` and Base `base`. Every representation is
+decoded against the table. A RIC smaller than needed cannot pass (Section
+2.2.3 rejects each reference at or past RIC). A RIC larger than needed is a
+connection error if the policy says so (Section 2.2.1, MAY). -/
+def decodeBody (lim : Limits) (pol : DecoderPolicy) (t : DynTable) (ric base : Nat)
+    (bytes : Bytes) : SectionOutcome :=
+  match decodeLines lim t ric base bytes with
+  | .error e => .error e
+  | .ok (lines, need) =>
+    if ric > need ∧ pol.rejectExcessRequiredInsertCount then .error dfConnection
+    else .decoded ric lines
 
 /-- Decoding one encoded field section that arrived on stream `sid` (the
 complete payload of the frame that carries it).
 1. Required Insert Count (8+), reconstructed by Section 4.5.1.1.
 2. Sign and Delta Base (7+), giving Base by Section 4.5.1.2.
-3. If RIC is above the decoder's insert count, the stream is blocked
-   (Section 2.2.1). If that makes more blocked streams than the decoder's
+3. The stream is blocked if the RIC is above the decoder's insert count, or if
+   the decoder still holds an earlier blocked section on the same stream: a
+   stream becomes unblocked only when the insert count reaches the RIC of
+   "all encoded field sections the decoder has started reading from the
+   stream" (Section 2.2.1), so a later section never overtakes an earlier
+   one. If blocking makes more blocked streams than the decoder's
    SETTINGS_QPACK_BLOCKED_STREAMS, it is a connection error of type
    QPACK_DECOMPRESSION_FAILED (Section 2.1.2).
-4. Otherwise every representation is decoded against the table.
-5. A RIC smaller than needed cannot pass step 4 (Section 2.2.3 rejects each
-   reference at or past RIC). A RIC larger than needed is a connection error
-   if the policy says so (Section 2.2.1, MAY). -/
+4. Otherwise the representations are decoded by `decodeBody`. -/
 def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid : Nat)
     (bytes : Bytes) : SectionOutcome :=
   match bytes with
@@ -1053,52 +1093,87 @@ def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid 
             match decodeBase ric (b1.toNat ≥ 0x80) delta with
             | none => .error dfEither
             | some base =>
-              if ric > st.table.insertCount then
-                let ids := streamIds st.blocked
+              let ids := streamIds st.blocked
+              if ric > st.table.insertCount ∨ sid ∈ ids then
                 let ids := if sid ∈ ids then ids else sid :: ids
                 if ids.length > st.blockedStreams then .error dfConnection
-                else .blocked ric
-              else
-                match decodeLines lim st.table ric base r3 with
-                | .error e => .error e
-                | .ok (lines, need) =>
-                  if ric > need ∧ pol.rejectExcessRequiredInsertCount then .error dfConnection
-                  else .decoded ric lines
+                else .blocked ⟨sid, ric, base, r3⟩
+              else decodeBody lim pol st.table ric base r3
+
+/-- Section 2.2.1: stream `sid` is unblocked when the insert count is at least
+the Required Insert Count of every section the decoder has started reading on
+it. -/
+def DecoderState.streamUnblocked (st : DecoderState) (sid : Nat) : Bool :=
+  st.blocked.all fun b => b.streamId != sid || decide (b.ric ≤ st.table.insertCount)
+
+/-- Resuming stream `sid`: once it is unblocked, its earliest held section is
+decoded, with the Required Insert Count and Base read from its prefix when it
+arrived (Section 2.2.1). `none` while the stream is still blocked or holds no
+section. -/
+def resumeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid : Nat) :
+    Option SectionOutcome :=
+  if st.streamUnblocked sid then
+    (st.blocked.find? (·.streamId == sid)).map fun b => decodeBody lim pol st.table b.ric b.base b.rest
+  else none
 
 /-- The decoder's state after a section outcome on stream `sid`. A blocked
-section is recorded; a decoded section with a non-zero declared Required
-Insert Count is owed a Section Acknowledgment (Section 2.2.2.1, 4.4.1:
-"After processing an encoded field section whose declared Required Insert
-Count is not zero, the decoder emits a Section Acknowledgment"). -/
+section is held. A decoded section (fresh, or the earliest held section of
+`sid` when resumed) is no longer held, and with a non-zero declared Required
+Insert Count it is owed a Section Acknowledgment (Sections 2.2.2.1, 4.4.1). -/
 def DecoderState.afterSection (st : DecoderState) (sid : Nat) : SectionOutcome → DecoderState
-  | .blocked ric => { st with blocked := st.blocked ++ [(sid, ric)] }
+  | .blocked b => { st with blocked := st.blocked ++ [b] }
   | .decoded ric _ =>
-    let st := { st with blocked := st.blocked.erase (sid, ric) }
+    let st := { st with blocked := st.blocked.eraseP (·.streamId == sid) }
     if ric = 0 then st else { st with toAck := st.toAck ++ [(sid, ric)] }
   | .error _ => st
 
-/-- Sections 2.2.1: a blocked section can be decoded once the insert count
-reaches its Required Insert Count. -/
-def DecoderState.canResume (st : DecoderState) (ric : Nat) : Prop := ric ≤ st.table.insertCount
+/-- Sections 2.2.2.2, 4.4.2: stream `sid` was reset before its end or before
+all its encoded field sections were processed, or the decoder abandoned
+reading it. Its held sections will never be decoded; a Stream Cancellation
+for it becomes due. Sections already decoded stay owed their
+acknowledgments (Section 2.2.2.1 has no exception). -/
+def DecoderState.onAbandon (st : DecoderState) (sid : Nat) : DecoderState :=
+  { st with
+    blocked := st.blocked.filter (·.streamId != sid)
+    abandoned := if sid ∈ st.abandoned then st.abandoned else st.abandoned ++ [sid] }
+
+/-- The decoder instructions a decoder MUST send (it may send them in any
+order and at any time; the RFC sets no deadline).
+* A Section Acknowledgment for each decoded section with a non-zero declared
+  Required Insert Count (Section 2.2.2.1: "After the decoder finishes
+  decoding a field section encoded using representations containing dynamic
+  table references, it MUST emit a Section Acknowledgment instruction").
+* A Stream Cancellation for each abandoned stream (Sections 2.2.2.2, 4.4.2),
+  except that a decoder whose maximum table capacity is zero MAY omit it. -/
+def DecoderState.owes (st : DecoderState) : DecoderInstr → Prop
+  | .sectionAck sid => ∃ ric, (sid, ric) ∈ st.toAck
+  | .streamCancel sid => sid ∈ st.abandoned ∧ st.maxTableCapacity ≠ 0
+  | .insertCountIncrement _ => False
+
+/-- A decoder has met its sending obligations when it owes nothing. -/
+def DecoderState.settled (st : DecoderState) : Prop :=
+  st.toAck = [] ∧ (st.maxTableCapacity = 0 ∨ st.abandoned = [])
 
 /-- What a decoder may send on its decoder stream.
 * Section Acknowledgment for stream `sid`: only for a decoded section with a
   non-zero Required Insert Count not yet acknowledged on that stream
   (anything else is an error at the encoder, Section 4.4.1).
-* Stream Cancellation: for any stream it reset or stopped reading
-  (Section 4.4.2).
+* Stream Cancellation: only for a stream that was reset or whose reading it
+  abandoned (Sections 2.2.2.2, 4.4.2). A cancellation tells the encoder that
+  every reference on that stream is no longer outstanding, so it is never
+  sent for a stream the decoder is still reading.
 * Insert Count Increment: non-zero, and never past the decoder's insert
   count (Section 4.4.3: anything else is an error at the encoder). -/
 def DecoderMaySend (st : DecoderState) : DecoderInstr → Prop
   | .sectionAck sid => ∃ ric, (sid, ric) ∈ st.toAck
-  | .streamCancel _ => True
+  | .streamCancel sid => sid ∈ st.abandoned
   | .insertCountIncrement k => 1 ≤ k ∧ st.knownReceived + k ≤ st.table.insertCount
 
 /-- The decoder's state after sending an instruction. A Section
 Acknowledgment acknowledges the earliest unacknowledged section on that
 stream and raises the Known Received Count to its RIC if lower
-(Section 2.1.4); an Increment adds to it (Section 4.4.3). A cancelled stream
-has nothing left to acknowledge or unblock. -/
+(Section 2.1.4); a Stream Cancellation discharges the cancellation owed for
+that stream; an Increment adds to the Known Received Count (Section 4.4.3). -/
 def DecoderState.afterSend (st : DecoderState) : DecoderInstr → DecoderState
   | .sectionAck sid =>
     match st.toAck.find? (fun p => p.1 == sid) with
@@ -1106,25 +1181,22 @@ def DecoderState.afterSend (st : DecoderState) : DecoderInstr → DecoderState
         toAck := st.toAck.erase p
         knownReceived := max st.knownReceived p.2 }
     | none => st
-  | .streamCancel sid => { st with
-      toAck := st.toAck.filter (fun p => p.1 != sid)
-      blocked := st.blocked.filter (fun p => p.1 != sid) }
+  | .streamCancel sid => { st with abandoned := st.abandoned.erase sid }
   | .insertCountIncrement k => { st with knownReceived := st.knownReceived + k }
-
-/-- Section 2.2.2.2: a decoder generates a Stream Cancellation when a stream
-is reset before all its field sections are processed or when it abandons
-reading it. It MAY omit it when its maximum table capacity is zero. -/
-def DecoderState.mustCancel (st : DecoderState) : Prop := st.maxTableCapacity ≠ 0
 
 /-! ## Encoder state and what an encoder may send (Sections 2.1, 3.2, 4.3, 4.5) -/
 
-/-- A sent field section that references the dynamic table and is not yet
-acknowledged: its stream, Required Insert Count and the absolute indices it
-references. -/
+/-- A sent field section with a non-zero Required Insert Count that is not yet
+acknowledged: its stream, Required Insert Count, the absolute indices it
+references, and whether its stream was cancelled. A cancelled section's
+references are no longer outstanding (Section 2.2.2.2), but the section was
+not acknowledged, so a later Section Acknowledgment can still name it
+(Sections 2.2.2.1, 4.4.1). -/
 structure Outstanding where
   streamId : Nat
   ric : Nat
   refs : List Nat
+  cancelled : Bool := false
   deriving DecidableEq, Repr
 
 /-- The encoder's side of one connection.
@@ -1132,22 +1204,37 @@ structure Outstanding where
   and Section 3.2.3 for the value in force before SETTINGS arrive).
 * `table`: the encoder's dynamic table.
 * `knownReceived`: Known Received Count (Section 2.1.4).
-* `outstanding`: unacknowledged field sections with dynamic references,
-  oldest first. -/
+* `outstanding`: unacknowledged field sections with a non-zero Required
+  Insert Count, oldest first.
+* `neverIndexed`: the name and value of every field line the encoder has been
+  given with `neverIndex` set (received as a literal with the N bit set, or
+  one it protects). Section 4.5.4: the N bit says whether "an intermediary is
+  permitted to add this field line to the dynamic table on subsequent hops";
+  Section 7.1.3: it "MUST NOT re-encode a value that uses a literal
+  representation with the 'N' bit set with another representation that would
+  index it". -/
 structure EncoderState where
   maxTableCapacity : Nat
   blockedStreams : Nat
   table : DynTable := {}
   knownReceived : Nat := 0
   outstanding : List Outstanding := []
+  neverIndexed : List Entry := []
   deriving DecidableEq, Repr
 
-/-- Sections 2.1.1, 2.2.2.3: an entry is evictable once its insertion is
+/-- The encoder is given field lines to encode: each one with `neverIndex`
+set is recorded, so it can never be added to the dynamic table
+(Sections 4.5.4, 7.1.3). -/
+def EncoderState.given (st : EncoderState) (lines : List FieldLine) : EncoderState :=
+  { st with neverIndexed := st.neverIndexed ++
+      (lines.filter (·.neverIndex)).map fun l => ⟨l.name, l.value⟩ }
+
+/-- Sections 2.1.1, 2.2.2.2: an entry is evictable once its insertion is
 acknowledged (absolute index below the Known Received Count) and no
-unacknowledged field section references it. References on the encoder stream
-never count. -/
+unacknowledged, uncancelled field section references it. References on the
+encoder stream never count. -/
 def EncoderState.evictable (st : EncoderState) (a : Nat) : Prop :=
-  a < st.knownReceived ∧ ∀ o ∈ st.outstanding, a ∉ o.refs
+  a < st.knownReceived ∧ ∀ o ∈ st.outstanding, o.cancelled = false → a ∉ o.refs
 
 /-- What an encoder may send on its encoder stream.
 * Nothing at all while the decoder's maximum table capacity is zero
@@ -1157,7 +1244,9 @@ def EncoderState.evictable (st : EncoderState) (a : Nat) : Prop :=
 * An insert or duplicate: its name or entry reference resolves (Sections 3.1,
   2.2.3), the new entry fits the capacity (Section 3.2.2), and every entry it
   evicts is evictable (Sections 2.1.1, 3.2.2: "the encoder MUST NOT insert
-  that entry ... (including duplicates of existing entries)"). -/
+  that entry ... (including duplicates of existing entries)"), and the new
+  entry is not the name and value of a never-indexed field line
+  (Sections 4.5.4, 7.1.3). -/
 def EncoderMaySend (st : EncoderState) (i : EncoderInstr) : Prop :=
   st.maxTableCapacity ≠ 0 ∧
   match i with
@@ -1165,6 +1254,7 @@ def EncoderMaySend (st : EncoderState) (i : EncoderInstr) : Prop :=
     c ≤ st.maxTableCapacity ∧ ∀ a ∈ st.table.evictedFor c, st.evictable a
   | _ =>
     ∃ e, insertedEntry st.table i = some e ∧ e.size ≤ st.table.capacity ∧
+      e ∉ st.neverIndexed ∧
       ∀ a ∈ st.table.evictedFor (st.table.capacity - e.size), st.evictable a
 
 /-- The encoder's table after sending an allowed instruction: the same update
@@ -1182,14 +1272,17 @@ def EncoderStreamOctets (instrs : List EncoderInstr) (bytes : Bytes) : Prop :=
 
 /-- Encoder side, Section 4.4: the effect of one decoder instruction. `none`
 is a connection error of type QPACK_DECODER_STREAM_ERROR, raised for: a
-Section Acknowledgment on a stream with no unacknowledged section with a
-non-zero RIC (4.4.1); an Increment of zero, or one that takes the Known
-Received Count past the number of insertions the encoder has sent (4.4.3).
+Section Acknowledgment on a stream on which every section with a non-zero RIC
+has already been acknowledged (4.4.1; a cancelled section was not
+acknowledged, so it does not count as acknowledged here); an Increment of
+zero, or one that takes the Known Received Count past the number of
+insertions the encoder has sent (4.4.3).
 * Section Acknowledgment: acknowledges the earliest unacknowledged section
-  with dynamic references on that stream (2.2.2.1) and raises the Known
-  Received Count to its RIC if lower (2.1.4).
+  with dynamic references on that stream, cancelled or not (2.2.2.1), and
+  raises the Known Received Count to its RIC if lower (2.1.4).
 * Stream Cancellation: every reference on that stream is no longer
-  outstanding (2.2.2.2). It says nothing about received inserts.
+  outstanding (2.2.2.2). It says nothing about received inserts, and it
+  acknowledges nothing.
 * Insert Count Increment: adds to the Known Received Count (4.4.3). -/
 def applyDecoderInstr (st : EncoderState) : DecoderInstr → Option EncoderState
   | .sectionAck sid =>
@@ -1198,7 +1291,9 @@ def applyDecoderInstr (st : EncoderState) : DecoderInstr → Option EncoderState
     | some o => some { st with
         outstanding := st.outstanding.erase o
         knownReceived := max st.knownReceived o.ric }
-  | .streamCancel sid => some { st with outstanding := st.outstanding.filter (fun o => o.streamId != sid) }
+  | .streamCancel sid => some { st with
+      outstanding := st.outstanding.map fun o =>
+        if o.streamId == sid then { o with cancelled := true } else o }
   | .insertCountIncrement k =>
     if k = 0 ∨ st.knownReceived + k > st.table.insertCount then none
     else some { st with knownReceived := st.knownReceived + k }
@@ -1269,12 +1364,14 @@ references. -/
 def requiredInsertCount (refs : List Nat) : Nat := refs.foldl (fun m a => max m (a + 1)) 0
 
 /-- Section 2.1.2: the streams that could become blocked are those with an
-unacknowledged section whose RIC is above the Known Received Count. Sending
+unacknowledged section whose RIC is above the Known Received Count (a
+cancelled stream is no longer read, so it cannot block). Sending
 a section with Required Insert Count `ric` on stream `sid` must keep their
 number within the decoder's SETTINGS_QPACK_BLOCKED_STREAMS ("at all
 times"). -/
 def EncoderState.blockingOk (st : EncoderState) (sid ric : Nat) : Prop :=
-  let ids := (st.outstanding.filter (fun o => o.ric > st.knownReceived)).map (·.streamId) |>.eraseDups
+  let ids := (st.outstanding.filter (fun o => !o.cancelled && o.ric > st.knownReceived)).map
+    (·.streamId) |>.eraseDups
   let ids := if ric > st.knownReceived ∧ sid ∉ ids then sid :: ids else ids
   ids.length ≤ st.blockedStreams
 
@@ -1285,9 +1382,12 @@ appear in the input field section"), each one allowed by `RepFor`, the
 Required Insert Count exactly as Section 2.1.2 defines it (a decoder MUST
 reject a smaller one and MAY reject a larger one, Section 2.2.1), the
 blocked-stream limit kept, and the octets of the prefix and the
-representations with shortest integers and any Huffman choice. -/
+representations with shortest integers and any Huffman choice. Every
+never-indexed line must already be recorded in the state (`given`), so no
+insert can add it to the dynamic table (Sections 4.5.4, 7.1.3). -/
 def EncoderMaySendSection (st : EncoderState) (sid : Nat) (lines : List FieldLine) (bytes : Bytes) :
     Prop :=
+  (∀ l ∈ lines, l.neverIndex = true → (⟨l.name, l.value⟩ : Entry) ∈ st.neverIndexed) ∧
   ∃ (base : Nat) (reps : List (Rep × Bool × Bool)),
     reps.length = lines.length ∧
     (∀ p ∈ reps.zip lines, RepFor st.table base p.1.1 p.2) ∧
@@ -1302,7 +1402,7 @@ stream `sid`: a section with dynamic references is outstanding until
 acknowledged or cancelled (Section 2.1.1). -/
 def EncoderState.afterSection (st : EncoderState) (sid : Nat) (refs : List Nat) : EncoderState :=
   let ric := requiredInsertCount refs
-  if ric = 0 then st else { st with outstanding := st.outstanding ++ [⟨sid, ric, refs⟩] }
+  if ric = 0 then st else { st with outstanding := st.outstanding ++ [{ streamId := sid, ric, refs }] }
 
 /-! ## Checks against the RFC's own examples -/
 
@@ -1339,7 +1439,7 @@ example : huffmanDecode [0xa8, 0xeb, 0x10, 0x64, 0x9c, 0xbe] = none := by decide
 /-- RFC 9204 Appendix B.1: a section on stream 0 with a literal field line
 with a static name reference, `:path=/index.html`. -/
 example :
-    decodeSection floorLimits strictPolicy ⟨0, 0, {}, 0, [], []⟩ 0
+    decodeSection floorLimits strictPolicy ⟨0, 0, {}, 0, [], [], []⟩ 0
       [0x00, 0x00, 0x51, 0x0b, 0x2f, 0x69, 0x6e, 0x64, 0x65, 0x78, 0x2e, 0x68, 0x74, 0x6d, 0x6c] =
     .decoded 0 [⟨ascii ":path", ascii "/index.html", false⟩] := by decide +kernel
 example :
@@ -1371,28 +1471,84 @@ example : EncoderStreamOctets
 /-- Appendix B.2, stream 4: Required Insert Count 2, Base 0, two post-Base
 indexed lines. -/
 example :
-    decodeSection floorLimits strictPolicy ⟨220, 0, b2Table, 0, [], []⟩ 4 [0x03, 0x81, 0x10, 0x11] =
+    decodeSection floorLimits strictPolicy ⟨220, 0, b2Table, 0, [], [], []⟩ 4 [0x03, 0x81, 0x10, 0x11] =
     .decoded 2 [⟨ascii ":authority", ascii "www.example.com", false⟩,
                 ⟨ascii ":path", ascii "/sample/path", false⟩] := by decide +kernel
 /-- With an empty table the same section blocks, and with
 SETTINGS_QPACK_BLOCKED_STREAMS = 0 that is a connection error. -/
 example :
-    decodeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [], []⟩ 4 [0x03, 0x81, 0x10, 0x11] =
-    .blocked 2 := by decide +kernel
+    decodeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [], [], []⟩ 4 [0x03, 0x81, 0x10, 0x11] =
+    .blocked ⟨4, 2, 0, [0x10, 0x11]⟩ := by decide +kernel
 example :
-    decodeSection floorLimits strictPolicy ⟨220, 0, {}, 0, [], []⟩ 4 [0x03, 0x81, 0x10, 0x11] =
+    decodeSection floorLimits strictPolicy ⟨220, 0, {}, 0, [], [], []⟩ 4 [0x03, 0x81, 0x10, 0x11] =
     .error dfConnection := by decide +kernel
 
 /-- Appendix B.2, decoder stream: Section Acknowledgment for stream 4, which
 raises the Known Received Count to 2. -/
 example : parseDecoderInstr floorLimits [0x84] = .ok (.sectionAck 4, []) := by decide +kernel
 example :
-    applyDecoderInstr ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1]⟩]⟩ (.sectionAck 4) =
-    some ⟨220, 0, b2Table, 2, []⟩ := by decide +kernel
+    applyDecoderInstr ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], []⟩ (.sectionAck 4) =
+    some ⟨220, 0, b2Table, 2, [], []⟩ := by decide +kernel
 /-- A second acknowledgment for stream 4 is a decoder stream error. -/
 example :
-    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1]⟩]⟩ [0x84, 0x84] =
+    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], []⟩ [0x84, 0x84] =
     .error decoderStreamError := by decide +kernel
+/-- A Stream Cancellation for stream 4 followed by a Section Acknowledgment
+for it is not an error: the cancelled section was never acknowledged. -/
+example :
+    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], []⟩ [0x44, 0x84] =
+    .ok ⟨220, 0, b2Table, 2, [], []⟩ [.streamCancel 4, .sectionAck 4] [] := by decide +kernel
+/-- After the cancellation the section's references no longer hold its
+entries. -/
+example :
+    ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table, knownReceived := 2,
+       outstanding := [⟨4, 2, [0, 1], true⟩] } : EncoderState).evictable 0 := by
+  simp [EncoderState.evictable]
+
+/-- Section 2.2.1: while stream 4 holds a blocked section, a later section on
+stream 4 is blocked too, even with Required Insert Count 0 (`:method GET`,
+static 17). The same section on stream 8 decodes at once. -/
+example :
+    decodeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 4
+      [0x00, 0x00, 0xd1] = .blocked ⟨4, 0, 0, [0xd1]⟩ := by decide +kernel
+example :
+    decodeSection floorLimits strictPolicy ⟨220, 2, {}, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 8
+      [0x00, 0x00, 0xd1] = .decoded 0 [⟨ascii ":method", ascii "GET", false⟩] := by decide +kernel
+/-- Once both inserts arrive, stream 4 resumes with its earliest held
+section. -/
+example :
+    resumeSection floorLimits strictPolicy
+      ⟨220, 1, b2Table, 0, [⟨4, 2, 0, [0x10, 0x11]⟩, ⟨4, 0, 0, [0xd1]⟩], [], []⟩ 4 =
+    some (.decoded 2 [⟨ascii ":authority", ascii "www.example.com", false⟩,
+                      ⟨ascii ":path", ascii "/sample/path", false⟩]) := by decide +kernel
+example :
+    resumeSection floorLimits strictPolicy ⟨220, 1, {}, 0, [⟨4, 2, 0, [0x10, 0x11]⟩], [], []⟩ 4 =
+    none := by decide +kernel
+
+/-- Sections 2.2.2.2, 4.4.2: a decoder may cancel only a stream it reset or
+abandoned, and with a non-zero maximum capacity it must. -/
+example : ¬ DecoderMaySend ({ maxTableCapacity := 220, blockedStreams := 1 } : DecoderState)
+    (.streamCancel 4) := by
+  simp [DecoderMaySend]
+example : (({ maxTableCapacity := 220, blockedStreams := 1 } : DecoderState).onAbandon 4).owes
+    (.streamCancel 4) := by
+  simp [DecoderState.owes, DecoderState.onAbandon]
+/-- Section 2.2.2.1: a decoded section with a non-zero Required Insert Count
+is owed an acknowledgment. -/
+example : (({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table } : DecoderState).afterSection 4
+    (.decoded 2 [])).owes (.sectionAck 4) := by
+  simp [DecoderState.owes, DecoderState.afterSection]
+
+/-- Sections 4.5.4, 7.1.3: a never-indexed field line may not be inserted. -/
+example :
+    ¬ EncoderMaySend
+      ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table,
+         neverIndexed := [⟨ascii "custom-key", ascii "custom-value"⟩] } : EncoderState)
+      (.insertLiteral (ascii "custom-key") (ascii "custom-value")) := by
+  rintro ⟨_, e, h, _, hn, _⟩
+  simp only [insertedEntry, Option.some.injEq] at h
+  subst h
+  exact hn (List.mem_singleton.mpr rfl)
 
 /-- Appendix B.3: Insert with Literal Name `custom-key=custom-value`, then an
 Insert Count Increment of 1. -/
@@ -1407,10 +1563,10 @@ example : processEncoderStream floorLimits 220 b2Table
 example : b3Table.size = 160 := by decide +kernel
 example : parseDecoderInstr floorLimits [0x01] = .ok (.insertCountIncrement 1, []) := by decide +kernel
 /-- An increment past the encoder's insert count is a decoder stream error. -/
-example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, []⟩ [0x02] =
+example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], []⟩ [0x02] =
     .error decoderStreamError := by decide +kernel
 /-- An increment of zero is a decoder stream error. -/
-example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, []⟩ [0x00] =
+example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], []⟩ [0x00] =
     .error decoderStreamError := by decide +kernel
 
 /-- Appendix B.4: Duplicate relative index 2 (absolute 0), then on stream 8 a
@@ -1423,7 +1579,7 @@ example : processEncoderStream floorLimits 220 b3Table [0x02] = .ok b4Table [.du
   decide +kernel
 example : b4Table.size = 217 := by decide +kernel
 example :
-    decodeSection floorLimits strictPolicy ⟨220, 0, b4Table, 3, [], []⟩ 8 [0x05, 0x00, 0x80, 0xc1, 0x81] =
+    decodeSection floorLimits strictPolicy ⟨220, 0, b4Table, 3, [], [], []⟩ 8 [0x05, 0x00, 0x80, 0xc1, 0x81] =
     .decoded 4 [⟨ascii ":authority", ascii "www.example.com", false⟩, ⟨ascii ":path", ascii "/", false⟩,
                 ⟨ascii "custom-key", ascii "custom-value", false⟩] := by decide +kernel
 example : parseDecoderInstr floorLimits [0x48] = .ok (.streamCancel 8, []) := by decide +kernel
@@ -1454,7 +1610,7 @@ when MaxEntries is zero. -/
 example : decodeRequiredInsertCount 100 10 7 = none := by decide +kernel
 example : decodeRequiredInsertCount 0 0 1 = none := by decide +kernel
 /-- An invalid static index in a field section is a connection error. -/
-example : decodeSection floorLimits strictPolicy ⟨0, 0, {}, 0, [], []⟩ 0 [0x00, 0x00, 0xff, 0x24] =
+example : decodeSection floorLimits strictPolicy ⟨0, 0, {}, 0, [], [], []⟩ 0 [0x00, 0x00, 0xff, 0x24] =
     .error dfConnection := by decide +kernel
 /-- On the encoder stream, a capacity above the maximum is an encoder stream
 error. -/
