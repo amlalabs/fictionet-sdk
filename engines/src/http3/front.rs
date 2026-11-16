@@ -266,7 +266,7 @@ pub(super) fn encode_field(field: &Field, out: &mut Vec<u8>, capacity: usize) ->
     )
 }
 
-pub(super) fn settings_valid(bytes: &[u8]) -> Result<Option<u64>, u64> {
+pub(super) fn settings_valid<B: AsRef<[u8]>>(bytes: B) -> Result<Option<u64>, u64> {
     let mut parser = fictionet_protocols::http3::Setting::parser();
     let mut input = Piece::new(bytes);
     let mut ids = Vec::new();
