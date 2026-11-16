@@ -2864,8 +2864,8 @@ private def discoverMessage : Message := {
   file := .text []
   opts := collect [(53, [1])] }
 
--- RFC 2131 sections 4.3.2 and 4.4.1 require retention even for INFORM.
--- The engine's section 4.4.3 lease-parameter filtering violates this rule.
+-- RFC 2131 sections 4.3.2 and 4.4.1: the DISCOVER's list goes in "all
+-- subsequent messages", INFORM included; an INFORM that drops code 51 fails.
 private def retentionDiscover : Message :=
   { discoverMessage with opts := collect [(53, [1]), (55, [1, 51])] }
 
