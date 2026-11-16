@@ -190,10 +190,8 @@ def ascii (s : String) : Bytes := s.toUTF8.toList
 /-- RFC 9114 sections 6 and 7: QUIC variable integer domain. -/
 def VarInt (n : Nat) : Prop := n < 2 ^ 62
 
-/-- RFC 9114 sections 6.1 and 6.2: endpoint roles. -/
-inductive Role where
-  | client | server
-  deriving DecidableEq, Repr
+/-- RFC 9114 sections 6.1 and 6.2: endpoint roles, from the protocol specification. -/
+abbrev Role := Http3Spec.Role
 
 /-- RFC 9114 section 8.1 and RFC 9204 section 6: semantic error codes. -/
 inductive Error where
@@ -215,12 +213,8 @@ structure Fault where
   scope : Scope
   deriving DecidableEq, Repr
 
-/- RFC 9114 section 4.2. -/
-structure FieldLine where
-  «name» : Bytes
-  value : Bytes
-  neverIndex : Bool := false
-  deriving DecidableEq, Repr
+/- RFC 9114 section 4.2: field lines, from the QPACK specification. -/
+abbrev FieldLine := Qpack.FieldLine
 
 /- RFC 9114 sections 4.2.2 and 10.5.1: decompressed size includes overhead. -/
 def fieldSize (fs : List FieldLine) : Nat :=
@@ -274,7 +268,7 @@ def decimal (bs : Bytes) : Option Nat :=
 
 /- RFC 9114 sections 4.3.1, 4.3.2: at most one value for each pseudo-header. -/
 def values (fs : List FieldLine) («name» : String) : List Bytes :=
-  (fs.filter fun f => f.«name» == ascii «name»).map FieldLine.value
+  (fs.filter fun f => f.«name» == ascii «name»).map Qpack.FieldLine.value
 
 /-- RFC 9114 section 4.3: repair never hides a pseudo-header after a regular field. -/
 def PseudoOrder (fs : List FieldLine) : Prop :=
@@ -549,7 +543,7 @@ def applicationFields (fs : List FieldLine) : List FieldLine :=
   let cookies := fs.filter fun f => f.«name» == ascii "cookie"
   if cookies.length ≤ 1 then fs else
     fs.filter (fun f => f.«name» != ascii "cookie") ++
-      [{ «name» := ascii "cookie", value := (ascii "; ").intercalate (cookies.map FieldLine.value), neverIndex := cookies.any FieldLine.neverIndex }]
+      [{ «name» := ascii "cookie", value := (ascii "; ").intercalate (cookies.map Qpack.FieldLine.value), neverIndex := cookies.any Qpack.FieldLine.neverIndex }]
 
 /-- RFC 9204 section 3.2: dynamic entries have absolute insertion identities. -/
 structure Entry where
@@ -584,40 +578,13 @@ def Table.resize (t : Table) (capacity : Nat) : Table :=
 def Table.insert (t : Table) (f : FieldLine) : Table :=
   { t with insertCount := t.insertCount + 1, entries := fitEntries t.capacity (t.entries ++ [⟨t.insertCount, { f with neverIndex := false }⟩]) }
 
-/-- RFC 9204 sections 3.1 and 3.2.4: encoder instruction name references. -/
-inductive InsRef where
-  | «static» (index : Nat)
-  | dynamic (relative : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 section 4.3: corresponds to Qpack.EncoderInstr. -/
-inductive EncoderInstr where
-  | setCapacity (capacity : Nat)
-  | insertNameRef («name» : InsRef) (value : Bytes)
-  | insertLiteral («name» value : Bytes)
-  | duplicate (relative : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 section 4.4: corresponds to Qpack.DecoderInstr. -/
-inductive DecoderInstr where
-  | sectionAck (stream : Nat)
-  | streamCancel (stream : Nat)
-  | insertCountIncrement (increment : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 sections 3.2.4, 3.2.6 and 4.5: Qpack.FieldRef. -/
-inductive FieldRef where
-  | «static» (index : Nat)
-  | relative (index : Nat)
-  | postBase (index : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 sections 4.5.2 through 4.5.6: Qpack.Rep after string decoding. -/
-inductive Rep where
-  | indexed (reference : FieldRef)
-  | literalRef (neverIndex : Bool) (reference : FieldRef) (value : Bytes)
-  | literal (neverIndex : Bool) («name» value : Bytes)
-  deriving DecidableEq, Repr
+/-! RFC 9204 sections 3.2.4, 4.3, 4.4 and 4.5: instructions, references and
+representations, from the QPACK specification. -/
+abbrev InsRef := Qpack.InsRef
+abbrev EncoderInstr := Qpack.EncoderInstr
+abbrev DecoderInstr := Qpack.DecoderInstr
+abbrev FieldRef := Qpack.FieldRef
+abbrev Rep := Qpack.Rep
 
 /-- RFC 9204 section 4.5.1: decoded prefix and ordered representations.
 The protocol codec reconstructs RIC using this direction's maximum capacity
@@ -745,11 +712,8 @@ def applyDecoder (q : QpackState) : DecoderInstr → Option QpackState
       some { q with knownReceived := q.knownReceived + n }
     else none
 
-/-- RFC 9114 section 7.2.4: decoded setting parameters. -/
-structure Setting where
-  id : Nat
-  value : Nat
-  deriving DecidableEq, Repr
+/-- RFC 9114 section 7.2.4: decoded setting parameters, from the protocol specification. -/
+abbrev Setting := Http3Spec.Setting
 
 /-- RFC 9114 section 7.2.4.1 and RFC 9204 section 5: absent limits default
 to unlimited field size and zero table capacity or blocked streams. -/
@@ -770,12 +734,12 @@ def SettingsWellFormed (ss : List Setting) : Prop :=
 /-- RFC 9114 section 7.2.4: recognized values, choosing the first occurrence
 when the permitted duplicate-acceptance alternative is used. -/
 def settingsValues (ss : List Setting) : Settings :=
-  { fields := (ss.find? fun s => s.id == 6).map Setting.value, table := ((ss.find? fun s => s.id == 1).map Setting.value).getD 0, blocked := ((ss.find? fun s => s.id == 7).map Setting.value).getD 0 }
+  { fields := (ss.find? fun s => s.id == 6).map Http3Spec.Setting.value, table := ((ss.find? fun s => s.id == 1).map Http3Spec.Setting.value).getD 0, blocked := ((ss.find? fun s => s.id == 7).map Http3Spec.Setting.value).getD 0 }
 
 /-- RFC 9114 sections 7.2.4.1 and 7.2.4.2: send settings exactly once,
 with a grease parameter as recommended. -/
 def LocalSettings (ss : List Setting) : Prop :=
-  SettingsWellFormed ss ∧ (ss.map Setting.id).Nodup ∧
+  SettingsWellFormed ss ∧ (ss.map Http3Spec.Setting.id).Nodup ∧
   ∃ s ∈ ss, ∃ n, s.id = 0x1f * n + 0x21
 
 /-- RFC 9114 section 7.2.4.2: accepted early data forbids reducing limits
@@ -1312,7 +1276,7 @@ def controlFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
   | .settings ss =>
     if r.settingsSeen then connectionError s .frameUnexpected
     else if ¬ SettingsWellFormed ss ∨
-      (rejectDuplicateSettings = true ∧ ¬ (ss.map Setting.id).Nodup) then connectionError s .settings
+      (rejectDuplicateSettings = true ∧ ¬ (ss.map Http3Spec.Setting.id).Nodup) then connectionError s .settings
     else
       let fresh := settingsValues ss
       if c.role = .client ∧ s.negotiated.earlyAccepted = true ∧

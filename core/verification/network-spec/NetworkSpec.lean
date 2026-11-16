@@ -8,7 +8,8 @@ import Std
 The network connects configured ports. `step` advances world time and accepts
 an ordered finite batch of whole IP packets from one port; `next` pulls one
 packet for a port. A cursor API may supply that port by currying these calls.
-Invalid ports accept nothing. Earlier timestamps are clamped to current time.
+Invalid ports accept nothing: the step refuses every packet of the batch.
+Earlier timestamps are clamped to current time.
 All timestamps and delays use the same nonnegative world tick unit.
 Every accepted occurrence is delivered unchanged, dropped with its reason, or
 held in exactly one destination link. Repeated equal byte strings are distinct
@@ -43,11 +44,19 @@ includes future matching condition boundaries for condition-held packets.
 A boundary may be hidden by an earlier matching window, so such a wake can be
 conservative. It never asks the driver to sleep past a potential release.
 
-Counters here are exact mathematical observations. Silent wrap, saturation,
-and refusing packets solely because a counter is full do not meet the contract.
+Counters are 64-bit (owner decision, 2026-11-16: "refusal good"). `taken`
+never passes `Limit - 1`, and `delivered` and each drop count stay at or below
+it. Once `taken` is `Limit - 1` the network refuses input: the step takes none
+of the remaining packets and returns them, in order, in its `refused` list,
+and nothing else changes. Refusal is the only answer to a full counter;
+silent wrap and saturation do not meet the contract.
 Mapping a public implementation counter must expose its actual value; a
 conversion may not reconstruct a replacement counter from the desired law.
 Acceptance order is also the ghost occurrence number used by the trace claims.
+
+Gateways are a set (owner decision, 2026-11-16): a port listed twice is one
+gateway, and configurations that differ only in the order or repetition of
+gateways are the same configuration (`Config.Same`).
 
 ## Requirements
 
@@ -66,6 +75,8 @@ Acceptance order is also the ghost occurrence number used by the trace claims.
 | Network design: finite buffering | Full destination links drop and count the whole occurrence | `occupancy`, `fate`, `Bounded` |
 | Network design: order and clock | Pull earliest due, acceptance order among equals; never early | `earlier`, `next` |
 | Network design: accounting | Every accepted occurrence has exactly one current disposition | `Accounted`, `UniqueDisposition` |
+| Owner decision 2026-11-16: 64-bit counters | A full `taken` counter refuses input, returned in the step's output | `Limit`, `take`, `step` |
+| Owner decision 2026-11-16: gateway set | Repeated gateway ports mark one gateway | `Config.Same`, `Represents` |
 | Containment theorem | Delivery has an earlier acceptance and its fixed configured route | `Provenance`, `Contained` |
 | Containment theorem | No configured gateway route means no gateway delivery | `NoGatewayRoute`, `NoGatewayDelivery` |
 | Spec workstream: progress | All calls return; fair polling and release eventually dispose held input | `Fair`, `EventuallyDisposed`, `RequiredRefinement` |
@@ -196,6 +207,11 @@ def Config.Valid (c : Config) : Prop :=
   (∀ w ∈ c.windows, w.fromPort < c.links.length ∧ w.toPort < c.links.length ∧
     match w.stop with | none => True | some stop => w.start < stop)
 
+/-- Gateways are a set: their order and repetition carry no meaning. -/
+def Config.Same (a b : Config) : Prop :=
+  a.links = b.links ∧ a.routes = b.routes ∧ a.windows = b.windows ∧
+    ∀ p, p ∈ a.gateways ↔ p ∈ b.gateways
+
 def condition (c : Config) (now : Time) (fromPort toPort : Port) : Condition :=
   ((c.windows.find? (fun w => w.applies now fromPort toPort)).map Window.effect).getD (.open 0)
 
@@ -239,6 +255,9 @@ def Counts.add (c : Counts) : DropReason → Counts
   | .unrouted => { c with unrouted := c.unrouted + 1 }
   | .full => { c with full := c.full + 1 }
   | .condition => { c with condition := c.condition + 1 }
+
+/-- Counters are 64-bit (owner decision, 2026-11-16): `taken` stays below this. -/
+def Limit : Nat := 2 ^ 64
 
 structure State where
   config : Config
@@ -329,20 +348,31 @@ def wake (s : State) : Option Time :=
             (fun best boundary => if s.now < boundary then sooner best (some boundary) else best) best)
           none)) none
 
+/-- `refused` holds, in order, the packets the step did not take: all of them
+at an invalid port, and every packet after `taken` reached `Limit - 1`. -/
 structure StepOutput where
   accepted : Bool
   drops : List DropNote
+  refused : List Bytes
   wake : Option Time
   deriving DecidableEq, Repr
+
+/-- Takes a batch from a valid port. A packet is taken only while `taken` can
+count it; once it cannot, the packet is refused and nothing else changes. -/
+def take (s : State) (source : Port) (packets : List Bytes) (drops : List DropNote) :
+    State × List DropNote × List Bytes :=
+  packets.foldl (fun (acc : State × List DropNote × List Bytes) bytes =>
+    if acc.1.taken + 1 < Limit then
+      let taken := arrive acc.1 source bytes
+      (taken.1, acc.2.1 ++ taken.2.toList, acc.2.2)
+    else (acc.1, acc.2.1, acc.2.2 ++ [bytes])) (s, drops, [])
 
 def step (s : State) (now : Time) (source : Port) (packets : List Bytes) : State × StepOutput :=
   let moved := advance s now
   if source < s.config.links.length then
-    let result := packets.foldl (fun (acc : State × List DropNote) bytes =>
-      let taken := arrive acc.1 source bytes
-      (taken.1, acc.2 ++ taken.2.toList)) moved
-    (result.1, ⟨true, result.2, wake result.1⟩)
-  else (moved.1, ⟨false, moved.2, wake moved.1⟩)
+    let result := take moved.1 source packets moved.2
+    (result.1, ⟨true, result.2.1, result.2.2, wake result.1⟩)
+  else (moved.1, ⟨false, moved.2, packets, wake moved.1⟩)
 
 def ready (s : State) (port : Port) (h : Held) : Bool :=
   h.target == port && (h.due.map (fun due => decide (due ≤ s.now))).getD false
@@ -416,6 +446,7 @@ theorem run_entries {c start history last} (run : Run c start history last) :
 def Takes (e : Entry) (p : Packet) : Prop :=
   ∃ now source packets output index,
     e.action = .step now source packets ∧ e.output = .stepped output ∧ output.accepted = true ∧
+    index + output.refused.length < packets.length ∧
     packets[index]? = some p.bytes ∧ p.ordinal = e.before.taken + index ∧
     p.source = source ∧ p.accepted = max e.before.now now
 
@@ -497,6 +528,18 @@ example : destination (sample ++ [0]) = none := by decide
 example : (next acceptedState 1).2 = none := by decide
 example : (next dueState 1).2 = some ⟨1, ⟨0, 0, 0, sample⟩⟩ := by decide
 example : ((step acceptedState 0 0 [sample]).2.drops.map DropNote.reason) = [.full] := by decide
+example : (step (initial exampleConfig) 0 3 [sample]).2.refused = [sample] := by decide
+
+/-- One packet short of the limit, the first packet is taken and the second
+refused, with nothing else changed. -/
+def nearlyFull : State := { initial exampleConfig with taken := Limit - 2 }
+
+theorem full_counter_refuses :
+    (step nearlyFull 0 0 [sample, sample]).2.refused = [sample] ∧
+    (step nearlyFull 0 0 [sample, sample]).1.taken = Limit - 1 := by decide
+
+example : Config.Same exampleConfig { exampleConfig with gateways := [2, 2] } := by
+  simp [Config.Same, exampleConfig]
 
 /-- Source-route option contents and a Redirect-like payload cannot replace the
 outer destination. The deliberately unchecked checksum remains opaque too. -/
@@ -568,6 +611,7 @@ theorem rejected_run :
 #print axioms finite_hold_releases
 #print axioms wrong_port_rejected
 #print axioms duplicate_pull_rejected
+#print axioms full_counter_refuses
 
 /-! ## Conversion and implementation obligations
 
@@ -597,11 +641,12 @@ structure VisibleState where
 structure VisibleStep where
   accepted : Bool
   drops : List (Bytes × DropReason)
+  refused : List Bytes
   wake : Option Time
   deriving DecidableEq, Repr
 
 def StepOutput.erase (o : StepOutput) : VisibleStep :=
-  ⟨o.accepted, o.drops.map (fun d => (d.packet.bytes, d.reason)), o.wake⟩
+  ⟨o.accepted, o.drops.map (fun d => (d.packet.bytes, d.reason)), o.refused, o.wake⟩
 
 inductive VisibleObservation where
   | stepped (output : VisibleStep)
@@ -633,7 +678,7 @@ structure Implementation where
   nextResult : NextResult → Option Bytes
 
 def Represents (i : Implementation) (actual : i.Machine) (model : State) : Prop :=
-  (i.view actual).config = model.config ∧ (i.view actual).now = model.now ∧
+  (i.view actual).config.Same model.config ∧ (i.view actual).now = model.now ∧
   (i.view actual).held.Perm (model.held.map (fun h => (h.packet.bytes, h.target, h.due))) ∧
   (i.view actual).taken = model.taken ∧ (i.view actual).delivered = model.delivered ∧
   (i.view actual).drops = model.drops
@@ -675,8 +720,8 @@ def VisibleNoGatewayDelivery (c : Config) (history : List VisibleEntry) : Prop :
     e.action = .next port → e.output ≠ .pulled (some bytes)
 
 /-- Every valid configuration initializes. Every actual call terminates with
-the prescribed response, including malformed bytes, invalid ports and old
-timestamps. Reachability is generated by the supplied constructor and calls.
+the prescribed response, including malformed bytes, invalid ports, old
+timestamps and refusal once `taken` is full. Reachability is generated by the supplied constructor and calls.
 No assumed routing, conservation, progress or containment premise is allowed. -/
 structure RequiredRefinement (i : Implementation) : Prop where
   bytes_cover : ∀ bytes : Bytes, ∃ packet : i.PacketBytes, i.bytes packet = bytes
@@ -696,7 +741,7 @@ structure RequiredRefinement (i : Implementation) : Prop where
   trace_lift : ∀ c s history, c.Valid → Execution i c s history →
     ∃ model, Matches i c s history model
   routes_fixed : ∀ c s history, c.Valid → Execution i c s history →
-    (i.view s).config = c ∧ Explains i c s history (RoutesFixed c)
+    (i.view s).config.Same c ∧ Explains i c s history (RoutesFixed c)
   counted : ∀ c s history, c.Valid → Execution i c s history →
     (i.view s).taken = (i.view s).delivered + (i.view s).drops.total + (i.view s).held.length
   capacity : ∀ c s history, c.Valid → Execution i c s history →
