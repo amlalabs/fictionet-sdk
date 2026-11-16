@@ -141,51 +141,65 @@ impl Default for Decode {
     }
 }
 
-impl SM<u8> for Decode {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.out.is_some() || self.failed || self.ended {
-            return None;
-        }
-        let mut did = false;
-        loop {
-            if self.bits == 0 {
-                let Some(byte) = inputs.next() else {
-                    break;
-                };
-                self.pending = byte;
-                self.bits = 8;
-            }
-            did = true;
+impl Decode {
+    fn drain(&mut self) {
+        while self.bits != 0 && self.out.is_none() && !self.failed {
             self.bits = self.bits.saturating_sub(1);
-            self.code = self.code << 1 | u32::from(self.pending >> self.bits & 1);
+            self.code = self.code.wrapping_shl(1)
+                | u32::from(
+                    match self.pending.checked_shr(u32::from(self.bits)) {
+                        Some(bits) => bits,
+                        None => 0,
+                    } & 1,
+                );
             self.len = self.len.saturating_add(1);
             match symbol(self.code, self.len) {
                 Some(256) => {
                     self.out = Some(Err(Error::Code));
                     self.failed = true;
-                    break;
                 }
                 Some(symbol) => {
                     self.out = Some(Ok(symbol as u8));
                     self.code = 0;
                     self.len = 0;
-                    break;
                 }
                 None if self.len >= 30 => {
                     self.out = Some(Err(Error::Code));
                     self.failed = true;
-                    break;
                 }
                 None => {}
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+
+impl fictionet_codec::parse::Bytewise for Decode {
+    fn full(&self) -> bool {
+        self.out.is_some() || self.bits != 0 || self.failed || self.ended
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        self.pending = byte;
+        self.bits = 8;
+        self.drain();
+    }
+}
+
+impl SM<u8> for Decode {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 
 impl Source<Result<u8, Error>> for Decode {
     fn next(&mut self) -> Option<Result<u8, Error>> {
-        self.out.take()
+        self.drain();
+        let out = self.out.take();
+        self.drain();
+        out
     }
 }
 
@@ -285,9 +299,15 @@ mod tests {
                 };
                 wire.extend_from_slice(bytes);
                 let mut input = Piece::new(bytes);
-                while decoder.step(Time(0), &mut input).is_some() {
-                    if let Some(symbol) = decoder.next() {
+                loop {
+                    let progress = decoder.step(Time(0), &mut input).is_some();
+                    let mut emitted = false;
+                    while let Some(symbol) = decoder.next() {
+                        emitted = true;
                         output.push(symbol?);
+                    }
+                    if !progress && !emitted {
+                        break;
                     }
                 }
                 assert!(input.as_ref().is_empty());

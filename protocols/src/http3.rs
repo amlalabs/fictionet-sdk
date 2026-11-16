@@ -12,10 +12,11 @@
 
 use fictionet_codec::emit::{Each, PutBytes};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 use crate::quic::{Integer, PutInteger, VarInt};
 
@@ -131,11 +132,6 @@ pub struct Settings {
     pub entries: List<Setting>,
 }
 
-fn read_byte<P: Parse>(parser: &mut P, byte: u8) -> Result<Option<P::Out>, P::Error> {
-    parser.step(Time(0), &mut FromIter(core::iter::once(byte)));
-    parser.next().transpose().map(|found| found.map(Fed::found))
-}
-
 pub struct ReadSettings {
     entry: <Setting as Layout>::Parser,
     ids: [u64; MAX_SETTINGS],
@@ -146,13 +142,17 @@ pub struct ReadSettings {
     out: Option<Result<Fed<Settings>, Error>>,
 }
 impl ReadSettings {
-    fn byte(&mut self, byte: u8) -> Result<Option<Settings>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Settings>, Error> {
         self.used = self
             .used
             .checked_add(1)
             .filter(|n| *n <= MAX_SETTINGS_BYTES)
             .ok_or(Error::Limit)?;
-        if let Some(entry) = read_byte(&mut self.entry, byte)? {
+        if let Some(entry) = {
+            let parser = &mut self.entry;
+            parser.byte(byte);
+            parser.next().transpose()?.map(Fed::found)
+        } {
             if self
                 .ids
                 .get(..self.count)
@@ -170,29 +170,32 @@ impl ReadSettings {
     }
 }
 
-impl SM<u8> for ReadSettings {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for ReadSettings {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for ReadSettings {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Settings>, Error>> for ReadSettings {
@@ -391,10 +394,14 @@ impl ReadFrame {
 }
 
 impl ReadFrame {
-    fn byte(&mut self, byte: u8) -> Result<Option<Frame>, Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<Frame>, Error> {
         self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
         if self.at == FrameAt::Header {
-            if let Some(header) = read_byte(&mut self.head, byte)? {
+            if let Some(header) = {
+                let parser = &mut self.head;
+                parser.byte(byte);
+                parser.next().transpose()?.map(Fed::found)
+            } {
                 self.header = header;
                 self.left = usize::try_from(header.length.value).map_err(|_| Error::Limit)?;
                 self.body = self.used;
@@ -416,7 +423,11 @@ impl ReadFrame {
         self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
         match self.at {
             FrameAt::Id => {
-                if let Some(id) = read_byte(&mut self.integer, byte)? {
+                if let Some(id) = {
+                    let parser = &mut self.integer;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                } {
                     self.id = id;
                     self.start = self.used;
                     if matches!(self.header.kind.value, 3 | 7 | 0x0d) && self.left != 0 {
@@ -436,7 +447,11 @@ impl ReadFrame {
                 }
             }
             FrameAt::Settings => {
-                read_byte(&mut self.settings, byte)?;
+                {
+                    let parser = &mut self.settings;
+                    parser.byte(byte);
+                    parser.next().transpose()?.map(Fed::found)
+                };
             }
             FrameAt::Bytes => {
                 if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
@@ -455,29 +470,53 @@ impl ReadFrame {
     }
 }
 
-impl SM<u8> for ReadFrame {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.at == FrameAt::Done {
-            return None;
+impl Bytewise for ReadFrame {
+    fn full(&self) -> bool {
+        self.at == FrameAt::Done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.at = FrameAt::Done;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.at = FrameAt::Done;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.at = FrameAt::Done;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.at = FrameAt::Done;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full()
+            || self.at != FrameAt::Bytes
+            || matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+        {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
+    }
+}
+impl SM<u8> for ReadFrame {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Frame>, Error>> for ReadFrame {
@@ -637,9 +676,13 @@ pub struct ReadStreamHeader {
     out: Option<Result<Fed<StreamHeader>, Flaw>>,
 }
 impl ReadStreamHeader {
-    fn byte(&mut self, byte: u8) -> Result<Option<StreamHeader>, Flaw> {
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<StreamHeader>, Flaw> {
         self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
-        let Some(number) = read_byte(&mut self.integer, byte)? else {
+        let Some(number) = ({
+            let parser = &mut self.integer;
+            parser.byte(byte);
+            parser.next().transpose()?.map(Fed::found)
+        }) else {
             return Ok(None);
         };
         if let Some(kind) = self.kind {
@@ -661,29 +704,32 @@ impl ReadStreamHeader {
     }
 }
 
-impl SM<u8> for ReadStreamHeader {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for ReadStreamHeader {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.byte(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.done = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for ReadStreamHeader {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<StreamHeader>, Flaw>> for ReadStreamHeader {
@@ -883,7 +929,7 @@ impl ReadPriority {
 
     /// A state may finish before this byte, in which case the next state
     /// reads that same byte. Every such transition advances the grammar.
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         loop {
             match self.at {
                 DictAt::Start if byte == b' ' => {}
@@ -1099,30 +1145,35 @@ impl ReadPriority {
     }
 }
 
+impl Bytewise for ReadPriority {
+    fn full(&self) -> bool {
+        (matches!(self.at, DictAt::Done)) || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        let result = self
+            .used
+            .checked_add(1)
+            .filter(|used| *used <= MAX_PRIORITY_BYTES)
+            .ok_or(Error::Limit)
+            .and_then(|used| {
+                self.used = used;
+                self.advance_byte(byte)
+            });
+        if let Err(error) = result {
+            self.at = DictAt::Done;
+            self.out = Some(Err(error));
+            return;
+        }
+    }
+}
 impl SM<u8> for ReadPriority {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if matches!(self.at, DictAt::Done) {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            let result = self
-                .used
-                .checked_add(1)
-                .filter(|used| *used <= MAX_PRIORITY_BYTES)
-                .ok_or(Error::Limit)
-                .and_then(|used| {
-                    self.used = used;
-                    self.byte(byte)
-                });
-            if let Err(error) = result {
-                self.at = DictAt::Done;
-                self.out = Some(Err(error));
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Priority>, Error>> for ReadPriority {

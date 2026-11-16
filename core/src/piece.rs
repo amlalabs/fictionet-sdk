@@ -76,6 +76,14 @@ impl<B: AsRef<[u8]>> Source<u8> for Piece<B> {
         self.start = self.start.checked_add(1)?;
         Some(byte)
     }
+
+    fn ready(&self) -> &[u8] {
+        self.as_ref()
+    }
+
+    fn skip(&mut self, n: usize) {
+        self.start = self.start.saturating_add(n.min(self.len()));
+    }
 }
 
 /// Takes the first `n` bytes. The whole piece moves; a partial piece
@@ -211,5 +219,34 @@ mod tests {
         }
         let mut absent: Option<Piece<Observed<'_>>> = None;
         assert!(take(&mut absent, 1).is_none());
+    }
+
+    #[test]
+    fn skipping_a_run_matches_pulling_its_bytes() {
+        let bytes = [0, 255, 127, 32, 13, 10, 1];
+        for used in 0..=bytes.len() {
+            for keep in 0..=bytes.len() {
+                for skip in [0, 1, 3, bytes.len(), usize::MAX] {
+                    let mut run = Piece::new(Plain(&bytes));
+                    let mut single = Piece::new(Plain(&bytes));
+                    run.skip(used);
+                    single.skip(used);
+                    run.truncate(keep);
+                    single.truncate(keep);
+                    let take = skip.min(run.ready().len());
+                    run.skip(skip);
+                    for _ in 0..take {
+                        single.next();
+                    }
+                    assert_eq!(run.ready(), single.ready());
+                    assert_eq!(run.start(), single.start());
+                    assert_eq!(run.buffer().as_ref().as_ptr(), bytes.as_ptr());
+                    while let Some(byte) = single.next() {
+                        assert_eq!(run.next(), Some(byte));
+                    }
+                    assert!(run.next().is_none());
+                }
+            }
+        }
     }
 }

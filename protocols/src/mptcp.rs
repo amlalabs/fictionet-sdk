@@ -9,6 +9,7 @@
 //! bits. Checksums and authentication fields are carried, not calculated:
 //! verifying them needs the connection's keys, mapping and payload.
 
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::parse::Span;
@@ -643,7 +644,7 @@ impl Parser {
 }
 
 impl Parser {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             0 if byte != KIND => return Err(Error::Kind),
             0 => {}
@@ -670,18 +671,24 @@ impl Parser {
         Ok(())
     }
 }
+impl Bytewise for Parser {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.out = Some(Err(error));
+            self.done = true;
+        }
+    }
+}
 impl SM<u8> for Parser {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.out = Some(Err(error));
-                self.done = true;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<MptcpOption>, Error>> for Parser {

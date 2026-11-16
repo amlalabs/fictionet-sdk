@@ -4,10 +4,11 @@
 //! wire bytes. Only the fourteen bit pointer address space needs history.
 
 use fictionet_codec::emit::PutBytes;
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, layout};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -331,43 +332,59 @@ pub struct ReadName {
     out: Option<Result<Fed<Name>, Error>>,
 }
 
-impl SM<u8> for ReadName {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
+impl Bytewise for ReadName {
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            let offset = self.offset;
-            let result = self
-                .offset
-                .checked_add(1)
-                .ok_or(Error::Length)
-                .and_then(|end| {
-                    self.offset = end;
-                    self.scan.push(byte, offset, &mut self.lengths)
-                });
-            match result {
-                Ok(false) => {}
-                Ok(true) => {
-                    self.out = Some(Ok(Fed::Last(Name {
-                        wire: Span {
-                            start: self.scan.start,
-                            end: self.offset,
-                        },
-                    })));
-                    self.done = true;
-                    break;
-                }
-                Err(error) => {
-                    self.out = Some(Err(error));
-                    self.done = true;
-                    break;
-                }
+        let count = bytes
+            .len()
+            .min(usize::from(self.scan.left))
+            .min(usize::MAX.saturating_sub(self.offset));
+        self.offset = self.offset.saturating_add(count);
+        self.scan.left = self.scan.left.saturating_sub(count as u8);
+        count
+    }
+
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        let offset = self.offset;
+        let result = self
+            .offset
+            .checked_add(1)
+            .ok_or(Error::Length)
+            .and_then(|end| {
+                self.offset = end;
+                self.scan.push(byte, offset, &mut self.lengths)
+            });
+        match result {
+            Ok(false) => {}
+            Ok(true) => {
+                self.out = Some(Ok(Fed::Last(Name {
+                    wire: Span {
+                        start: self.scan.start,
+                        end: self.offset,
+                    },
+                })));
+                self.done = true;
+            }
+            Err(error) => {
+                self.out = Some(Err(error));
+                self.done = true;
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for ReadName {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 
@@ -686,13 +703,12 @@ impl ReadMessage {
         self.complete(Event::Record(section, self.record))
     }
 
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         let offset = self.offset;
         self.offset = self.offset.checked_add(1).ok_or(Error::Length)?;
         match self.stage {
             Stage::Header => {
-                self.header
-                    .step(Time(0), &mut FromIter(core::iter::once(byte)));
+                self.header.byte(byte);
                 if let Some(out) = self.header.next() {
                     let header = out?.found();
                     self.counts = [
@@ -770,23 +786,72 @@ impl ReadMessage {
     }
 }
 
+impl Bytewise for ReadMessage {
+    fn full(&self) -> bool {
+        self.out.is_some() || matches!(self.stage, Stage::Done)
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        if let Err(error) = self.advance_byte(byte) {
+            self.stage = Stage::Done;
+            self.out = Some(Err(error));
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if matches!(self.stage, Stage::Name) {
+            let count = bytes
+                .len()
+                .min(usize::from(self.scan.left))
+                .min(usize::MAX.saturating_sub(self.offset));
+            self.offset = self.offset.saturating_add(count);
+            self.scan.left = self.scan.left.saturating_sub(count as u8);
+            return count;
+        }
+        if !matches!(self.stage, Stage::Data) {
+            return 0;
+        }
+        let available = match &self.data {
+            DataRule::Opaque => bytes.len(),
+            DataRule::Names { skip, .. } if *skip != 0 => usize::from(*skip),
+            DataRule::Names { left, scan, .. } if *left != 0 => usize::from(scan.left),
+            DataRule::Names { tail, .. } => usize::from(*tail),
+            DataRule::Characters { left, .. } => usize::from(*left),
+        };
+        let count = bytes
+            .len()
+            .min(available)
+            .min(self.record.data.end.saturating_sub(self.offset));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.offset = self.offset.saturating_add(skipped);
+        match &mut self.data {
+            DataRule::Opaque => {}
+            DataRule::Names { skip, .. } if *skip != 0 => {
+                *skip = skip.saturating_sub(skipped as u8)
+            }
+            DataRule::Names { left, scan, .. } if *left != 0 => {
+                scan.left = scan.left.saturating_sub(skipped as u8)
+            }
+            DataRule::Names { tail, .. } => *tail = tail.saturating_sub(skipped as u8),
+            DataRule::Characters { left, .. } => *left = left.saturating_sub(skipped as u8),
+        }
+        self.byte(*last);
+        count
+    }
+}
 impl SM<u8> for ReadMessage {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.out.is_some() || matches!(self.stage, Stage::Done) {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.stage = Stage::Done;
-                self.out = Some(Err(error));
-            }
-            if self.out.is_some() {
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 
