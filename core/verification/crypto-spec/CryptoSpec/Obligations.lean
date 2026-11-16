@@ -4,7 +4,7 @@ import CryptoSpec.Ssh
 import CryptoSpec.KeyAgreement
 import CryptoSpec.Ed25519
 import CryptoSpec.Ecdsa
-import CryptoSpec.ChaChaPoly
+import CryptoSpec.AeadValid
 
 /-! # What an implementation must prove
 
@@ -46,6 +46,19 @@ def AeadAlg.reference : AeadAlg → Aead
   | .chacha20Poly1305 => chacha20Poly1305Ref
   | .aes128Ccm => aes128CcmRef
   | .aes128Ccm8 => aes128Ccm8Ref
+
+/-- The AEAD obligations can be met together: each reference satisfies
+RFC 5116 2 and 4 (`CryptoSpec.AeadValid`), has its algorithm's parameters,
+and accepts the 2^16-octet inputs `aead_limits` asks for. -/
+theorem AeadAlg.reference_meets (alg : AeadAlg) :
+    alg.reference.Valid ∧ alg.reference.HasParamsOf alg ∧
+      2 ^ 16 ≤ alg.reference.pLimit ∧ 2 ^ 16 ≤ alg.reference.aLimit := by
+  cases alg
+  · exact ⟨aes128GcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes256GcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨chacha20Poly1305Ref_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes128CcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes128Ccm8Ref_valid, rfl, by decide, by decide⟩
 
 /-- The functions an implementation provides. -/
 structure CryptoImpl where

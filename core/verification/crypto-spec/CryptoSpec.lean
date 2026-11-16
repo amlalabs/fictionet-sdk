@@ -114,7 +114,7 @@ ECDSA-Sig-Value of RFC 8446 4.2.3, SSH key and signature blobs of RFC 4253
 | RFC 5116 4 | a fixed K_LEN; MUST accept every P ≤ P_MAX, A ≤ A_MAX and nonce in [N_MIN, N_MAX]; P_MAX, A_MAX > 0 | `AeadParams.Admits`, `Aead.Valid.encrypt_accepts`, `AeadParams.Valid` |
 | RFC 5116 4 | each algorithm gives K_LEN, P_MAX, A_MAX, N_MIN, N_MAX, C_MAX and a length relation | `AeadParams`, `Aead.Valid.length_le_cMax` |
 | RFC 5116 4 | an algorithm MUST NOT require any particular data format for the keys: every octet string of K_LEN octets is a key | `AeadParams.Admits` (a length test only), `Aead.Valid.encrypt_accepts`, `CryptoImpl.Obligations.aead_encrypt_eq` (on every admitted key) |
-| RFC 5116 2.2, 4 | the five reference AEADs meet the inverse and length rules, so `aead_valid` and `aead_encrypt_eq` can be met together | `aeadOf_valid`, `aes128GcmRef_valid`, `aes256GcmRef_valid`, `aes128CcmRef_valid`, `aes128Ccm8Ref_valid`, `chacha20Poly1305Ref_valid` |
+| RFC 5116 2.2, 4 | the five reference AEADs meet the inverse and length rules, so `aead_valid` and `aead_encrypt_eq` can be met together | `aeadOf_valid`, `aes128GcmRef_valid`, `aes256GcmRef_valid`, `aes128CcmRef_valid`, `aes128Ccm8Ref_valid`, `chacha20Poly1305Ref_valid`, `AeadAlg.reference_meets` |
 | RFC 5116 5.1 to 5.3; RFC 6655 3; RFC 8439 2.8 | the parameters of the TLS 1.3 AEADs | `AeadAlg.params`, `AeadAlg.params_valid`, `AeadAlg.ctLen_eq` |
 | RFC 5116 3 | zero-length nonces when unique nonces cannot be made | not used: TLS and QUIC make unique nonces |
 | RFC 5116 5.1 to 5.3; RFC 6655 3; RFC 8439 2.8 | each TLS 1.3 AEAD is its algorithm: an implementation's encryption equals the reference on every accepted input | `AeadAlg.reference`, `aeadOf`, `CryptoImpl.Obligations.aead_encrypt_eq` |
