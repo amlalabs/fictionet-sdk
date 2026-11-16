@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require entropySpec from "entropy-spec"
 
 package coreProofs where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
@@ -19,3 +20,7 @@ package coreProofs where
 @[default_target] lean_lib ExampleSpec
 
 @[default_target] lean_lib Example
+
+@[default_target] lean_lib Entropy
+
+@[default_target] lean_lib EntropyFacts
