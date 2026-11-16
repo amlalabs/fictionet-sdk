@@ -39,8 +39,10 @@ remain with the owners specified below.
 | 9112 9.6 | A client receiving close ceases sending and closes after reading that response. | `receiveResponse`, `stopBody`, `finishReceive`, `close` |
 | 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, ordered TLS transport contract |
 | 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, ordered TLS transport contract |
+| 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | GAP: `Exchange` and `Move.serverHead` do not model user agent identity or evidence that a secured connection is specific to that agent. |
 | 9110 5.4 | Answer diagnosed oversized request fields with an appropriate 4xx. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
 | 9110 6.1 | Retain request knowledge while interpreting its response. | `Exchange`, `decoderMethod`, `Move.clientFinal` |
+| 9110 7.4 | Unless the connection is from a trusted gateway, reject requests failing the target URI's scheme requirements, including https requests without a connection secured by a certificate valid for that origin. | GAP: `Move.serverHead` and the codec contract do not require scheme-specific or origin certificate validation before accepting a request; protocol `Http1Spec.ReconstructedTarget` only reconstructs the URI. |
 | 9110 7.8 | Switch only to protocols offered by the client and honoring its request. | `UpgradeAllowed`, `UpgradeReceived`, `Move.serverUpgrade`, `Move.clientUpgrade` |
 | 9110 7.8 | List switched protocol layers in ascending order. | codec sender contract: `Http1Spec.ResponseSendOk` |
 | 9110 7.8 | Ignore Upgrade in HTTP/1.0; send 100 before 101 when Expect accompanies Upgrade. | `UpgradeAllowed`, `Move.serverInterim`, `Move.continueNow` |
