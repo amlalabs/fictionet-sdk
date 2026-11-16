@@ -514,6 +514,30 @@ axiom alloc.vec.Vec.try_reserve_exact
 axiom alloc.vec.Vec.as_slice
   {T : Type _} (A : Type _) : alloc.vec.Vec T → Result (Slice T)
 
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
+  {T : Type _} (state : fictionet_codec.parse.Fed T → Result T)
+  (args : fictionet_codec.parse.Fed T) :
+  Result T
+  := do
+  fictionet_codec.parse.Fed.found args
+
+/-- Trait implementation: [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}]
+    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Name pattern: [core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleFedT (T : Type _) :
+  core.ops.function.FnOnce (fictionet_codec.parse.Fed T → Result T)
+  (fictionet_codec.parse.Fed T) T := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
+}
+
 /-- [fictionet_proto_qpack::qpack::ENTRY_OVERHEAD]
     Source: 'protocols/qpack/src/qpack.rs', lines 17:0-17:35
     Visibility: public -/
@@ -4940,9 +4964,8 @@ def qpack.FieldSection.line
   | qpack.Kind.LiteralName never_indexed =>
     match self.name with
     | none =>
-      let s ← fictionet_codec.parse.Span.EMPTY
       ok (qpack.Section.LiteralWithLiteralName never_indexed
-        { value := s, huffman := false } value)
+        { value := fictionet_codec.parse.Span.EMPTY, huffman := false } value)
     | some «name» =>
       ok (qpack.Section.LiteralWithLiteralName never_indexed «name» value)
 
@@ -5226,8 +5249,7 @@ def qpack.FieldSection.advance_byte
             | qpack.Kind.LiteralName _ => ok false
           if b1
           then
-            let s ← fictionet_codec.parse.Span.EMPTY
-            let s1 ←
+            let s ←
               qpack.FieldSection.line
                 {
                   self
@@ -5241,7 +5263,8 @@ def qpack.FieldSection.advance_byte
                     «name» := o1,
                     used := val,
                     word_start := i
-                } { value := s, huffman := false }
+                }
+                { value := fictionet_codec.parse.Span.EMPTY, huffman := false }
             ok (core.result.Result.Ok (),
               {
                 self
@@ -5259,7 +5282,7 @@ def qpack.FieldSection.advance_byte
                     (some
                       (core.result.Result.Ok
                       (fictionet_codec.parse.Fed.More
-                      s1)))
+                      s)))
               })
           else
             ok (core.result.Result.Ok (),
