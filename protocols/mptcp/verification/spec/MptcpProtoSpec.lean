@@ -181,12 +181,12 @@ structure SegFlags where
 decoded option always has B = 0 (B = 1 is `capableExtensibility`). -/
 structure FlagsV1 where
   /-- "A": checksum required. -/
-  checksumRequired : Bool
+  checksumRequired : Bool := true
   /-- "C": the sender will not accept additional subflows to the source
   address and port; the receiver MUST NOT try to open any toward them. -/
-  noNewSubflowsToSource : Bool
+  noNewSubflowsToSource : Bool := false
   /-- Bits "D" through "H" as a 5-bit number, "H" (HMAC-SHA256) being bit 0. -/
-  crypto : Nat
+  crypto : Nat := 1
   deriving DecidableEq, Repr
 
 /-- MP_CAPABLE v0 flags (RFC 6824 §3.1). Bits "C" through "H" are the crypto
@@ -238,10 +238,10 @@ structure Mapping where
 
 /-- §3.3, Figure 9. -/
 structure Dss where
-  dataAck : Option SeqField
-  mapping : Option Mapping
+  dataAck : Option SeqField := none
+  mapping : Option Mapping := none
   /-- Flag "F": DATA_FIN. -/
-  dataFin : Bool
+  dataFin : Bool := false
   deriving DecidableEq, Repr
 
 /-- §3.4.1: IPv4 (4 octets) or IPv6 (16 octets), told apart by the length. -/
@@ -257,12 +257,12 @@ def IpAddr.bytes : IpAddr → Bytes
 /-- §3.4.1, Figure 12. -/
 structure AddAddr where
   /-- Flag "E": this is the echo of a received ADD_ADDR. -/
-  echo : Bool
+  echo : Bool := false
   addrId : UInt8
   addr : IpAddr
   port : Option UInt16
   /-- Present iff E = 0. -/
-  truncHmac : Option UInt64
+  truncHmac : Option UInt64 := none
   deriving DecidableEq, Repr
 
 /-- §3.6 and §7.4 (Table 4). The registry runs to 0xff; codes this RFC does
