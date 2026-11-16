@@ -63,28 +63,6 @@ def udp.Error.Insts.CoreMarkerCopy : core.marker.Copy udp.Error := {
   cloneInst := udp.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Error}::fmt]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.Error.Insts.CoreFmtDebug.fmt
-  (self : udp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | udp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | udp.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-
-/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
-def udp.Error.Insts.CoreFmtDebug : core.fmt.Debug udp.Error := {
-  fmt := udp.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::udp::Error}]
     Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
@@ -206,28 +184,6 @@ def udp.Header.Insts.CoreCloneClone : core.clone.Clone udp.Header := {
 @[reducible]
 def udp.Header.Insts.CoreMarkerCopy : core.marker.Copy udp.Header := {
   cloneInst := udp.Header.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Header}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.Header.Insts.CoreFmtDebug.fmt
-  (self : udp.Header) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.source
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.destination
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.length
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.checksum
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Header") (toStr
-    "source") dyn (toStr "destination") dyn1 (toStr "length") dyn2 (toStr
-    "checksum") dyn3
-
-/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Header}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
-@[reducible]
-def udp.Header.Insts.CoreFmtDebug : core.fmt.Debug udp.Header := {
-  fmt := udp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::udp::Header}]

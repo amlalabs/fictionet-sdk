@@ -225,26 +225,6 @@ axiom core.net.ip_addr.Ipv6Addr.is_multicast
 axiom core.net.ip_addr.Ipv6Addr.octets
   : core.net.ip_addr.Ipv6Addr → Result (Array Std.U8 16#usize)
 
-/-- [core::net::ip_addr::{impl core::fmt::Debug for core::net::ip_addr::Ipv6Addr}::fmt]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs'
-    Name pattern: [core::net::ip_addr::{core::fmt::Debug<core::net::ip_addr::Ipv6Addr>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::net::ip_addr::{core::fmt::Debug<core::net::ip_addr::Ipv6Addr>}::fmt"]
-axiom core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug.fmt
-  :
-  core.net.ip_addr.Ipv6Addr → core.fmt.Formatter → Result
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::net::ip_addr::{impl core::fmt::Debug for core::net::ip_addr::Ipv6Addr}]
-    Source: '/rustc/library/core/src/net/ip_addr.rs'
-    Name pattern: [core::fmt::Debug<core::net::ip_addr::Ipv6Addr>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::net::ip_addr::Ipv6Addr>"]
-def core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug : core.fmt.Debug
-  core.net.ip_addr.Ipv6Addr := {
-  fmt := core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug.fmt
-}
-
 /-- [core::net::ip_addr::{impl core::convert::From<core::net::ip_addr::Ipv6Addr> for u128}::from]:
     Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::convert::From<u128, core::net::ip_addr::Ipv6Addr>}::from]
@@ -446,50 +426,6 @@ def arp.Packet.Insts.CoreCloneClone : core.clone.Clone arp.Packet := {
 @[reducible]
 def arp.Packet.Insts.CoreMarkerCopy : core.marker.Copy arp.Packet := {
   cloneInst := arp.Packet.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_link::arp::{impl core::fmt::Debug for fictionet_proto_link::arp::Packet}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-def arp.Packet.Insts.CoreFmtDebug.fmt
-  (self : arp.Packet) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.hardware
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.protocol
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.hardware_len
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.protocol_len
-  let dyn4 := Dyn.mk _ core.fmt.DebugU16 self.operation
-  let dyn5 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 6#usize core.fmt.DebugU8)
-      self.sender_mac
-  let dyn6 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.sender_ip
-  let dyn7 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 6#usize core.fmt.DebugU8)
-      self.target_mac
-  let dyn8 :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 4#usize
-      core.fmt.DebugU8)) self.target_ip
-  let values :=
-    Array.to_slice
-      (Array.make 9#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 9#usize [
-        toStr "hardware", toStr "protocol", toStr "hardware_len", toStr
-        "protocol_len", toStr "operation", toStr "sender_mac", toStr
-        "sender_ip", toStr "target_mac", toStr "target_ip"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Packet") s values
-
-/-- Trait implementation: [fictionet_proto_link::arp::{impl core::fmt::Debug for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
-@[reducible]
-def arp.Packet.Insts.CoreFmtDebug : core.fmt.Debug arp.Packet := {
-  fmt := arp.Packet.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::arp::Packet}]
@@ -1887,30 +1823,6 @@ def ethernet.Header.Insts.CoreMarkerCopy : core.marker.Copy ethernet.Header
   cloneInst := ethernet.Header.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::Header}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-def ethernet.Header.Insts.CoreFmtDebug.fmt
-  (self : ethernet.Header) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 6#usize core.fmt.DebugU8)
-      self.destination
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 6#usize core.fmt.DebugU8) self.source
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.length_type
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Header") (toStr
-    "destination") dyn (toStr "source") dyn1 (toStr "length_type") dyn2
-
-/-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
-@[reducible]
-def ethernet.Header.Insts.CoreFmtDebug : core.fmt.Debug ethernet.Header := {
-  fmt := ethernet.Header.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ethernet::Header}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
@@ -2631,27 +2543,6 @@ def ethernet.TagControl.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ethernet.TagControl.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TagControl}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-def ethernet.TagControl.Insts.CoreFmtDebug.fmt
-  (self : ethernet.TagControl) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.priority
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.drop_eligible
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.vlan
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "TagControl") (toStr
-    "priority") dyn (toStr "drop_eligible") dyn1 (toStr "vlan") dyn2
-
-/-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
-@[reducible]
-def ethernet.TagControl.Insts.CoreFmtDebug : core.fmt.Debug ethernet.TagControl
-  := {
-  fmt := ethernet.TagControl.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ethernet::TagControl}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
@@ -3219,34 +3110,6 @@ def ethernet.TaggedHeader.Insts.CoreCloneClone : core.clone.Clone
 def ethernet.TaggedHeader.Insts.CoreMarkerCopy : core.marker.Copy
   ethernet.TaggedHeader := {
   cloneInst := ethernet.TaggedHeader.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TaggedHeader}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-def ethernet.TaggedHeader.Insts.CoreFmtDebug.fmt
-  (self : ethernet.TaggedHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 6#usize core.fmt.DebugU8)
-      self.destination
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 6#usize core.fmt.DebugU8) self.source
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.tag_protocol
-  let dyn3 := Dyn.mk _ ethernet.TagControl.Insts.CoreFmtDebug self.control
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.length_type
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "TaggedHeader") (toStr
-    "destination") dyn (toStr "source") dyn1 (toStr "tag_protocol") dyn2 (toStr
-    "control") dyn3 (toStr "length_type") dyn4
-
-/-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
-@[reducible]
-def ethernet.TaggedHeader.Insts.CoreFmtDebug : core.fmt.Debug
-  ethernet.TaggedHeader := {
-  fmt := ethernet.TaggedHeader.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ethernet::TaggedHeader}]
@@ -4265,27 +4128,6 @@ def ndp.Envelope.Insts.CoreMarkerCopy : core.marker.Copy ndp.Envelope := {
   cloneInst := ndp.Envelope.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Envelope}::fmt]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Envelope.Insts.CoreFmtDebug.fmt
-  (self : ndp.Envelope) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug self.source
-  let dyn1 :=
-    Dyn.mk _ core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug self.destination
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.hop_limit
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Envelope") (toStr
-    "source") dyn (toStr "destination") dyn1 (toStr "hop_limit") dyn2
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Envelope.Insts.CoreFmtDebug : core.fmt.Debug ndp.Envelope := {
-  fmt := ndp.Envelope.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Envelope}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
@@ -4380,69 +4222,6 @@ def ndp.Header.Insts.CoreCloneClone : core.clone.Clone ndp.Header := {
 @[reducible]
 def ndp.Header.Insts.CoreMarkerCopy : core.marker.Copy ndp.Header := {
   cloneInst := ndp.Header.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Header}::fmt]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Header.Insts.CoreFmtDebug.fmt
-  (self : ndp.Header) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ndp.Header.RouterSolicitation =>
-    core.fmt.Formatter.write_str f (toStr "RouterSolicitation")
-  | ndp.Header.RouterAdvertisement __self_0 __self_1 __self_2 __self_3 __self_4
-    __self_5 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugBool __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugBool __self_2
-    let __self_31 := Dyn.mk _ core.fmt.DebugU16 __self_3
-    let __self_41 := Dyn.mk _ core.fmt.DebugU32 __self_4
-    let __self_51 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_5
-    let values :=
-      Array.to_slice
-        (Array.make 6#usize [
-          __self_01, __self_11, __self_21, __self_31, __self_41, __self_51
-          ])
-    let s ←
-      lift (Array.to_slice
-        (Array.make 6#usize [
-          toStr "cur_hop_limit", toStr "managed", toStr "other", toStr
-          "router_lifetime", toStr "reachable_time", toStr "retrans_timer"
-          ]))
-    core.fmt.Formatter.debug_struct_fields_finish f (toStr
-      "RouterAdvertisement") s values
-  | ndp.Header.NeighborSolicitation __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr
-      "NeighborSolicitation") (toStr "target") __self_01
-  | ndp.Header.NeighborAdvertisement __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugBool __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugBool __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr
-      "NeighborAdvertisement") (toStr "router") __self_01 (toStr "solicited")
-      __self_11 (toStr "overrides") __self_21 (toStr "target") __self_31
-  | ndp.Header.Redirect __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Redirect") (toStr
-      "target") __self_01 (toStr "destination") __self_11
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Header.Insts.CoreFmtDebug : core.fmt.Debug ndp.Header := {
-  fmt := ndp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Header}]
@@ -4600,40 +4379,6 @@ def ndp.PrefixInformation.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ndp.PrefixInformation.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::PrefixInformation}::fmt]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.PrefixInformation.Insts.CoreFmtDebug.fmt
-  (self : ndp.PrefixInformation) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.prefix_len
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.on_link
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.autonomous
-  let dyn3 := Dyn.mk _ core.fmt.DebugU32 self.valid_lifetime
-  let dyn4 := Dyn.mk _ core.fmt.DebugU32 self.preferred_lifetime
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug) self.prefix
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "prefix_len", toStr "on_link", toStr "autonomous", toStr
-        "valid_lifetime", toStr "preferred_lifetime", toStr "prefix"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "PrefixInformation") s
-    values
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PrefixInformation.Insts.CoreFmtDebug : core.fmt.Debug
-  ndp.PrefixInformation := {
-  fmt := ndp.PrefixInformation.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::PrefixInformation}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
@@ -4725,56 +4470,6 @@ def ndp.NdOption.Insts.CoreCloneClone : core.clone.Clone ndp.NdOption := {
 @[reducible]
 def ndp.NdOption.Insts.CoreMarkerCopy : core.marker.Copy ndp.NdOption := {
   cloneInst := ndp.NdOption.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::NdOption}::fmt]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.NdOption.Insts.CoreFmtDebug.fmt
-  (self : ndp.NdOption) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ndp.NdOption.SourceLinkLayer __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 6#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "SourceLinkLayer")
-      __self_01
-  | ndp.NdOption.TargetLinkLayer __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 6#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "TargetLinkLayer")
-      __self_01
-  | ndp.NdOption.PrefixInformation __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ndp.PrefixInformation.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PrefixInformation")
-      __self_01
-  | ndp.NdOption.RedirectedHeader __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "RedirectedHeader")
-      __self_01
-  | ndp.NdOption.Mtu __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Mtu") __self_01
-  | ndp.NdOption.Unknown __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Unknown") (toStr
-      "kind") __self_01 (toStr "data") __self_11
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.NdOption.Insts.CoreFmtDebug : core.fmt.Debug ndp.NdOption := {
-  fmt := ndp.NdOption.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::NdOption}]
@@ -4914,31 +4609,6 @@ def ndp.Event.Insts.CoreMarkerCopy : core.marker.Copy ndp.Event := {
   cloneInst := ndp.Event.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Event}::fmt]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Event.Insts.CoreFmtDebug.fmt
-  (self : ndp.Event) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ndp.Event.Header __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ndp.Header.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Header") __self_01
-  | ndp.Event.Option __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared ndp.NdOption.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Option") __self_01
-  | ndp.Event.End => core.fmt.Formatter.write_str f (toStr "End")
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreFmtDebug : core.fmt.Debug ndp.Event := {
-  fmt := ndp.Event.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Event}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
@@ -5037,40 +4707,6 @@ def ndp.Error.Insts.CoreMarkerCopy : core.marker.Copy ndp.Error := {
   cloneInst := ndp.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Error}::fmt]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Error.Insts.CoreFmtDebug.fmt
-  (self : ndp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ndp.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | ndp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | ndp.Error.Type => core.fmt.Formatter.write_str f (toStr "Type")
-  | ndp.Error.Code => core.fmt.Formatter.write_str f (toStr "Code")
-  | ndp.Error.Checksum => core.fmt.Formatter.write_str f (toStr "Checksum")
-  | ndp.Error.OptionLength =>
-    core.fmt.Formatter.write_str f (toStr "OptionLength")
-  | ndp.Error.HopLimit => core.fmt.Formatter.write_str f (toStr "HopLimit")
-  | ndp.Error.Source => core.fmt.Formatter.write_str f (toStr "Source")
-  | ndp.Error.Destination =>
-    core.fmt.Formatter.write_str f (toStr "Destination")
-  | ndp.Error.Target => core.fmt.Formatter.write_str f (toStr "Target")
-  | ndp.Error.SourceLinkLayer =>
-    core.fmt.Formatter.write_str f (toStr "SourceLinkLayer")
-  | ndp.Error.SolicitedToMulticast =>
-    core.fmt.Formatter.write_str f (toStr "SolicitedToMulticast")
-  | ndp.Error.Reserved => core.fmt.Formatter.write_str f (toStr "Reserved")
-  | ndp.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Error.Insts.CoreFmtDebug : core.fmt.Debug ndp.Error := {
-  fmt := ndp.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Error}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
@@ -5104,40 +4740,6 @@ impl_def ndp.Error.Insts.CoreCmpEq : core.cmp.Eq ndp.Error := {
   partialEqInst := ndp.Error.Insts.CoreCmpPartialEqError
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
     ndp.Error.Insts.CoreCmpEq
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::fmt::Display for fictionet_proto_link::ndp::Error}::fmt]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Error.Insts.CoreFmtDisplay.fmt
-  (self : ndp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let a ←
-    core.fmt.rt.Argument.new_debug (core.fmt.DebugShared
-      ndp.Error.Insts.CoreFmtDebug) self
-  let a1 ←
-    core.fmt.Arguments.new
-      (Array.make 23#usize [
-        20#u8, 110#u8, 101#u8, 105#u8, 103#u8, 104#u8, 98#u8, 111#u8, 114#u8,
-        32#u8, 100#u8, 105#u8, 115#u8, 99#u8, 111#u8, 118#u8, 101#u8, 114#u8,
-        121#u8, 58#u8, 32#u8, 192#u8, 0#u8
-        ]) (Array.make 1#usize [ a ])
-  core.fmt.Formatter.write_fmt f a1
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Display for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Error.Insts.CoreFmtDisplay : core.fmt.Display ndp.Error := {
-  fmt := ndp.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::error::Error for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Error.Insts.CoreErrorError : core.error.Error ndp.Error := {
-  fmtDebugInst := ndp.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := ndp.Error.Insts.CoreFmtDisplay
 }
 
 /-- [fictionet_proto_link::ndp::checksum]:

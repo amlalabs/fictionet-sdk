@@ -328,9 +328,9 @@ fn ascii_helpers_follow_their_definitions() -> Result<(), ascii::BadEscape> {
     assert_eq!(ascii::trim_ows(padded.as_bytes()), text.as_bytes());
     assert_eq!(ascii::trim_ows_str(&padded), text);
     assert_eq!(ascii::trim_cr(b"words\r"), text.as_bytes());
-    assert!(ascii::is_uri_ip_literal("::1"));
-    assert!(ascii::is_uri_ip_literal("v1.example"));
-    assert!(!ascii::is_uri_ip_literal("not an address"));
+    assert!(ascii::is_uri_ip_literal(b"::1"));
+    assert!(ascii::is_uri_ip_literal(b"v1.example"));
+    assert!(!ascii::is_uri_ip_literal(b"not an address"));
     Ok(())
 }
 

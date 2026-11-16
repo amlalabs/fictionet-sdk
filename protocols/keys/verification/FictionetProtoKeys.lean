@@ -88,45 +88,6 @@ axiom U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from
   Std.U128 → Result (core.result.Result Std.U32
     core.num.error.TryFromIntError)
 
-/-- [core::fmt::{impl core::fmt::Debug for str}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<str>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<str>}::fmt"]
-axiom Str.Insts.CoreFmtDebug.fmt
-  :
-  Str → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for str}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<str>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<str>"]
-def Str.Insts.CoreFmtDebug : core.fmt.Debug Str := {
-  fmt := Str.Insts.CoreFmtDebug.fmt
-}
-
-/-- [core::fmt::{impl core::fmt::Debug for (U, T)}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt"]
-axiom Pair.Insts.CoreFmtDebug.fmt
-  {U : Type _} {T : Type _} (DebugInst : core.fmt.Debug U) (DebugInst1 :
-  core.fmt.Debug T) :
-  (U × T) → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for (U, T)}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<(@U, @T)>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<(@U, @T)>"]
-def Pair.Insts.CoreFmtDebug {U : Type _} {T : Type _} (DebugInst :
-  core.fmt.Debug U) (DebugInst1 : core.fmt.Debug T) : core.fmt.Debug (U × T)
-  := {
-  fmt := Pair.Insts.CoreFmtDebug.fmt DebugInst DebugInst1
-}
-
 /-- [core::iter::sources::once::Once]
     Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::Once]
@@ -207,14 +168,6 @@ axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
-/-- [core::num::{u128}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u128}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u128}::checked_shr"]
-axiom core.num.U128.checked_shr
-  : Std.U128 → Std.U32 → Result (Option Std.U128)
-
 /-- [core::num::{usize}::checked_shr]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{usize}::checked_shr]
@@ -235,25 +188,6 @@ axiom core.ops.range.RangeInclusive.contains
   core.cmp.PartialOrd U Idx) :
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{core::option::Option<T>}::and_then]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
@@ -263,16 +197,6 @@ axiom core.option.Option.and_then
   {T : Type _} {U : Type _} {F : Type _} (opsfunctionFnOnceFTupleTOptionInst :
   core.ops.function.FnOnce F T (Option U)) :
   Option T → F → Result (Option U)
-
-/-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<@T>}::filter]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::filter"]
-axiom core.option.Option.filter
-  {T : Type _} {P : Type _} (opsfunctionFnOncePTupleSharedTBoolInst :
-  core.ops.function.FnOnce P T Bool) :
-  Option T → P → Result (Option T)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
     Source: '/rustc/library/core/src/option.rs'
@@ -332,28 +256,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [core::result::{core::result::Result<T, E>}::is_err]:
     Source: '/rustc/library/core/src/result.rs'
@@ -479,33 +381,6 @@ def keys.Error.Insts.CoreMarkerCopy : core.marker.Copy keys.Error := {
   cloneInst := keys.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Error}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Error.Insts.CoreFmtDebug.fmt
-  (self : keys.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | keys.Error.Der __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_asn1.asn1.Error.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Der") __self_01
-  | keys.Error.Shape => core.fmt.Formatter.write_str f (toStr "Shape")
-  | keys.Error.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | keys.Error.Algorithm => core.fmt.Formatter.write_str f (toStr "Algorithm")
-  | keys.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | keys.Error.Integer => core.fmt.Formatter.write_str f (toStr "Integer")
-  | keys.Error.Bits => core.fmt.Formatter.write_str f (toStr "Bits")
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Error.Insts.CoreFmtDebug : core.fmt.Debug keys.Error := {
-  fmt := keys.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Error}]
     Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
@@ -582,40 +457,6 @@ def keys.Error.Insts.CoreConvertFromError : core.convert.From keys.Error
   «from» := keys.Error.Insts.CoreConvertFromError.from
 }
 
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Display for fictionet_proto_keys::keys::Error}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Error.Insts.CoreFmtDisplay.fmt
-  (self : keys.Error) (out : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let a ←
-    core.fmt.rt.Argument.new_debug (core.fmt.DebugShared
-      keys.Error.Insts.CoreFmtDebug) self
-  let a1 ←
-    core.fmt.Arguments.new
-      (Array.make 26#usize [
-        23#u8, 109#u8, 97#u8, 108#u8, 102#u8, 111#u8, 114#u8, 109#u8, 101#u8,
-        100#u8, 32#u8, 112#u8, 114#u8, 105#u8, 118#u8, 97#u8, 116#u8, 101#u8,
-        32#u8, 107#u8, 101#u8, 121#u8, 58#u8, 32#u8, 192#u8, 0#u8
-        ]) (Array.make 1#usize [ a ])
-  core.fmt.Formatter.write_fmt out a1
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Display for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Error.Insts.CoreFmtDisplay : core.fmt.Display keys.Error := {
-  fmt := keys.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::error::Error for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Error.Insts.CoreErrorError : core.error.Error keys.Error := {
-  fmtDebugInst := keys.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := keys.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_keys::keys::Kind]
     Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
@@ -661,51 +502,6 @@ def keys.Kind.Insts.CoreCloneClone : core.clone.Clone keys.Kind := {
 @[reducible]
 def keys.Kind.Insts.CoreMarkerCopy : core.marker.Copy keys.Kind := {
   cloneInst := keys.Kind.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Kind}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Kind.Insts.CoreFmtDebug.fmt
-  (self : keys.Kind) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | keys.Kind.PrivateKeyInfo =>
-    core.fmt.Formatter.write_str f (toStr "PrivateKeyInfo")
-  | keys.Kind.EcPrivateKey =>
-    core.fmt.Formatter.write_str f (toStr "EcPrivateKey")
-  | keys.Kind.RsaPrivateKey =>
-    core.fmt.Formatter.write_str f (toStr "RsaPrivateKey")
-  | keys.Kind.OtherPrimeInfo =>
-    core.fmt.Formatter.write_str f (toStr "OtherPrimeInfo")
-  | keys.Kind.Ed25519PrivateKey =>
-    core.fmt.Formatter.write_str f (toStr "Ed25519PrivateKey")
-  | keys.Kind.AlgorithmIdentifier =>
-    core.fmt.Formatter.write_str f (toStr "AlgorithmIdentifier")
-  | keys.Kind.Attributes => core.fmt.Formatter.write_str f (toStr "Attributes")
-  | keys.Kind.Attribute => core.fmt.Formatter.write_str f (toStr "Attribute")
-  | keys.Kind.AttributeValues =>
-    core.fmt.Formatter.write_str f (toStr "AttributeValues")
-  | keys.Kind.OtherPrimeInfos =>
-    core.fmt.Formatter.write_str f (toStr "OtherPrimeInfos")
-  | keys.Kind.Parameters => core.fmt.Formatter.write_str f (toStr "Parameters")
-  | keys.Kind.PublicKey => core.fmt.Formatter.write_str f (toStr "PublicKey")
-  | keys.Kind.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | keys.Kind.Integer => core.fmt.Formatter.write_str f (toStr "Integer")
-  | keys.Kind.Octets => core.fmt.Formatter.write_str f (toStr "Octets")
-  | keys.Kind.Oid => core.fmt.Formatter.write_str f (toStr "Oid")
-  | keys.Kind.Null => core.fmt.Formatter.write_str f (toStr "Null")
-  | keys.Kind.Bits => core.fmt.Formatter.write_str f (toStr "Bits")
-  | keys.Kind.ImplicitBits =>
-    core.fmt.Formatter.write_str f (toStr "ImplicitBits")
-  | keys.Kind.Raw => core.fmt.Formatter.write_str f (toStr "Raw")
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Kind.Insts.CoreFmtDebug : core.fmt.Debug keys.Kind := {
-  fmt := keys.Kind.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Kind}]
@@ -863,210 +659,6 @@ def keys.Event.Insts.CoreCmpEq : core.cmp.Eq keys.Event := {
   assert_fields_are_eq := keys.Event.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_keys::keys::debug_event]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def keys.debug_event
-  (event : keys.Event) (out : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match event with
-  | keys.Event.Open kind «name» header span =>
-    let (r, out1) ← core.fmt.Formatter.write_str out (toStr "Open { kind: ")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, out2) ← keys.Kind.Insts.CoreFmtDebug.fmt kind out1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r2, out3) ← core.fmt.Formatter.write_str out2 (toStr ", name: ")
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let (r3, out4) ←
-            core.fmt.DebugShared.fmt Str.Insts.CoreFmtDebug «name» out3
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let (r4, out5) ←
-              core.fmt.Formatter.write_str out4 (toStr ", header: ")
-            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf4 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let (r5, out6) ←
-                fictionet_proto_asn1.asn1.Header.Insts.CoreFmtDebug.fmt header
-                  out5
-              let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf5 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let (r6, out7) ←
-                  core.fmt.Formatter.write_str out6 (toStr ", span: ")
-                let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                match cf6 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let (r7, out8) ←
-                    fictionet_codec.parse.Span.Insts.CoreFmtDebug.fmt span out7
-                  let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                  match cf7 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    core.fmt.Formatter.write_str out8 (toStr " }")
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r8 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame core.fmt.Error) residual
-                    ok (r8, out8)
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r7 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame core.fmt.Error) residual
-                  ok (r7, out7)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r6 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame core.fmt.Error) residual
-                ok (r6, out6)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r5 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame core.fmt.Error) residual
-              ok (r5, out5)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame core.fmt.Error) residual
-            ok (r4, out4)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame core.fmt.Error) residual
-          ok (r3, out3)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, out1)
-  | keys.Event.Contents kind span =>
-    let (r, out1) ←
-      core.fmt.Formatter.write_str out (toStr "Contents { kind: ")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, out2) ← keys.Kind.Insts.CoreFmtDebug.fmt kind out1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r2, out3) ← core.fmt.Formatter.write_str out2 (toStr ", span: ")
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let (r3, out4) ←
-            fictionet_codec.parse.Span.Insts.CoreFmtDebug.fmt span out3
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            core.fmt.Formatter.write_str out4 (toStr " }")
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame core.fmt.Error) residual
-            ok (r4, out4)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame core.fmt.Error) residual
-          ok (r3, out3)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, out1)
-  | keys.Event.Close kind span fields =>
-    let (r, out1) ← core.fmt.Formatter.write_str out (toStr "Close { kind: ")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, out2) ← keys.Kind.Insts.CoreFmtDebug.fmt kind out1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r2, out3) ← core.fmt.Formatter.write_str out2 (toStr ", span: ")
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let (r3, out4) ←
-            fictionet_codec.parse.Span.Insts.CoreFmtDebug.fmt span out3
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let (r4, out5) ←
-              core.fmt.Formatter.write_str out4 (toStr ", fields: ")
-            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf4 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let (r5, out6) ←
-                core.array.DebugArray.fmt
-                  fictionet_codec.parse.Span.Insts.CoreFmtDebug fields out5
-              let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf5 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                core.fmt.Formatter.write_str out6 (toStr " }")
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r6 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame core.fmt.Error) residual
-                ok (r6, out6)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r5 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame core.fmt.Error) residual
-              ok (r5, out5)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame core.fmt.Error) residual
-            ok (r4, out4)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame core.fmt.Error) residual
-          ok (r3, out3)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, out1)
-
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Event}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Event.Insts.CoreFmtDebug.fmt
-  (self : keys.Event) (out : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  keys.debug_event self out
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Event.Insts.CoreFmtDebug : core.fmt.Debug keys.Event := {
-  fmt := keys.Event.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_keys::keys::PrivateKeyInfo]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
@@ -1098,36 +690,6 @@ def keys.PrivateKeyInfo.Insts.CoreCloneClone : core.clone.Clone
 def keys.PrivateKeyInfo.Insts.CoreMarkerCopy : core.marker.Copy
   keys.PrivateKeyInfo := {
   cloneInst := keys.PrivateKeyInfo.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::PrivateKeyInfo}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.PrivateKeyInfo.Insts.CoreFmtDebug.fmt
-  (self : keys.PrivateKeyInfo) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.version
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.algorithm
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.private_key
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.attributes
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "PrivateKeyInfo")
-    (toStr "version") dyn (toStr "algorithm") dyn1 (toStr "private_key") dyn2
-    (toStr "attributes") dyn3 (toStr "public_key") dyn4
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.PrivateKeyInfo.Insts.CoreFmtDebug : core.fmt.Debug keys.PrivateKeyInfo
-  := {
-  fmt := keys.PrivateKeyInfo.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::PrivateKeyInfo}]
@@ -8317,34 +7879,6 @@ def keys.EcPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy keys.EcPrivateKey
   cloneInst := keys.EcPrivateKey.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::EcPrivateKey}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.EcPrivateKey.Insts.CoreFmtDebug.fmt
-  (self : keys.EcPrivateKey) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.version
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.private_key
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.parameters
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.public_key
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "EcPrivateKey") (toStr
-    "version") dyn (toStr "private_key") dyn1 (toStr "parameters") dyn2 (toStr
-    "public_key") dyn3
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.EcPrivateKey.Insts.CoreFmtDebug : core.fmt.Debug keys.EcPrivateKey
-  := {
-  fmt := keys.EcPrivateKey.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::EcPrivateKey}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
@@ -8603,59 +8137,6 @@ def keys.RsaPrivateKey.Insts.CoreCloneClone : core.clone.Clone
 def keys.RsaPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
   keys.RsaPrivateKey := {
   cloneInst := keys.RsaPrivateKey.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::RsaPrivateKey}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.RsaPrivateKey.Insts.CoreFmtDebug.fmt
-  (self : keys.RsaPrivateKey) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.version
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.modulus
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.public_exponent
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug
-      self.private_exponent
-  let dyn4 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.prime_one
-  let dyn5 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.prime_two
-  let dyn6 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.exponent_one
-  let dyn7 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.exponent_two
-  let dyn8 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.coefficient
-  let dyn9 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.other_prime_infos
-  let values :=
-    Array.to_slice
-      (Array.make 10#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 10#usize [
-        toStr "version", toStr "modulus", toStr "public_exponent", toStr
-        "private_exponent", toStr "prime_one", toStr "prime_two", toStr
-        "exponent_one", toStr "exponent_two", toStr "coefficient", toStr
-        "other_prime_infos"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "RsaPrivateKey") s
-    values
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.RsaPrivateKey.Insts.CoreFmtDebug : core.fmt.Debug keys.RsaPrivateKey
-  := {
-  fmt := keys.RsaPrivateKey.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::RsaPrivateKey}]
@@ -9183,30 +8664,6 @@ def keys.OtherPrimeInfo.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := keys.OtherPrimeInfo.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::OtherPrimeInfo}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.OtherPrimeInfo.Insts.CoreFmtDebug.fmt
-  (self : keys.OtherPrimeInfo) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.prime
-  let dyn1 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.exponent
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.coefficient
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "OtherPrimeInfo")
-    (toStr "prime") dyn (toStr "exponent") dyn1 (toStr "coefficient") dyn2
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.OtherPrimeInfo.Insts.CoreFmtDebug : core.fmt.Debug keys.OtherPrimeInfo
-  := {
-  fmt := keys.OtherPrimeInfo.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::OtherPrimeInfo}]
     Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
@@ -9419,27 +8876,6 @@ def keys.Ed25519PrivateKey.Insts.CoreCloneClone : core.clone.Clone
 def keys.Ed25519PrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
   keys.Ed25519PrivateKey := {
   cloneInst := keys.Ed25519PrivateKey.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Ed25519PrivateKey}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Ed25519PrivateKey.Insts.CoreFmtDebug.fmt
-  (self : keys.Ed25519PrivateKey) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.seed
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Ed25519PrivateKey")
-    (toStr "seed") dyn
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Ed25519PrivateKey.Insts.CoreFmtDebug : core.fmt.Debug
-  keys.Ed25519PrivateKey := {
-  fmt := keys.Ed25519PrivateKey.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Ed25519PrivateKey}]
@@ -9784,61 +9220,6 @@ def keys.Frame.Insts.CoreMarkerCopy : core.marker.Copy keys.Frame := {
   cloneInst := keys.Frame.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Frame}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Frame.Insts.CoreFmtDebug.fmt
-  (self : keys.Frame) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugUnit
-      keys.Error.Insts.CoreFmtDebug) self.result
-  let dyn1 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (Pair.Insts.CoreFmtDebug
-      keys.Kind.Insts.CoreFmtDebug core.fmt.DebugUsize)
-      keys.Error.Insts.CoreFmtDebug)) self.out
-  let dyn2 := Dyn.mk _ keys.Kind.Insts.CoreFmtDebug self.kind
-  let dyn3 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 10#usize
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.fields
-  let dyn4 := Dyn.mk _ core.fmt.DebugUsize self.next
-  let dyn5 := Dyn.mk _ core.fmt.DebugUsize self.slot
-  let dyn6 := Dyn.mk _ core.fmt.DebugU8 self.version
-  let dyn7 := Dyn.mk _ core.fmt.DebugU8 self.first
-  let dyn8 := Dyn.mk _ core.fmt.DebugU8 self.second
-  let dyn9 := Dyn.mk _ core.fmt.DebugBool self.nonzero
-  let dyn10 := Dyn.mk _ core.fmt.DebugUsize self.length
-  let dyn11 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug core.fmt.DebugU128)
-      self.oid
-  let dyn12 := Dyn.mk _ core.fmt.DebugU8 self.algorithm
-  let dyn13 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.curve_len
-  let values :=
-    Array.to_slice
-      (Array.make 14#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10,
-        dyn11, dyn12, dyn13
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 14#usize [
-        toStr "result", toStr "out", toStr "kind", toStr "fields", toStr
-        "next", toStr "slot", toStr "version", toStr "first", toStr "second",
-        toStr "nonzero", toStr "length", toStr "oid", toStr "algorithm", toStr
-        "curve_len"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Frame") s values
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Frame}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Frame.Insts.CoreFmtDebug : core.fmt.Debug keys.Frame := {
-  fmt := keys.Frame.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Get}::clone]:
     Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
@@ -9863,45 +9244,6 @@ def keys.Get.Insts.CoreCloneClone.clone
 @[reducible]
 def keys.Get.Insts.CoreCloneClone : core.clone.Clone keys.Get := {
   clone := keys.Get.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Get}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Get.Insts.CoreFmtDebug.fmt
-  (self : keys.Get) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ keys.Kind.Insts.CoreFmtDebug self.root
-  let dyn1 :=
-    Dyn.mk _ (fictionet_proto_asn1.asn1.Value.Insts.CoreFmtDebug 4294967295#u32
-      false) self.der
-  let dyn2 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 33#usize keys.Frame.Insts.CoreFmtDebug)
-      self.frames
-  let dyn3 := Dyn.mk _ core.fmt.DebugUsize self.depth
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      fictionet_proto_asn1.asn1.Event.Insts.CoreFmtDebug)
-      keys.Error.Insts.CoreFmtDebug))) self.out
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "root", toStr "der", toStr "frames", toStr "depth", toStr "done",
-        toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Get") s values
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Get.Insts.CoreFmtDebug : core.fmt.Debug keys.Get := {
-  fmt := keys.Get.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::SM<u8> for fictionet_proto_keys::keys::Get}]
@@ -10149,120 +9491,6 @@ def keys.Put.Insts.CoreCloneClone.clone
 @[reducible]
 def keys.Put.Insts.CoreCloneClone : core.clone.Clone keys.Put := {
   clone := keys.Put.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Put<'_0>}::fmt]:
-    Source: 'protocols/keys/src/keys.rs'
-    Visibility: public -/
-def keys.Put.Insts.CoreFmtDebug.fmt
-  (self : keys.Put) (out : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let (r, out1) ← core.fmt.Formatter.write_str out (toStr "Put { header: ")
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, out2) ←
-      fictionet_proto_asn1.asn1.PutHeader.Insts.CoreFmtDebug.fmt self.header
-        out1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r2, out3) ← core.fmt.Formatter.write_str out2 (toStr ", parts: ")
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r3, out4) ←
-          core.array.DebugArray.fmt
-            fictionet_codec.parse.Span.Insts.CoreFmtDebug self.parts out3
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let (r4, out5) ←
-            core.fmt.Formatter.write_str out4 (toStr ", count: ")
-          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-          match cf4 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let (r5, out6) ← core.fmt.num.DebugUsize.fmt self.count out5
-            let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-            match cf5 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let (r6, out7) ←
-                core.fmt.Formatter.write_str out6 (toStr ", next: ")
-              let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-              match cf6 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let (r7, out8) ← core.fmt.num.DebugUsize.fmt self.next out7
-                let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                match cf7 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let (r8, out9) ←
-                    core.fmt.Formatter.write_str out8 (toStr ", offset: ")
-                  let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
-                  match cf8 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let (r9, out10) ←
-                      core.fmt.num.DebugUsize.fmt self.offset out9
-                    let cf9 ← core.result.Result.Insts.CoreOpsTry.branch r9
-                    match cf9 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      core.fmt.Formatter.write_str out10 (toStr " }")
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r10 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame core.fmt.Error) residual
-                      ok (r10, out10)
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r9 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame core.fmt.Error) residual
-                    ok (r9, out9)
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r8 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame core.fmt.Error) residual
-                  ok (r8, out8)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r7 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame core.fmt.Error) residual
-                ok (r7, out7)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r6 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame core.fmt.Error) residual
-              ok (r6, out6)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r5 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame core.fmt.Error) residual
-            ok (r5, out5)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r4 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame core.fmt.Error) residual
-          ok (r4, out4)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r3, out3)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r2, out2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame core.fmt.Error) residual
-    ok (r1, out1)
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Put<'_0>}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Put.Insts.CoreFmtDebug : core.fmt.Debug keys.Put := {
-  fmt := keys.Put.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_keys::keys::copy_part]:
