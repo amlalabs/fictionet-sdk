@@ -510,10 +510,10 @@ impl Octets {
                 at.saturating_add(usize::from(value.width)),
                 value.data.len(),
             ),
-            value
-                .data
-                .of(bytes)
-                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+            match value.data.of(bytes) {
+                Some(bytes) => Value::Bytes(bytes),
+                None => Value::Missing,
+            },
         );
         view.close();
     }
@@ -1855,10 +1855,10 @@ impl PreferredAddress {
         view.field(
             Name::Is("connection id"),
             span_at(at.saturating_add(25), value.connection_id.len()),
-            value
-                .connection_id
-                .of(bytes)
-                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+            match value.connection_id.of(bytes) {
+                Some(bytes) => Value::Bytes(bytes),
+                None => Value::Missing,
+            },
         );
         view.field(
             Name::Is("reset token"),
@@ -2186,16 +2186,18 @@ impl TransportParameter {
             Value::Number(value.value.size() as u128),
         );
         let at = at.saturating_add(usize::from(value.width));
-        match &value.value {
-            ParameterValue::Number(n) => VarInt::show(n, Name::Is("value"), at, bytes, view),
+        match value.value {
+            ParameterValue::Number(n) => VarInt::show(&n, Name::Is("value"), at, bytes, view),
             ParameterValue::Preferred(p) => {
-                PreferredAddress::show(p, Name::Is("preferred address"), at, bytes, view)
+                PreferredAddress::show(&p, Name::Is("preferred address"), at, bytes, view)
             }
             ParameterValue::Bytes(data) => view.field(
                 Name::Is("value"),
                 span_at(at, data.len()),
-                data.of(bytes)
-                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                match data.of(bytes) {
+                    Some(bytes) => Value::Bytes(bytes),
+                    None => Value::Missing,
+                },
             ),
         }
         view.close();
@@ -2205,7 +2207,7 @@ impl TransportParameter {
 impl Packet {
     pub fn show<V: View>(&self, bytes: &[u8], base: usize, view: &mut V) {
         view.open(Name::Is("packet"), span_at(base, self.size()));
-        let (first, header, number, body, token, length) = match self {
+        let (first, header, number, body, token, length) = match *self {
             Self::Initial {
                 header,
                 token,
@@ -2213,10 +2215,10 @@ impl Packet {
                 number,
                 payload,
             } => (
-                first_long(header, PacketKind::Initial, number.len.saturating_sub(1)),
+                first_long(&header, PacketKind::Initial, number.len.saturating_sub(1)),
                 Some(header),
                 Some(number),
-                *payload,
+                payload,
                 Some(token),
                 Some(length),
             ),
@@ -2226,10 +2228,10 @@ impl Packet {
                 number,
                 payload,
             } => (
-                first_long(header, PacketKind::ZeroRtt, number.len.saturating_sub(1)),
+                first_long(&header, PacketKind::ZeroRtt, number.len.saturating_sub(1)),
                 Some(header),
                 Some(number),
-                *payload,
+                payload,
                 None,
                 Some(length),
             ),
@@ -2239,10 +2241,10 @@ impl Packet {
                 number,
                 payload,
             } => (
-                first_long(header, PacketKind::Handshake, number.len.saturating_sub(1)),
+                first_long(&header, PacketKind::Handshake, number.len.saturating_sub(1)),
                 Some(header),
                 Some(number),
-                *payload,
+                payload,
                 None,
                 Some(length),
             ),
@@ -2254,12 +2256,12 @@ impl Packet {
                 payload,
             } => (
                 Ok(0x40
-                    | u8::from(*spin) << 5
-                    | u8::from(*key_phase) << 2
+                    | u8::from(spin) << 5
+                    | u8::from(key_phase) << 2
                     | number.len.saturating_sub(1)),
                 None,
                 Some(number),
-                *payload,
+                payload,
                 None,
                 None,
             ),
@@ -2276,7 +2278,7 @@ impl Packet {
                 None,
             ),
             Self::OtherVersion { bits, header, data } => {
-                (Ok(0x80 | bits), Some(header), None, *data, None, None)
+                (Ok(0x80 | bits), Some(header), None, data, None, None)
             }
             Self::Retry {
                 unused,
@@ -2284,7 +2286,7 @@ impl Packet {
                 token,
                 tag,
             } => (
-                first_long(header, PacketKind::Retry, *unused),
+                first_long(&header, PacketKind::Retry, unused),
                 Some(header),
                 None,
                 Span {
@@ -2295,31 +2297,36 @@ impl Packet {
                 None,
             ),
         };
-        view.field(
-            Name::Is("flags"),
-            span_at(base, 1),
-            first.map_or(Value::Missing, |n| Value::Number(u128::from(n))),
-        );
+        match first {
+            Ok(n) => view.field(
+                Name::Is("flags"),
+                span_at(base, 1),
+                Value::Number(u128::from(n)),
+            ),
+            Err(_) => view.field(Name::Is("flags"), span_at(base, 1), Value::Missing),
+        }
         let mut at = base.saturating_add(1);
         if let Some(header) = header {
-            LongFields::show(header, Name::Is("header"), at, bytes, view);
-            at = at.saturating_add(LongFields::size(header));
-        } else if let Self::Short { dcid, .. } = self {
+            LongFields::show(&header, Name::Is("header"), at, bytes, view);
+            at = at.saturating_add(LongFields::size(&header));
+        } else if let Self::Short { dcid, .. } = *self {
             view.field(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                dcid.of(bytes)
-                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                match dcid.of(bytes) {
+                    Some(bytes) => Value::Bytes(bytes),
+                    None => Value::Missing,
+                },
             );
             at = at.saturating_add(dcid.len());
         }
         if let Some(token) = token {
-            Octets::show(token, Name::Is("token"), at, bytes, view);
-            at = at.saturating_add(Octets::size(token));
+            Octets::show(&token, Name::Is("token"), at, bytes, view);
+            at = at.saturating_add(Octets::size(&token));
         }
         if let Some(length) = length {
-            VarInt::show(length, Name::Is("length"), at, bytes, view);
-            at = at.saturating_add(VarInt::size(length));
+            VarInt::show(&length, Name::Is("length"), at, bytes, view);
+            at = at.saturating_add(VarInt::size(&length));
         }
         if let Some(number) = number {
             view.field(
@@ -2329,30 +2336,35 @@ impl Packet {
             );
             at = at.saturating_add(usize::from(number.len));
         }
-        match self {
+        match *self {
             Self::VersionNegotiation { versions, .. } => {
-                ListOf::<Version>::show(versions, Name::Is("versions"), at, bytes, view)
+                ListOf::<Version>::show(&versions, Name::Is("versions"), at, bytes, view)
             }
             Self::Retry { token, tag, .. } => {
                 view.field(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    token
-                        .of(bytes)
-                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                    match token.of(bytes) {
+                        Some(bytes) => Value::Bytes(bytes),
+                        None => Value::Missing,
+                    },
                 );
                 view.field(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    tag.of(bytes)
-                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                    match tag.of(bytes) {
+                        Some(bytes) => Value::Bytes(bytes),
+                        None => Value::Missing,
+                    },
                 );
             }
             _ => view.field(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                body.of(bytes)
-                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
+                match body.of(bytes) {
+                    Some(bytes) => Value::Bytes(bytes),
+                    None => Value::Missing,
+                },
             ),
         }
         view.close();
