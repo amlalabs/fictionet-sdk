@@ -652,6 +652,8 @@ impl<T: Layout<'static>> Listed<T> {
             if self.count.is_some_and(|count| self.done >= count) {
                 self.finish();
                 settling = false;
+            } else if !self.part.full() {
+                settling = false;
             } else {
                 match self.part.next() {
                     Some(Ok(Fed::Last(_))) => {
