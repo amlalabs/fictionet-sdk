@@ -68,6 +68,35 @@ theorem feed_any_cut (full : P → Bool) (byte : P → U8 → P) (s : P) (pieces
 
 end Meaning
 
+theorem feed_open {P : Type} (full : P → Bool) (byte : P → U8 → P)
+    (s t : P) (l : List U8) (h : feed full byte s l = (t, [])) (ht : full t = false) :
+    full s = false := by
+  by_cases hs : full s = true
+  · rw [feed_full full byte s l hs] at h
+    have he := (Prod.mk.inj h).1
+    rw [he] at hs
+    simp [ht] at hs
+  · simpa using hs
+
+theorem feed_last {P : Type} (full : P → Bool) (byte : P → U8 → P)
+    (s t : P) (front : List U8) (b : U8)
+    (h : feed full byte s (front ++ [b]) = (t, [])) :
+    ∃ mid, feed full byte s front = (mid, []) ∧ full mid = false ∧ byte mid b = t := by
+  rw [feed_cut] at h
+  cases he : feed full byte s front with
+  | mk mid rest =>
+    simp only [he] at h
+    by_cases hr : rest = []
+    · subst rest
+      simp only [↓reduceIte] at h
+      have hm : full mid = false := by
+        by_cases hm : full mid = true
+        · simp [feed, hm] at h
+        · simpa using hm
+      simp only [feed, hm, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq] at h
+      exact ⟨mid, rfl, hm, h.1⟩
+    · simp [hr] at h
+
 /-! ## The laws the two sides keep -/
 
 /-- A parser's three functions agree with one meaning: `full` and `byte` are
