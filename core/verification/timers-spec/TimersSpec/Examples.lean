@@ -2,6 +2,7 @@ import TimersSpec.Table
 import TimersSpec.Backoff
 import TimersSpec.Nd
 import TimersSpec.Dns
+import TimersSpec.Obligations
 
 /-!
 # Examples and inputs the rules reject
@@ -63,11 +64,53 @@ example : Dhcp.retransmitDelay .millisecond Dhcp.ethernetFirstDelayMs 4 ⟨1000,
 example : Dhcp.retransmitDelay .millisecond Dhcp.ethernetFirstDelayMs 5 ⟨1000, by decide⟩ = 64000 := by decide
 example : Dhcp.retransmitDelay .millisecond Dhcp.ethernetFirstDelayMs 9 ⟨2000, by decide⟩ = 65000 := by decide
 
+/-- The recommended schedule with a 4 s first delay meets the MUST. -/
+example : RandomizedExponentialBackoff
+    (Dhcp.retransmitStrategy .millisecond Dhcp.ethernetFirstDelayMs) :=
+  Dhcp.retransmitStrategy_randomized .millisecond (by decide) (by decide)
+
+/-- Proportional jitter also meets it: min(4 s * 2^k, 64 s) times 0.75 to
+1.25, so at the cap the delay is anywhere from 48 s to 80 s. -/
+def proportionalJitter : RetransmissionStrategy (Fin 51)
+  | [] => 0
+  | w :: earlier => min (4000 * 2 ^ earlier.length) 64000 * (75 + w.val) / 100
+
+theorem proportionalJitter_randomized : RandomizedExponentialBackoff proportionalJitter := by
+  refine ⟨⟨3000, 2, 1, 48000, by decide, by decide, by decide, fun w => ?_, fun w earlier => ?_⟩,
+    [⟨0, by decide⟩], [⟨50, by decide⟩], rfl, by decide⟩
+  · have := w.isLt
+    simp only [proportionalJitter, List.length_nil, Nat.pow_zero, Nat.mul_one,
+      Nat.min_eq_left (show 4000 ≤ 64000 by decide)]
+    omega
+  · have := w.isLt
+    have hk : 1 ≤ 2 ^ earlier.length := Nat.one_le_two_pow
+    simp only [AboveEnvelope, proportionalJitter, Nat.one_pow, Nat.one_mul]
+    have low : min (4000 * 2 ^ earlier.length) 64000 * 75 / 100 ≤
+        min (4000 * 2 ^ earlier.length) 64000 * (75 + w.val) / 100 :=
+      Nat.div_le_div_right (Nat.mul_le_mul_left _ (by omega))
+    generalize min (4000 * 2 ^ earlier.length) 64000 * (75 + w.val) / 100 = s at *
+    generalize 2 ^ earlier.length = p at *
+    omega
+
+/-- RFC 8415 section 15, where each RT doubles the randomized RT before it,
+meets it too, with RFC 7559's Router Solicitation constants. -/
+example : RandomizedExponentialBackoff (rtStrategy (Nd.rsIrt .millisecond) (Nd.rsMrt .millisecond)) :=
+  rtStrategy_randomized (by decide) (.inr (by decide))
+
 /-- A fixed delay is not a randomized exponential backoff. -/
-example : ¬ RandomizedExponentialBackoff (fun _ _ => 4000 : RetransmissionStrategy 2001) := by
-  intro ⟨_, _, _, _, _, _, _, _, _, _, _, _, hr⟩
-  obtain ⟨a, b, h⟩ := hr 0
-  exact h rfl
+example : ¬ RandomizedExponentialBackoff (fun _ => 4000 : RetransmissionStrategy (Fin 2001)) :=
+  fun ⟨_, _, _, _, hne⟩ => hne rfl
+
+/-- Randomized but never longer than its first delay: not a backoff. -/
+def jitteredFixedDelay : RetransmissionStrategy (Fin 2)
+  | [] => 0
+  | w :: _ => 4000 + w.val
+
+theorem jitteredFixedDelay_rejected : ¬ RandomizedExponentialBackoff jitteredFixedDelay := by
+  intro hs
+  obtain ⟨K, hK⟩ := hs.outgrows_first
+  have := hK ⟨0, by decide⟩ (List.replicate K ⟨0, by decide⟩) ⟨1, by decide⟩ (by simp)
+  simp [jitteredFixedDelay] at this
 
 /-- RFC 2131 section 4.4.5: half the time to T2, at least 60 s. -/
 example : Dhcp.renewWait .millisecond 0 1000000 = 500000 := by decide
@@ -119,4 +162,176 @@ example : ¬ Dns.MinIntervalOk .millisecond 1000 := by decide
 /-- RFC 1123: a 4 minute limit does not exceed twice the MSL. -/
 example : ¬ Dns.UpperBoundOk .millisecond 0 240000 := by decide
 
+/-- RFC 1123 section 6.1.3.3 item 5: 2 s doubling to a 60 s cap is an
+exponential backoff. -/
+example : Dns.BackoffOk 2000 60000 (fun k => min (2000 * 2 ^ k) 60000) := by
+  refine ⟨by decide, fun k => ?_, 2000, 2, 1, 60000, by decide, by decide, by decide, by decide,
+    fun k => ?_⟩
+  · have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    dsimp only
+    omega
+  · simp only [AboveEnvelope, Nat.one_pow, Nat.one_mul]
+    omega
+
+/-- The same backoff with up to ten percent taken off each interval at
+random, so that near the cap the interval jitters below the upper bound. -/
+example (j : Nat → Fin 11) :
+    Dns.BackoffOk 1800 60000
+      (fun k => min (2000 * 2 ^ k) 60000 - min (2000 * 2 ^ k) 60000 * (j k).val / 100) := by
+  have cut : ∀ k, min (2000 * 2 ^ k) 60000 * (j k).val / 100 ≤ min (2000 * 2 ^ k) 60000 * 10 / 100 :=
+    fun k => Nat.div_le_div_right (Nat.mul_le_mul_left _ (by have := (j k).isLt; omega))
+  refine ⟨by decide, fun k => ?_, 1800, 2, 1, 54000, by decide, by decide, by decide, ?_,
+    fun k => ?_⟩
+  · have := cut k
+    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    dsimp only
+    generalize min (2000 * 2 ^ k) 60000 * (j k).val / 100 = q at *
+    omega
+  · have := cut 0
+    dsimp only
+    simp only [Nat.pow_zero, Nat.mul_one] at *
+    generalize min 2000 60000 * (j 0).val / 100 = q at *
+    omega
+  · have := cut k
+    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    simp only [AboveEnvelope, Nat.one_pow, Nat.one_mul]
+    generalize min (2000 * 2 ^ k) 60000 * (j k).val / 100 = q at *
+    omega
+
+/-- A constant interval is not an exponential backoff, whether it sits at the
+upper bound or below it. -/
+example : ¬ Dns.BackoffOk 5000 5000 (fun _ => 5000) := fun h => by
+  obtain ⟨K, hK⟩ := h.outgrows_first
+  exact Nat.lt_irrefl _ (hK K (Nat.le_refl K))
+example : ¬ Dns.BackoffOk 2000 5000 (fun _ => 2000) := fun h => by
+  obtain ⟨K, hK⟩ := h.outgrows_first
+  exact Nat.lt_irrefl _ (hK K (Nat.le_refl K))
+
+/-- A zero lower bound is refused. -/
+example : ¬ Dns.BackoffOk 0 5000 (fun _ => 0) := fun h => absurd h.1 (by decide)
+
+/-! ## RFC 2131 sections 3.1 and 4.4.1 -/
+
+/-- The startup delay is one to ten seconds. -/
+example : Dhcp.startupDelay .millisecond ⟨0, by decide⟩ = 1000 := by decide
+example : Dhcp.startupDelay .millisecond ⟨9000, by decide⟩ = 10000 := by decide
+example : Dhcp.StartupDelayOk .millisecond 1000 ∧ Dhcp.StartupDelayOk .millisecond 10000 := by decide
+example : ¬ Dhcp.StartupDelayOk .millisecond 999 ∧ ¬ Dhcp.StartupDelayOk .millisecond 10001 := by decide
+
+/-- After a DHCPDECLINE the client waits at least ten seconds. -/
+example : Dhcp.DeclineWaitOk .millisecond 10000 := by decide
+example : ¬ Dhcp.DeclineWaitOk .millisecond 9999 := by decide
+
+/-! ## RFC 4861 section 6.3.7 and RFC 4862 section 5.4.2 -/
+
+/-- Three Router Solicitations four seconds apart are allowed; a fourth, or
+two three seconds apart, are not. -/
+example : Nd.RsLimited .millisecond [0, 4000, 8000] := by decide
+example : ¬ Nd.RsLimited .millisecond [0, 4000, 8000, 12000] := by decide
+example : ¬ Nd.RsLimited .millisecond [0, 3000] := by decide
+
+/-- DAD probes one RetransTimer apart are allowed; probes ten RetransTimers
+or half a RetransTimer apart are not. -/
+example : Nd.DadSpaced (Nd.retransTimer .millisecond) [0, 1000, 2000] := by decide
+example : ¬ Nd.DadSpaced (Nd.retransTimer .millisecond) [0, 10000] := by decide
+example : ¬ Nd.DadSpaced (Nd.retransTimer .millisecond) [0, 500] := by decide
+
+/-! ## RFC 7559 sections 2.1 and 3 -/
+
+example : Nd.rsRetransmitEnabledDefault = true := by decide
+
+/-- On a multicast link a host stops once an RA gives a default route; it
+goes on after an RA with a Router Lifetime of zero, and on a non-multicast
+link it goes on in every case. -/
+example : Nd.rsContinues true true .defaultRoute = false := by decide
+example : Nd.rsContinues true true .noDefaultRoute = true := by decide
+example : Nd.rsContinues true true .noRa = true := by decide
+example : Nd.rsContinues true false .defaultRoute = true := by decide
+
+/-- Stopping after an RA with a Router Lifetime of zero, or after a default
+route on a non-multicast link, breaks the MUST. -/
+example : ¬ Nd.RsContinuesOk true true .noDefaultRoute false := by decide
+example : ¬ Nd.RsContinuesOk true false .defaultRoute false := by decide
+
+/-- With retransmission turned off, the MUSTs of RFC 7559 section 2.1 do not
+apply, and RFC 4861 section 6.3.7 does: the host stops once an RA gives a
+default route, on every kind of link. -/
+example : Nd.RsContinuesOk false true .noRa false := by decide
+example : Nd.RsContinuesOk false true .noRa true := by decide
+example : Nd.rsContinues false false .defaultRoute = false := by decide
+example : ¬ Nd.RsContinuesOk false true .defaultRoute true := by decide
+example : ¬ Nd.RsContinuesOk false false .defaultRoute true := by decide
+
+/-! ## RFC 4861 sections 7.2.2 and 7.3.3 -/
+
+/-- Address resolution retransmits about every RetransTimer: with 100 ms of
+slack, 1 s and 1.1 s gaps are allowed; a 2 s gap or a 0.9 s gap is not. -/
+example : Nd.NsRetransmitOk (Nd.retransTimer .millisecond) 100 [0, 1000, 2100] := by decide
+example : ¬ Nd.NsRetransmitOk (Nd.retransTimer .millisecond) 100 [0, 2000] := by decide
+example : ¬ Nd.NsRetransmitOk (Nd.retransTimer .millisecond) 100 [0, 900] := by decide
+
+/-- An entry that entered DELAY at 0 probes at 5 s, 6 s and 7 s, and fails at
+8 s. Probing at 1 s, a fourth probe, or probes 2 s apart are refused. -/
+example : Nd.delayExpiresAt .millisecond 0 = 5000 := by decide
+example : Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [5000, 6000, 7000] := by
+  decide
+example : Nd.probeFailsAt (Nd.retransTimer .millisecond) 7000 = 8000 := by decide
+example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [1000] := by decide
+example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0
+    [5000, 6000, 7000, 8000] := by decide
+example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [5000, 7000] := by
+  decide
+
+/-! ## Implementations the obligations reject -/
+
+/-- A table that holds nothing: every arm reports `full`. -/
+def alwaysFull : Implementation Nat where
+  State := Unit
+  Time := Nat
+  ticks := id
+  new := some ()
+  arm := fun _ _ _ => some ((), .full)
+  cancel := fun _ _ => some ()
+  len := fun _ => some 0
+  deadline := fun _ _ => some none
+  nextDeadline := fun _ => some none
+  popDue := fun _ _ => some ((), none)
+  view := fun _ => empty 0
+  Inv := fun _ => True
+
+/-- It is not the table of any positive capacity the caller asks for. -/
+theorem alwaysFull_rejected : ¬ RequiredRefinementAtEveryCapacity compare (fun _ => alwaysFull) := by
+  intro h
+  have r : RequiredRefinement compare 1 alwaysFull := h 1 (by decide)
+  obtain ⟨s, _, hinv, hview⟩ := r.new_refines
+  obtain ⟨t, ht⟩ := (r.ticks_range 0).mp (by decide)
+  obtain ⟨s', o, harm, _, heq⟩ := r.arm_refines s 0 t hinv
+  have ho : o = .full := (congrArg Prod.snd (Option.some.inj harm)).symm
+  rw [hview, ht, ho] at heq
+  have h2 : ArmOutcome.full = (arm compare (empty 1) (0 : Nat) 0).2 := congrArg Prod.snd heq
+  exact absurd h2 (by decide)
+
+/-- A table whose times cannot tell deadlines apart: every time is tick 0,
+so every timer would be due at once. -/
+def stoppedClock : Implementation Nat where
+  State := TimerTable Nat
+  Time := Unit
+  ticks := fun _ => 0
+  new := some (empty 1)
+  arm := fun s k _ => some (arm compare s k 0)
+  cancel := fun s k => some (cancel s k)
+  len := fun s => some (len s)
+  deadline := fun s k => some ((deadline s k).map (fun _ => ()))
+  nextDeadline := fun s => some ((nextDeadline s).map (fun _ => ()))
+  popDue := fun s _ => some ((popDue s 0).1, (popDue s 0).2.map (fun e => (e.key, ())))
+  view := id
+  Inv := fun s => s.Valid compare
+
+/-- It fails the clock obligation at every capacity. -/
+theorem stoppedClock_rejected (capacity : Nat) : ¬ RequiredRefinement compare capacity stoppedClock := by
+  intro r
+  obtain ⟨_, h⟩ := (r.ticks_range 1).mp (by decide)
+  simp [stoppedClock] at h
+
 end TimersSpec.Examples
+

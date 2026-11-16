@@ -360,31 +360,9 @@ theorem length_next_full {D : Bytes → Verdict V C} {s0 : R}
     (hR : (layoutParser L).ReadsFrom s0 D) (hD : ∀ l, (D l).Single) (p : Bytes) (σ : R)
     (h : (layoutParser L).feed s0 p = (σ, [])) (hf : (layoutParser L).full σ = true) :
     (∃ v t, (layoutParser L).next σ = ok (some (.Ok (.Last v)), t)) ∨
-      ∃ e t, (layoutParser L).next σ = ok (some (.Err e), t) := by
-  have hm := hR.meets p
-  have hs := hD p
-  cases hDp : D p with
-  | last v n =>
-    rw [hDp] at hm
-    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
-    rw [h] at hfeed
-    rw [(Prod.mk.inj hfeed).1]
-    exact Or.inl ⟨v, s2, hnext⟩
-  | more v n rest =>
-    rw [hDp] at hs
-    exact hs.elim
-  | refuse e n =>
-    rw [hDp] at hm
-    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
-    rw [h] at hfeed
-    rw [(Prod.mk.inj hfeed).1]
-    exact Or.inr ⟨e, s2, hnext⟩
-  | short e =>
-    rw [hDp] at hm
-    obtain ⟨s1, hfeed, hfull, _⟩ := hm
-    rw [h] at hfeed
-    rw [← (Prod.mk.inj hfeed).1, hf] at hfull
-    cases hfull
+      ∃ e t, (layoutParser L).next σ = ok (some (.Err e), t) :=
+  (layoutParser L).next_of_full hR.meets
+    (fun l v n rest hl => by have := hD l; rw [hl] at this; exact this) p h hf
 
 /-- Settling while the length is read, at the state some bytes leave the
 length parser from `s0`, stays among the states `Counted` reaches. -/
@@ -796,7 +774,7 @@ theorem prefixed_u8_reads (s : layout.Counted (parse.Uint parse.Be U8 1#usize))
       (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw) := by
   have hpar : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser =
       ok { so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () } := rfl
-  exact counted_reads _ _ _ hpar (u8_reads _ hpar).reads_from (uint_single _ _ _ _)
+  exact counted_reads _ _ _ hpar (u8_reads _ hpar) (uint_single _ _ _ _)
     (fun t => uint_next_total _ t) (fun v => ⟨_, rfl, by simp⟩) (fun e => by cases e <;> rfl)
     1#usize ⟨_, rfl, rfl⟩ s hs
 
@@ -816,7 +794,7 @@ theorem prefixed_u16_be_reads (s : layout.Counted (parse.Uint parse.Be U16 2#usi
   have hpar : (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
         parse.Be.Insts.Fictionet_codecParseEndian).parser =
       ok { so_far := 0#u64, «have» := 0#usize, given := false, out := none, kind := () } := rfl
-  exact counted_reads _ _ _ hpar (u16_be_reads _ hpar).reads_from (uint_single _ _ _ _)
+  exact counted_reads _ _ _ hpar (u16_be_reads _ hpar) (uint_single _ _ _ _)
     (fun t => uint_next_total _ t) (fun v => ⟨_, rfl, by simp⟩) (fun e => by cases e <;> rfl)
     2#usize ⟨_, rfl, rfl⟩ s hs
 

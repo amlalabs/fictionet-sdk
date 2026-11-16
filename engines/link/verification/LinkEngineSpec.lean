@@ -18,12 +18,14 @@ from the hardware address.
 | Standard section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
 | RFC 826, Packet Generation | Resolve a cache miss with a broadcast request carrying the local sender fields | `send4`, `serviceArp` |
+| RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.Resolves`, `Arp.IsRequest`, `Arp.EthRequestEncodes` |
 | RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp` |
+| RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
 | RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `expireCaches`, `Action.arpFailure`, `step` |
 | RFC 1122 2.3.2.1 | Prevent ARP flooding, retaining per-destination history across invalidation | `Config.Valid`, `arpAllowed`, `markArp`, `serviceArp`, `validateArpEntry` |
 | RFC 2464 2 | Ignore MTUs above 1500 or a smaller configured value | `Config.Valid`, `raOption` |
 | RFC 2464 4, 5 | Ethernet SLAAC prefixes are 64 bits; form link-local using FE80::/64 and the supplied identifier | `autonomousPrefix`, `makeAddress`, `linkLocalAddress` |
-| RFC 2464 6, 7 | Use the current Ethernet address in ND options; map IPv6 multicast to Ethernet | `currentLinkAddress`, `emit`, `multicastMac` |
+| RFC 2464 6, 7 | Use the current Ethernet address in ND options; map IPv6 multicast to Ethernet | `currentLinkAddress`, `emit`, `Link.Nd.multicastMac` |
 | RFC 4861 6.1.1, 6.2.6 | Hosts silently discard Router Solicitations | `receiveNd` |
 | RFC 4861 6.2.4, 8.3 | Hosts never send RA or Redirect | `initial`, `step`, `serviceRs`, `receiveNs`, `serviceNeighbor`, `serviceDad`, `serviceAnnouncement` |
 | RFC 4861 6.3.4 | RA does not erase unrelated previous information | `receiveRa`, `raOption`, `onLinkPrefix`, `autonomousPrefix` |
@@ -31,6 +33,8 @@ from the hardware address.
 | RFC 4861 6.3.4 | Bounded default-router retention accommodates at least two routers | `Config.Valid`, `receiveRa` |
 | RFC 4861 6.3.4 | RA sets IsRouter even without SLLA for an existing neighbor; new or changed link addresses become STALE | `receiveRa`, `learn` |
 | RFC 4861 4.6.2, 6.3.4 | L clear never withdraws on-link information | `onLinkPrefix` |
+| RFC 4861 4.6.2 | L clear conveys no off-link conclusion and preserves prior on-link status | `Nd.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
+| RFC 4861 6.3.4 | L clear and omitted prefix options preserve prior on-link information | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 6.3.5 | Removing an expired router forces next-hop determination for all dependent destinations | `expireCaches`, `removeRouter` |
 | RFC 4861 6.3.7 | After sending RS, a nonzero-lifetime RA stops further RS until reinitialization | `receiveRa`, `serviceRs`, `reinitialize` |
 | RFC 4861 7.2 | Solicitations, Router Advertisements and Redirects without link address options do not create or change cache entries except the IsRouter updates of 6.3.4 and 7.2.5; a TLLA-less Redirect with Target unequal to Destination also sets IsRouter on an existing entry, following 8.3, which 7.2's exception list omits (a disagreement between the two sections, kept as 8.3 states it) | `sourceMac`, `targetMac`, `receiveRa`, `receiveNs`, `receiveRedirect` |
@@ -54,10 +58,12 @@ from the hardware address.
 | RFC 4861 7.3.3 | Router-to-host detection purges router and dependent destination mappings | `receiveNa`, `removeRouter` |
 | RFC 4861 7.3.3 | Link failure advice never confirms reachability | `Action.linkFailure`, `failNeighbor`, `step` |
 | RFC 4861 8.1 | Reject Redirect not from the current first hop; do not require the target to match an advertised prefix | `receiveRedirect`, `currentHop` |
+| RFC 4861 8.2 | Routers preserve routing tables on Redirect receipt | `Nd.ReceivesWithRoutes` |
 | RFC 4861 8.3 | Redirect's new or changed target MAC is STALE | `receiveRedirect`, `learn` |
 | RFC 4861 8.3 | Target equal to destination is on-link; otherwise set target IsRouter | `receiveRedirect`, `determineHop` |
 | RFC 4861 Appendix D | Redirect with target equal to destination must preserve an existing IsRouter flag | `receiveRedirect`, `learn` |
 | RFC 4861 9 | Unknown options do not suppress recognized options; option absence does not erase old state; process independently in received order | `receiveRa`, `raOption`, `sourceMac`, `targetMac`, `onLinkPrefix` |
+| RFC 4861 9 | Absence of an option causes no update | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4862 5.1 | Permit per-interface DAD transmit configuration | `Config.dupAddrDetectTransmits` |
 | RFC 4862 5.4 | Perform DAD before assigning each unicast address unless disabled; never DAD anycast; do not skip DAD based on a shared identifier | `installAddress`, `serviceDad`, `Action.install`, `initial`, `reinitialize` |
 | RFC 4862 5.4.1 | Discard invalid NS/NA before state processing | `Link.Nd.ReceivesInEthernet` at the input boundary described below |
@@ -111,147 +117,208 @@ from optional bounded router admission. Idle neighbor and destination entries
 may be collected explicitly; active resolution and probing cannot be evicted.
 -/
 
-/-- RFC 826 octets, matching protocol Link.Bytes. -/
-abbrev Bytes := List UInt8
+/-- Octets, addresses, decoded ARP and ND messages and their IP fields are
+the protocol's (`LinkProtoSpec`); the engine names them briefly. -/
+abbrev Bytes := Link.Bytes
+abbrev Mac := Link.Eth.Mac
+abbrev Ip6 := Link.Nd.Ip6
+abbrev ArpPacket := Link.Arp.Packet
+abbrev Lifetime := Link.Nd.Lifetime
+abbrev PrefixInfo := Link.Nd.PrefixInfo
+abbrev NdOption := Link.Nd.Option'
+abbrev NdMessage := Link.Nd.Message
+abbrev IpFields := Link.Nd.IpFields
 
-/-- RFC 2464 Ethernet addresses, matching protocol Link.Eth.Mac. -/
-abbrev Eth.Mac := Vector UInt8 6
+open Link.Nd (isMulticast isLinkLocal allNodes allRouters solicitedNode multicastMac maskPrefix
+  ethLinkAddr)
 
-/-- RFC 2464 section 6 engine shorthand for the canonical Ethernet type. -/
-abbrev Mac := Eth.Mac
+/-! ## RFC 826 station model
 
-/-- RFC 4861 IPv6 address, matching protocol Link.Nd.Ip6. -/
-abbrev Nd.Ip6 := Vector UInt8 16
-
-/-- RFC 4861 section 2.1 engine shorthand for the canonical IPv6 type. -/
-abbrev Ip6 := Nd.Ip6
+RFC 826's own statement of Packet Generation and Packet Reception over a
+translation table, for any hardware and protocol space. `receiveArp` below
+is this engine's Ethernet/IPv4 instance with RFC 1122 aging. With an IPv4
+address they keep the same entries and send the same reply. With none,
+`receive` discards every packet ("Do I speak the protocol in ar$pro?") but
+`receiveArp` still refreshes a known sender: a disagreement, kept. -/
 
 namespace Arp
 
-/-- RFC 826 Packet format, matching protocol Link.Arp.Packet field for field. -/
-structure Packet where
+open Link.Arp (Packet opRequest opReply WellFormed EthFrameFor hrdEthernet)
+
+/-- A station as reception sees it. -/
+structure Station where
+  /-- The hardware type it has ("Do I have the hardware type in ar$hrd?"). -/
   hrd : Nat
+  /-- Its own hardware address. -/
+  hw : Bytes
+  /-- The protocols it speaks, each with its own address in that protocol
+  ("Do I speak the protocol in ar$pro?", "Am I the target protocol
+  address?"). -/
+  addrs : List (Nat × Bytes)
+
+/-- A translation table entry: <protocol type, sender protocol address,
+sender hardware address>. -/
+structure Entry where
   pro : Nat
-  op : Nat
-  sha : Bytes
   spa : Bytes
-  tha : Bytes
-  tpa : Bytes
-  deriving DecidableEq, Repr
+  sha : Bytes
+deriving DecidableEq, Repr
+
+abbrev Table := List Entry
+
+/-- The checks RFC 826 leaves optional: "[optionally check the hardware
+length ar$hln]" and "[optionally check the protocol length ar$pln]". A
+receiver chooses each. -/
+structure OptionalChecks where
+  hln : Bool
+  pln : Bool
+
+/-- A reply the station sends, with the hardware address it goes to. -/
+structure Reply where
+  /-- "Send the packet to the (new) target hardware address on the same
+  hardware on which the request was received." -/
+  toHw : Bytes
+  packet : Packet
+deriving DecidableEq, Repr
+
+/-- The reception algorithm ("Packet Reception"), with the optional checks
+chosen. Every negative answer ends processing and discards the packet.
+The reply is the request with the fields swapped, as the RFC says. If a
+receiver skipped the ar$hln check and ar$hln differs from its own address
+length, the swapped packet's hardware addresses differ in length, so no
+octets satisfy `Link.Arp.Encodes` for it: the reply cannot be sent. -/
+def receive (st : Station) (chk : OptionalChecks) (tbl : Table) (p : Packet) :
+    Table × Option Reply :=
+  -- ?Do I have the hardware type in ar$hrd?
+  if p.hrd ≠ st.hrd then (tbl, none) else
+  -- [optionally check the hardware length ar$hln]
+  if chk.hln ∧ p.sha.length ≠ st.hw.length then (tbl, none) else
+  -- ?Do I speak the protocol in ar$pro?
+  match st.addrs.find? (·.1 == p.pro) with
+  | none => (tbl, none)
+  | some (_, myAddr) =>
+    -- [optionally check the protocol length ar$pln]
+    if chk.pln ∧ p.spa.length ≠ myAddr.length then (tbl, none) else
+    -- If <protocol type, sender protocol address> is already in the table,
+    -- update the sender hardware address and set Merge_flag.
+    let merge := tbl.any fun e => e.pro == p.pro && e.spa == p.spa
+    let tbl1 := tbl.map fun e =>
+      if e.pro == p.pro && e.spa == p.spa then { e with sha := p.sha } else e
+    -- ?Am I the target protocol address?
+    if ¬ st.addrs.contains (p.pro, p.tpa) then (tbl1, none) else
+    -- If Merge_flag is false, add the triplet.
+    let tbl2 := if merge then tbl1 else tbl1 ++ [⟨p.pro, p.spa, p.sha⟩]
+    -- ?Is the opcode ares_op$REQUEST? (NOW look at the opcode!!)
+    if p.op ≠ opRequest then (tbl2, none) else
+    -- Swap hardware and protocol fields, putting the local hardware and
+    -- protocol addresses in the sender fields; set ar$op to REPLY.
+    (tbl2, some { toHw := p.sha,
+                  packet := { p with op := opReply,
+                                     sha := st.hw, spa := p.tpa,
+                                     tha := p.sha, tpa := p.spa } })
+
+/-- What a receiver may do with a packet: the algorithm under either choice
+of each optional check. -/
+def Receives (st : Station) (tbl : Table) (p : Packet) (tbl' : Table)
+    (out : Option Reply) : Prop :=
+  ∃ chk, receive st chk tbl p = (tbl', out)
+
+/-- The requests a station may generate to resolve `target` in protocol
+`pro` ("Packet Generation"): ar$hrd its hardware type, ar$pro the protocol,
+ar$hln its hardware address length, ar$pln the protocol address length,
+ar$op REQUEST, ar$sha and ar$spa its own addresses, ar$tpa the target.
+"It does not set ar$tha to anything in particular", so any value of the
+right length is allowed (the broadcast address among them). -/
+def IsRequest (st : Station) (pro : Nat) (target : Bytes) (p : Packet) : Prop :=
+  ∃ myAddr, (pro, myAddr) ∈ st.addrs ∧ target.length = myAddr.length
+  ∧ p.hrd = st.hrd ∧ p.pro = pro ∧ p.op = opRequest
+  ∧ p.sha = st.hw ∧ p.spa = myAddr ∧ p.tha.length = st.hw.length ∧ p.tpa = target
+
+/-- Address resolution either returns an existing mapping or generates a
+request on a cache miss (RFC 826, Packet Generation). This connects the
+request fields to the actual translation table, instead of permitting an
+unconditional request regardless of whether resolution is already known. -/
+def Resolves (st : Station) (tbl : Table) (pro : Nat) (target : Bytes)
+    (result : Sum Bytes Packet) : Prop :=
+  match result with
+  | .inl hw => ∃ e ∈ tbl, e.pro = pro ∧ e.spa = target ∧ e.sha = hw
+  | .inr p => (¬ ∃ e ∈ tbl, e.pro = pro ∧ e.spa = target)
+      ∧ IsRequest st pro target p ∧ WellFormed p
+
+/-- Complete Ethernet request emission for a cache miss (RFC 826, Packet
+Generation and Generalization). The station is Ethernet hardware, the
+request is well formed, its destination is broadcast, and the frame
+contains exactly that request plus permitted Ethernet padding. -/
+def EthRequestEncodes (st : Station) (tbl : Table) (pro : Nat) (target : Bytes)
+    (p : Packet) (r : Link.Eth.Request) (wire : Bytes) : Prop :=
+  st.hrd = hrdEthernet ∧ Resolves st tbl pro target (.inr p)
+  ∧ EthFrameFor st.hw p none r ∧ Link.Eth.Encodes r wire
+
+/-- Complete Ethernet reply emission, tied to the received packet and
+the actual reception step (RFC 826, Packet Reception). A skipped optional
+length check cannot make an unencodable reply count as a wire reply. -/
+def EthReplyEncodes (st : Station) (chk : OptionalChecks) (tbl tbl' : Table)
+    (request : Packet) (reply : Reply) (r : Link.Eth.Request) (wire : Bytes) : Prop :=
+  st.hrd = hrdEthernet ∧ WellFormed request
+  ∧ receive st chk tbl request = (tbl', some reply)
+  ∧ WellFormed reply.packet
+  ∧ EthFrameFor st.hw reply.packet (some reply.toHw) r ∧ Link.Eth.Encodes r wire
 
 end Arp
 
-/-- RFC 826 engine shorthand for the canonical protocol packet shape. -/
-abbrev ArpPacket := Arp.Packet
+/-! ## RFC 4861 reception effects on on-link and routing state -/
 
 namespace Nd
 
-/-- RFC 4861 section 4.6.2, matching protocol Link.Nd.Lifetime. -/
-inductive Lifetime where
-  | seconds (n : Nat)
-  | infinity
-  deriving DecidableEq, Repr
+/-- The change a Prefix Information option makes to the remaining on-link
+lifetime of this exact prefix (RFC 4861 sections 4.6.2 and 6.3.4). An L-clear
+option leaves prior knowledge unchanged; it is not an off-link assertion.
+An L-set option for a non-link-local prefix installs or refreshes its
+lifetime, or removes that prefix when the advertised lifetime is zero.
+Address autoconfiguration uses A independently and is not this operation. -/
+def onLinkUpdate (p : PrefixInfo) (before : Option Lifetime) : Option Lifetime :=
+  if !p.onLink || p.isLinkLocal then before
+  else if p.validLifetime = .seconds 0 then none
+  else some p.validLifetime
 
-/-- RFC 4861 section 4.6.2, matching protocol Link.Nd.PrefixInfo. -/
-structure PrefixInfo where
-  prefixLength : Nat
-  onLink : Bool
-  autonomous : Bool
-  validLifetime : Lifetime
-  preferredLifetime : Lifetime
-  prefixAddr : Ip6
-  deriving DecidableEq, Repr
+/-- Apply received options to one exact prefix's on-link lifetime
+(RFC 4861 sections 4.6.2, 6.3.4 and 9). Absent, unknown and unrelated
+options make no change. A receiver may process any permutation of the
+options; each occurrence, including a duplicate, is processed independently. -/
+def OnLinkEffects (options : List NdOption) (prefixAddr : Ip6) (len : Nat)
+    (before after : Option Lifetime) : Prop :=
+  ∃ order : List NdOption, order.Perm options ∧ after = order.foldl (fun current o =>
+    match o with
+    | .prefixInfo p =>
+      if p.prefixLength = len ∧ p.prefixAddr = prefixAddr then onLinkUpdate p current else current
+    | _ => current) before
 
-/-- RFC 4861 section 4.6, matching protocol Link.Nd.Option'. -/
-inductive Option' where
-  | sourceLinkAddr (addr : Bytes)
-  | targetLinkAddr (addr : Bytes)
-  | prefixInfo (p : PrefixInfo)
-  | redirectedHeader (data : Bytes)
-  | mtu (value : Nat)
-  | unrecognized (type : Nat) (body : Bytes)
-  | malformed (type : Nat) (body : Bytes)
-  deriving DecidableEq, Repr
+/-- Reception with the routing-table effect made explicit. A router may
+inspect or discard a Redirect, but its actual routing state must remain
+unchanged (RFC 4861 section 8.2). The state representation is arbitrary;
+the equality requirement is not. Host routing changes belong to section
+8.3's engine processing. -/
+def ReceivesWithRoutes {RoutingState : Type} (rx : Link.Nd.Receiver) (ip : IpFields)
+    (icmp : Bytes) (out : Link.Nd.Outcome) (before after : RoutingState) : Prop :=
+  Link.Nd.Receives rx ip icmp out
+  ∧ (rx.role = .router → Link.byteAt icmp 0 = Link.Nd.Kind.redirect.type → after = before)
 
-/-- RFC 4861 sections 4.1 through 4.5, matching protocol Link.Nd.Body. -/
-inductive Body where
-  | rs
-  | ra (curHopLimit : Option Nat) (managed other : Bool)
-      (routerLifetime : Nat) (reachableTime retransTimer : Option Nat)
-  | ns (target : Ip6)
-  | na (router solicited override : Bool) (target : Ip6)
-  | redirect (target destination : Ip6)
-  deriving DecidableEq, Repr
+/-- Reception's on-link effect for one prefix, including preservation when
+an option is absent or L is clear (RFC 4861 sections 4.6.2, 6.3.4 and 9).
+This is a single receive step, so independent timer expiry is not folded
+into the message's effect. -/
+def ReceivesWithOnLink (rx : Link.Nd.Receiver) (ip : IpFields) (icmp : Bytes)
+    (out : Link.Nd.Outcome) (prefixAddr : Ip6) (len : Nat) (before after : Option Lifetime) : Prop :=
+  Link.Nd.Receives rx ip icmp out
+  ∧ (rx.role = .host → match out with
+    | .accept _ options => OnLinkEffects options prefixAddr len before after
+    | _ => after = before)
 
-/-- RFC 4861 section 9, matching protocol Link.Nd.Message; repeats are kept. -/
-structure Message where
-  body : Body
-  options : List Option'
-  deriving DecidableEq, Repr
-
-/-- RFC 4861 section 4, matching protocol Link.Nd.IpFields. The protocol
-composition derives the extension and security lengths and checksum
-destination from the actual IPv6 payload before delivery to this engine. -/
-structure IpFields where
-  src : Ip6
-  dst : Ip6
-  hopLimit : Nat
-  extensionHeaders : Bytes := []
-  securityOverhead : Nat := 0
-  checksumDestination : Option Ip6 := none
-  deriving DecidableEq, Repr
 
 end Nd
 
-/-- RFC 4861 section 4.6.2 engine shorthand for the canonical lifetime. -/
-abbrev Lifetime := Nd.Lifetime
-
-/-- RFC 4861 section 4.6.2 engine shorthand for canonical prefix information. -/
-abbrev PrefixInfo := Nd.PrefixInfo
-
-/-- RFC 4861 section 4.6 engine shorthand for canonical decoded options. -/
-abbrev NdOption := Nd.Option'
-
-/-- RFC 4861 sections 4.1 through 4.5 engine shorthand for a message body. -/
-abbrev NdBody := Nd.Body
-
-/-- RFC 4861 section 9 engine shorthand for the canonical decoded message. -/
-abbrev NdMessage := Nd.Message
-
-/-- RFC 4861 section 4 engine shorthand for the canonical IP metadata. -/
-abbrev IpFields := Nd.IpFields
-
 /-- RFC 4861 sections 4.1 and 4.3 unspecified address. -/
 def unspecified : Ip6 := Vector.replicate 16 0
-
-/-- RFC 4861 section 2.1 multicast classification. -/
-def multicast (a : Ip6) : Bool := a[0] == 255
-
-/-- RFC 4861 sections 2.1 and 5.1 link-local unicast classification. -/
-def linkLocal (a : Ip6) : Bool := a[0] == 254 && a[1].toNat / 64 == 2
-
-/-- RFC 4861 section 2.3 all-nodes multicast group. -/
-def allNodes : Ip6 := Vector.ofFn fun i =>
-  if i.val = 0 then 255 else if i.val = 1 then 2 else if i.val = 15 then 1 else 0
-
-/-- RFC 4861 section 6.3.7 all-routers multicast group. -/
-def allRouters : Ip6 := Vector.ofFn fun i =>
-  if i.val = 0 then 255 else if i.val = 1 then 2 else if i.val = 15 then 2 else 0
-
-/-- RFC 4861 sections 7.2.1 and 7.2.2 solicited-node group. -/
-def solicitedNode (a : Ip6) : Ip6 := Vector.ofFn fun i =>
-  if i.val < 13 then
-    ([255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] : Bytes).getD i.val 0
-  else a[i]
-
-/-- RFC 2464 section 7 multicast Ethernet mapping. -/
-def multicastMac (a : Ip6) : Mac := Vector.ofFn fun i =>
-  if i.val < 2 then 0x33 else a[i.val + 10]'(by have := i.isLt; omega)
-
-/-- RFC 4861 section 4.6.2: trailing prefix bits have no meaning. -/
-def maskPrefix (a : Ip6) (len : Nat) : Ip6 := Vector.ofFn fun i =>
-  let keep := min 8 (len - 8 * i.val)
-  UInt8.ofNat (a[i].toNat / 2 ^ (8 - keep) * 2 ^ (8 - keep))
 
 /-- RFC 4861 section 5.2 on-link prefix matching. -/
 def matchesPrefix (a p : Ip6) (len : Nat) : Bool := maskPrefix a len == maskPrefix p len
@@ -286,7 +353,7 @@ structure Choices where
   sample : (draw bound : Nat) → Fin (bound + 1)
 
 /-- RFC 4862 section 5.4.2 independent draw index for each address's DAD. -/
-def addressNumber (a : Ip6) : Nat := a.toList.foldl (fun acc b => 256 * acc + b.toNat) 0
+def addressNumber (a : Ip6) : Nat := Wire.beNat (a.toList.map Link.toWire)
 
 /-- RFC 4861 section 6.3.2 ReachableTime is between one half and three halves
 of BaseReachableTime, sampled uniformly at millisecond resolution. -/
@@ -648,7 +715,7 @@ def selectRouter (s : State) : Option Ip6 :=
 /-- RFC 4861 sections 5.1 and 5.2: link-local is permanently on-link;
 absence of a default router does not imply every destination is on-link. -/
 def determineHop (s : State) (destination : Ip6) : Option Ip6 :=
-  if multicast destination || linkLocal destination ||
+  if isMulticast destination || isLinkLocal destination ||
       s.prefixes.any (fun p => alive s.now p.expires && matchesPrefix destination p.address p.length)
   then some destination else selectRouter s
 
@@ -661,7 +728,7 @@ def currentHop (s : State) (destination : Ip6) : Option Ip6 :=
 /-- RFC 4861 sections 5.2 and 7.3.3 sending to a known next hop triggers
 STALE to DELAY while continuing ordinary traffic throughout NUD. -/
 def sendToHop (s : State) (p : Packet6) (hop : Ip6) : State :=
-  if multicast p.destination then emit s (.ipv6 (multicastMac p.destination) p)
+  if isMulticast p.destination then emit s (.ipv6 (multicastMac p.destination) p)
   else match neighbor s hop with
   | none =>
     let isRouter := s.routers.any (fun r => r.address == hop) ||
@@ -717,22 +784,18 @@ def learn (s : State) (address : Ip6) (mac : Mac) (router : Option Bool) : State
   (prior.map (·.queue) |>.getD []).foldl (fun acc p =>
     if assigned acc p.source then emit acc (.ipv6 mac p) else acc) s
 
-/-- RFC 4861 section 4.6.1 Ethernet options contain exactly six octets. -/
-def optionMac (bytes : Bytes) : Option Mac :=
-  if bytes.length = 6 then some (Vector.ofFn fun i => bytes.getD i.val 0) else none
-
 /-- RFC 4861 section 9 repeated link-address options have no specified
 precedence; choose one of the actual usable instances, never an invented MAC. -/
 def sourceMac (m : NdMessage) (c : Choices) : Option Mac :=
   let addresses := m.options.filterMap fun o => match o with
-    | .sourceLinkAddr b => optionMac b
+    | .sourceLinkAddr b => ethLinkAddr b
     | _ => none
   addresses[(c.sample 7 (addresses.length - 1)).val]?
 
 /-- RFC 4861 sections 7.2.5 and 8.3 target link-address extraction. -/
 def targetMac (m : NdMessage) (c : Choices) : Option Mac :=
   let addresses := m.options.filterMap fun o => match o with
-    | .targetLinkAddr b => optionMac b
+    | .targetLinkAddr b => ethLinkAddr b
     | _ => none
   addresses[(c.sample 8 (addresses.length - 1)).val]?
 
@@ -782,7 +845,7 @@ def confirm (s : State) (nextHop : Ip6) : State :=
 /-- RFC 4861 section 6.3.4 on-link processing is independent of SLAAC,
 including its two-hour protection; L zero conveys no withdrawal. -/
 def onLinkPrefix (s : State) (p : PrefixInfo) : State :=
-  if !p.onLink || (p.prefixLength ≥ 10 && linkLocal p.prefixAddr) || p.prefixLength > 128 then s else
+  if !p.onLink || (p.prefixLength ≥ 10 && isLinkLocal p.prefixAddr) || p.prefixLength > 128 then s else
   let rest := s.prefixes.filter fun old =>
     old.length != p.prefixLength || !matchesPrefix old.address p.prefixAddr p.prefixLength
   let expires := expiration s.now p.validLifetime
@@ -799,7 +862,7 @@ def makeAddress (s : State) (network : Ip6) : Ip6 := Vector.ofFn fun i =>
 /-- RFC 4862 sections 5.4.2 and 5.5.3 start listening immediately, and
 delay only membership reporting and the first DAD NS. -/
 def installAddress (s : State) (a : LocalAddress) (c : Choices) (multicastRa : Bool) : State :=
-  if s.addresses.any (fun old => old.address == a.address) || multicast a.address ||
+  if s.addresses.any (fun old => old.address == a.address) || isMulticast a.address ||
       a.address == unspecified || !alive s.now a.validUntil then s else
   let dad := !a.anycast && s.config.dupAddrDetectTransmits != 0
   let first := s.addresses.isEmpty
@@ -833,7 +896,7 @@ def updatedValid (now : Nat) (old : Expiry) (new : Lifetime) (authenticated : Bo
 valid lifetime is protected. Manual and DHCP addresses are never overwritten. -/
 def autonomousPrefix (s : State) (p : PrefixInfo) (authenticated multicastRa : Bool)
     (c : Choices) : State :=
-  if !s.config.autoconfigure || !p.autonomous || linkLocal p.prefixAddr ||
+  if !s.config.autoconfigure || !p.autonomous || isLinkLocal p.prefixAddr ||
       !lifetimeLe p.preferredLifetime p.validLifetime || p.prefixLength != 64 then s else
   let old := s.addresses.find? fun a => a.autoconfigured && a.prefixLength == p.prefixLength &&
     matchesPrefix a.address p.prefixAddr p.prefixLength
@@ -903,7 +966,7 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     | none => match neighbor s ip.src with
       | some n => putNeighbor s { n with isRouter := true }
       | none => s
-  let s := m.options.foldl (fun acc o => raOption acc o authenticated (multicast ip.dst) c) s
+  let s := m.options.foldl (fun acc o => raOption acc o authenticated (isMulticast ip.dst) c) s
   emit (emit s (.configurationFlags managed other))
     (.parameters s.curHopLimit s.linkMtu s.reachableTime s.retransTimer)
 
@@ -926,7 +989,7 @@ hardware-derived duplicate link-local identifiers disable IPv6 only. -/
 def duplicateAddress (s : State) (a : Ip6) : State :=
   let derived := s.addresses.any fun old => old.address == a && old.hardwareDerived
   let s := emit (removeAddress s a) (.duplicate a)
-  if linkLocal a && derived then
+  if isLinkLocal a && derived then
     emit { s with
       ipv6Enabled := false, delayed := [], announcements := [],
       neighbors := s.neighbors.map (fun n => { n with queue := [] }) } .ipv6Disabled
@@ -965,8 +1028,8 @@ def receiveNs (s : State) (ip : IpFields) (m : NdMessage) (target : Ip6) (c : Ch
 current routing state, even if the destination was not previously cached. -/
 def receiveRedirect (s : State) (ip : IpFields) (m : NdMessage) (target destination : Ip6)
     (c : Choices) : State :=
-  if currentHop s destination != some ip.src || multicast destination ||
-      (!linkLocal target && target != destination) then s else
+  if currentHop s destination != some ip.src || isMulticast destination ||
+      (!isLinkLocal target && target != destination) then s else
   let s := { s with destinations := s.destinations.filter (fun d => d.address != destination) ++
     [{ address := destination, nextHop := target, lastUsed := s.now }] }
   match targetMac m c with
@@ -985,7 +1048,7 @@ so ND unicast to any address not `assigned` is dropped; deprecated addresses
 remain `assigned` and keep receiving. -/
 def receiveNd (s : State) (ip : IpFields) (m : NdMessage) (authenticated : Bool) (c : Choices) : State :=
   if !s.ipv6Enabled || s.addresses.any (fun a => a.address == ip.dst && a.status == .tentative)
-      || (!multicast ip.dst && !assigned s ip.dst)
+      || (!isMulticast ip.dst && !assigned s ip.dst)
   then s else
   match m.body with
   | .rs => s
@@ -1291,9 +1354,9 @@ def Initial (s : State) : Prop :=
 /-- RFC 4861 sections 5 through 8 finite executions of the transition relation. -/
 inductive Run : State → List Action → List (Option Output) → State → Prop where
   | nil (s : State) : Run s [] [] s
-  | cons {s s' s'' : State} {a : Action} {as : List Action}
+  | cons {s s' s'' : State} {a : Action} {«as» : List Action}
       {o : Option Output} {os : List (Option Output)} :
-      Transition s a o s' → Run s' as os s'' → Run s (a :: as) (o :: os) s''
+      Transition s a o s' → Run s' «as» os s'' → Run s (a :: «as») (o :: os) s''
 
 /-! ## Standard examples and rejected runs -/
 
@@ -1377,6 +1440,46 @@ example : serviceArp requested data4 = requested := by decide
 example : arpAllowed { requested with now := 999, arp := [] } Link.Examples.yIp = false ∧
     arpAllowed { requested with now := 1000, arp := [] } Link.Examples.yIp = true := by decide
 example : receiveArp requested { reply with hrd := 2 } = requested := by decide
+
+/-! RFC 826's An Example on the station model (`Arp`): X resolves Y, Y
+learns X and replies, X learns Y. -/
+section
+open Link.Examples (xMac yMac xIp yIp arpRequest arpReply)
+
+def xStation : Arp.Station := ⟨1, xMac.toList, [(0x0800, xIp)]⟩
+def yStation : Arp.Station := ⟨1, yMac.toList, [(0x0800, yIp)]⟩
+
+example : Arp.Resolves xStation [] 0x0800 yIp (.inr arpRequest) := by
+  refine ⟨by decide, ⟨xIp, by decide⟩, ?_⟩
+  unfold Link.Arp.WellFormed
+  decide
+
+example : Arp.receive yStation ⟨true, true⟩ [] arpRequest =
+    ([⟨0x0800, xIp, xMac.toList⟩], some ⟨xMac.toList, arpReply⟩) := by decide
+
+example : Arp.receive xStation ⟨true, true⟩ [] arpReply =
+    ([⟨0x0800, yIp, yMac.toList⟩], none) := by decide
+
+example : Arp.Resolves xStation [⟨0x0800, yIp, yMac.toList⟩]
+    0x0800 yIp (.inl yMac.toList) := by
+  exact ⟨⟨0x0800, yIp, yMac.toList⟩, by decide, rfl, rfl, rfl⟩
+
+example : Arp.Resolves yStation [⟨0x0800, xIp, xMac.toList⟩]
+    0x0800 xIp (.inl xMac.toList) := by
+  exact ⟨⟨0x0800, xIp, xMac.toList⟩, by decide, rfl, rfl, rfl⟩
+
+/-- RFC 826 Packet Reception merges an existing sender before checking opcode. -/
+example : Arp.receive yStation ⟨true, true⟩ [⟨0x0800, xIp, yMac.toList⟩]
+    { arpRequest with op := 99, tpa := [192, 0, 2, 3] } =
+    ([⟨0x0800, xIp, xMac.toList⟩], none) := by decide
+
+
+example : Arp.receive yStation ⟨true, true⟩ []
+    { arpRequest with pro := 0x86DD } = ([], none) := by decide
+example : Arp.receive yStation ⟨true, true⟩ []
+    { arpRequest with sha := [2] } = ([], none) := by decide
+
+end
 
 /-- RFC 4861 Appendix C's concrete NUD cases: INCOMPLETE becomes REACHABLE
 on a solicited advertisement, and REACHABLE ages to STALE. -/

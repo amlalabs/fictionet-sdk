@@ -1,4 +1,4 @@
-import TimersSpec.TickRate
+import TimersSpec.Backoff
 
 /-!
 # DNS query retransmission (RFC 1035, RFC 1123)
@@ -35,11 +35,25 @@ abbrev TimeoutOk (minimum predicted timeout : Nat) : Prop :=
 
 /-- RFC 1123 section 6.1.3.3 item 5: "the retry interval SHOULD be
 constrained by an exponential backoff algorithm, and SHOULD also have upper
-and lower bounds". `d k` is the interval before retry `k` to one server;
-each grows by at least `num / den > 1` until it reaches `upper`. -/
-def BackoffOk (num den lower upper : Nat) (d : Nat → Nat) : Prop :=
-  0 < den ∧ den < num ∧
-    ∀ k, lower ≤ d k ∧ d k ≤ upper ∧ (d (k + 1) = upper ∨ num * d k ≤ den * d (k + 1))
+and lower bounds". `d k` is the interval before retry `k` to one server.
+Every interval lies between `lower` (positive) and `upper`. The backoff is
+read as for RFC 2131 (`AboveEnvelope`): each interval is at or above an
+exponential that grows by `num / den > 1`, or at or above a level `floor`
+above the first interval. So intervals climb at least exponentially, and
+near the upper bound they may jitter below it. The growth factor and the
+level are the implementation's choice. -/
+def BackoffOk (lower upper : Nat) (d : Nat → Nat) : Prop :=
+  0 < lower ∧ (∀ k, lower ≤ d k ∧ d k ≤ upper) ∧
+    ∃ a num den floor, 0 < a ∧ 0 < den ∧ den < num ∧ d 0 < floor ∧
+      ∀ k, AboveEnvelope a num den floor k (d k)
+
+/-- Under `BackoffOk`, from some retry on every interval is longer than the
+first. -/
+theorem BackoffOk.outgrows_first {lower upper : Nat} {d : Nat → Nat}
+    (h : BackoffOk lower upper d) : ∃ K, ∀ k, K ≤ k → d 0 < d k := by
+  obtain ⟨_, _, a, num, den, floor, ha, hden, hnum, hfirst, henv⟩ := h
+  obtain ⟨K, hK⟩ := AboveEnvelope.eventually_floor_le (floor := floor) ha hden hnum
+  exact ⟨K, fun k hk => Nat.lt_of_lt_of_le hfirst (hK k (d k) hk (henv k))⟩
 
 /-- RFC 1123 section 6.1.3.3 item 5, IMPLEMENTATION: a limit on the interval
 "must exceed twice the Internet maximum segment lifetime plus service delay
