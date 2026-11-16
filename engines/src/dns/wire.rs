@@ -200,16 +200,15 @@ pub(crate) fn encode(
         at = write(&mut bytes, at, &address.kind().to_be_bytes())?;
         at = write(&mut bytes, at, &1u16.to_be_bytes())?;
         at = write(&mut bytes, at, &ttl.to_be_bytes())?;
-        let data = match &address {
-            Address::V4(data) => data.as_slice(),
-            Address::V6(data) => data.as_slice(),
-        };
-        let length = match u16::try_from(data.len()) {
-            Ok(length) => length,
-            Err(_) => return Err(Failure::Message),
+        let length: u16 = match address {
+            Address::V4(_) => 4,
+            Address::V6(_) => 16,
         };
         at = write(&mut bytes, at, &length.to_be_bytes())?;
-        at = write(&mut bytes, at, data)?;
+        at = match address {
+            Address::V4(data) => write(&mut bytes, at, &data),
+            Address::V6(data) => write(&mut bytes, at, &data),
+        }?;
     }
     let mut bytes = Piece::new(bytes);
     bytes.truncate(at);
