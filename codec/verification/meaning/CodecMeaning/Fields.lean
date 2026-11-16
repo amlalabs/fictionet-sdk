@@ -222,6 +222,56 @@ theorem length_field {R Vs T : Type} (WI : layout.Wires R Vs) (vs : Vs) (sizes :
 
 #print axioms length_field
 
+/-! ## `Layout::size` of each field kind
+
+A length field counts the bytes its fields write, through `Layout::size`.
+For each field kind codec has, `size` is the count of bytes its emitter
+writes. -/
+
+/-- A `u8` field is one byte: what `u8_emitter` writes. -/
+theorem u8_size (x : U8) :
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size x =
+      ok 1#usize ∧ (beBytes 1 x.val).length = 1 := ⟨rfl, by simp⟩
+
+/-- An `Int<u16, E>` field is two bytes. -/
+theorem int16_size {E : Type} (I : parse.Endian E) (x : U16) :
+    (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError I).size x =
+      ok 2#usize := rfl
+
+/-- An `Int<u32, E>` field is four bytes. -/
+theorem int32_size {E : Type} (I : parse.Endian E) (x : U32) :
+    (layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError I).size x =
+      ok 4#usize := rfl
+
+/-- An `Int<u64, E>` field is eight bytes. -/
+theorem int64_size {E : Type} (I : parse.Endian E) (x : U64) :
+    (layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError I).size x =
+      ok 8#usize := rfl
+
+/-- A `[u8; N]` field is `N` bytes: the length of what `array_emitter`
+writes. -/
+theorem array_size {N : Usize} (a : Array U8 N) :
+    (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut N).size a = ok N ∧
+      a.val.length = N.val := ⟨rfl, a.property⟩
+
+/-- A `bytes(P)` field is `P`'s size and then the span's length, capped at
+the largest `usize`: the length of what `prefixed_emitter` writes when the
+span is inside the bytes and `P` writes `s` bytes. -/
+theorem prefixed_size {P V PP PE PE2 : Type} (LP : layout.Layout P V error.Flaw PP PE PE2)
+    (NI : parse.Number V) (empty : V) (s : Usize) (he : LP.EMPTY = ok empty)
+    (hs : LP.size empty = ok s) (span : parse.Span) :
+    ∃ n : Usize,
+      (layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+        LP NI).size span = ok n ∧
+      n.val = min Usize.max (s.val + (wireSpan span).len) := by
+  refine ⟨core.num.Usize.saturating_add s (core.num.Usize.saturating_sub span.end span.start),
+    ?_, ?_⟩
+  · simp [layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size,
+      he, hs, parse.Span.len]
+  · exact sat_add_min _ _ _ (by rw [usize_sat_sub_val]; simp [wireSpan, Wire.Span.len]; scalar_tac)
+
+#print axioms prefixed_size
+
 /-! ## A struct of codec's own wires
 
 The fields of a struct `{ kind: u8, port: Int<u16, Be>, mac: [u8; 6] }`

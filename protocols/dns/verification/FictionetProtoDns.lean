@@ -81,62 +81,6 @@ axiom U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
   Std.Usize → Result (core.result.Result Std.U16
     core.num.error.TryFromIntError)
 
-/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish"]
-axiom core.fmt.Formatter.debug_tuple_field2_finish
-  :
-  core.fmt.Formatter → Str → Dyn (fun _dyn => core.fmt.Debug _dyn) → Dyn
-    (fun _dyn => core.fmt.Debug _dyn) → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- [core::fmt::{impl core::fmt::Display for &'_0 T}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Display<&'0 @T>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Display<&'0 @T>}::fmt"]
-axiom Shared0T.Insts.CoreFmtDisplay.fmt
-  {T : Type _} (DisplayInst : core.fmt.Display T) :
-  T → core.fmt.Formatter → Result ((core.result.Result Unit core.fmt.Error)
-    × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Display for &'_0 T}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Display<&'0 @T>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<&'0 @T>"]
-def Shared0T.Insts.CoreFmtDisplay {T : Type _} (DisplayInst : core.fmt.Display
-  T) : core.fmt.Display T := {
-  fmt := Shared0T.Insts.CoreFmtDisplay.fmt DisplayInst
-}
-
-/-- [core::fmt::{impl core::fmt::Display for str}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Display<str>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Display<str>}::fmt"]
-axiom Str.Insts.CoreFmtDisplay.fmt
-  :
-  Str → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Display for str}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Display<str>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<str>"]
-def Str.Insts.CoreFmtDisplay : core.fmt.Display Str := {
-  fmt := Str.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [core::fmt::num::imp::{impl core::fmt::Display for u16}]
-    Source: '/rustc/library/core/src/fmt/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/num.rs'
-    Name pattern: [core::fmt::Display<u16>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<u16>"]
-def U16.Insts.CoreFmtDisplay : core.fmt.Display Std.U16 := {
-  fmt := core.fmt.num.imp.DisplayU16.fmt
-}
-
 /-- [core::hash::impls::{impl core::hash::Hash for u16}::hash]:
     Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u16>}::hash]
@@ -285,27 +229,6 @@ def dns_framing.Datagram.Insts.CoreCloneClone : core.clone.Clone
 def dns_framing.Datagram.Insts.CoreMarkerCopy : core.marker.Copy
   dns_framing.Datagram := {
   cloneInst := dns_framing.Datagram.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_framing::{impl core::fmt::Debug for fictionet_proto_dns::dns_framing::Datagram}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/framing.rs'
-    Visibility: public -/
-def dns_framing.Datagram.Insts.CoreFmtDebug.fmt
-  (self : dns_framing.Datagram) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.message
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Datagram") (toStr
-    "message") dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::fmt::Debug for fictionet_proto_dns::dns_framing::Datagram}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/framing.rs' -/
-@[reducible]
-def dns_framing.Datagram.Insts.CoreFmtDebug : core.fmt.Debug
-  dns_framing.Datagram := {
-  fmt := dns_framing.Datagram.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_framing::Datagram}]
@@ -805,27 +728,6 @@ def dns_framing.StreamMessage.Insts.CoreCloneClone : core.clone.Clone
 def dns_framing.StreamMessage.Insts.CoreMarkerCopy : core.marker.Copy
   dns_framing.StreamMessage := {
   cloneInst := dns_framing.StreamMessage.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_framing::{impl core::fmt::Debug for fictionet_proto_dns::dns_framing::StreamMessage}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/framing.rs'
-    Visibility: public -/
-def dns_framing.StreamMessage.Insts.CoreFmtDebug.fmt
-  (self : dns_framing.StreamMessage) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.message
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "StreamMessage")
-    (toStr "message") dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::fmt::Debug for fictionet_proto_dns::dns_framing::StreamMessage}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/framing.rs' -/
-@[reducible]
-def dns_framing.StreamMessage.Insts.CoreFmtDebug : core.fmt.Debug
-  dns_framing.StreamMessage := {
-  fmt := dns_framing.StreamMessage.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_framing::StreamMessage}]
@@ -1424,34 +1326,6 @@ def dns_message.Error.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Error
   cloneInst := dns_message.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Error}::fmt]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Error.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | dns_message.Error.Flags => core.fmt.Formatter.write_str f (toStr "Flags")
-  | dns_message.Error.Name => core.fmt.Formatter.write_str f (toStr "Name")
-  | dns_message.Error.Pointer =>
-    core.fmt.Formatter.write_str f (toStr "Pointer")
-  | dns_message.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | dns_message.Error.Rdata => core.fmt.Formatter.write_str f (toStr "Rdata")
-  | dns_message.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Error}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Error.Insts.CoreFmtDebug : core.fmt.Debug dns_message.Error
-  := {
-  fmt := dns_message.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Error}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
@@ -1592,38 +1466,6 @@ def dns_message.Header.Insts.CoreCloneClone : core.clone.Clone
 def dns_message.Header.Insts.CoreMarkerCopy : core.marker.Copy
   dns_message.Header := {
   cloneInst := dns_message.Header.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Header}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Header.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Header) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.id
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.flags
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.questions
-  let dyn3 := Dyn.mk _ core.fmt.DebugU16 self.answers
-  let dyn4 := Dyn.mk _ core.fmt.DebugU16 self.authorities
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.additionals
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "id", toStr "flags", toStr "questions", toStr "answers", toStr
-        "authorities", toStr "additionals"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Header") s values
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Header}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Header.Insts.CoreFmtDebug : core.fmt.Debug dns_message.Header
-  := {
-  fmt := dns_message.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Header}]
@@ -2623,26 +2465,6 @@ def dns_message.A.Insts.CoreMarkerCopy : core.marker.Copy dns_message.A := {
   cloneInst := dns_message.A.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::A}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.A.Insts.CoreFmtDebug.fmt
-  (self : dns_message.A) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 4#usize
-      core.fmt.DebugU8)) self.address
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "A") (toStr "address")
-    dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::A}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.A.Insts.CoreFmtDebug : core.fmt.Debug dns_message.A := {
-  fmt := dns_message.A.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::A}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
@@ -3123,26 +2945,6 @@ def dns_message.Aaaa.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Aaaa
   cloneInst := dns_message.Aaaa.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Aaaa}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Aaaa.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Aaaa) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 16#usize
-      core.fmt.DebugU8)) self.address
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Aaaa") (toStr
-    "address") dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Aaaa}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Aaaa.Insts.CoreFmtDebug : core.fmt.Debug dns_message.Aaaa := {
-  fmt := dns_message.Aaaa.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Aaaa}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
@@ -3615,26 +3417,6 @@ def dns_message.Name.Insts.CoreCloneClone : core.clone.Clone dns_message.Name
 def dns_message.Name.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Name
   := {
   cloneInst := dns_message.Name.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Name}::fmt]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Name.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Name) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.wire
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Name") (toStr "wire")
-    dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Name}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Name.Insts.CoreFmtDebug : core.fmt.Debug dns_message.Name := {
-  fmt := dns_message.Name.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Name}]
@@ -4912,27 +4694,6 @@ def dns_message.Question.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := dns_message.Question.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Question}::fmt]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Question.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Question) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ dns_message.Name.Insts.CoreFmtDebug self.name
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.kind
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.class
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Question") (toStr
-    "name") dyn (toStr "kind") dyn1 (toStr "class") dyn2
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Question}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Question.Insts.CoreFmtDebug : core.fmt.Debug
-  dns_message.Question := {
-  fmt := dns_message.Question.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Question}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
@@ -5010,32 +4771,6 @@ def dns_message.Record.Insts.CoreCloneClone : core.clone.Clone
 def dns_message.Record.Insts.CoreMarkerCopy : core.marker.Copy
   dns_message.Record := {
   cloneInst := dns_message.Record.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Record}::fmt]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Record.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Record) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ dns_message.Name.Insts.CoreFmtDebug self.name
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.kind
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.class
-  let dyn3 := Dyn.mk _ core.fmt.DebugU32 self.ttl
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Record") (toStr
-    "name") dyn (toStr "kind") dyn1 (toStr "class") dyn2 (toStr "ttl") dyn3
-    (toStr "data") dyn4
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Record}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Record.Insts.CoreFmtDebug : core.fmt.Debug dns_message.Record
-  := {
-  fmt := dns_message.Record.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Record}]
@@ -5123,29 +4858,6 @@ def dns_message.Section.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := dns_message.Section.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Section}::fmt]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Section.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Section) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | dns_message.Section.Answer =>
-    core.fmt.Formatter.write_str f (toStr "Answer")
-  | dns_message.Section.Authority =>
-    core.fmt.Formatter.write_str f (toStr "Authority")
-  | dns_message.Section.Additional =>
-    core.fmt.Formatter.write_str f (toStr "Additional")
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Section}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Section.Insts.CoreFmtDebug : core.fmt.Debug dns_message.Section
-  := {
-  fmt := dns_message.Section.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Section}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
@@ -5212,40 +4924,6 @@ def dns_message.Event.Insts.CoreCloneClone : core.clone.Clone dns_message.Event
 def dns_message.Event.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Event
   := {
   cloneInst := dns_message.Event.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Event}::fmt]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Event.Insts.CoreFmtDebug.fmt
-  (self : dns_message.Event) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | dns_message.Event.Header __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared dns_message.Header.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Header") __self_01
-  | dns_message.Event.Question __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared dns_message.Question.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Question") __self_01
-  | dns_message.Event.Record __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ dns_message.Section.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared dns_message.Record.Insts.CoreFmtDebug)
-        __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Record") __self_01
-      __self_11
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::fmt::Debug for fictionet_proto_dns::dns_message::Event}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Event.Insts.CoreFmtDebug : core.fmt.Debug dns_message.Event
-  := {
-  fmt := dns_message.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Event}]
@@ -7884,30 +7562,6 @@ def dns_options.Error.Insts.CoreMarkerCopy : core.marker.Copy dns_options.Error
   cloneInst := dns_options.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Error}::fmt]:
-    Source: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.Error.Insts.CoreFmtDebug.fmt
-  (self : dns_options.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | dns_options.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | dns_options.Error.Text => core.fmt.Formatter.write_str f (toStr "Text")
-  | dns_options.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Error}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.Error.Insts.CoreFmtDebug : core.fmt.Debug dns_options.Error
-  := {
-  fmt := dns_options.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::Error}]
     Source: 'protocols/dns/src/dns/options.rs' -/
 @[reducible]
@@ -8026,28 +7680,6 @@ def dns_options.EdnsOption.Insts.CoreCloneClone : core.clone.Clone
 def dns_options.EdnsOption.Insts.CoreMarkerCopy : core.marker.Copy
   dns_options.EdnsOption := {
   cloneInst := dns_options.EdnsOption.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::EdnsOption}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.EdnsOption.Insts.CoreFmtDebug.fmt
-  (self : dns_options.EdnsOption) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.code
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "EdnsOption") (toStr
-    "code") dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::EdnsOption}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.EdnsOption.Insts.CoreFmtDebug : core.fmt.Debug
-  dns_options.EdnsOption := {
-  fmt := dns_options.EdnsOption.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::EdnsOption}]
@@ -8741,26 +8373,6 @@ def dns_options.Nsid.Insts.CoreMarkerCopy : core.marker.Copy dns_options.Nsid
   cloneInst := dns_options.Nsid.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Nsid}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.Nsid.Insts.CoreFmtDebug.fmt
-  (self : dns_options.Nsid) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Nsid") (toStr "data")
-    dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Nsid}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.Nsid.Insts.CoreFmtDebug : core.fmt.Debug dns_options.Nsid := {
-  fmt := dns_options.Nsid.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::Nsid}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs' -/
 @[reducible]
@@ -9256,27 +8868,6 @@ def dns_options.Padding.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := dns_options.Padding.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Padding}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.Padding.Insts.CoreFmtDebug.fmt
-  (self : dns_options.Padding) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Padding") (toStr
-    "data") dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Padding}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.Padding.Insts.CoreFmtDebug : core.fmt.Debug dns_options.Padding
-  := {
-  fmt := dns_options.Padding.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::Padding}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs' -/
 @[reducible]
@@ -9767,45 +9358,6 @@ def dns_options.Ede.Insts.CoreCloneClone : core.clone.Clone dns_options.Ede
 def dns_options.Ede.Insts.CoreMarkerCopy : core.marker.Copy dns_options.Ede
   := {
   cloneInst := dns_options.Ede.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::EdeCode}::fmt]:
-    Source: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.EdeCode.Insts.CoreFmtDebug.fmt
-  (self : dns_options.EdeCode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "EdeCode") dyn
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::EdeCode}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.EdeCode.Insts.CoreFmtDebug : core.fmt.Debug dns_options.EdeCode
-  := {
-  fmt := dns_options.EdeCode.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Ede}::fmt]:
-    Source: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.Ede.Insts.CoreFmtDebug.fmt
-  (self : dns_options.Ede) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ dns_options.EdeCode.Insts.CoreFmtDebug self.code
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.text
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Ede") (toStr "code")
-    dyn (toStr "text") dyn1
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::fmt::Debug for fictionet_proto_dns::dns_options::Ede}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.Ede.Insts.CoreFmtDebug : core.fmt.Debug dns_options.Ede := {
-  fmt := dns_options.Ede.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::Ede}]
@@ -10943,40 +10495,5 @@ def dns_options.EdeCode.NEW_DELEGATION_ONLY : dns_options.EdeCode := 34#u16
     Visibility: public -/
 @[global_simps, irreducible]
 def dns_options.EdeCode.BLOCKED_BY_UPSTREAM : dns_options.EdeCode := 35#u16
-
-/-- [fictionet_proto_dns::dns_options::{impl core::fmt::Display for fictionet_proto_dns::dns_options::EdeCode}::fmt]:
-    Source: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.EdeCode.Insts.CoreFmtDisplay.fmt
-  (self : dns_options.EdeCode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let o ← dns_options.EdeCode.purpose self
-  match o with
-  | none =>
-    let a ← core.fmt.rt.Argument.new_display U16.Insts.CoreFmtDisplay self
-    let a1 ←
-      core.fmt.Arguments.new (Array.make 2#usize [ 192#u8, 0#u8 ])
-        (Array.make 1#usize [ a ])
-    core.fmt.Formatter.write_fmt f a1
-  | some purpose =>
-    let a ← core.fmt.rt.Argument.new_display U16.Insts.CoreFmtDisplay self
-    let a1 ←
-      core.fmt.rt.Argument.new_display (Shared0T.Insts.CoreFmtDisplay
-        Str.Insts.CoreFmtDisplay) purpose
-    let a2 ←
-      core.fmt.Arguments.new
-        (Array.make 8#usize [
-          192#u8, 2#u8, 32#u8, 40#u8, 192#u8, 1#u8, 41#u8, 0#u8
-          ]) (Array.make 2#usize [ a, a1 ])
-    core.fmt.Formatter.write_fmt f a2
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::fmt::Display for fictionet_proto_dns::dns_options::EdeCode}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.EdeCode.Insts.CoreFmtDisplay : core.fmt.Display
-  dns_options.EdeCode := {
-  fmt := dns_options.EdeCode.Insts.CoreFmtDisplay.fmt
-}
 
 end fictionet_proto_dns

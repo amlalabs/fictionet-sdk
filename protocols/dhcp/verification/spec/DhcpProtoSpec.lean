@@ -1,7 +1,91 @@
 import HostDefaults
+import Batteries.Data.Except
 
 /-!
 # DHCP for IPv4: the specification
+
+## MUST and MUST NOT coverage
+
+The table covers the RFCs named below, including the behavior predicates
+already present in this file. Repeated requirements share a row only when
+the same definition states them. The RFC 6842 reply rule replaces the old
+client-identifier row of RFC 2131 Table 3. RFC 3396 replaces the old ban on
+repeated options. Sender deviations remain distinct from unreadable input.
+
+| RFC section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 2131 §2 | Identifier unique within the subnet | `ClientIdentifiersMust` |
+| 2131 §2, §3.1 step 6, §3.2 step 1, §4.2, §4.3.2 | Keep the same client identifier in subsequent messages, including REQUEST and RELEASE | `ClientSessionMust` |
+| 2131 §2, Figure 2 | Clients zero reserved flag bits; servers ignore them | `ClientSendMust`, `ServerConfig.effectiveRequest`, `ServerImplOk` |
+| 2131 §3, Table 1 | Cookie and message type distinguish DHCP; direction agrees with op | `cookie`, `decode`, `Deviation.opMismatch` |
+| 2131 §3.1 step 3 | Selecting REQUEST carries selected server and offered address, same secs and broadcast destination as DISCOVER | `ClientSendMust`, `ClientDestOk` |
+| 2131 §3.1 step 5, §3.2 step 3, §4.4.1 | Address conflict sends DECLINE and restarts configuration | `ClientStep.ackDecline` |
+| 2131 §3.2 step 1 | Reboot REQUEST leaves ciaddr zero | `ClientSend.ciaddr`, `ClientSendMust` |
+| 2131 §3.2 step 3, §4.3.2 | Direct NAK broadcasts; relayed NAK goes to giaddr | `ReplyDestOk` |
+| 2131 §3.4 | INFORM processing does not consult an existing lease | `ServerConfig.later`, `ServerImplOk` |
+| 2131 §3.5, §4.3.2, §4.4.1 | Retain the DISCOVER parameter request list in subsequent permitted messages | `ClientSessionMust` |
+| 2131 §4.1 | Accept every own server address as identifying this server | `ServerStep`, `ServerSendMust` |
+| 2131 §4.1 | Select a server identifier known reachable from the client | `ServerStepOk` |
+| 2131 §4.1 | Client unicasts use the server identifier | `ClientDestOk` |
+| 2131 §4.1 | Overload indicator is in options and has value 1, 2 or 3 | `overloadOf`, `decode`, `Reject.overloadOutsideOptions` |
+| 2131 §4.1 | Terminate options with end; overloaded fields start at their first octet, end, then pad | `scan`, `scanOverloaded`, `Deviation.unterminated`, `Deviation.trailing` |
+| 2131 §4.1 | Each option portion stays within its field | `scan`, `Reject.optionsOverrun`, `Reject.fileOverrun`, `Reject.snameOverrun` |
+| 2131 §4.1 | Interpret options, then overloaded file, then overloaded sname | `decode` |
+| 2131 §4.1 | Randomized exponential retransmission backoff | `BackoffMust`, `ClientRetryDeadlineMust`, `ClientRunOk` |
+| 2131 §4.1 | Choose transaction identifiers to minimize collisions | `XidMapMust`, `XidMust`, `ClientRunOk` |
+| 2131 §4.2 | Server identifies by client identifier when supplied, otherwise hardware address | `Message.key`, `ServerConfig.key` |
+| 2131 §4.3.1 Table 3 | No requested-address option in OFFER, ACK or NAK | `serverOptionRule`, `ServerSendMust` |
+| 2131 §4.3.1 Table 3 | Lease time in OFFER and request ACK; absent in INFORM ACK and NAK | `serverOptionRule`, `ServerSendMust` |
+| 2131 §4.3.1 Table 3 | NAK cannot overload file or sname | `serverOptionRule`, `ServerSendMust` |
+| 2131 §4.3.1 Table 3 | No parameter request list or maximum message size in replies | `serverOptionRule`, `ServerSendMust` |
+| 2131 §4.3.1 Table 3 | Server identifier in every reply; NAK excludes all other configuration options | `serverOptionRule`, `ServerSendMust` |
+| 2131 §4.3.1 | Apply parameter selection in the stated order | `ServerConfig.choices`, `ServerConfig.SelectOk` |
+| 2131 §4.3.1 | Return address and lease expiration according to selection rules | `OfferLeaseMust`, `AckCommits`, `ServerSendMust` |
+| 2131 §4.3.1 | Requested parameters use explicit default, else recognized Host Requirements default | `ServerConfig.choices`, `ServerConfig.hostReq` |
+| 2131 §4.3.1 | Omit requested parameters with neither default; later rules cannot supply them | `ServerConfig.choices`, `ServerParamsMust` |
+| 2131 §4.3.1 | Supply as many requested parameters as fit; omit unavailable parameters | `ServerParamsMust` |
+| 2131 §4.3.1 | Include each requested parameter once, subject to split-option update | `collect`, `ServerParamsMust` |
+| 2131 §4.3.1 | Return existing-binding, client, class and subnet parameters under ordered selection | `ServerConfig.later`, `ServerConfig.SelectOk`, `ServerParamsMust` |
+| 2131 §4.3.1 | Vendor class selection uses exact identifier matching | `ServerConfig.later` |
+| 2131 §4.3.2, Table 4 | SELECTING: zero ciaddr, selected server and offered requested address | `ClientSendMust`, `clientOptionRule` |
+| 2131 §4.3.2, Table 4, §4.4.2 | INIT-REBOOT: zero ciaddr, remembered requested address, no server identifier | `ClientSendMust`, `clientOptionRule` |
+| 2131 §4.3.2 | Unknown INIT-REBOOT client on correct network receives silence | `ServerStep` |
+| 2131 §4.3.2 | Set broadcast bit on relayed INIT-REBOOT NAK | `ServerSendMust` |
+| 2131 §4.3.2, Table 4, §4.4.5 | RENEWING and REBINDING: current ciaddr, no requested address or server identifier | `ClientSendMust`, `clientOptionRule` |
+| 2131 §4.3.2 | REBINDING REQUEST uses limited broadcast | `ClientDestOk` |
+| 2131 §4.3.3 | DECLINE marks the address unavailable | `ServerStep` |
+| 2131 §4.3.5 | INFORM ACK excludes lease expiration | `serverOptionRule`, `ServerSendMust` |
+| 2131 §4.4.1, Table 5 | Client supplies its hardware address for reply delivery | `ClientSendMust` |
+| 2131 Table 5 | INFORM excludes requested address and lease time | `clientOptionRule`, `ClientSendMust` |
+| 2131 Table 5 | DECLINE includes requested address; RELEASE excludes it; both include server identifier | `clientOptionRule`, `ClientSendMust` |
+| 2131 Table 5 | DISCOVER and INFORM exclude server identifier | `clientOptionRule`, `ClientSendMust` |
+| 2131 Table 5 | DECLINE and RELEASE exclude lease time, vendor class, request list, maximum size, site-specific and other options | `clientOptionRule`, `ClientSendMust` |
+| 2131 §4.4.3 | INFORM targets server UDP port | `ClientDestOk`, `serverPort` |
+| 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `LeaseTimesOk`, `ServerTimesMust` |
+| 2131 §4.4.5 | Expiry immediately stops address use; a new address cannot retain use of the old one | `ClientExpiryMust`, `ClientStep.expire` |
+| 2132 §2 | Strip trailing NULs; accept text without a trailing NUL | `stripTrailingNul`, `Kind.decode` |
+| 2132 §2 | Variable options carry a length octet | `scan` |
+| 2132 §3.3 | Subnet mask precedes router when both are returned | `ServerBytesMust` |
+| 2132 §3.5–§3.13 | Router, time, name, DNS, log, cookie, LPR, impress and resource-location address lists have lengths divisible by four | `kindOf`, `Kind.lengthOk` |
+| 2132 §4.3 | Policy filter length divisible by eight | `Kind.lengthOk` |
+| 2132 §4.7 | MTU plateau length divisible by two | `Kind.lengthOk` |
+| 2132 §5.8 | Static route length divisible by eight | `Kind.lengthOk` |
+| 2132 §8.2–§8.3 | NIS and NTP server-list lengths divisible by four | `Kind.lengthOk` |
+| 2132 §8.4 | Server ignores unrecognized vendor data | `ServerConfig.effectiveRequest`, `ServerImplOk` |
+| 2132 §8.9, §8.10, §8.12, §8.13 | X font, X display-manager, NIS+ and mobile-home-agent list lengths divisible by four | `kindOf`, `Kind.lengthOk` |
+| 2132 §8.14–§8.21 | SMTP, POP3, NNTP, WWW, finger, IRC, StreetTalk and directory-assistance list lengths divisible by four | `Kind.lengthOk` |
+| 2132 §9.8 | Try to preserve requested option order | `InRequestedOrder`, `ServerOrderMust` |
+| 2132 §9.13 | Server ignores unrecognized vendor class information | `ServerConfig.effectiveRequest`, `ServerImplOk` |
+| 2132 §9.14 | Client identifier unique among identifiers on its subnet | `ClientIdentifiersMust` |
+| 3396 §1, §4 | Use ordered splitting for long options and any shorter option split for space; reassemble repeated codes | `scan`, `collect`, `EncoderCorrect`, `DecoderCorrect` |
+| 3396 §4 | A concatenation-capable decoder also handles split ordinary options | `collect`, `DecoderCorrect` |
+| 3396 §5 | Fields retain their wire locations; portions do not cross field boundaries | `optionsOffset`, `fileOffset`, `snameOffset`, `scan`, `decode` |
+| 3396 §5 | Unused file and sname are excluded from the aggregate buffer | `usesFile`, `usesSname`, `decode` |
+| 3396 §6 | Portions occur in sequence, with no semantics attached to split positions | `collect`, `Conforms`, `EncoderCorrect` |
+| 3396 §6 | Each portion has normal TLV syntax, same code and lengths summing to the value length | `scan`, `collect`, `EncoderCorrect` |
+| 3396 §7 | Same-code portions form one object in aggregate order, never separate objects | `collect`, `decode`, `DecoderCorrect` |
+| 6842 §3 | Replies echo a supplied client identifier unchanged; otherwise omit it, including NAK | `serverOptionRule`, `ServerSendMust` |
+| 6842 §3 | Client compares reply identifier to its configured identifier and silently discards mismatches | `ClientState.matches`, `ClientStep` |
 
 Written from RFC 2131 (Dynamic Host Configuration Protocol) and RFC 2132
 (DHCP Options and BOOTP Vendor Extensions), with the two Standards Track
@@ -2649,5 +2733,223 @@ defaults": once this holds for the DHCPINFORM first sent at `sentAt` and
 sent `tries` times, the client SHOULD take `ClientStep.informGiveUp`. -/
 def InformGiveUpDue (sentAt now tries : Nat) : Prop :=
   sentAt + 60 ≤ now ∨ 4 ≤ tries
+
+/-! ## RFC examples and rejection checks
+
+RFC 3396 section 8 gives the concrete bootfile name and both encodings
+below. The other RFCs give field diagrams and behavioral examples rather
+than complete packet captures. The remaining fixtures instantiate those
+diagrams and exercise their stated boundaries. They are specification
+checks, independent of any Rust translation.
+
+Reject unreadable packets with a short header, wrong cookie, missing or
+invalid message type, overflowing option, invalid overload or hardware
+address longer than its field. Readable sender deviations (including
+unterminated options) are checked separately, not promoted to rejections.
+-/
+
+namespace Examples
+
+private def bootfile : Bytes :=
+  [47, 100, 105, 115, 107, 108, 101, 115, 115, 47, 102, 111, 111]
+
+private def wholeBootfile : Bytes :=
+  [67, 13, 47, 100, 105, 115, 107, 108, 101, 115, 115, 47, 102, 111, 111]
+
+private def splitBootfile : Bytes :=
+  [67, 7, 47, 100, 105, 115, 107, 108, 101,
+   67, 6, 115, 115, 47, 102, 111, 111]
+
+-- RFC 3396 section 8: whole and split options both mean /diskless/foo.
+example : (scan wholeBootfile).insts = [(67, bootfile)] := by decide +kernel
+example : (scan splitBootfile).insts =
+    [(67, [47, 100, 105, 115, 107, 108, 101]),
+     (67, [115, 115, 47, 102, 111, 111])] := by decide +kernel
+example : collect (scan wholeBootfile).insts 67 = some bootfile := by decide +kernel
+example : collect (scan splitBootfile).insts 67 = some bootfile := by decide +kernel
+example : ((collect (scan splitBootfile).insts 67).bind (Kind.decode (.text false))) =
+    some (.text bootfile) := by decide +kernel
+
+-- RFC 2131 Figure 1, Table 1: Ethernet htype 1, hlen 6, 16-byte chaddr.
+private def ethernetHeader : Bytes :=
+  [1, 1, 6, 0, 0x12, 0x34, 0x56, 0x78, 0, 0, 128, 0] ++
+  List.replicate 16 0 ++ [2, 0, 0, 0, 0, 1] ++ List.replicate 10 0
+
+private def packet (options : Bytes) : Bytes :=
+  ethernetHeader ++ List.replicate 192 0 ++ cookie ++ options
+
+private def discover : Bytes := packet [53, 1, 1, 255]
+
+example : (decode discover).map (fun r =>
+    (r.msg.msgType, r.msg.hwAddr, r.msg.xid, r.msg.broadcast, r.deviations)) =
+    .ok (some .discover, [2, 0, 0, 0, 0, 1], 0x12345678, true, []) := by decide +kernel
+
+-- RFC 3396 section 8 in a complete DHCP message, not only an option scan.
+example : (decode (packet ([53, 1, 1] ++ wholeBootfile ++ [255]))).map
+    (fun r => (r.msg.value 67, r.deviations)) = .ok (some (.text bootfile), []) := by decide +kernel
+example : (decode (packet ([53, 1, 1] ++ splitBootfile ++ [255]))).map
+    (fun r => (r.msg.value 67, r.deviations)) = .ok (some (.text bootfile), []) := by decide +kernel
+
+-- RFC 3396 sections 5 and 6: physical sname/file/options order differs
+-- from interpretation order. Split the same example across all three.
+private def overloadedBootfile : Bytes :=
+  ethernetHeader ++
+  ([67, 6, 115, 115, 47, 102, 111, 111, 255] ++ List.replicate 55 0) ++
+  ([67, 3, 107, 108, 101, 255] ++ List.replicate 122 0) ++
+  cookie ++ [53, 1, 1, 52, 1, 3, 67, 4, 47, 100, 105, 115, 255]
+
+example : (decode overloadedBootfile).map
+    (fun r => (r.msg.value 67, r.msg.file, r.msg.sname, r.deviations)) =
+    .ok (some (.text bootfile), .options, .options, []) := by decide +kernel
+
+-- RFC 2132 sections 2, 3.1, 3.2: pad/end and optional trailing NULs.
+example : (scan [0, 0, 255, 53, 1, 8]).insts = [] := by decide +kernel
+example : (scan [0, 0, 255, 53, 1, 8]).stop = .ended [53, 1, 8] := by decide +kernel
+example : Kind.decode (.text true) [102, 111, 111] = some (.text [102, 111, 111]) := by decide
+example : Kind.decode (.text true) [102, 111, 111, 0, 0] =
+    some (.text [102, 111, 111]) := by decide
+
+-- RFC 2132 sections 9.6, 9.10 and RFC 2131 section 3.3: tabulated
+-- message types, minimum maximum-size value, and infinite lease sentinel.
+example : ([1, 2, 3, 4, 5, 6, 7, 8] : List UInt8).map
+    (fun n => Kind.messageType.decode [n]) =
+    [some (.messageType .discover), some (.messageType .offer),
+     some (.messageType .request), some (.messageType .decline),
+     some (.messageType .ack), some (.messageType .nak),
+     some (.messageType .release), some (.messageType .inform)] := by decide
+example : Kind.decode (.u16Min 576) [2, 64] = some (.u16 576) := by decide
+example : Kind.decode (.u16Min 576) [2, 63] = none := by decide
+example : Kind.duration.decode [255, 255, 255, 255] = some (.duration .infinity) := by decide
+example : (Kind.addrs 4).decode [192, 0, 2, 1, 192] = none := by decide
+
+-- RFC 2131 section 4.1: the Ethernet example's jitter intervals and cap.
+example : BackoffShould 0 3 ∧ BackoffShould 0 4 ∧ BackoffShould 0 5 := by
+  unfold BackoffShould; decide
+example : BackoffShould 1 7 ∧ BackoffShould 1 8 ∧ BackoffShould 1 9 := by
+  unfold BackoffShould; decide
+example : BackoffShould 4 64 ∧ BackoffShould 5 64 := by
+  unfold BackoffShould; decide
+example : ¬ BackoffShould 0 2 ∧ ¬ BackoffShould 1 10 := by
+  unfold BackoffShould; decide
+
+example : (decode []).map (fun _ => ()) = .error .tooShort := by decide +kernel
+example : (decode (List.replicate 240 0)).map (fun _ => ()) = .error .badOp := by decide +kernel
+example : (decode (packet [255])).map (fun _ => ()) = .error .noMessageType := by decide +kernel
+example : (decode (packet [53, 1, 0, 255])).map (fun _ => ()) = .error .badMessageType := by decide +kernel
+example : (decode (packet [53, 1, 9, 255])).map (fun _ => ()) = .error .badMessageType := by decide +kernel
+example : (decode (packet [53, 2, 1])).map (fun _ => ()) = .error .optionsOverrun := by decide +kernel
+example : (decode (packet [53, 1, 1, 52, 1, 4, 255])).map (fun _ => ()) = .error .badOverload := by decide +kernel
+example : (decode (discover.set 2 17)).map (fun _ => ()) = .error .badHlen := by decide +kernel
+example : (decode (discover.set 236 0)).map (fun _ => ()) = .error .badCookie := by decide +kernel
+example : (decode (packet [53, 1, 1])).map (·.deviations) =
+    .ok [.unterminated .options] := by decide +kernel
+
+-- RFC 2131 Figure 3 and section 4.4.1: a concrete INIT-to-SELECTING run
+-- sends a conforming DISCOVER to the broadcast address on server port 67.
+private def discoverMessage : Message := {
+  op := .bootRequest
+  htype := 1
+  hlen := 6
+  hops := 0
+  xid := 0x12345678
+  secs := 0
+  broadcast := true
+  reservedFlags := 0
+  ciaddr := 0
+  yiaddr := 0
+  siaddr := 0
+  giaddr := 0
+  chaddr := [2, 0, 0, 0, 0, 1] ++ List.replicate 10 0
+  sname := .text []
+  file := .text []
+  opts := collect [(53, [1])] }
+
+private def initial : ClientState := {
+  phase := .init
+  xid := 0
+  sentAt := 0
+  processStartedAt := 0
+  discoverSecs := 0
+  discoverDst := limitedBroadcast
+  offers := []
+  chosen := none
+  lease := none
+  remembered := none
+  informAddr := none
+  unicastLeft := 0
+  lastDst := limitedBroadcast
+  broadcastTried := false
+  clientId := none
+  noReuse := [] }
+
+private def started : ClientState :=
+  { initial with phase := .selecting, xid := 0x12345678, broadcastTried := true }
+
+private def broadcastDest : Dest :=
+  ⟨some 0, limitedBroadcast, 67, true, none, 20⟩
+
+private def discoveryRun : List ClientRunStep := [{
+  s := initial
+  e := .boot none 0
+  s' := started
+  out := [(.discover limitedBroadcast, discoverMessage, discover, broadcastDest)] }]
+
+set_option maxRecDepth 4096 in
+private theorem discoverConforms : Conforms discover discoverMessage := by
+  refine ⟨⟨discoverMessage, [(53, [1])], []⟩, ?_, rfl, rfl⟩
+  with_unfolding_all rfl
+
+private theorem discoveryStep : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none
+    initial (.boot none 0) started
+    [(.discover limitedBroadcast, discoverMessage, discover, broadcastDest)] := by
+  refine ⟨ClientStep.discover initial 0 limitedBroadcast 0 discoverMessage, ?_, ?_, ?_⟩
+  · simp [ClientExpiryMust, ClientState.usesAddress, initial]
+  · simp [ClientTimersMust, initial]
+  · intro x hx
+    simp only [List.mem_singleton] at hx
+    subst x
+    refine ⟨?_, discoverConforms, ?_, ?_, rfl, ?_, Or.inl rfl⟩
+    · unfold ClientSendMust
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, trivial⟩
+      · decide +kernel
+      · intro c
+        unfold clientOptionRule Req.mustHold
+        split <;> decide +revert +kernel
+    · simp [ClientDestOk, broadcastDest, serverPort]
+    · unfold DatagramSizeOk
+      decide +kernel
+    · intro; rfl
+
+example : ClientRunOk 1 [2, 0, 0, 0, 0, 1] none
+    ⟨fun _ => 0x12345678, fun _ _ => 0⟩ (fun _ _ => 4) id discoveryRun := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [discoveryRun, initial, ClientEvent.isStart]
+  · simp [discoveryRun]
+  · simpa only [discoveryRun, List.mem_singleton, forall_eq] using discoveryStep
+  · intro i j hij hi hj
+    have : i = 0 := by simpa [discoveryRun] using hi
+    have : j = 0 := by simpa [discoveryRun] using hj
+    omega
+  · simp [discoveryRun]
+  · intro i hi
+    have : i = 0 := by simpa [discoveryRun] using hi
+    subst i
+    simp [XidMust, discoveryRun, discoverMessage, initial]
+  · intro i hi
+    have : i = 0 := by simpa [discoveryRun] using hi
+    subst i
+    trivial
+
+-- The same named run with its initial state incorrectly marked BOUND
+-- violates the run contract before it can authorize any address use.
+private def badDiscoveryRun : List ClientRunStep :=
+  discoveryRun.map (fun step => { step with s := { initial with phase := .bound } })
+
+example : ¬ ClientRunOk 1 [2, 0, 0, 0, 0, 1] none
+    ⟨fun _ => 0x12345678, fun _ _ => 0⟩ (fun _ _ => 4) id badDiscoveryRun := by
+  intro h
+  simpa [badDiscoveryRun, discoveryRun, initial] using h.1
+
+end Examples
 
 end Dhcp

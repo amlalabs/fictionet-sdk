@@ -173,31 +173,44 @@ theorem value_spec (s : checksum.Internet) :
     rw [hnot, i2_post, i1_post, core.convert.num.FromU16U8.from_val_eq, Nat.shiftLeft_eq, hs,
       Nat.mod_eq_of_lt (by omega)]
 
+/-- `span_at` gives the `count` bytes from `i`, when there are that many. -/
+theorem span_at_spec (bytes : Slice U8) (i count : Usize) :
+    checksum.span_at bytes i count ⦃ o => match o with
+      | none => bytes.val.length < i.val + count.val
+      | some p => i.val + count.val ≤ bytes.val.length ∧
+          p.val = (bytes.val.drop i.val).take count.val ⦄ := by
+  unfold checksum.span_at
+  have hlen : bytes.val.length ≤ Usize.max := by scalar_tac
+  step
+  rcases o with _ | e
+  · simp only [WP.spec_ok] at o_post ⊢
+    scalar_tac
+  · simp only at o_post ⊢
+    simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get]
+    by_cases hr : i.val + count.val ≤ bytes.val.length
+    · have hcond : i ≤ e ∧ e.val ≤ bytes.length := by scalar_tac
+      have he : e.val - i.val = count.val := by omega
+      simp only [hcond, and_self, ↓reduceIte, WP.spec_ok]
+      exact ⟨hr, by simp [List.slice, he]⟩
+    · have hcond : ¬ (i ≤ e ∧ e.val ≤ bytes.length) := by scalar_tac
+      simp only [hcond, ↓reduceIte, WP.spec_ok]
+      omega
+
 /-- `word_at` gives the four bytes from `i`, when there are four. -/
 theorem word_at_spec (bytes : Slice U8) (i : Usize) :
     checksum.word_at bytes i ⦃ o => match o with
       | none => bytes.val.length < i.val + 4
       | some w => i.val + 4 ≤ bytes.val.length ∧ w.val = (bytes.val.drop i.val).take 4 ⦄ := by
   unfold checksum.word_at
-  have hlen : bytes.val.length ≤ Usize.max := by scalar_tac
-  step
-  rcases o with _ | e
-  · simp only [bind_ok, WP.spec_ok] at o_post ⊢
-    scalar_tac
-  · simp only at o_post ⊢
-    simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get]
-    by_cases hr : i.val + 4 ≤ bytes.val.length
-    · have hcond : i ≤ e ∧ e.val ≤ bytes.length := by scalar_tac
-      simp only [hcond, and_self, ↓reduceIte, bind_ok]
-      step*
-      refine ⟨hr, ?_⟩
-      have he : e.val = i.val + 4 := o_post.2.1
-      rw [to_slice_mut_back_post, s1_post, Array.from_slice_val]
-      · simp [List.slice, he]
-      · simp [List.slice, he]; omega
-    · have hcond : ¬ (i ≤ e ∧ e.val ≤ bytes.length) := by scalar_tac
-      simp only [hcond, ↓reduceIte, bind_ok, WP.spec_ok]
-      omega
+  step with span_at_spec
+  rcases o with _ | p
+  · simpa using o_post
+  · obtain ⟨hr, hp⟩ := o_post
+    simp only at hr hp ⊢
+    step*
+    refine ⟨by simpa using hr, ?_⟩
+    rw [to_slice_mut_back_post, s1_post, Array.from_slice_val, hp]
+    rw [hp]; simp; omega
 
 /-- `byte` keeps a byte with nothing pending as the high byte of the next
 word, and adds a word made with the pending high byte to the sum. -/
