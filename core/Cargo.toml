@@ -12,3 +12,7 @@ unsafe_code = "forbid"
 
 [dependencies]
 rand_chacha = "0.10.0"
+
+[[bench]]
+name = "domain_names"
+harness = false
