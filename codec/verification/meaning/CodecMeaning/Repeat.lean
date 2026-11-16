@@ -625,7 +625,7 @@ example (N count : Usize) (p0 : parse.ReadArray N) (hp : parse.ReadArray.new N =
     (repeatParser (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
       (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)).ReadsFrom s
       (repeatReads (arrayReads N) count) :=
-  repeat_reads _ _ p0 _ (array_of_parse N ▸ (array_reads N p0 hp).reads_from)
+  repeat_reads _ _ p0 _ (array_of_parse N ▸ (array_reads N p0 hp))
     (array_no_end_value N) _
     (Keeps.always _ _ p0 (fun t => (array_reset N t).trans hp)) count s hs
 
@@ -646,7 +646,7 @@ example (N c count : Usize) (p0 : parse.ReadArray N) (hp : parse.ReadArray.new N
     (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) p0
     (fun t => (array_reset N t).trans hp)
   repeat_reads _ _ r0 _
-    (repeat_reads _ _ p0 _ (array_of_parse N ▸ (array_reads N p0 hp).reads_from)
+    (repeat_reads _ _ p0 _ (array_of_parse N ▸ (array_reads N p0 hp))
       (array_no_end_value N) _ hka
       c r0 hr0)
     (repeat_no_end_value _ c) _
