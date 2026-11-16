@@ -315,6 +315,29 @@ axiom core.str.error.Utf8Error : Type
 axiom core.str.converts.from_utf8
   : Slice Std.U8 → Result (core.result.Result Str core.str.error.Utf8Error)
 
+/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
+@[rust_fun
+  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
+  :
+  Result (fictionet_codec.parse.Fed T)
+  := do
+  fictionet_codec.parse.Fed.Last.constructor args
+
+/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
+    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
+@[reducible, rust_trait_impl
+  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
+def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
+  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
+  (fictionet_codec.parse.Fed T) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
+}
+
 /-- [fictionet_proto_http2::http2::PREFACE]
     Source: 'protocols/http2/src/http2.rs', lines 12:0-12:67
     Visibility: public -/
@@ -969,7 +992,7 @@ def http2.Preface.CODEC.Parser.settle_field
   then
     let (r, ra) ←
       fictionet_codec.layout.take
-        (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+        (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
         24#usize) self.parts.magic ending false ((self.used = 0#usize) &&
         (self.at = 0#usize))
     match r with
@@ -980,7 +1003,7 @@ def http2.Preface.CODEC.Parser.settle_field
           { self with parts := { magic := ra } })
       | some found =>
         let r1 ←
-          ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
             found self.base
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
@@ -1316,7 +1339,7 @@ def http2.Preface.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPrefaceError
 def http2.Preface.CODEC.wire_size
   (value : http2.Preface) : Result Std.Usize := do
   let i ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.magic
   ok (core.num.Usize.saturating_add 0#usize i)
 
@@ -1332,11 +1355,11 @@ def http2.Preface.CODEC.show_fields
   let s ← fictionet_codec.layout.span_at «at» i
   let output1 ← fictionet_codecviewViewInst.«open» output «name» s
   let output2 ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
       fictionet_codecviewViewInst value.magic (fictionet_codec.view.Name.Is
       (toStr "magic")) «at» bytes output1
   let _ ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.size
       value.magic
   fictionet_codecviewViewInst.close output2
 
@@ -1356,11 +1379,12 @@ def http2.Preface.CODEC.Parser.Insts.Fictionet_codecParseParsePrefaceError.show
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
 @[global_simps, irreducible]
-def http2.Preface.CODEC.NOTHING : Result http2.Preface.CODEC.Seen := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      24#usize
-  ok { magic := a }
+def http2.Preface.CODEC.NOTHING : http2.Preface.CODEC.Seen :=
+  {
+    magic :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        24#usize)
+  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
@@ -1368,7 +1392,6 @@ def http2.Preface.CODEC.NOTHING : Result http2.Preface.CODEC.Seen := do
 def
   http2.Preface.CODEC.Parser.Insts.Fictionet_codecParseParsePrefaceError.reset
   (self : http2.Preface.CODEC.Parser) : Result http2.Preface.CODEC.Parser := do
-  let s ← http2.Preface.CODEC.NOTHING
   let ra ←
     fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset
       self.parts.magic
@@ -1378,7 +1401,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := http2.Preface.CODEC.NOTHING,
       parts := { magic := ra },
       out := none
     }
@@ -1418,11 +1441,12 @@ def http2.Preface.CODEC.Parser.Insts.Fictionet_codecParseParsePrefaceError :
 @[global_simps, irreducible]
 def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorParserPutArray24Error.EMPTY
-  : Result http2.Preface := do
-  let a ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-      24#usize
-  ok { magic := a }
+  : http2.Preface :=
+  {
+    magic :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        24#usize)
+  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parser, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
@@ -1446,7 +1470,7 @@ def
   Result (core.result.Result http2.Preface fictionet_codec.error.Flaw)
   := do
   let r ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
       value.magic «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -1473,14 +1497,13 @@ def
   Result (core.result.Result (fictionet_codec.emit.PutArray 24#usize)
     http2.Error)
   := do
-  let _ ← http2.Preface.CODEC.NOTHING
   let b ←
     core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 value.magic
       http2.PREFACE
   if b
   then
     let r ←
-      ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.emitter
         value.magic bytes
     match r with
     | core.result.Result.Ok emitter => ok (core.result.Result.Ok emitter)
@@ -1496,16 +1519,15 @@ def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorParserPutArray24Error.parser
   : Result http2.Preface.CODEC.Parser := do
   let ra ←
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
       24#usize
-  let s ← http2.Preface.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := http2.Preface.CODEC.NOTHING,
       parts := { magic := ra },
       out := none
     }
@@ -1518,7 +1540,7 @@ def
   : fictionet_codec.layout.Layout http2.Preface http2.Preface http2.Error
   http2.Preface.CODEC.Parser (fictionet_codec.emit.PutArray 24#usize)
   http2.Error := {
-  EMPTY :=
+  EMPTY := ok
     http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorParserPutArray24Error.EMPTY
   coremarkerCopyInst := http2.Preface.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := http2.Error.Insts.CoreConvertFromFlaw
@@ -2248,15 +2270,13 @@ def http2.Dependency.Insts.CoreCmpEq : core.cmp.Eq http2.Dependency := {
 @[global_simps, irreducible]
 def
   http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawParserSeqPutUintBe4PutUintBe1Flaw.EMPTY
-  : Result http2.Dependency := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok
-    {
-      node :=
-        http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.EMPTY,
-      weight := i
-    }
+  : http2.Dependency :=
+  {
+    node :=
+      http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.EMPTY,
+    weight :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::shifted]:
     Source: 'codec/src/layout.rs', lines 1358:16-1360:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
@@ -2273,7 +2293,7 @@ def
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
         value.weight «by»
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
@@ -2297,7 +2317,7 @@ def http2.Dependency.CODEC.wire_size
       value.node
   let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
   let i2 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.weight
   ok (core.num.Usize.saturating_add i1 i2)
 
@@ -2312,15 +2332,13 @@ def
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
 @[global_simps, irreducible]
-def http2.Dependency.CODEC.NOTHING : Result http2.Dependency.CODEC.Seen := do
-  let i ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok
-    {
-      node :=
-        http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.EMPTY,
-      weight := i
-    }
+def http2.Dependency.CODEC.NOTHING : http2.Dependency.CODEC.Seen :=
+  {
+    node :=
+      http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.EMPTY,
+    weight :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::parser]:
     Source: 'codec/src/layout.rs', lines 1326:16-1336:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
@@ -2331,15 +2349,14 @@ def
   let p ←
     http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.parser
   let u ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
-  let s ← http2.Dependency.CODEC.NOTHING
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := http2.Dependency.CODEC.NOTHING,
       parts := { node := p, weight := u },
       out := none
     }
@@ -2364,11 +2381,11 @@ def http2.Dependency.CODEC.show_fields
       value.node
   let at1 ← lift (core.num.Usize.saturating_add «at» i1)
   let output3 ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
       fictionet_codecviewViewInst value.weight (fictionet_codec.view.Name.Is
       (toStr "weight")) at1 bytes output2
   let _ ←
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
       value.weight
   fictionet_codecviewViewInst.close output3
 
@@ -2396,14 +2413,13 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
     fictionet_codec.error.Flaw)
   := do
-  let _ ← http2.Dependency.CODEC.NOTHING
   let r ←
     http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.emitter
       value.node bytes
   match r with
   | core.result.Result.Ok emitter =>
     let r1 ←
-      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
         value.weight bytes
     match r1 with
     | core.result.Result.Ok emitter1 =>
@@ -2438,7 +2454,6 @@ def
   (self : http2.Dependency.CODEC.Parser) :
   Result http2.Dependency.CODEC.Parser
   := do
-  let s ← http2.Dependency.CODEC.NOTHING
   let p ←
     http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseParseDependencyWordFlaw.reset
       self.parts.node
@@ -2454,7 +2469,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := http2.Dependency.CODEC.NOTHING,
       parts := { node := p, weight := u },
       out := none
     }
@@ -2527,7 +2542,7 @@ def http2.Dependency.CODEC.Parser.settle_field
     then
       let (r, u) ←
         fictionet_codec.layout.take
-          U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
           self.parts.weight ending false ((self.used = 0#usize) && (self.at =
           0#usize))
       match r with
@@ -2538,7 +2553,7 @@ def http2.Dependency.CODEC.Parser.settle_field
             { self with parts := { self.parts with weight := u } })
         | some found =>
           let r1 ←
-            U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
               found self.base
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf with
@@ -2982,7 +2997,7 @@ def
   (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 4#usize) (fictionet_codec.emit.PutUint
   fictionet_codec.parse.Be 1#usize)) fictionet_codec.error.Flaw := {
-  EMPTY :=
+  EMPTY := ok
     http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawParserSeqPutUintBe4PutUintBe1Flaw.EMPTY
   coremarkerCopyInst := http2.Dependency.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
@@ -3748,14 +3763,15 @@ def http2.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.show
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::NOTHING]
     Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
 @[global_simps, irreducible]
-def http2.Setting.CODEC.NOTHING : Result http2.Setting.CODEC.Seen := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { id := i, value := i1 }
+def http2.Setting.CODEC.NOTHING : http2.Setting.CODEC.Seen :=
+  {
+    id :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parser}::reset]:
     Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
@@ -3763,7 +3779,6 @@ def http2.Setting.CODEC.NOTHING : Result http2.Setting.CODEC.Seen := do
 def
   http2.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.reset
   (self : http2.Setting.CODEC.Parser) : Result http2.Setting.CODEC.Parser := do
-  let s ← http2.Setting.CODEC.NOTHING
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
@@ -3782,7 +3797,7 @@ def
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := http2.Setting.CODEC.NOTHING,
       parts := { id := u, value := u1 },
       out := none
     }
@@ -3822,14 +3837,15 @@ def http2.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError :
 @[global_simps, irreducible]
 def
   http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutUintBe2PutUintBe4Error.EMPTY
-  : Result http2.Setting := do
-  let i ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let i1 ←
-    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok { id := i, value := i1 }
+  : http2.Setting :=
+  {
+    id :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::show]:
     Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
@@ -3893,7 +3909,6 @@ def
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize))
     http2.Error)
   := do
-  let _ ← http2.Setting.CODEC.NOTHING
   let b ← http2.valid_setting value.id value.value
   if b
   then
@@ -3931,14 +3946,13 @@ def
   let u1 ←
     fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  let s ← http2.Setting.CODEC.NOTHING
   ok
     {
       «at» := 0#usize,
       used := 0#usize,
       base := 0#usize,
       left := 0#usize,
-      seen := s,
+      seen := http2.Setting.CODEC.NOTHING,
       parts := { id := u, value := u1 },
       out := none
     }
@@ -3953,7 +3967,7 @@ def
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)) http2.Error
   := {
-  EMPTY :=
+  EMPTY := ok
     http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutUintBe2PutUintBe4Error.EMPTY
   coremarkerCopyInst := http2.Setting.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := http2.Error.Insts.CoreConvertFromFlaw
