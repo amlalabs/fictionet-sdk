@@ -298,7 +298,8 @@ theorem ip_next_refines {P B : Type} {N M : Usize} (bytes : B → List UdpSpec.O
   obtain ⟨hp, hr, ht⟩ := h
   rcases s with ⟨ip, config, bindings, answer, pending, report, turn, drops⟩
   simp only at hp hr ht
-  rcases a with ⟨addresses, ips, bound, inbox, rb, eph, ru, rc, ans, apending, areport, aturn, adrops⟩
+  rcases a with ⟨addresses, ips, bound, cap, inbox, rb, eph, ru, rc, ans, apending, areport, aturn,
+    adrops⟩
   simp only at hp hr ht
   subst hp hr
   rcases pending with _ | (o | adv) <;> rcases report with _ | r <;> cases turn <;> cases aturn <;>
