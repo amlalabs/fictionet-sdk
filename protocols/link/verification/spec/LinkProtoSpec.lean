@@ -1,3 +1,5 @@
+import WirePrelude
+
 /-
 # Link layer: specification from the standards
 
@@ -242,6 +244,10 @@ namespace Link
 /-- A byte string. -/
 abbrev Bytes := List UInt8
 
+/-- One octet as the shared prelude's byte (`Wire.Byte`), and back. -/
+def toWire (x : UInt8) : Wire.Byte := ⟨x.toBitVec⟩
+def ofWire (x : Wire.Byte) : UInt8 := UInt8.ofBitVec x.bv
+
 /-- The octet at index `i`, or 0 past the end. Used only after a length
 check has shown the index is in range. -/
 def byteAt (b : Bytes) (i : Nat) : Nat := (b.getD i 0).toNat
@@ -255,12 +261,10 @@ def be32At (b : Bytes) (i : Nat) : Nat :=
     + byteAt b (i + 3)
 
 /-- `n` as two big-endian octets (`n < 65536`). -/
-def u16 (n : Nat) : Bytes := [UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)]
+def u16 (n : Nat) : Bytes := (Wire.beBytes 2 n).map ofWire
 
 /-- `n` as four big-endian octets (`n < 2^32`). -/
-def u32 (n : Nat) : Bytes :=
-  [UInt8.ofNat (n / 16777216 % 256), UInt8.ofNat (n / 65536 % 256),
-   UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)]
+def u32 (n : Nat) : Bytes := (Wire.beBytes 4 n).map ofWire
 
 /-- The `n` octets starting at index `i`. -/
 def slice (b : Bytes) (i n : Nat) : Bytes := (b.drop i).take n
@@ -1096,21 +1100,8 @@ def bodyOf (k : Kind) (b : Bytes) : Body :=
 
 /-! ### The ICMPv6 checksum (RFC 4443 section 2.3, RFC 8200 section 8.1) -/
 
-/-- The 16-bit words of a byte string, big-endian; an odd final octet is
-padded with a zero octet. -/
-def words : Bytes → List Nat
-  | a :: b :: r => (a.toNat * 256 + b.toNat) :: words r
-  | [a] => [a.toNat * 256]
-  | [] => []
-
-/-- Fold carries back into 16 bits (one's complement addition). -/
-def fold16 (n : Nat) : Nat :=
-  if n < 65536 then n else fold16 (n % 65536 + n / 65536)
-termination_by n
-decreasing_by omega
-
-/-- The one's complement sum of the 16-bit words. -/
-def onesSum (b : Bytes) : Nat := fold16 (words b).sum
+/-- The one's complement sum of the 16-bit words (RFC 1071, `Wire.onesSum`). -/
+def onesSum (b : Bytes) : Nat := Wire.onesSum (b.map toWire)
 
 /-- The IPv6 pseudo-header for ICMPv6 (RFC 8200 section 8.1): source,
 destination, the 32-bit upper-layer packet length, three zero octets and
@@ -1266,17 +1257,17 @@ theorem ExtensionChain.length_eq (h : ExtensionChain layer packet icmp sending
 theorem ExtensionChain.no_fragment :
     ¬ ExtensionChain layer packet icmp sending first 44 wire headers extra route := by
   intro h
-  cases h <;> simp_all
+  cases h; simp_all
 
 /-- RFC 8200 section 4.7: No Next Header cannot carry ND. -/
 example : ¬ ExtensionChain layer packet icmp sending first 59 wire headers extra route := by
   intro h
-  cases h <;> simp_all
+  cases h; simp_all
 
 /-- RFC 8200 section 4.1: Hop-by-Hop cannot appear later in the chain. -/
 example : ¬ ExtensionChain layer packet icmp sending false 0 wire headers extra route := by
   intro h
-  cases h <;> simp_all
+  cases h; simp_all
 
 /-- RFC 4861 section 11.2: failed AH authentication cannot deliver ND. -/
 example (failed : layer.openSecurity packet 51 wire = none) :
