@@ -1,0 +1,1717 @@
+import Http1ProtoSpec
+
+/-!
+# HTTP/1 connection engine
+
+## MUST and MUST NOT coverage
+
+Rows name existing `HttpSpec` definitions. Per-message requirements are in
+`Http1ProtoSpec` and the codec contracts below. TLS operations use the ordered
+transport contract; authentication, resource semantics and intermediary duties
+remain with the owners specified below.
+
+| RFC section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 9112 3 | Answer a diagnosed overlong request-target with 414. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
+| 9112 3.2, 5.1, 5.2 | Answer diagnosed invalid Host, field-name whitespace and unrepaired obs-fold with 400. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
+| 9112 6.1 | Close after answering a request with both Transfer-Encoding and Content-Length. | `faultyReuse`, `exchange`, `closesResponse`, `finishSending` |
+| 9112 6.1 | Close after processing HTTP/1.0 Transfer-Encoding as faulty framing. | `faultyReuse`, `exchange`, `receiveResponse` |
+| 9112 6.3 item 2 | A successful CONNECT hands over the connection as a tunnel and ignores length and coding fields. | `TunnelKind`, `Move.clientTunnel`, `Move.serverTunnel`, `handOver` |
+| 9112 6.3 item 4 | A request without final chunked after Transfer-Encoding receives 400 and closure. | `ErrorStatus`, `ErrorCloses`, `Move.sendError` |
+| 9112 6.3 item 5 | Invalid Content-Length requires request 400 and closure, or client closure and response discard. | `ErrorStatus`, `ErrorCloses`, `Move.serverRejected`, `Move.clientRejected` |
+| 9112 6.3 item 6 | A truncated fixed-length message is incomplete and the connection closes. | `CanEnd`, `Move.bodyEof`, `failBody` |
+| 9112 6.3 | Extra bytes after the final outstanding response cannot become a new response. | `Move.extra`, `Move.clientFinal` |
+| 9112 7.1.2 | Retained trailers remain separate from headers unless their definitions permit merging. | `Move.receiveEnd`, `Move.receiveEndSelected`, `finishReceive` |
+| 9112 8 | Record premature response closure and failed chunked decoding as incomplete. | `Move.bodyFailure`, `Move.bodyEof`, `Move.clientEof`, `failBody`, `abandonResponse` |
+| 9112 9.2 | Keep requests in transmission order; associate each response with the first request without a final response. | `beginRequest`, `decoderMethod`, `Move.clientInterim`, `Move.clientFinal` |
+| 9112 9.2 | With no outstanding request, data is not a valid response. | `Move.extra`, `Move.clientFinal` |
+| 9112 9.3 | A client without persistence sends close on every request. | codec sender contract: `Http1Spec.RequestSendOk` |
+| 9112 9.3 | A server without persistence sends close on every noninformational response. | codec sender contract: `Http1Spec.ResponseSendOk`; `withClose`, `startResponse` |
+| 9112 9.3 | Read the full request or close after responding; read the full response before connection reuse. | `Move.serverHead`, `Move.clientFinal`, `finishReceive`, `Move.serverFinal` |
+| 9112 9.3.2 | Send responses in request order. | `Move.serverInterim`, `Move.serverFinal`, `Move.sendError` |
+| 9112 9.3.2 | Do not immediately pipeline retries after a failed pipeline. | `initial`, `CanPipeline`, `RetrySequence` |
+| 9112 9.6 | A client sending close sends no further requests. | `beginRequest`, `CanSendRequest` |
+| 9112 9.6 | That client closes after reading the corresponding final response. | `receiveResponse`, `finishReceive`, `close` |
+| 9112 9.6 | A server receiving close closes after that request's final response. | `exchange`, `closesResponse`, `startResponse`, `finishSending`, `ClosureLive` |
+| 9112 9.6 | That server processes no later requests. | `receiveRequest`, `CanProcess` |
+| 9112 9.6 | A server sending close initiates closure after that response. | `startResponse`, `finishSending`, `ClosureLive` |
+| 9112 9.6 | That server processes no later requests. | `startResponse`, `CanProcess` |
+| 9112 9.6 | A client receiving close ceases sending and closes after reading that response. | `receiveResponse`, `stopBody`, `finishReceive`, `close` |
+| 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, ordered TLS transport contract |
+| 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, ordered TLS transport contract |
+| 9110 5.4 | Answer diagnosed oversized request fields with an appropriate 4xx. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
+| 9110 6.1 | Retain request knowledge while interpreting its response. | `Exchange`, `decoderMethod`, `Move.clientFinal` |
+| 9110 7.8 | Switch only to protocols offered by the client and honoring its request. | `UpgradeAllowed`, `UpgradeReceived`, `Move.serverUpgrade`, `Move.clientUpgrade` |
+| 9110 7.8 | List switched protocol layers in ascending order. | codec sender contract: `Http1Spec.ResponseSendOk` |
+| 9110 7.8 | Ignore Upgrade in HTTP/1.0; send 100 before 101 when Expect accompanies Upgrade. | `UpgradeAllowed`, `Move.serverInterim`, `Move.continueNow` |
+| 9110 9.3.6 | CONNECT success switches immediately after the head. | `Move.clientTunnel`, `Move.serverTunnel`, `handOver` |
+| 9110 10.1.1 | A waiting client sends Expect; no Expect without actual content. | `CanSendRequest`, `Move.sendEnd`, codec sender contract |
+| 9110 10.1.1 | Ignore 100-continue in HTTP/1.0 requests. | `expects100`, `exchange` |
+| 9110 10.1.1 | Send an immediate final response or 100 for HTTP/1.1 Expect; do not wait for content. | `exchange`, `Move.continueNow`, `Move.serverFinal`, `ContinueLive` |
+| 9110 10.1.1 | After 100, send a final response once content is received and processed, unless the connection closes prematurely. | `FinalLive` |
+| 9110 15 | Interpret unrecognized valid status codes as the x00 of their class. | `effectiveStatus`, `receiveResponse`, `receiveInterim` |
+| 9110 15.2 | Do not send informational responses to HTTP/1.0; accept informational responses before the final one. | `Move.serverInterim`, `Move.clientInterim` |
+
+RFC 9112 and the connection-dependent rules of RFC 9110. Section numbers
+below always include the RFC number. This is a client (user agent) or origin
+server, including an origin that accepts CONNECT. A proxy's forwarding,
+second connection, authentication, caching and target selection are not the
+work of this endpoint. They belong to the corresponding intermediary or
+application (RFC 9110 3.3, 7.3, 7.6, 9.3.6; RFC 9111).
+
+## INTERFACE
+
+* Below: an established reliable ordered duplex stream, optionally TLS.
+  Transport output is a FIFO; halfClose and close occur AFTER preceding
+  writes. Over TLS both operations send close_notify before transport
+  closure, and server close attempts the closure-alert exchange. The
+  transport reports EOF only after delivering all preceding data, and says
+  whether closure was clean (RFC 9112 9.1, 9.5, 9.6, 9.8).
+* Between stream and engine: the HTTP/1 protocol codec specified in
+  protocols/http1/verification/spec/Http1ProtoSpec.lean. It supplies decoded Request
+  and Response heads (content and trailers initially empty), BodyKind, content Bytes, end-of-body with trailers, and diagnosed errors. It gets
+  the oldest outstanding request's method from decoderMethod when framing
+  a response. It must stop at every head/body boundary until the engine
+  supplies the next context, including when bytes and EOF arrive together.
+  Bytes after a switch are retained for the new protocol, never discarded
+  or speculatively interpreted as another HTTP message.
+  Handoff transfers that same codec and its buffered stream, after queued
+  HTTP writes. A server that sends an early 101 transfers its still-active
+  HTTP request-body context too: the adapter must finish that HTTP body
+  before treating subsequent incoming bytes as the new protocol. The new
+  protocol still owes the original request's response (RFC 9110 7.8).
+* Above: request/response heads, content, finish with trailers, processing
+  notifications, optional decisions about an early final response, and
+  connection closure. User outputs are a FIFO. Numbers identifying local
+  exchanges are local handles, never wire fields (RFC 9112 9.2).
+  Actual resource execution uses process/processed; merely parsing or
+  delivering a head is not processing. A final response ends that request's
+  processing. This distinguishes safe parallel execution from pipelined I/O.
+* The Request, Response, Version, Target, Authority, AbsUri, Field, TransferCoding and BodyKind below have the names and shapes of the
+  corresponding Http1Spec types. Body input/output is a streaming projection
+  of Request.content/Response.content and their trailers. These temporary
+  declarations are to be replaced by imports, not by a second parser.
+* Codec contract: incoming heads and bodies satisfy RecvRequestHead, RecvResponse, Framing and ReadBody for their current context, or yield the
+  applicable RequestError/FramingError instead. In particular the codec
+  enforces Host, target forms, limits, exact numeral conversion, chunking, field syntax and all allowed repairs. Content is the actual ordered
+  content after removing final chunked, with other transfer codings retained.
+  A chunked end is emitted only after the last chunk AND the complete
+  trailer section. Limits are fixed for the connection and support at least
+  8000-octet request lines. Errors cannot be invented for valid in-limit
+  messages. An engine must consume every codec event as described here.
+  EOF follows all complete body-end events, even when no further octets were
+  needed to detect the boundary. TLS errors cannot revoke completed messages.
+* Codec sender contract: a writeRequest/writeResponse plus its following
+  data and finish satisfy RequestSendOk/ResponseSendOk and the SHOULD-level
+  sender rules in the protocol spec. Sender context is supplied from this
+  state, not chosen to excuse a violation: peer version, original request, chosen body kind, actual content size when known, representation lengths
+  for HEAD/304, acceptable transfer codings from TE, and trailers. This
+  includes Host identity even for origin-form, valid fields with no reserved
+  Close field, Connection options for connection-specific fields and no
+  end-to-end options, Content-Length/Transfer-Encoding exclusivity, no 1xx
+  to HTTP/1.0, no forbidden framing fields on 1xx/204/CONNECT success, chunked exactly once and final where required, TE weights and no chunked
+  in TE, Upgrade in Connection, and trailer restrictions. Invalid application
+  messages are rejected by that codec before submission; invalid-command
+  handling has no wire effect. Per-message grammar is intentionally not
+  duplicated in this engine (RFC 9112 2-7; RFC 9110 2.2, 5, 6.5, 7.2, 7.6.1, 7.8, 8.6, 10.1.1, 10.1.4, 15).
+
+The boundary is not permission to pass arbitrary framing flags: incoming
+BodyKind must be the protocol Framing result for the actual head and oldest
+method. Outgoing BodyKind describes the codec's validated SendBody plan.
+For example, invalid Content-Length cannot become a length, requests cannot
+be close-delimited, HEAD/1xx/204/304 have no body, and CONNECT switches only
+at the successful response boundary. RFC 9112 6.3 precedence is the codec's
+job; connection consequences of that result are the engine's job.
+
+MUST and MUST NOT are premises or fixed results. SHOULD is required here.
+MAY and unspecified policies remain choices: pipelining, HTTP/1.0 keep-alive,
+early responses with drain or closure, Upgrade, timeout durations or no idle
+timeout, waiting for 100 or sending immediately, selective trailer retention,
+and arbitrary application closure. Ticks advance milliseconds; no wall clock
+or network I/O occurs here. Internal drive steps service already-enabled
+obligations, never wait for request content before sending a required 100.
+
+RFC 9112 3.3 URI reconstruction and RFC 9110 resource semantics, Date, content
+negotiation and representation metadata need the application. The engine
+delivers the protocol Request.hostInfo (absolute-form overrides Host) without
+rewriting it. The application supplies real resource facts for Upgrade and
+retry safety; a Boolean invented by an implementation is not such a fact.
+Connection establishment and concurrency across connections are the owner's
+job (RFC 9112 9.1, 9.4). Recovery below states the rules that owner must carry
+across connections. TLS initiation and alerts are the TLS engine's job;
+HTTP data goes only in TLS application data (RFC 9112 9.7-9.8). Media types
+message/http and application/http are content, not connection framing
+(RFC 9112 10). Registration procedures in RFC 9112 7.3 and RFC 9110 16 apply
+to specification authors, not this endpoint.
+-/
+
+namespace HttpSpec
+
+set_option autoImplicit false
+
+/-! ## Protocol values, without wire grammar -/
+
+/-- Http1Spec.Bytes: RFC 9112 2.2, octets rather than Unicode characters. -/
+abbrev Bytes := List UInt8
+
+/-- ASCII constants for semantic comparisons only (RFC 9110 5.1). -/
+def bytes (s : String) : Bytes := s.toList.map (fun c => c.toNat.toUInt8)
+
+/-- Http1Spec.Version: RFC 9112 2.3. -/
+structure Version where
+  major : Nat
+  minor : Nat
+  deriving DecidableEq, Repr
+
+/-- RFC 9110 2.5, 6.2: higher minor versions retain compatible semantics. -/
+def Version.atLeast11 (v : Version) : Bool := v.major == 1 && 1 ≤ v.minor
+
+/-- Http1Spec.Authority: RFC 3986 3.2; validated by the protocol codec. -/
+structure Authority where
+  userinfo : Option Bytes
+  host : Bytes
+  port : Option Bytes
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.AbsUri: RFC 3986 4.3; validated by the protocol codec. -/
+structure AbsUri where
+  scheme : Bytes
+  authority : Option Authority
+  path : Bytes
+  query : Option Bytes
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.Target: RFC 9112 3.2.1-3.2.4. -/
+inductive Target where
+  | origin (path : Bytes) (query : Option Bytes)
+  | absolute (uri : AbsUri)
+  | authority (host : Bytes) (port : Bytes)
+  | asterisk
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.Field: RFC 9110 5, preserving order and original values. -/
+structure Field where
+  name : Bytes
+  value : Bytes
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.TransferCoding: RFC 9110 10.1.4, parameters already unquoted. -/
+structure TransferCoding where
+  name : Bytes
+  params : List (Bytes × Bytes)
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.BodyKind: RFC 9112 6.3; switched is RFC 9110 7.8. -/
+inductive BodyKind where
+  | none | tunnel | switched
+  | chunked (others : List TransferCoding)
+  | untilClose (codings : List TransferCoding)
+  | untilCloseOpaque
+  | length (n : Nat)
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.Request: RFC 9112 3, 6, 7.1.2. For head events, content and
+trailers are empty. hostInfo is already selected per RFC 9112 3.2.2. -/
+structure Request where
+  method : Bytes
+  target : Target
+  version : Version
+  headers : List Field
+  content : Bytes
+  codings : List TransferCoding
+  trailers : List Field
+  hostInfo : Option Bytes
+  deriving DecidableEq, Repr
+
+/-- Http1Spec.Response: RFC 9112 4, 6, 7.1.2. An opaque Transfer-Encoding
+retains codings = none, rather than pretending no coding was present. -/
+structure Response where
+  version : Version
+  status : Nat
+  reason : Bytes
+  headers : List Field
+  content : Bytes
+  codings : Option (List TransferCoding)
+  trailers : List Field
+  deriving DecidableEq, Repr
+
+/-! ## Connection-relevant field semantics -/
+
+/-- RFC 9110 5.1, 7.6.1, 10.1.1: ASCII case-insensitive comparison. -/
+def lower (x : UInt8) : UInt8 := if 65 ≤ x && x ≤ 90 then x + 32 else x
+
+def ci (a b : Bytes) : Bool := a.map lower == b.map lower
+
+/-- RFC 9110 5.2-5.3: all field lines, in order. -/
+def valuesOf (fs : List Field) (name : String) : List Bytes :=
+  (fs.filter (fun f => ci f.name (bytes name))).map (·.value)
+
+def present (fs : List Field) (name : String) : Bool := !(valuesOf fs name).isEmpty
+
+/-- RFC 9110 5.6.3: OWS has no semantic content at the ends of a member. -/
+def trim (v : Bytes) : Bytes :=
+  ((v.dropWhile (fun x => x == 32 || x == 9)).reverse.dropWhile
+    (fun x => x == 32 || x == 9)).reverse
+
+/-- RFC 9110 5.6.1, 5.6.4: separate list members only outside quoted strings.
+This interprets already-delimited field values; it is not a wire parser. -/
+def membersAux : Bool → Bool → Bytes → Bytes → List Bytes
+  | _, _, acc, [] => [trim acc.reverse]
+  | quoted, escaped, acc, x :: xs =>
+    if quoted then
+      if escaped then membersAux true false (x :: acc) xs
+      else if x == 92 then membersAux true true (x :: acc) xs
+      else if x == 34 then membersAux false false (x :: acc) xs
+      else membersAux true false (x :: acc) xs
+    else if x == 44 then trim acc.reverse :: membersAux false false [] xs
+    else membersAux (x == 34) false (x :: acc) xs
+
+def members (fs : List Field) (name : String) : List Bytes :=
+  ((valuesOf fs name).flatMap (membersAux false false [])).filter (· != [])
+
+/-- RFC 9110 7.6.1: Connection options are case-insensitive tokens. -/
+def option (fs : List Field) (name : String) : Bool :=
+  (members fs "connection").any (fun x => ci x (bytes name))
+
+/-- RFC 9110 10.1.1: 100-continue has no parameters. -/
+def expects100 (r : Request) : Bool :=
+  (members r.headers "expect").any (fun x => ci x (bytes "100-continue"))
+
+/-- RFC 9110 7.8: protocol-name comparison ignores case; version is exact. -/
+def sameProtocol (a b : Bytes) : Bool :=
+  let an := a.takeWhile (· != 47)
+  let bn := b.takeWhile (· != 47)
+  ci an bn && a.drop an.length == b.drop bn.length
+
+/-- RFC 9110 15: invalid codes are processed as 500. Known extensions may
+be added by the application, but all codes defined in RFC 9110 stay known. -/
+def effectiveStatus (extensionKnown : Nat → Bool) (s : Nat) : Nat :=
+  if s < 100 || 599 < s then 500
+  else if [100, 101, 200, 201, 202, 203, 204, 205, 206, 300, 301, 302, 303,
+      304, 305, 306, 307, 308, 400, 401, 402, 403, 404, 405, 406, 407,
+      408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 421, 422,
+      426, 500, 501, 502, 503, 504, 505].contains s || extensionKnown s then s
+  else s / 100 * 100
+
+/-- RFC 9110 15.2: informational responses do not consume the request. -/
+def informational (s : Nat) : Bool := 100 ≤ s && s < 200
+
+/-- RFC 9110 9.3.6: every successful CONNECT switches connection behavior.
+RFC 9112 6.3 item 1 still gives 204 no HTTP message body; tunnel octets are
+not an HTTP message body. The two rules are therefore applied separately. -/
+def connectSuccess (request : Request) (status : Nat) : Bool :=
+  request.method == bytes "CONNECT" && 200 ≤ status && status < 300
+
+/-- RFC 9112 6.3 items 1-2: the framing result supplied by the codec for
+a successful CONNECT, including the no-HTTP-body case of 204. -/
+def TunnelKind (status : Nat) (kind : BodyKind) : Prop :=
+  200 ≤ status ∧ status < 300 ∧ kind = .tunnel
+
+/-- RFC 9112 6.3: these kinds have no ordinary content. -/
+def emptyBody : BodyKind → Bool
+  | .none | .length 0 => true
+  | _ => false
+
+def closeDelimited : BodyKind → Bool
+  | .untilClose _ | .untilCloseOpaque => true
+  | _ => false
+
+/-- RFC 9112 6.1: even a processed HTTP/1.0 Transfer-Encoding or a request
+with both framing fields forbids further reuse. Derived from actual fields. -/
+def faultyReuse (v : Version) (fs : List Field) (request : Bool) : Bool :=
+  present fs "transfer-encoding" &&
+    (v.minor == 0 || (request && present fs "content-length"))
+
+/-- RFC 9112 9.3: choice exists only for HTTP/1.0 with keep-alive. -/
+def Persists (v : Version) (fs : List Field) (keep : Bool) : Prop :=
+  if option fs "close" then keep = false
+  else if v.atLeast11 then keep = true
+  else if v.major = 1 ∧ v.minor = 0 ∧ option fs "keep-alive" = true then True
+  else keep = false
+
+/-! ## Time, errors, and local exchanges -/
+
+/-- RFC 9112 9.5: idle timeout existence and duration are unrestricted.
+RFC 9110 10.1.1: waiting for 100 has a finite deadline, including zero. -/
+structure Config where
+  idleTimeout : Option Nat := none
+  continueWait : Nat := 1000
+  peerKnown11 : Bool := false
+  extensionStatusKnown : Nat → Bool := fun _ => false
+  /-- RFC 9110 6.6.1: real UTC service supplied by the owner. none means
+  the origin lacks a clock, not permission to suppress an available Date. -/
+  dateAt : Nat → Option Bytes := fun _ => none
+
+/-- RFC 9112 2.2-8: diagnoses from the protocol codec, not application
+choices. redirect includes the correctly encoded target, not an arbitrary
+Location. badTargetPort is RFC 9110 9.3.6. -/
+inductive Error where
+  | malformed | badHost | badTargetPort | invalidLength | nonfinalChunked
+  | bothFraming | oldTransferEncoding | repeatedLength | codingParameters
+  | unknownCoding | repeatedChunked | methodTooLong | targetTooLong
+  | fieldsTooLarge | extensionsTooLarge | contentTooLarge | brokenChunked
+  | unsupportedVersion | incomplete | unsolicited | invalidSwitch
+  | lengthRequired | expectationFailed
+  | redirect (location : Bytes)
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 2.2, 3, 3.2, 5.1-5.2, 6.1, 6.3, 7.1.1, 8 and RFC 9110
+5.4, 9.3.6, 15.5.14, 15.6.6. Protocol RequestError determines applicability;
+this relation determines which status the engine may place in the FIFO. -/
+def ErrorStatus : Error → Nat → Prop
+  | .lengthRequired, s => s = 411
+  | .expectationFailed, s => s = 417
+  | .methodTooLong, s | .unknownCoding, s => s = 501
+  | .targetTooLong, s => s = 414
+  | .fieldsTooLarge, s | .extensionsTooLarge, s => 400 ≤ s ∧ s < 500
+  | .contentTooLarge, s => s = 413
+  | .unsupportedVersion, s => s = 400 ∨ s = 505
+  | .redirect _, s => s = 301
+  | _, s => s = 400
+
+/-- RFC 9112 2.2, 6.1, 6.3: faulty framing and unrepairable syntax cannot
+leave a reusable stream. Other rejections may drain a reliably framed body. -/
+def ErrorCloses : Error → Bool
+  | .malformed | .invalidLength | .nonfinalChunked | .bothFraming
+  | .oldTransferEncoding | .brokenChunked | .repeatedChunked => true
+  | _ => false
+
+/-- RFC 9112 9.3.2: parsing a pipeline is distinct from processing it. -/
+inductive Work where
+  | waiting | running | finished
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 9.2, 9.3, RFC 9110 10.1.1: the request is retained until a
+final response starts; completed content is retained for recovery. -/
+structure Exchange where
+  number : Nat
+  request : Request
+  body : BodyKind
+  persistent : Bool
+  mustClose : Bool
+  received : Bool
+  work : Work := .waiting
+  continueDue : Bool := false
+  sent100 : Bool := false
+  automaticRetry : Bool := false
+  error : Option (Error × Nat) := none
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 6.3, 8: active reception remains attached to its exchange even
+after an early final response removes that exchange from the pending queue. -/
+structure Receiving where
+  exchange : Exchange
+  kind : BodyKind
+  count : Nat := 0
+  closeAfter : Bool := false
+  response : Option Response := none
+  discardContent : Bool := false
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 9.5-9.6 and RFC 9110 7.8: both directions have independent
+progress. paused retains bytes pending an Upgrade or CONNECT decision. -/
+inductive ReadState where
+  | head | body (r : Receiving) | paused | discard | ended
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 6.3, 9.5: an outgoing message can overlap reception. waiting
+is advisory to the body producer; sending immediately is always permitted. -/
+structure Sending where
+  exchange : Exchange
+  kind : BodyKind
+  count : Nat := 0
+  closing : Bool := false
+  waiting : Option Nat := none
+  finalResponse : Bool := false
+  /-- RFC 9110 15.3.6: 205 cannot carry content, even with body framing. -/
+  contentAllowed : Bool := true
+  deriving DecidableEq, Repr
+
+inductive WriteState where
+  | ready | body (w : Sending) | ended
+  deriving DecidableEq, Repr
+
+/-- RFC 9110 7.8, 9.3.6: transfer ownership including any still-framed
+request content; the upgraded protocol must honor the original semantics. -/
+inductive Handoff where
+  | upgrade (protocols : List Bytes) (request : Request)
+  | tunnel (request : Request)
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 9.3.1-9.3.2 and RFC 9110 9.2.2: enough history for the
+connection owner to recover without replaying a known final response. -/
+structure Recovery where
+  unanswered : List Exchange
+  wasPipelined : Bool
+  failedPipeline : Bool
+  explicitlyClosed : Bool
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 2-9: these commands go to the protocol codec/transport in order.
+No data length stands in place of actual content bytes. -/
+inductive TransportOut where
+  | writeRequest (r : Request) (kind : BodyKind)
+  | writeResponse (r : Response) (kind : BodyKind)
+  | data (content : Bytes)
+  | finish (trailers : List Field)
+  | halfClose | close
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 8-9 and RFC 9110 15: applications see raw and effective status,
+and always know when a response is incomplete or a connection is lost. -/
+inductive UserOut where
+  | requestHead (number : Nat) (r : Request)
+  | responseHead (number : Nat) (r : Response) (effective : Nat)
+  | interim (number : Nat) (r : Response) (effective : Nat)
+  | content (number : Nat) (data : Bytes)
+  | endMessage (number : Nat) (trailers : List Field)
+  | error (number : Nat) (reason : Error)
+  | bodyMayProceed (number : Nat)
+  | stoppedBody (number : Nat)
+  /-- RFC 9112 6.3: surplus bytes may be inspected as possible excess
+  content of the previous message, never as a separate response. -/
+  | extraData (data : Bytes)
+  | handedOff (h : Handoff) (reading : ReadState) (writing : WriteState)
+  | recovery (r : Recovery)
+  | repeatWithoutExpect (number : Nat) (original : Request)
+  | closed
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 9: one established connection. A close barrier stops new
+processing immediately, while previously owed responses remain ordered. -/
+structure State where
+  server : Bool
+  read : ReadState := .head
+  write : WriteState := .ready
+  pending : List Exchange := []
+  nextNumber : Nat := 0
+  stopRequests : Bool := false
+  /-- Receiving close still allows its own and earlier requests to be
+  processed; sending close stops all new processing (RFC 9112 9.6). -/
+  processLimit : Option Nat := none
+  stopProcessing : Bool := false
+  peer11 : Bool := false
+  peerEnded : Bool := false
+  live : Bool := true
+  handoff : Option Handoff := none
+  pendingHandoff : Option Handoff := none
+  now : Nat := 0
+  lastActivity : Nat := 0
+  transport : List TransportOut := []
+  user : List UserOut := []
+  /-- Recovery from a failed pipeline: wait for the first final response
+  before pipelining again (RFC 9112 9.3.2). -/
+  recoveryGate : Bool := false
+  sourceRecovery : Option Recovery := none
+  /-- RFC 9112 8: incomplete responses whose request left pending when
+  their final status arrived. -/
+  abandoned : List Exchange := []
+  lastCompleteClosed : Bool := false
+  /-- Whether this connection has ever pipelined (RFC 9112 9.3.2). -/
+  pipelined : Bool := false
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 9.1: construction after establishment; recoveryGate comes only
+from Recovery.failedPipeline, not an application-selected bypass. -/
+def initial (server : Bool) (recovery : Option Recovery := none) : State :=
+  { server, recoveryGate := recovery.any (·.failedPipeline), sourceRecovery := recovery }
+
+/-- RFC 9112 9.2: response decoder context is the first unanswered method. -/
+def decoderMethod (s : State) : Option Bytes :=
+  if s.server then none else s.pending.head?.map (·.request.method)
+
+/-- RFC 9112 9.2: update only the exchange named by body/processing state. -/
+def update (s : State) (n : Nat) (f : Exchange → Exchange) : State :=
+  { s with pending := s.pending.map (fun e => if e.number = n then f e else e) }
+
+/-- Queuing is lossless and preserves order (RFC 9112 9). -/
+def emit (s : State) (wire : List TransportOut := []) (user : List UserOut := []) : State :=
+  { s with transport := s.transport ++ wire, user := s.user ++ user }
+
+/-- RFC 9112 9.5: activity is transport activity, including writes to its FIFO. -/
+def active (s : State) : State := { s with lastActivity := s.now }
+
+/-- RFC 9112 9.5-9.6: on client cancellation, bytes that the transport
+has already taken cannot be recalled; unsent HTTP writes are canceled. -/
+def cancelRequests (s : State) : State :=
+  { s with transport := s.transport.filter (fun out => match out with
+    | .writeRequest _ _ | .data _ | .finish _ => false
+    | _ => true) }
+
+/-- RFC 9112 9.6: retain already queued writes before transport closure.
+Every unanswered client exchange is exposed to the owner for recovery. -/
+def close (s : State) : State :=
+  let s := if s.server then s else cancelRequests s
+  let current := if s.server then [] else match s.read with
+    | .body rd => [rd.exchange]
+    | _ => []
+  let recovery := if s.server then [] else
+    [UserOut.recovery {
+      unanswered := s.abandoned ++ current ++ s.pending
+      wasPipelined := s.pipelined
+      failedPipeline := s.pipelined && !s.lastCompleteClosed
+      explicitlyClosed := s.lastCompleteClosed }]
+  emit { s with live := false, read := .ended, write := .ended, pending := [], stopRequests := true }
+    [.close] (recovery ++ [.closed])
+
+/-- RFC 9112 9.6: initiate graceful closure, then keep draining peer bytes.
+This also blocks processing already parsed later requests immediately. -/
+def halfClose (s : State) : State :=
+  emit { s with write := .ended, read := if s.peerEnded then .ended else .discard, stopRequests := true, stopProcessing := true }
+    (if s.write == .ended then [] else [.halfClose])
+
+/-- RFC 9112 9.6: graceful closure may finish after peer EOF or after the
+transport confirms delivery of all final-response data to the peer. -/
+def finishClosure (s : State) : State :=
+  if s.peerEnded && s.write == .ended then close s else s
+
+/-! ## Request admission and body accounting -/
+
+/-- RFC 9110 9.2.1: the safe methods defined by that RFC. An extension's
+semantics belongs to its defining specification and application. -/
+def safe (m : Bytes) : Bool :=
+  [bytes "GET", bytes "HEAD", bytes "OPTIONS", bytes "TRACE"].contains m
+
+/-- RFC 9110 9.2.2: standard idempotent methods. -/
+def idempotent (m : Bytes) : Bool := safe m || m == bytes "PUT" || m == bytes "DELETE"
+
+/-- RFC 9112 9.3.2: application-proved extension safety can justify the
+optional wider policies. The knowledge is about the actual request's
+semantics, never an unconstrained wire or parser flag. -/
+structure ApplicationFacts where
+  safeRequest : Request → Prop
+  idempotentRequest : Request → Prop
+  partialFailureRecovery : List Request → Prop
+  notApplied : Exchange → Prop
+  upgradeHonors : Request → List Bytes → Prop
+
+/-- RFC 9112 9.3.2: standard method classification cannot be weakened by
+application facts; extra safe methods must have safe semantics. -/
+def SafeRequest (facts : ApplicationFacts) (r : Request) : Prop :=
+  safe r.method = true ∨
+    (¬ [bytes "POST", bytes "PUT", bytes "DELETE", bytes "CONNECT"].contains r.method = true ∧
+      facts.safeRequest r)
+
+def IdempotentRequest (facts : ApplicationFacts) (r : Request) : Prop :=
+  idempotent r.method = true ∨ facts.idempotentRequest r
+
+def CanPipeline (facts : ApplicationFacts) (s : State) : Prop :=
+  (s.recoveryGate = true → s.pending = []) ∧
+  ((∀ e ∈ s.pending, IdempotentRequest facts e.request) ∨
+    facts.partialFailureRecovery (s.pending.map (·.request)))
+
+/-- RFC 9112 9.3.2: overlap only safe processing; replies still use the FIFO. -/
+def CanProcess (facts : ApplicationFacts) (s : State) (e : Exchange) : Prop :=
+  s.stopProcessing = false ∧ (∀ limit, s.processLimit = some limit → e.number ≤ limit) ∧
+  e.work = .waiting ∧ e.error = none ∧
+  (∀ earlier ∈ s.pending, earlier.number < e.number →
+    earlier.work = .finished ∨
+      (SafeRequest facts earlier.request ∧ SafeRequest facts e.request)) ∧
+  (∀ other ∈ s.pending, other.work = .running →
+    SafeRequest facts other.request ∧ SafeRequest facts e.request)
+
+/-- RFC 9112 6.3: content events cannot cross a fixed boundary or occur
+for a head-only message. Chunk validation belongs to the protocol codec. -/
+def CanTakeData (kind : BodyKind) (count size : Nat) : Prop :=
+  0 < size ∧ match kind with
+  | .length n => count + size ≤ n
+  | .chunked _ | .untilClose _ | .untilCloseOpaque => True
+  | _ => False
+
+/-- RFC 9112 6.3, 7.1.2: fixed messages have exactly their length and no
+trailers; chunked end means its final trailer section was fully decoded. -/
+def CanEnd (kind : BodyKind) (count : Nat) (trailers : List Field) : Prop :=
+  match kind with
+  | .length n => count = n ∧ trailers = []
+  | .none => count = 0 ∧ trailers = []
+  | .chunked _ => True
+  | _ => False
+
+/-- RFC 9112 9.3, 9.6: framing and the request determine reuse. -/
+def exchange (s : State) (r : Request) (kind : BodyKind) (persist : Bool) : Exchange :=
+  { number := s.nextNumber
+    request := r
+    body := kind
+    persistent := persist
+    mustClose := faultyReuse r.version r.headers true || !persist
+    received := emptyBody kind
+    continueDue := r.version.atLeast11 && expects100 r && !emptyBody kind }
+
+/-- RFC 9112 3.2, 6.3, 8: a rejection without a recoverable head retains
+only the actual method needed to frame its error response. The synthetic
+request below is never delivered, processed, or sent as a request. -/
+def rejectedExchange (s : State) (method : Bytes) (reason : Error) (status : Nat) : Exchange :=
+  { number := s.nextNumber
+    request := {
+      method, target := .asterisk, version := ⟨1, 1⟩, headers := []
+      content := [], codings := [], trailers := [], hostInfo := none }
+    body := .none
+    persistent := false
+    mustClose := true
+    received := true
+    error := some (reason, status) }
+
+/-- RFC 9110 9.3.6: do not parse a possible tunnel as another request. An
+Upgrade offer may be ignored, so ordinary subsequent requests remain legal. -/
+def afterRequest (e : Exchange) : ReadState :=
+  if e.mustClose || option e.request.headers "close" then .discard
+  else if e.request.method == bytes "CONNECT" then .paused else .head
+
+/-- RFC 9112 9.3: read the whole request before reusing its bytes. -/
+def receiveRequest (s : State) (r : Request) (kind : BodyKind) (persist : Bool) : State :=
+  let e := exchange s r kind persist
+  emit (active { s with
+    pending := s.pending ++ [e]
+    nextNumber := s.nextNumber + 1
+    peer11 := s.peer11 || r.version.atLeast11
+    read := if emptyBody kind then afterRequest e else .body { exchange := e, kind }
+    processLimit := if e.mustClose || option r.headers "close" then some e.number else s.processLimit
+    stopRequests := s.stopRequests || e.mustClose || option r.headers "close" }) []
+    ([.requestHead e.number r] ++ if emptyBody kind then [.endMessage e.number []] else [])
+
+/-- RFC 9112 9.6: adding close preserves all other connection options. -/
+def withClose (r : Response) : Response :=
+  if option r.headers "close" then r
+  else { r with headers := r.headers ++ [⟨bytes "Connection", bytes "close"⟩] }
+
+/-- RFC 9112 6.1, 9.3, 9.6: closure obligation is fixed before the body. -/
+def closesResponse (e : Exchange) (r : Response) (kind : BodyKind) : Bool :=
+  e.mustClose || option e.request.headers "close" || option r.headers "close" ||
+    closeDelimited kind || faultyReuse r.version r.headers false
+
+/-- RFC 9110 7.8: selected protocols were offered (case-insensitive names,
+exact versions). Layer order and honoring semantics belong to the actual
+new protocol, captured by upgradeHonors, not a freely supplied success bit. -/
+def UpgradeAllowed (facts : ApplicationFacts) (e : Exchange) (r : Response) : Prop :=
+  e.request.version.atLeast11 = true ∧ r.status = 101 ∧
+  option e.request.headers "upgrade" = true ∧ option r.headers "upgrade" = true ∧
+  members r.headers "upgrade" ≠ [] ∧
+  (∀ p ∈ members r.headers "upgrade", ∃ q ∈ members e.request.headers "upgrade", sameProtocol p q = true) ∧
+  facts.upgradeHonors e.request (members r.headers "upgrade") ∧
+  (expects100 e.request = true → e.sent100 = true)
+
+/-- RFC 9110 7.8: received switches must select only protocols actually
+offered. The client verifies negotiation; the server owes honored semantics. -/
+def UpgradeReceived (e : Exchange) (r : Response) : Prop :=
+  r.status = 101 ∧ option e.request.headers "upgrade" = true ∧
+  option r.headers "upgrade" = true ∧ members r.headers "upgrade" ≠ [] ∧
+  ∀ p ∈ members r.headers "upgrade", ∃ q ∈ members e.request.headers "upgrade", sameProtocol p q = true
+
+/-- RFC 9112 9.3.1-9.3.2, RFC 9110 9.2.2: the owner may automatically
+retry only an actually unanswered request with idempotent semantics or
+evidence it was never applied. A failed automatic retry is not automatically
+retried again. The content source must replay the complete original request,
+not merely the prefix the old connection managed to send. -/
+def MayRetry (facts : ApplicationFacts) (r : Recovery) (e : Exchange) : Prop :=
+  e ∈ r.unanswered ∧ e.automaticRetry = false ∧
+  (IdempotentRequest facts e.request ∨ facts.notApplied e)
+
+/-! ## Sending, receiving, and closure helpers -/
+
+/-- RFC 9110 15.2.1: 100 has no framing fields or content. -/
+def continueResponse : Response :=
+  { version := ⟨1, 1⟩, status := 100, reason := [], headers := [], content := [], codings := some [], trailers := [] }
+
+/-- RFC 9110 10.1.1: expectation can be fulfilled without application input. -/
+def sendContinue (s : State) (e : Exchange) : State :=
+  emit (active (update s e.number (fun x => { x with continueDue := false, sent100 := true })))
+    [.writeResponse continueResponse .none]
+
+/-- RFC 9110 7.8: after an early 101 the client still finishes the original
+request before the new protocol can write; ownership includes that state. -/
+def handOver (s : State) (h : Handoff) : State :=
+  emit { s with live := false, handoff := some h, stopRequests := true }
+    [] ((if !s.server && !s.pending.isEmpty then
+      [.recovery { unanswered := s.pending, wasPipelined := s.pipelined, failedPipeline := false, explicitlyClosed := true }]
+      else []) ++ [.handedOff h s.read s.write])
+
+/-- RFC 9110 7.8: an early 101 cannot make the client switch its sending
+direction in the middle of the HTTP request. Incoming upgraded bytes wait. -/
+def acceptUpgrade (s : State) (h : Handoff) : State :=
+  let s := { s with read := .paused, stopRequests := true, pendingHandoff := some h }
+  if s.write == .ready then handOver s h else s
+
+/-- RFC 9112 9.6: close responses stop later processing as soon as their
+head is sent, not when their content eventually finishes. -/
+def startResponse (s : State) (e : Exchange) (rest : List Exchange)
+    (r : Response) (kind : BodyKind) : State :=
+  let cl := closesResponse e r kind
+  let response := if cl then withClose r else r
+  let base := active { s with pending := rest, stopRequests := s.stopRequests || cl, stopProcessing := s.stopProcessing || cl, read := if cl then .discard else s.read }
+  let written := emit base [.writeResponse response kind]
+  if emptyBody kind then
+    if cl then finishClosure (halfClose written) else written
+  else { written with write := .body { exchange := e, kind, closing := cl, finalResponse := true, contentAllowed := r.status != 205 } }
+
+/-- RFC 9112 9.3: an early final response may keep the connection only by
+continuing to drain its exact request body before parsing another request. -/
+def finishReceive (s : State) (rd : Receiving) (trailers : List Field) : State :=
+  let s := update s rd.exchange.number (fun e =>
+    { e with received := true, continueDue := false, request := { e.request with trailers } })
+  let next := if s.server then
+      if s.stopRequests then .discard
+      else if rd.exchange.request.method == bytes "CONNECT" &&
+          !(s.pending.any (fun e => e.number == rd.exchange.number)) then .head
+      else afterRequest { rd.exchange with received := true }
+    else if rd.closeAfter then .ended else .head
+  let explicitClose := if s.server then s.lastCompleteClosed
+    else rd.response.any (fun r => option r.headers "close")
+  let done := emit { s with read := next, lastCompleteClosed := explicitClose } []
+    (if rd.discardContent then [] else [.endMessage rd.exchange.number trailers])
+  if !s.server && rd.closeAfter then close done else done
+
+/-- RFC 9112 8: client body failure is always recorded as incomplete, even
+when its specific cause has another name. A server cannot send a second
+final response to a request it already answered. -/
+def failBody (s : State) (rd : Receiving) (reason : Error) (status : Nat) : State :=
+  if s.server then
+    let s := update s rd.exchange.number (fun e =>
+      { e with
+        mustClose := true
+        continueDue := false
+        error := if e.error.isSome then e.error else some (reason, status) })
+    emit { s with read := .discard, stopRequests := true } [] [.error rd.exchange.number reason]
+  else
+    let diagnosed := if reason = .incomplete then [] else [.error rd.exchange.number reason]
+    close (emit s [] (diagnosed ++ [.error rd.exchange.number .incomplete]))
+
+/-- RFC 9112 9.5: a closing early final response stops the outgoing body
+immediately, but the client keeps reading the response to its actual end. -/
+def stopBody (s : State) : State :=
+  let s := cancelRequests s
+  match s.write with
+  | .body w => emit { s with write := .ended } [.halfClose] [.stoppedBody w.exchange.number]
+  | _ => s
+
+/-- RFC 9112 8-9: explicit local abandonment cannot silently turn a partial
+response into a complete one. The transport still closes gracefully. -/
+def abandonResponse (s : State) : State :=
+  if s.server then s else match s.read with
+  | .body rd => emit { s with abandoned := s.abandoned ++ [rd.exchange] }
+      [] [.error rd.exchange.number .incomplete]
+  | _ => s
+
+/-- RFC 9112 9.2: a final response consumes exactly the oldest exchange.
+The current response remains active until its whole content is received. -/
+def receiveResponse (cfg : Config) (s : State) (e : Exchange) (rest : List Exchange)
+    (r : Response) (kind : BodyKind) (persist : Bool) : State :=
+  let cl := e.mustClose || option e.request.headers "close" || !persist ||
+    option r.headers "close" || closeDelimited kind || faultyReuse r.version r.headers false
+  let base := active { s with pending := rest, recoveryGate := false, stopRequests := s.stopRequests || cl, peer11 := s.peer11 || r.version.atLeast11 }
+  let base := if cl then stopBody base else base
+  let repeatAdvice := if r.status == 417 && expects100 e.request then
+      [.repeatWithoutExpect e.number e.request] else []
+  let base := emit base []
+    ([.responseHead e.number r (effectiveStatus cfg.extensionStatusKnown r.status)] ++ repeatAdvice)
+  let rd : Receiving := { exchange := e, kind, closeAfter := cl, response := some r }
+  if emptyBody kind then finishReceive base rd [] else { base with read := .body rd }
+
+/-- RFC 9110 10.1.1, 15.2.1: 100 releases any wait for that request even if
+the application chooses not to display informational responses. -/
+def receiveInterim (cfg : Config) (s : State) (e : Exchange) (r : Response)
+    (display : Bool) : State :=
+  let s := if r.status = 100 then
+      match s.write with
+      | .body w => if w.exchange.number = e.number then
+          emit { s with write := .body { w with waiting := none } } [] [.bodyMayProceed e.number]
+        else s
+      | _ => s
+    else s
+  emit (active { s with peer11 := s.peer11 || r.version.atLeast11, stopRequests := s.stopRequests || option r.headers "close" }) []
+    (if display then [.interim e.number r (effectiveStatus cfg.extensionStatusKnown r.status)] else [])
+
+/-- RFC 9112 9.5 and RFC 9110 10.1.1: tick advances time, releasing a
+finite 100 wait. Idle expiration enables graceful closure, not a reset. -/
+def tick (s : State) (elapsed : Nat) : State :=
+  let s := { s with now := s.now + elapsed }
+  match s.write with
+  | .body w => match w.waiting with
+    | some deadline => if deadline ≤ s.now then
+        emit { s with write := .body { w with waiting := none } } [] [.bodyMayProceed w.exchange.number]
+      else s
+    | none => s
+  | _ => s
+
+/-- RFC 9112 9.5: the optional configured idle timeout has expired. -/
+def TimedOut (cfg : Config) (s : State) : Prop :=
+  ∃ duration, cfg.idleTimeout = some duration ∧ s.lastActivity + duration ≤ s.now
+
+/-- RFC 9112 3.2, 6.3: discretionary local closure cannot cancel a known
+mandatory error response. A real transport failure is a distinct event. -/
+def MayCloseLocally (s : State) : Prop :=
+  s.server = false ∨ ∀ e ∈ s.pending, e.error = none
+
+/-- RFC 9112 6.1, 6.3, 9.2-9.3.2 and RFC 9110 10.1.1: every request,
+including an automatic retry, passes the same connection-history guards.
+Pipelining may overlap reading a response, but response parsing itself
+cannot advance to the next response until its current body is consumed. -/
+def CanSendRequest (cfg : Config) (facts : ApplicationFacts) (s : State)
+    (r : Request) (kind : BodyKind) (wait : Bool) : Prop :=
+  s.server = false ∧ s.write = .ready ∧
+  (s.read = .head ∨ ∃ rd, s.read = .body rd) ∧ s.stopRequests = false ∧
+  CanPipeline facts s ∧ r.content = [] ∧ r.trailers = [] ∧
+  kind ≠ .tunnel ∧ kind ≠ .switched ∧ closeDelimited kind = false ∧
+  (wait = true → expects100 r = true) ∧
+  (expects100 r = true → emptyBody kind = false) ∧
+  (present r.headers "transfer-encoding" = true → cfg.peerKnown11 = true ∨ s.peer11 = true)
+
+/-- RFC 9112 9.2: one local exchange is created for each transmitted head. -/
+def beginRequest (cfg : Config) (s : State) (r : Request) (kind : BodyKind)
+    (wait automatic : Bool) : State :=
+  let e := { exchange s r kind true with automaticRetry := automatic }
+  let w : Sending := { exchange := e, kind, waiting := if wait then some (s.now + cfg.continueWait) else none }
+  emit (active { s with
+    pending := s.pending ++ [e]
+    nextNumber := s.nextNumber + 1
+    stopRequests := option r.headers "close"
+    pipelined := s.pipelined || !s.pending.isEmpty || (match s.read with | .body _ => true | _ => false)
+    write := if emptyBody kind then .ready else .body w }) [.writeRequest r kind]
+
+/-- RFC 9110 9.2.2: a replay uses the same operation. The owner retains a
+replayable original content source; request.content in recovery is only the
+prefix sent on the failed connection, not permission to truncate the replay. -/
+def ReplayHead (previous : Exchange) (r : Request) : Prop :=
+  r.method = previous.request.method ∧ r.target = previous.request.target ∧
+  r.headers = previous.request.headers ∧ r.codings = previous.request.codings ∧
+  r.hostInfo = previous.request.hostInfo
+
+/-- RFC 9112 6.3, 7.1.2, 9.6: ending an outgoing message initiates any
+announced close or completes a pending client Upgrade. finish has no wire
+octets for fixed-length content; for chunked it emits the final trailer section. -/
+def finishSending (s : State) (w : Sending) (trailers : List Field) : State :=
+  let sent := emit (active (if s.server then s else update s w.exchange.number (fun e =>
+    { e with received := true, request := { e.request with trailers } }))) [.finish trailers]
+  if w.closing then finishClosure (halfClose sent) else
+    let ready := { sent with write := .ready }
+    match ready.pendingHandoff with
+    | some h => handOver ready h
+    | none => ready
+
+/-- RFC 9112 6.3, 9.6: the final fixed-length octet completes a message
+without needing an additional application finish command. In particular,
+closure cannot wait for such a command after the response is complete. -/
+def sendContent (s : State) (w : Sending) (data : Bytes) : State :=
+  let count := w.count + data.length
+  let next := emit (active {
+    (if s.server then s else update s w.exchange.number (fun e =>
+      { e with request := { e.request with content := e.request.content ++ data } })) with
+    write := .body { w with count, waiting := none } }) [.data data]
+  match w.kind with
+  | .length n => if count = n then finishSending next { w with count } [] else next
+  | _ => next
+
+/-! ## Application commands and lower-layer events -/
+
+/-- RFC 9112 9: process/processed let implementations express safe parallel
+work without treating parsing as execution. EarlyFinal says whether the
+server drains unread content or explicitly stops reading it and closes. -/
+inductive Command where
+  | request (r : Request) (kind : BodyKind) (waitFor100 : Bool)
+  | retry (previous : Nat) (r : Request) (kind : BodyKind) (waitFor100 : Bool)
+  | response (r : Response) (kind : BodyKind) (drainRequest : Bool)
+  | content (data : Bytes)
+  | finish (trailers : List Field)
+  | process (number : Nat)
+  | processed (number : Nat)
+  | close
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 2.2, 6.3, 8-9: codec events are facts about the ordered stream.
+EOF.leftover means unfinished head bytes remain, not a freely chosen flag.
+deliveredAll is transport evidence that prior writes reached the peer.
+The engine never obtains this evidence from the application. -/
+inductive Input where
+  | requestHead (r : Request) (kind : BodyKind)
+  /-- A rejected head for which protocol headFrames still determines the
+  exact request boundary; used only when the rejection permits reuse. -/
+  | rejectedRequest (r : Request) (kind : BodyKind) (reason : Error)
+  | responseHead (r : Response) (kind : BodyKind)
+  | content (data : Bytes)
+  | endBody (trailers : List Field)
+  | rejectedHead (reason : Error) (method : Bytes)
+  | brokenBody (reason : Error)
+  | blank
+  | extra (data : Bytes)
+  | eof (clean leftover : Bool)
+  | deliveredAll
+  /-- An actual unrecoverable transport failure, not a local policy choice. -/
+  | transportFailed
+  | tick (elapsed : Nat)
+  | app (command : Command)
+  | drive
+  | drainTransport
+  | drainUser
+  deriving DecidableEq, Repr
+
+/-- RFC 9112 9: draining one FIFO does not acknowledge or erase the other. -/
+inductive Observation where
+  | silent
+  | transport (o : Option TransportOut)
+  | user (o : Option UserOut)
+  deriving DecidableEq, Repr
+
+/-! ## Transitions
+
+All head inputs and application write commands obey the codec contract in
+INTERFACE; this relation adds every rule that depends on connection history.
+No transition consumes a later head while an earlier body is being framed.
+-/
+
+/-- RFC 9112 9.2-9.6, RFC 9110 7.8, 10.1.1: ordinary live HTTP moves.
+FIFO draining is separate below, including after closure/handoff. -/
+inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → State → Prop
+  | serverHead (s : State) (r : Request) (kind : BodyKind) (persist : Bool) :
+      s.server = true → s.read = .head → s.stopRequests = false →
+      r.content = [] → r.trailers = [] → Persists r.version r.headers persist →
+      kind ≠ .tunnel → kind ≠ .switched → closeDelimited kind = false →
+      Move cfg facts s (.requestHead r kind) (receiveRequest s r kind persist)
+
+  /- RFC 9112 2.2: ignore leading empty request lines; do not invent errors. -/
+  | serverBlank (s : State) : s.server = true → s.read = .head →
+      Move cfg facts s .blank (active s)
+
+  /- RFC 9112 3.2, 5.1, 5.2, 6.3: errors wait behind earlier responses. -/
+  | serverRejected (s : State) (reason : Error) (method : Bytes) (status : Nat) :
+      s.server = true → s.read = .head → s.stopRequests = false → ErrorStatus reason status →
+      Move cfg facts s (.rejectedHead reason method)
+        { s with
+          read := .discard
+          stopRequests := true
+          nextNumber := s.nextNumber + 1
+          pending := s.pending ++ [rejectedExchange s method reason status] }
+
+  /- RFC 9112 9.3: a reliably framed rejected request can be drained when
+     its error permits reuse. Its content is not application resource work. -/
+  | serverRejectedFramed (s : State) (r : Request) (kind : BodyKind)
+      (reason : Error) (status : Nat) (persist closing : Bool) :
+      s.server = true → s.read = .head → s.stopRequests = false →
+      ErrorStatus reason status → Persists r.version r.headers persist →
+      (ErrorCloses reason = true → closing = true) →
+      kind ≠ .tunnel → kind ≠ .switched → closeDelimited kind = false →
+      Move cfg facts s (.rejectedRequest r kind reason)
+        (let e := { exchange s r kind persist with
+           mustClose := closing || !persist || faultyReuse r.version r.headers true, continueDue := false, error := some (reason, status) }
+         { s with pending := s.pending ++ [e], nextNumber := s.nextNumber + 1, read := if emptyBody kind then afterRequest e else
+             .body { exchange := e, kind, discardContent := true }, processLimit := if e.mustClose then some e.number else s.processLimit, stopRequests := e.mustClose })
+
+  /- RFC 9112 9.3.2: parsing is unrestricted; processing overlap is guarded. -/
+  | process (s : State) (e : Exchange) :
+      s.server = true → e ∈ s.pending → CanProcess facts s e →
+      Move cfg facts s (.app (.process e.number))
+        (update s e.number (fun x => { x with work := .running }))
+  | processed (s : State) (e : Exchange) :
+      s.server = true → e ∈ s.pending → e.work = .running →
+      Move cfg facts s (.app (.processed e.number))
+        (update s e.number (fun x => { x with work := .finished }))
+
+  /- RFC 9112 6.3, 9.3; RFC 9110 10.1.1: only content receipt can remove
+     the immediate-100 obligation. A chunk size line alone cannot do so. -/
+  | receiveData (s : State) (rd : Receiving) (data : Bytes) :
+      s.read = .body rd → CanTakeData rd.kind rd.count data.length →
+      Move cfg facts s (.content data)
+        (emit (active { (update s rd.exchange.number (fun e =>
+          { e with continueDue := false, request := { e.request with content := e.request.content ++ data } }))
+          with read := .body { rd with count := rd.count + data.length } })
+          [] (if rd.discardContent then [] else [.content rd.exchange.number data]))
+  | receiveEnd (s : State) (rd : Receiving) (trailers : List Field) :
+      s.read = .body rd → CanEnd rd.kind rd.count trailers →
+      Move cfg facts s (.endBody trailers) (finishReceive (active s) rd trailers)
+
+  /- RFC 9112 7.1.2: retention can be selective; delivery remains separate
+     from headers and in received order. The complete raw list is what
+     the protocol decoder supplied to endBody. -/
+  | receiveEndSelected (s : State) (rd : Receiving) (trailers kept : List Field) :
+      s.read = .body rd → CanEnd rd.kind rd.count trailers → kept.Sublist trailers →
+      Move cfg facts s (.endBody trailers) (finishReceive (active s) rd kept)
+
+  /- RFC 9112 8: malformed chunking or trailer syntax is an incomplete
+     response; server errors never target an unrelated earlier request. -/
+  | bodyFailure (s : State) (rd : Receiving) (reason : Error) (status : Nat) :
+      s.read = .body rd → ErrorStatus reason status →
+      Move cfg facts s (.brokenBody reason) (failBody s rd reason status)
+
+  /- RFC 9112 8, 9.6: EOF never delimits a request; prior complete requests
+     are still owed responses. Error response for a leftover head is MAY. -/
+  | serverEof (s : State) (clean leftover : Bool) :
+      s.server = true → s.read = .head →
+      Move cfg facts s (.eof clean leftover)
+        { s with read := .ended, peerEnded := true, stopRequests := true }
+  | serverPartialError (s : State) (clean : Bool) :
+      s.server = true → s.read = .head →
+      Move cfg facts s (.eof clean true)
+        { s with
+          read := .ended
+          peerEnded := true
+          stopRequests := true
+          nextNumber := s.nextNumber + 1
+          pending := s.pending ++ [rejectedExchange s (bytes "HEAD") .incomplete 400] }
+  | bodyEof (s : State) (rd : Receiving) (clean leftover : Bool) :
+      s.read = .body rd → closeDelimited rd.kind = false →
+      Move cfg facts s (.eof clean leftover)
+        { failBody s rd .incomplete 400 with read := .ended, peerEnded := true }
+  | serverBodyEofWithoutError (s : State) (rd : Receiving) (clean leftover : Bool) :
+      s.server = true → s.read = .body rd →
+      (∀ e ∈ s.pending, e.number = rd.exchange.number → e.error = none) →
+      Move cfg facts s (.eof clean leftover)
+        (emit { s with read := .ended, peerEnded := true, stopRequests := true, pending := s.pending.filter (fun e => e.number != rd.exchange.number) }
+          [] [.error rd.exchange.number .incomplete])
+  | closeBodyEof (s : State) (rd : Receiving) :
+      s.server = false → s.read = .body rd → closeDelimited rd.kind = true →
+      Move cfg facts s (.eof true false)
+        (close (emit { s with peerEnded := true, read := .ended }
+          [] [.endMessage rd.exchange.number []]))
+  | closeBodyBroken (s : State) (rd : Receiving) :
+      s.server = false → s.read = .body rd → closeDelimited rd.kind = true →
+      Move cfg facts s (.eof false false)
+        (failBody { s with peerEnded := true } rd .incomplete 400)
+
+  /- RFC 9112 9.6: drain without processing after the closure barrier. -/
+  | discard (s : State) (data : Bytes) : s.read = .discard →
+      Move cfg facts s (.content data) (active s)
+  | discardEof (s : State) (clean leftover : Bool) : s.read = .discard →
+      Move cfg facts s (.eof clean leftover)
+        (finishClosure { s with read := .ended, peerEnded := true })
+  | pausedEof (s : State) (clean leftover : Bool) : s.read = .paused →
+      Move cfg facts s (.eof clean leftover)
+        { s with read := .ended, peerEnded := true, stopRequests := true }
+
+  /- RFC 9112 9.2, 9.3.2: client pipelining preserves the entire request FIFO.
+     A prior response body must be completely read before ordinary reuse;
+     requests pipelined before that response began are already in pending. -/
+  | clientRequest (s : State) (r : Request) (kind : BodyKind) (wait : Bool) :
+      CanSendRequest cfg facts s r kind wait →
+      Move cfg facts s (.app (.request r kind wait))
+        (beginRequest cfg s r kind wait false)
+
+  /- RFC 9112 9.3.2, RFC 9110 9.2.2: retry provenance survives replacement
+     connections, so a failed automatic retry cannot become fresh history. -/
+  | clientRetry (s : State) (previous : Exchange) (recovery : Recovery)
+      (r : Request) (kind : BodyKind) (wait : Bool) :
+      s.sourceRecovery = some recovery → MayRetry facts recovery previous →
+      (∀ earlier ∈ recovery.unanswered, earlier.number < previous.number →
+        ¬ MayRetry facts recovery earlier) →
+      ReplayHead previous r → CanSendRequest cfg facts s r kind wait →
+      Move cfg facts s (.app (.retry previous.number r kind wait))
+        (beginRequest cfg { s with sourceRecovery := some { recovery with
+          unanswered := recovery.unanswered.filter (fun e => e.number != previous.number) } }
+          r kind wait true)
+
+  /- RFC 9110 15.2: unexpected 1xx may be hidden, never mis-associated. -/
+  | clientInterim (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (display : Bool) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      informational r.status = true → r.status ≠ 101 →
+      Move cfg facts s (.responseHead r .none)
+        (if faultyReuse r.version r.headers false || option r.headers "close" then
+          close (emit { receiveInterim cfg s e r display with
+            lastCompleteClosed := option r.headers "close" } [] [.error e.number .incomplete])
+         else receiveInterim cfg s e r display)
+
+  /- RFC 9112 6.3, 9.2, 9.3, 9.5-9.6: the final response has its own
+     lifetime, distinct from the request whose final status just arrived. -/
+  | clientFinal (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (kind : BodyKind) (persist : Bool) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      informational r.status = false → kind ≠ .tunnel → kind ≠ .switched →
+      connectSuccess e.request r.status = false →
+      r.content = [] → r.trailers = [] → Persists r.version r.headers persist →
+      Move cfg facts s (.responseHead r kind) (receiveResponse cfg s e rest r kind persist)
+
+  /- RFC 9110 7.8: a received 101 waits for completion of the request's
+     sending direction. The handoff records that obligation explicitly. -/
+  | clientUpgrade (s : State) (e : Exchange) (rest : List Exchange) (r : Response) :
+      s.server = false → s.read = .head → s.pending = e :: rest → UpgradeReceived e r →
+      Move cfg facts s (.responseHead r .switched)
+        (acceptUpgrade (emit { s with pending := rest } []
+          [.interim e.number r 101]) (.upgrade (members r.headers "upgrade") e.request))
+  | clientInvalidUpgrade (s : State) (e : Exchange) (rest : List Exchange) (r : Response) :
+      s.server = false → s.read = .head → s.pending = e :: rest → r.status = 101 →
+      ¬ UpgradeReceived e r →
+      Move cfg facts s (.responseHead r .switched)
+        (close (emit s [] [.error e.number .invalidSwitch]))
+
+  /- RFC 9110 9.3.6: framing fields on a CONNECT success are ignored by
+     the protocol decoder; all bytes after the head belong to the tunnel. -/
+  | clientTunnel (s : State) (e : Exchange) (rest : List Exchange) (r : Response) (kind : BodyKind) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      e.request.method = bytes "CONNECT" → 200 ≤ r.status → r.status < 300 →
+      TunnelKind r.status kind →
+      Move cfg facts s (.responseHead r kind)
+        (handOver (emit { s with pending := rest, read := .paused } []
+          [.responseHead e.number r r.status]) (.tunnel e.request))
+
+  /- RFC 9112 6.3 rule 5, 8: reject/discard faulty responses and close;
+     do not continue parsing attacker-controlled later bytes as responses. -/
+  | clientRejected (s : State) (e : Exchange) (rest : List Exchange)
+      (reason : Error) (method : Bytes) :
+      s.server = false → s.read = .head → s.pending = e :: rest →
+      Move cfg facts s (.rejectedHead reason method) (close (emit s [] [.error e.number reason]))
+  | clientEof (s : State) (clean leftover : Bool) :
+      s.server = false → s.read = .head →
+      Move cfg facts s (.eof clean leftover)
+        (close (emit { s with peerEnded := true } []
+          (s.pending.map (fun e => .error e.number .incomplete))))
+  | clientBlank (s : State) : s.server = false → s.read = .head →
+      Move cfg facts s .blank (active s)
+  | extra (s : State) (data : Bytes) (inspect : Bool) :
+      s.server = false → s.read = .head → s.pending = [] →
+      Move cfg facts s (.extra data)
+        (close (emit s [] (if inspect then [.extraData data] else [])))
+
+  /- RFC 9110 10.1.1, 15.2: informational responses are ordered and never
+     sent to an HTTP/1.0 client. Sending close takes effect immediately. -/
+  | serverInterim (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      e.request.version.atLeast11 = true → informational r.status = true → r.status ≠ 101 →
+      (option r.headers "close" = true → MayCloseLocally s) →
+      Move cfg facts s (.app (.response r .none drain))
+        (let base := update s e.number (fun x =>
+           { x with sent100 := x.sent100 || r.status == 100, continueDue := x.continueDue && r.status != 100 })
+         let written := emit (active base) [.writeResponse r .none]
+         if option r.headers "close" then finishClosure (halfClose written) else written)
+
+  /- RFC 9110 10.1.1: an origin server sends immediate 100 or an early
+     final response. drive never waits for application processing/content. -/
+  | continueNow (s : State) (e : Exchange) (rest : List Exchange) :
+      s.server = true → s.write = .ready → s.pending = e :: rest →
+      e.continueDue = true → e.error = none →
+      Move cfg facts s .drive (sendContinue s e)
+
+  /- RFC 9112 9.2, 9.3, 9.6: final responses are strictly ordered. Early
+     responses either keep draining the request or announce and perform close. -/
+  | serverFinal (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (kind : BodyKind) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      informational r.status = false → kind ≠ .tunnel → kind ≠ .switched →
+      connectSuccess e.request r.status = false →
+      ((closesResponse e r kind = true ∨ (drain = false ∧ e.received = false)) →
+        MayCloseLocally s) →
+      Move cfg facts s (.app (.response r kind drain))
+        (let e := if !drain && !e.received then { e with mustClose := true } else e
+         let base := if s.read = .paused && e.request.method = bytes "CONNECT" then
+             { s with read := if s.stopRequests then .discard else .head } else s
+         startResponse base e rest r kind)
+
+  /- RFC 9110 7.8: 100 precedes 101 even if body receipt made the ordinary
+     100 obligation optional. Server handoff retains any unread request body. -/
+  | serverUpgrade (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      UpgradeAllowed facts e r →
+      MayCloseLocally s →
+      Move cfg facts s (.app (.response r .switched drain))
+        (handOver (emit { s with pending := rest } [.writeResponse r .switched])
+          (.upgrade (members r.headers "upgrade") e.request))
+  | serverTunnel (s : State) (e : Exchange) (rest : List Exchange)
+      (r : Response) (kind : BodyKind) (drain : Bool) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = none →
+      e.request.method = bytes "CONNECT" → 200 ≤ r.status → r.status < 300 →
+      TunnelKind r.status kind →
+      MayCloseLocally s →
+      Move cfg facts s (.app (.response r kind drain))
+        (handOver (emit { s with pending := rest } [.writeResponse r kind]) (.tunnel e.request))
+
+  /- RFC 9112 6.3: actual bytes are written, never padded or silently lost.
+     The producer may proceed before receiving 100 (RFC 9110 10.1.1 MAY). -/
+  | sendData (s : State) (w : Sending) (data : Bytes) :
+      s.write = .body w → w.contentAllowed = true → CanTakeData w.kind w.count data.length →
+      Move cfg facts s (.app (.content data)) (sendContent s w data)
+  | sendEnd (s : State) (w : Sending) (trailers : List Field) :
+      s.write = .body w → CanEnd w.kind w.count trailers →
+      (s.server = false → expects100 w.exchange.request = true → 0 < w.count) →
+      Move cfg facts s (.app (.finish trailers)) (finishSending s w trailers)
+  | sendCloseDelimitedEnd (s : State) (w : Sending) :
+      s.server = true → s.write = .body w → closeDelimited w.kind = true →
+      Move cfg facts s (.app (.finish [])) (finishClosure (halfClose s))
+
+  /- RFC 9112 9.5: discretionary closure does not wait for an application
+     to manufacture more content. It cannot erase an already-triggered
+     required error response (RFC 9112 3.2, 6.3). -/
+  | applicationClose (s : State) : MayCloseLocally s →
+      Move cfg facts s (.app .close) (finishClosure (halfClose (abandonResponse s)))
+  | timeout (s : State) : TimedOut cfg s → MayCloseLocally s →
+      s.write ≠ .ended →
+      Move cfg facts s .drive (finishClosure (halfClose (abandonResponse s)))
+  | time (s : State) (elapsed : Nat) :
+      Move cfg facts s (.tick elapsed) (tick s elapsed)
+
+  /- RFC 9112 9.6: no response remains after a half-closed peer's pipeline
+     is answered, or after an early answered body subsequently fails. -/
+  | finishServer (s : State) : s.server = true → s.write = .ready →
+      s.pending = [] → (s.peerEnded = true ∨ s.read = .discard) →
+      Move cfg facts s .drive (finishClosure (halfClose s))
+  | finishTransport (s : State) : s.write = .ended →
+      Move cfg facts s .deliveredAll (close s)
+  | transportFailed (s : State) :
+      Move cfg facts s .transportFailed
+        (close { abandonResponse s with read := .ended, transport := [] })
+
+  /- RFC 9112 3.2, 6.3: an engine-generated empty error response honors
+     HEAD and has a known zero content length; redirect keeps its true Location. -/
+  | sendError (s : State) (e : Exchange) (rest : List Exchange) (reason : Error) (status : Nat) :
+      s.server = true → s.write = .ready → s.pending = e :: rest → e.error = some (reason, status) →
+      Move cfg facts s .drive
+        (let location := match reason with
+           | .redirect uri => [Field.mk (bytes "Location") uri]
+           | _ => []
+         let date := match cfg.dateAt s.now with
+           | some utc => [Field.mk (bytes "Date") utc]
+           | none => []
+         let r : Response := {
+           version := ⟨1, 1⟩, status, reason := []
+           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ date
+           content := [], codings := some [], trailers := [] }
+         startResponse s e rest r
+           (if e.request.method == bytes "HEAD" then .none else .length 0))
+
+/-- RFC 9112 9: outputs are FIFO queues and remain drainable after closure
+or transfer of protocol ownership. Only live HTTP admits ordinary moves. -/
+inductive Transition (cfg : Config) (facts : ApplicationFacts) :
+    State → Input → Observation → State → Prop
+  | move (s t : State) (i : Input) : s.live = true → Move cfg facts s i t →
+      Transition cfg facts s i .silent t
+  | drainTransport (s : State) :
+      Transition cfg facts s .drainTransport (.transport s.transport.head?)
+        { s with transport := s.transport.drop 1 }
+  | drainUser (s : State) :
+      Transition cfg facts s .drainUser (.user s.user.head?) { s with user := s.user.drop 1 }
+
+/-! ## Recovery across connection boundaries -/
+
+/-- RFC 9110 10.1.1: 417 on an Expect request is specifically retried
+without 100-continue. This is a response-directed repeat, not an assertion
+that arbitrary failures of non-idempotent requests are safe to replay. -/
+def RepeatWithoutExpect (original : Request) (response : Response) (again : Request) : Prop :=
+  expects100 original = true ∧ response.status = 417 ∧ expects100 again = false ∧
+  again.method = original.method ∧ again.target = original.target ∧
+  again.content = original.content ∧ again.codings = original.codings ∧
+  again.trailers = original.trailers ∧ again.hostInfo = original.hostInfo ∧
+  (again.headers.filter (fun f => !ci f.name (bytes "Expect"))) =
+    original.headers.filter (fun f => !ci f.name (bytes "Expect"))
+
+/-- RFC 9112 9.3.2: retry unanswered requests in order; the first request
+on a replacement for a failed pipeline must get its final response before
+more requests are pipelined. The owner uses initial false (some r), marks
+every retried Exchange.automaticRetry true, and enforces MayRetry for each.
+It SHOULD retry eligible unanswered pipelined requests, and report the rest
+to the application instead of silently dropping them. RFC 9112 9.4 leaves
+the connection limit unspecified; the owner applies a finite chosen limit. -/
+def RetrySequence (facts : ApplicationFacts) (r : Recovery) (chosen : List Exchange) : Prop :=
+  chosen.Sublist r.unanswered ∧ (∀ e ∈ chosen, MayRetry facts r e) ∧
+  (r.wasPipelined = true → ∀ e ∈ r.unanswered, MayRetry facts r e → e ∈ chosen)
+
+/-! ## Runs and progress obligations -/
+
+/-- RFC 9112 9: execution starts on one established connection and records
+every input, state and FIFO observation. The stream/codec contract above is
+required of the environment, rather than re-proving the wire parser here. -/
+structure Run (cfg : Config) (facts : ApplicationFacts) where
+  state : Nat → State
+  input : Nat → Input
+  observation : Nat → Observation
+  start : ∃ server recovery, state 0 = initial server recovery
+  step : ∀ n, Transition cfg facts (state n) (input n) (observation n) (state (n + 1))
+
+/-- RFC 9112 9.5: open connections are monitored; the environment must
+deliver stream events/EOF and advance time, and drain outputs it wants sent.
+The engine cannot make a peer send content or make an application read.
+Weak fairness means an enabled internal obligation is eventually serviced
+or made unnecessary by a real intervening event. -/
+def InternalLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n, (r.state n).live = true →
+    (∃ t, Move cfg facts (r.state n) .drive t) →
+    ∃ m, n ≤ m ∧ (r.input m = .drive ∨ (r.state m).live = false ∨
+      ¬ ∃ t, Move cfg facts (r.state m) .drive t)
+
+/-- RFC 9110 10.1.1: 100 or an immediate final response never depends on
+the application finishing a request whose body the client is withholding.
+An earlier response already in progress must finish before this response
+can be sent (RFC 9112 9.2). Only that producer progress is an assumption. -/
+def ContinueLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n e rest, (r.state n).server = true → (r.state n).pending = e :: rest →
+    e.continueDue = true →
+    ∃ m, n ≤ m ∧ ((r.state m).live = false ∨
+      ∀ x ∈ (r.state m).pending, x.number = e.number → x.continueDue = false)
+
+/-- RFC 9110 10.1.1: after sending 100 and receiving/processing content,
+the origin ultimately sends a final response unless prematurely closed.
+Application processing is an origin-server obligation, not a loophole that
+can be satisfied by never beginning to process a completely received request. -/
+def FinalLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n e, e ∈ (r.state n).pending → e.sent100 = true → e.received = true →
+    ∃ m, n ≤ m ∧ ((r.state m).live = false ∨
+      ∀ x ∈ (r.state m).pending, x.number ≠ e.number)
+
+/-- RFC 9112 3.2, 6.3: an applicable error is answered in order when the
+connection remains open; an earlier application response must make progress. -/
+def ErrorLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n e reason status, e ∈ (r.state n).pending → e.error = some (reason, status) →
+    ∃ m, n ≤ m ∧ ((r.state m).live = false ∨
+      ∀ x ∈ (r.state m).pending, x.number ≠ e.number)
+
+/-- RFC 9112 9.6: after announcing close, finishing its body must initiate
+closure. The body producer must finish or explicitly abandon its send. -/
+def ClosureLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n w, (r.state n).write = .body w → w.closing = true →
+    ∃ m, n ≤ m ∧ ((r.state m).write = .ended ∨ (r.state m).live = false)
+
+/-- RFC 9112 9.5 and RFC 9110 10.1.1: progress required of an implementation.
+These are obligations on runs, not claims proved from fairness of an
+unrelated application operation. Timers need time to advance; output
+delivery needs transport/application FIFO draining; neither is fabricated. -/
+def Live {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  InternalLive r ∧ ContinueLive r ∧ FinalLive r ∧ ErrorLive r ∧ ClosureLive r
+
+/-! ## Executable boundary scenarios
+
+These check interactions that have previously been easy to confuse: receiving
+close versus sending it, final status versus completed response, a peer's
+half-close versus cancellation, and safe parsing versus safe processing.
+-/
+
+/-- RFC 9112 3.2.1: an ordinary request used in the scenarios below. -/
+private def getRequest : Request :=
+  { method := bytes "GET"
+    target := .origin (bytes "/") none
+    version := ⟨1, 1⟩
+    headers := [⟨bytes "Host", bytes "example.test"⟩]
+    content := [], codings := [], trailers := []
+    hostInfo := some (bytes "example.test") }
+
+/-- RFC 9112 4: an ordinary response used in the scenarios below. -/
+private def okResponse : Response :=
+  { version := ⟨1, 1⟩, status := 200, reason := [], headers := [], content := [], codings := some [], trailers := [] }
+
+/-- RFC 9110 9.2.1-9.2.2, 7.8: no extension knowledge is needed for
+standard safe/idempotent methods; none is invented for other operations. -/
+private def noFacts : ApplicationFacts :=
+  { safeRequest := fun _ => False, idempotentRequest := fun _ => False, partialFailureRecovery := fun _ => False, notApplied := fun _ => False, upgradeHonors := fun _ _ => False }
+
+/-- RFC 9112 9.6: the request carrying close still gets processed, while
+further heads cannot be accepted. -/
+example :
+    let request := { getRequest with headers := getRequest.headers ++
+      [⟨bytes "Connection", bytes "close"⟩] }
+    let s := receiveRequest (initial true) request .none false
+    s.stopRequests = true ∧ s.read = .discard ∧
+      CanProcess noFacts s (exchange (initial true) request .none false) := by
+  dsimp only
+  simp +decide [CanProcess, SafeRequest, noFacts]
+
+/-- RFC 9112 6.1: processing a TE/CL request does not authorize processing
+the octets after its chunked body as another request. -/
+example :
+    let request := { getRequest with headers := getRequest.headers ++
+      [⟨bytes "Transfer-Encoding", bytes "chunked"⟩, ⟨bytes "Content-Length", bytes "1"⟩] }
+    let s := receiveRequest (initial true) request (.chunked []) true
+    s.stopRequests = true ∧ (exchange (initial true) request (.chunked []) true).mustClose = true := by
+  decide
+
+/-- RFC 9112 9.3.2: an unprocessed unsafe request cannot be overtaken by
+processing a later safe request. Parsing both heads is still permitted. -/
+example :
+    let first := { getRequest with method := bytes "POST" }
+    let s := receiveRequest (receiveRequest (initial true) first .none true) getRequest .none true
+    ¬ CanProcess noFacts s { exchange (initial true) getRequest .none true with number := 1 } := by
+  dsimp only
+  simp +decide [CanProcess, SafeRequest, noFacts]
+
+/-- RFC 9112 9.6: sending a closing head forbids more processing before
+the response's still-unfinished body has been written. -/
+example :
+    let first := exchange (initial true) getRequest .none true
+    let later := { first with number := 1 }
+    let s := startResponse { initial true with pending := [first, later] } first [later]
+      (withClose okResponse) (.length 20)
+    s.stopProcessing = true ∧ ¬ CanProcess noFacts s later := by
+  dsimp only
+  simp +decide [CanProcess, SafeRequest, noFacts]
+
+/-- RFC 9112 9.6: EOF from a half-closed client preserves a server's
+unfinished response instead of closing the transport underneath it. -/
+example :
+    let e := exchange (initial true) getRequest .none true
+    let s := { initial true with peerEnded := true, write := .body { exchange := e, kind := .length 20, finalResponse := true } }
+    (finishClosure s).live = true ∧ (finishClosure s).transport = [] := by
+  decide
+
+/-- RFC 9112 8, 9.3.1: a response cut after its final head remains eligible
+for recovery, before later unanswered requests. -/
+example :
+    let e := exchange (initial false) getRequest .none true
+    let later := { e with number := 1 }
+    let s := { initial false with read := .body { exchange := e, kind := .length 20 }, pending := [later], pipelined := true }
+    (close s).user.head? = some (.recovery { unanswered := [e, later], wasPipelined := true, failedPipeline := true, explicitlyClosed := false }) := by
+  decide
+
+/-- RFC 9110 10.1.1: hiding 100 from the application does not prevent it
+from releasing the actual request-body producer. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with write := .body { exchange := e, kind := .length 20, waiting := some 1000 } }
+    let next := receiveInterim {} s e continueResponse false
+    next.user = [.bodyMayProceed e.number] ∧ next.write =
+      .body { exchange := e, kind := .length 20, waiting := none } := by
+  decide
+
+/-- RFC 9110 7.8: an early 101 does not let a client send upgraded bytes
+before it finishes the outstanding HTTP request body. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with write := .body { exchange := e, kind := .length 20 } }
+    let next := acceptUpgrade s (.upgrade [bytes "example"] getRequest)
+    next.live = true ∧ next.read = .paused ∧ next.handoff = none := by
+  decide
+
+/-- RFC 9112 9.3.2: retrying the first member of a failed pipeline does
+not allow immediately queuing its second member. -/
+example :
+    let e := exchange (initial false) getRequest .none true
+    let recovery : Recovery := { unanswered := [e], wasPipelined := true, failedPipeline := true, explicitlyClosed := false }
+    let s := beginRequest {} (initial false (some recovery)) getRequest .none false true
+    ¬ CanPipeline noFacts s := by
+  dsimp only
+  simp +decide [CanPipeline, IdempotentRequest, noFacts]
+
+/-- RFC 9110 9.2.2: failed automatic retries are not retried automatically
+again, even when their method is idempotent. -/
+example :
+    let e := { exchange (initial false) getRequest .none true with automaticRetry := true }
+    let recovery : Recovery := { unanswered := [e], wasPipelined := false, failedPipeline := false, explicitlyClosed := false }
+    ¬ MayRetry noFacts recovery e := by
+  dsimp only
+  simp +decide [MayRetry, IdempotentRequest, noFacts]
+
+/-- RFC 9112 6.3, 7.1.2: fixed content cannot exceed its boundary, and
+close-delimited content cannot finish on an application-created body marker. -/
+example : ¬ CanTakeData (.length 10) 9 2 ∧ ¬ CanEnd (.untilClose []) 10 [] := by
+  simp +decide [CanTakeData, CanEnd]
+
+/-- RFC 9110 15: status interpretation is explicit, not inferred just from
+the framing rules for ordinary final responses. -/
+example : effectiveStatus (fun _ => false) 471 = 400 ∧
+    effectiveStatus (fun _ => false) 99 = 500 := by
+  decide
+
+/-- RFC 9112 6.3 item 1 and RFC 9110 9.3.6: CONNECT 204 has no HTTP
+message body and still switches the connection to tunnel behavior. -/
+example :
+    connectSuccess { getRequest with method := bytes "CONNECT" } 204 = true ∧
+      TunnelKind 204 .tunnel := by
+  simp +decide [TunnelKind]
+
+/-- RFC 9112 9.5: ceasing a body cancels pending content writes while
+retaining the receive direction for the closing response. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with read := .body { exchange := e, kind := .length 10 }, write := .body { exchange := e, kind := .length 20 }, transport := [.data (bytes "unsent")] }
+    (stopBody s).transport = [.halfClose] ∧ (stopBody s).read = s.read := by
+  decide
+
+/-- RFC 9110 10.1.1: waiting for 100 cannot persist after its finite
+deadline even if the server has sent no informational response. -/
+example :
+    let e := exchange (initial false) getRequest (.length 20) true
+    let s := { initial false with write := .body { exchange := e, kind := .length 20, waiting := some 10 } }
+    (tick s 10).user = [.bodyMayProceed e.number] := by
+  decide
+
+/-- RFC 9112 9.6: writing the last fixed-length response octet immediately
+initiates announced closure, preserving data-before-shutdown ordering. -/
+example :
+    let e := exchange (initial true) getRequest .none true
+    let w : Sending := { exchange := e, kind := .length 3, closing := true, finalResponse := true }
+    let s := { initial true with write := .body w }
+    let next := sendContent s w (bytes "abc")
+    next.write = .ended ∧ next.transport = [.data (bytes "abc"), .finish [], .halfClose] := by
+  decide
+
+/-- RFC 9112 3.2: once invalid Host has been diagnosed, a discretionary
+local close cannot erase its required 400 response. -/
+example :
+    let s := { initial true with pending :=
+      [rejectedExchange (initial true) (bytes "GET") .badHost 400] }
+    ¬ MayCloseLocally s := by
+  dsimp only
+  simp +decide [MayCloseLocally]
+
+/-! ## RFC exchanges as transition checks
+
+The codec supplies heads at its validated boundaries. These examples check
+the engine relation on those heads, rather than checking a separate model.
+-/
+
+private def helloRequest : Request :=
+  { getRequest with target := .origin (bytes "/hello.txt") none, headers :=
+      [⟨bytes "User-Agent", bytes "curl/7.64.1"⟩,
+       ⟨bytes "Host", bytes "www.example.com"⟩,
+       ⟨bytes "Accept-Language", bytes "en, mi"⟩], hostInfo := some (bytes "www.example.com") }
+
+private def helloResponse : Response :=
+  { okResponse with reason := bytes "OK", headers :=
+      [⟨bytes "Date", bytes "Mon, 27 Jul 2009 12:28:53 GMT"⟩,
+       ⟨bytes "Server", bytes "Apache"⟩,
+       ⟨bytes "Last-Modified", bytes "Wed, 22 Jul 2009 19:15:56 GMT"⟩,
+       ⟨bytes "ETag", bytes "\"34aa387-d-1568eb00\""⟩,
+       ⟨bytes "Accept-Ranges", bytes "bytes"⟩,
+       ⟨bytes "Content-Length", bytes "51"⟩,
+       ⟨bytes "Vary", bytes "Accept-Encoding"⟩,
+       ⟨bytes "Content-Type", bytes "text/plain"⟩] }
+
+private def helloSent : State := beginRequest {} (initial false) helloRequest .none false false
+
+private def helloExchange : Exchange := exchange (initial false) helloRequest .none true
+
+private def helloContent : Bytes := bytes "Hello World! My content includes a trailing CRLF.\r\n"
+
+private def helloReading (count : Nat) : Receiving :=
+  { exchange := helloExchange, kind := .length 51, count, response := some helloResponse }
+
+private def helloHead : State :=
+  receiveResponse {} helloSent helloExchange [] helloResponse (.length 51) true
+
+private def helloBody : State :=
+  emit { helloHead with read := .body (helloReading 51) } [] [.content 0 helloContent]
+
+private def helloComplete : State := finishReceive (active helloBody) (helloReading 51) []
+
+/-- RFC 9110 3.9: the GET is admitted and its response begins on the oldest exchange. -/
+example :
+    Transition {} noFacts (initial false) (.app (.request helloRequest .none false)) .silent helloSent ∧
+    Transition {} noFacts helloSent (.responseHead helloResponse (.length 51)) .silent
+      (receiveResponse {} helloSent (exchange (initial false) helloRequest .none true)
+        [] helloResponse (.length 51) true) := by
+  constructor
+  · apply Transition.move _ _ _ (by decide)
+    apply Move.clientRequest
+    simp +decide [CanSendRequest, CanPipeline, initial]
+  · apply Transition.move _ _ _ (by decide)
+    exact Move.clientFinal _ _ [] _ _ true (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide) rfl rfl (by dsimp [Persists]; decide)
+
+/-- RFC 9110 3.9: the literal response content occupies exactly its declared length. -/
+example : CanEnd (.length 51)
+    (bytes "Hello World! My content includes a trailing CRLF.\r\n").length [] := by
+  simp +decide [CanEnd]
+
+/-- RFC 9110 3.9: a complete named run receives the literal content and
+finishes its message before returning to idle blank-line handling. -/
+private def helloRun : Run {} noFacts where
+  state
+    | 0 => initial false
+    | 1 => helloSent
+    | 2 => helloHead
+    | 3 => helloBody
+    | _ => helloComplete
+  input
+    | 0 => .app (.request helloRequest .none false)
+    | 1 => .responseHead helloResponse (.length 51)
+    | 2 => .content helloContent
+    | 3 => .endBody []
+    | _ => .blank
+  observation := fun _ => .silent
+  start := ⟨false, none, rfl⟩
+  step n := by
+    match n with
+    | 0 =>
+      apply Transition.move _ _ _ (by decide)
+      apply Move.clientRequest
+      simp +decide [CanSendRequest, CanPipeline, initial]
+    | 1 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.clientFinal _ _ [] _ _ true (by decide) (by decide) (by decide)
+        (by decide) (by decide) (by decide) (by decide) rfl rfl (by dsimp [Persists]; decide)
+    | 2 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.receiveData helloHead (helloReading 0) helloContent (by decide)
+        (by dsimp [CanTakeData, helloReading]; decide)
+    | 3 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.receiveEnd helloBody (helloReading 51) [] (by decide)
+        (by dsimp [CanEnd, helloReading]; decide)
+    | _ + 4 =>
+      simp only [Nat.add_comm]
+      change Transition {} noFacts helloComplete .blank .silent helloComplete
+      apply Transition.move _ _ _ (by decide)
+      exact Move.clientBlank helloComplete (by decide) (by decide)
+
+example : helloRun.state 4 = helloComplete ∧
+    (helloRun.state 4).read = .head ∧
+    (helloRun.state 4).user =
+      [.responseHead 0 helloResponse 200, .content 0 helloContent, .endMessage 0 []] := by
+  decide
+
+private def expectRequest : Request :=
+  { getRequest with
+    method := bytes "PUT", target := .origin (bytes "/somewhere/fun") none
+    headers := [⟨bytes "Host", bytes "origin.example.com"⟩,
+      ⟨bytes "Content-Type", bytes "video/h264"⟩,
+      ⟨bytes "Content-Length", bytes "1234567890987"⟩,
+      ⟨bytes "Expect", bytes "100-continue"⟩]
+    hostInfo := some (bytes "origin.example.com") }
+
+private def expectReceived : State :=
+  receiveRequest (initial true) expectRequest (.length 1234567890987) true
+
+/-- RFC 9110 10.1.1: the example PUT enables immediate 100 without any content input. -/
+example :
+    Transition {} noFacts (initial true) (.requestHead expectRequest (.length 1234567890987))
+      .silent expectReceived ∧
+    Transition {} noFacts expectReceived .drive .silent
+      (sendContinue expectReceived (exchange (initial true) expectRequest (.length 1234567890987) true)) := by
+  constructor
+  · apply Transition.move _ _ _ (by decide)
+    exact Move.serverHead _ _ _ true (by decide) (by decide) (by decide) rfl rfl
+      (by dsimp [Persists]; decide) (by decide) (by decide) (by decide)
+  · apply Transition.move _ _ _ (by decide)
+    exact Move.continueNow _ _ [] (by decide) (by decide) (by decide) (by decide) rfl
+
+private def upgradeRequest : Request :=
+  { getRequest with
+    target := .origin (bytes "/hello") none
+    headers := [⟨bytes "Host", bytes "www.example.com"⟩,
+      ⟨bytes "Connection", bytes "upgrade"⟩,
+      ⟨bytes "Upgrade", bytes "websocket, IRC/6.9, RTA/x11"⟩]
+    hostInfo := some (bytes "www.example.com") }
+
+private def upgradeResponse : Response :=
+  { okResponse with
+    status := 101, reason := bytes "Switching Protocols"
+    headers := [⟨bytes "Connection", bytes "upgrade"⟩, ⟨bytes "Upgrade", bytes "websocket"⟩] }
+
+/-- RFC 9110 7.8: the example selects the offered websocket protocol. -/
+example : UpgradeReceived (exchange (initial false) upgradeRequest .none true) upgradeResponse := by
+  dsimp only [UpgradeReceived]
+  decide
+
+/-- RFC 9110 7.8: an unoffered protocol cannot be selected instead. -/
+example : ¬ UpgradeReceived (exchange (initial false) upgradeRequest .none true)
+    { upgradeResponse with headers :=
+      [⟨bytes "Connection", bytes "upgrade"⟩, ⟨bytes "Upgrade", bytes "unoffered"⟩] } := by
+  dsimp only [UpgradeReceived]
+  decide
+
+private theorem response_needs_pending {cfg : Config} {facts : ApplicationFacts}
+    {s t : State} {r : Response} {k : BodyKind} (h : Move cfg facts s (.responseHead r k) t) :
+    s.pending ≠ [] := by
+  cases h <;> simp_all
+
+/-- RFC 9112 9.2: the hello response without its request is a rejected run. -/
+private theorem unsolicited_hello_rejected : ¬ ∃ t, Transition {} noFacts (initial false)
+    (.responseHead helloResponse (.length 51)) .silent t := by
+  rintro ⟨t, h⟩
+  cases h with
+  | move _ _ _ hm => exact response_needs_pending hm rfl
+
+private def unsolicitedHello : Nat → Input
+  | 0 => .responseHead helloResponse (.length 51)
+  | _ => .blank
+
+example : ¬ ∃ r : Run {} noFacts, r.state 0 = initial false ∧
+    r.input = unsolicitedHello ∧ r.observation 0 = .silent := by
+  rintro ⟨r, hs, hi, ho⟩
+  apply unsolicited_hello_rejected
+  exact ⟨r.state 1, by simpa [hs, hi, ho, unsolicitedHello] using r.step 0⟩
+
+end HttpSpec
