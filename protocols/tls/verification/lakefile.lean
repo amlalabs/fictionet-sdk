@@ -10,4 +10,3 @@ package protoTls where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoTls
-@[default_target] lean_lib TlsProofs
