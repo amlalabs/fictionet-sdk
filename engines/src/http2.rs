@@ -111,11 +111,22 @@ pub enum Fields {
     End,
 }
 
+/// An RFC 7540 priority signal, from a PRIORITY frame or a HEADERS priority
+/// field. RFC 9113 section 5.3.2 deprecates the scheme: it is checked (a
+/// stream cannot depend on itself) and otherwise ignored.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Priority {
+    pub depends: u32,
+    pub exclusive: bool,
+    pub weight: u8,
+}
+
 /// Typed frames. Padding is the total discarded flow-controlled octet count,
 /// including the pad length octet, or zero for an unpadded frame.
 pub enum Message {
     Headers {
         end_stream: bool,
+        priority: Option<Priority>,
         fields: Fields,
     },
     Data {
@@ -134,7 +145,7 @@ pub enum Message {
     Reset {
         error: ErrorCode,
     },
-    Priority,
+    Priority(Priority),
     WindowUpdate {
         more: u32,
     },
@@ -300,7 +311,11 @@ impl Block {
     /// The frame the whole block amounts to.
     fn complete(self, fields: Fields) -> Message {
         match self {
-            Block::Headers { end_stream, .. } => Message::Headers { end_stream, fields },
+            Block::Headers { end_stream, .. } => Message::Headers {
+                end_stream,
+                priority: None,
+                fields,
+            },
             Block::Promise { promised, .. } => Message::PushPromise { promised, fields },
         }
     }
@@ -1129,6 +1144,18 @@ impl<const N: usize> Http2<N> {
     /// connection PROTOCOL_ERROR. The whole block is then one frame.
     fn peer(&mut self, now: Time, input: Input) {
         let Input::Frame { stream, message } = input;
+        let dependent = match &message {
+            Message::Priority(priority)
+            | Message::Headers {
+                priority: Some(priority),
+                ..
+            } => priority.depends == stream,
+            _ => false,
+        };
+        if dependent && self.block.is_none() && stream != 0 {
+            self.depends_on_itself(stream);
+            return;
+        }
         match (self.block, message) {
             (Some(block), Message::Continuation { fields }) if block.stream() == stream => {
                 if fields != Fields::More {
@@ -1144,6 +1171,7 @@ impl<const N: usize> Http2<N> {
                 Message::Headers {
                     end_stream,
                     fields: Fields::More,
+                    ..
                 },
             ) if stream != 0 => self.block = Some(Block::Headers { stream, end_stream }),
             (
@@ -1154,6 +1182,23 @@ impl<const N: usize> Http2<N> {
                 },
             ) if stream != 0 => self.block = Some(Block::Promise { stream, promised }),
             (None, message) => self.frame(now, stream, message),
+        }
+    }
+
+    /// RFC 9113 section 5.3.1: "A stream cannot depend on itself", a stream
+    /// PROTOCOL_ERROR. A stream with no live state cannot be reset, so the
+    /// error is then a connection error (section 5.4.1).
+    fn depends_on_itself(&mut self, stream: u32) {
+        let live = match self.find(stream) {
+            Some(i) => match self.slots.get(i) {
+                Some(&slot) if !matches!(slot.state, State::Closed | State::Refused) => Some(i),
+                _ => None,
+            },
+            None => None,
+        };
+        match live {
+            Some(i) => self.reset(i, ErrorCode::ProtocolError, true),
+            None => self.fail(ErrorCode::ProtocolError),
         }
     }
 
@@ -1198,7 +1243,7 @@ impl<const N: usize> Http2<N> {
                 padding,
                 end_stream,
             } => self.peer_data(stream, bytes, padding, end_stream),
-            Message::Priority => {
+            Message::Priority(_) => {
                 if let Ok(state) = self.state(stream) {
                     if let Err(e) = transition(state, Direction::Receive, Signal::Priority) {
                         self.fail(e);
@@ -1632,6 +1677,7 @@ impl<const N: usize> Http2<N> {
             slot.headers_out = None;
             message = Message::Headers {
                 end_stream: flag,
+                priority: None,
                 fields: Fields::End,
             };
         } else {
@@ -1673,6 +1719,7 @@ impl<const N: usize> Http2<N> {
                         stream,
                         message: Message::Headers {
                             end_stream: true,
+                            priority: None,
                             fields: Fields::End,
                         },
                     });

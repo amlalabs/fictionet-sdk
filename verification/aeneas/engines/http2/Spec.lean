@@ -8,7 +8,8 @@ namespace Http2Spec
    HEADERS denotes a complete, validated field block. Its status and fields
    are outside this interface; informational responses cannot be distinguished.
    It assembles field blocks from CONTINUATION frames (4.3, 6.10).
-   Left out here: PRIORITY validation (5.3) and informational responses (8.1).
+   PRIORITY signals are checked and otherwise ignored (5.3.2).
+   Left out here: informational responses (8.1).
    DATA carries content length and total padding length, including its length
    octet. No HTTP/2 frame acknowledges individual bytes (sections 5.2 and 6.9).
    Refused is the engine's pending refusal bookkeeping, not an eighth RFC state.
@@ -56,24 +57,27 @@ structure Settings where
   maxHeaderListSize : Option Nat := none
   deriving DecidableEq, Repr
 
-/- RFC 9113 sections 4.3 and 6.10. How a CONTINUATION frame ends a field
-   block: END_HEADERS clear (more) or set (done). -/
+/- RFC 9113 sections 4.3 and 6.10. How a HEADERS or CONTINUATION frame
+   ends a field block: END_HEADERS clear (more) or set (done). -/
 inductive Fields where
   | more | done
   deriving DecidableEq, Repr
 
-/- RFC 9113 sections 6.1 through 6.4, 6.6, 6.9 and 6.10. HEADERS and
-   PUSH_PROMISE are complete field blocks; headersMore and pushPromiseMore are
-   those frames without END_HEADERS, completed by CONTINUATION frames. -/
+/- RFC 9113 sections 5.3, 6.1 through 6.4, 6.6, 6.9 and 6.10. headers and
+   pushPromise are complete field blocks, as processed and as sent.
+   headersFrame is a received HEADERS frame with its priority dependency, if
+   any; pushPromiseMore is PUSH_PROMISE without END_HEADERS. CONTINUATION
+   frames complete a block. PRIORITY carries its dependency; weight and
+   exclusivity are ignored (section 5.3.2). -/
 inductive Message where
   | headers (endStream : Bool)
-  | headersMore (endStream : Bool)
+  | headersFrame (endStream : Bool) (depends : Option Nat) (fields : Fields)
   | pushPromiseMore (promised : Nat)
   | continuation (fields : Fields)
   | data (bytes padding : Nat) (endStream : Bool)
   | pushPromise (promised : Nat)
   | reset (error : ErrorCode)
-  | priority
+  | priority (depends : Nat)
   | windowUpdate (more : Nat)
   | goaway (lastStream : Nat) (error : ErrorCode)
   | ping (data : Nat) | pingAck (data : Nat)
@@ -154,7 +158,7 @@ def Forbidden (s : State) (d : Direction) (promise : Bool := false) : Outcome :=
 def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
   let s := RfcState state
   match m with
-  | .priority => .accept s
+  | .priority _ => .accept s
   | .reset _ =>
     if s == .idle then Forbidden s d
     else if s == .closed && d == .send then .blocked
@@ -185,7 +189,7 @@ def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
     | .closed, .receive => .accept .closed
     | _, _ => Forbidden s d true
   | .goaway _ _ | .ping _ | .pingAck _ | .settings _ | .settingsAck
-  | .headersMore _ | .pushPromiseMore _ | .continuation _ => Forbidden s d true
+  | .headersFrame _ _ _ | .pushPromiseMore _ | .continuation _ => Forbidden s d true
 
 /- RFC 9113 sections 5.1.1 and 6.9. The identifier and window share this bound. -/
 def MaxWindow : Nat := 2 ^ 31 - 1
@@ -357,7 +361,7 @@ def Scope (d : Direction) (connection : Bool) (error : ErrorCode) : Fault :=
 def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Option Fault := Id.run do
   if id > MaxWindow then return some (Scope d true .protocolError)
   match m with
-  | .headersMore _ | .pushPromiseMore _ | .continuation _ =>
+  | .headersFrame _ _ _ | .pushPromiseMore _ | .continuation _ =>
     return some (Scope d true .protocolError)
   | _ => pure ()
   if id == 0 then
@@ -667,6 +671,14 @@ noncomputable def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : M
       ({ out with processFields := d == .receive &&
           (match m with | .headers _ | .pushPromise _ => true | _ => false) }, c')
 
+/- RFC 9113 sections 5.3.1 and 5.4.1. "A stream cannot depend on itself":
+   a stream PROTOCOL_ERROR on a live stream. A stream with no live state cannot
+   be reset, so the error is then a connection error. -/
+def DependsOnItself (c : Connection) (id : Nat) : Output × Connection :=
+  let s := (Lookup c id).state
+  if s != .idle && RfcState s != .closed then Reset c id .protocolError true
+  else Fail c .protocolError
+
 /- RFC 9113 sections 4.3 and 6.10. "Field blocks MUST be transmitted as
    a contiguous sequence of frames, with no interleaved frames of any other
    type or from any other stream." A received HEADERS or PUSH_PROMISE without
@@ -684,8 +696,14 @@ noncomputable def Assemble (c : Connection) (d : Direction) (id : Nat) (m : Mess
     else Fail c .protocolError
   | some _, _ => Fail c .protocolError
   | none, .continuation _ => Fail c .protocolError
-  | none, .headersMore e =>
-    if id == 0 then Fail c .protocolError else ({}, { c with block := some (.headers id e) })
+  | none, .headersFrame e dep f =>
+    if dep == some id && id != 0 then DependsOnItself c id
+    else match f with
+      | .done => HandleFrame c .receive id (.headers e)
+      | .more =>
+        if id == 0 then Fail c .protocolError else ({}, { c with block := some (.headers id e) })
+  | none, .priority dep =>
+    if dep == id && id != 0 then DependsOnItself c id else HandleFrame c .receive id (.priority dep)
   | none, .pushPromiseMore p =>
     if id == 0 then Fail c .protocolError else ({}, { c with block := some (.promise id p) })
   | none, m => HandleFrame c .receive id m
@@ -776,7 +794,7 @@ theorem refusal_is_closed (d : Direction) (m : Message) :
 
 /- RFC 9113 sections 5.1 and 6.3. Priority neither opens nor closes a stream. -/
 theorem priority_preserves (s : State) (d : Direction) :
-    Transition s d .priority = .accept (RfcState s) := by rfl
+    Transition s d (.priority dep) = .accept (RfcState s) := by rfl
 
 /- RFC 9113 sections 5.1 and 6.4. Every nonterminal state can advance to
    closure; the only state with no state-changing frame is the RFC terminal one. -/
@@ -1232,7 +1250,8 @@ theorem continuation_more_waits (c : Connection) (b : Block) (open_ : c.block = 
    HEADERS frame; the same holds for PUSH_PROMISE. -/
 theorem block_assembles (c : Connection) (id : Nat) (e : Bool) (nz : id ≠ 0)
     (none_ : c.block = none) :
-    Assemble (Assemble c .receive id (.headersMore e)).2 .receive id (.continuation .done) =
+    Assemble (Assemble c .receive id (.headersFrame e none .more)).2 .receive id
+      (.continuation .done) =
       HandleFrame c .receive id (.headers e) := by
   have back : { { c with block := some (Block.headers id e) } with block := none } = c := by
     cases c; simp_all
@@ -1244,6 +1263,37 @@ theorem promise_assembles (c : Connection) (id p : Nat) (nz : id ≠ 0) (none_ :
   have back : { { c with block := some (Block.promise id p) } with block := none } = c := by
     cases c; simp_all
   simp [Assemble, none_, nz, Block.stream, Block.complete, back]
+
+/- RFC 9113 section 5.3.2. Priority signals are otherwise ignored: a
+   PRIORITY frame with another dependency is the plain PRIORITY step, which
+   changes no stream state, and HEADERS acts as if it had no priority field. -/
+theorem priority_ignored (c : Connection) (id dep : Nat) (other : dep ≠ id)
+    (none_ : c.block = none) :
+    Assemble c .receive id (.priority dep) = HandleFrame c .receive id (.priority dep) := by
+  simp [Assemble, none_, other]
+
+theorem headers_priority_ignored (c : Connection) (id dep : Nat) (e : Bool) (other : dep ≠ id)
+    (none_ : c.block = none) :
+    Assemble c .receive id (.headersFrame e (some dep) .done) =
+      Assemble c .receive id (.headersFrame e none .done) := by
+  simp [Assemble, none_, other]
+
+/- RFC 9113 section 5.3.1. A self-dependency on a live stream resets that
+   stream with PROTOCOL_ERROR; on any other stream it fails the connection. -/
+theorem self_dependency_errors (c : Connection) (id : Nat) (nz : id ≠ 0) (none_ : c.block = none) :
+    Assemble c .receive id (.priority id) = DependsOnItself c id ∧
+    Assemble c .receive id (.headersFrame e (some id) f) = DependsOnItself c id := by
+  simp [Assemble, none_, nz]
+
+theorem self_dependency_scope (c : Connection) (id : Nat) :
+    (((Lookup c id).state ≠ .idle ∧ RfcState (Lookup c id).state ≠ .closed) →
+      DependsOnItself c id = Reset c id .protocolError true) ∧
+    (((Lookup c id).state = .idle ∨ RfcState (Lookup c id).state = .closed) →
+      DependsOnItself c id = Fail c .protocolError) := by
+  constructor
+  · intro ⟨a, b⟩; simp [DependsOnItself, a, b]
+  · intro h
+    rcases h with h | h <;> simp [DependsOnItself, h]
 
 /- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
    is not obtained by excluding stalled executions from the transition system. -/

@@ -74,6 +74,7 @@ fn headers(stream: u32, end_stream: bool) -> Input {
         stream,
         message: Message::Headers {
             end_stream,
+            priority: None,
             fields: Fields::End,
         },
     }
@@ -311,7 +312,11 @@ fn priority_never_allocates_a_stream() {
             &mut m,
             Input::Frame {
                 stream: id,
-                message: Message::Priority,
+                message: Message::Priority(Priority {
+                    depends: 0,
+                    exclusive: false,
+                    weight: 16,
+                }),
             },
         );
         assert!(m.vacancy().1 == m.slots.len());
@@ -1241,6 +1246,7 @@ fn opening(stream: u32) -> Input {
         stream,
         message: Message::Headers {
             end_stream: false,
+            priority: None,
             fields: Fields::More,
         },
     }
@@ -1313,4 +1319,64 @@ fn a_push_promise_block_reserves_its_stream_when_complete() {
     assert!(matches!(m.state(2), Ok(State::Idle)));
     peer(&mut m, continuation(parent, Fields::End));
     assert!(matches!(m.state(2), Ok(State::ReservedRemote)));
+}
+
+fn priority(stream: u32, depends: u32) -> Input {
+    Input::Frame {
+        stream,
+        message: Message::Priority(Priority {
+            depends,
+            exclusive: true,
+            weight: 200,
+        }),
+    }
+}
+
+#[test]
+fn priority_signals_change_nothing_unless_a_stream_depends_on_itself() {
+    let mut m = machine::<3>(Role::Server, 2, 10);
+    peer(&mut m, headers(1, false));
+    let state = m.state(1);
+    peer(&mut m, priority(1, 3));
+    peer(&mut m, priority(5, 1));
+    assert!(m.error.is_none() && m.state(1) == state);
+    assert!(matches!(m.state(5), Ok(State::Idle)));
+    peer(&mut m, priority(1, 1));
+    assert!(m.error.is_none());
+    assert!(matches!(m.state(1), Ok(State::Closed)));
+    let mut reset = false;
+    while let Some(w) = wire(&mut m) {
+        if let Wire::Frame {
+            stream: 1,
+            message: Message::Reset { error },
+        } = w
+        {
+            reset = error == ErrorCode::ProtocolError;
+        }
+    }
+    assert!(reset);
+}
+
+#[test]
+fn a_stream_opening_with_itself_as_dependency_is_a_connection_error() {
+    let mut m = machine::<3>(Role::Server, 2, 10);
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 1,
+            message: Message::Headers {
+                end_stream: false,
+                priority: Some(Priority {
+                    depends: 1,
+                    exclusive: false,
+                    weight: 16,
+                }),
+                fields: Fields::End,
+            },
+        },
+    );
+    assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+    let mut n = machine::<3>(Role::Server, 2, 10);
+    peer(&mut n, priority(7, 7));
+    assert!(matches!(n.error, Some(ErrorCode::ProtocolError)));
 }
