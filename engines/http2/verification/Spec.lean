@@ -20,12 +20,24 @@ namespace Http2Spec
    - frame syntax, frame and padding lengths, and field decoding: the frame
      decoder and HPACK enforce them (4.1, 4.2, 4.3.1, 6.1, 6.2, 6.6); the
      Event.settings emitted on a SETTINGS ACK hands them our acknowledged
-     MAX_FRAME_SIZE and HEADER_TABLE_SIZE;
+     MAX_FRAME_SIZE and HEADER_TABLE_SIZE. The errors they find that the
+     RFC makes connection errors (a field-block frame, SETTINGS, stream 0,
+     RST_STREAM and WINDOW_UPDATE lengths, padding as long as the payload:
+     4.2, 6.1, 6.4, 6.9) arrive as Input.connectionError. The size errors
+     4.2 lets be stream errors, whose RST_STREAM and connection-window
+     debit live in this specification, arrive as Input.sizeError: DATA
+     over our MAX_FRAME_SIZE and PRIORITY of a length other than 5 (6.3);
    - the client's 24-octet magic string: it is octets, not a frame (3.4);
    - TLS and connection establishment (3.2, 3.3, 9.2): below this layer;
    - SETTINGS_TIMEOUT: an optional ("MAY") error (6.5.3);
-   - field and pseudo-header semantics and content-length (8.2, 8.3): the
-     decoder classifies a block as valid, informational or malformed (8.1.1);
+   - field and pseudo-header semantics (8.2, 8.3): they are properties of
+     one field block, so the decoder classifies a block as valid,
+     informational or malformed (8.1.1). content-length is not one of them:
+     whether it matches depends on the DATA frames that follow, so the
+     decoder reports the declared value (Fields.sized) and this
+     specification checks it against the content received (8.1.1, Length);
+   - content-length of messages we send: our HTTP layer writes the field
+     (8.1.1 binds what is received; this layer does not see field values);
    - sending extension frames, and the CONNECT method (5.5, 8.5): not used
      by a stock client or server of this engine. Receiving a frame of an
      unknown type is specified (Message.unknown): it is discarded, except
@@ -92,9 +104,17 @@ structure Settings where
    (more), set on a valid block (done), set on a block that decodes to an
    informational (1xx) response head with a status, or set on a block that
    is malformed (8.1.1); for PUSH_PROMISE, a block that is not "a valid and
-   complete set of request header fields" with a safe method (8.4.1). -/
+   complete set of request header fields" with a safe method (8.4.1).
+   sized is a valid header section (8.1) with a content-length field of the
+   given value, for a message that can have content: "A request or response
+   is also malformed if the value of a content-length header field does not
+   equal the sum of the DATA frame payload lengths that form the content,
+   unless the message is defined as having no content. For example, 204 or
+   304 responses contain no content, as does the response to a HEAD
+   request" (8.1.1). A block without content-length, or for a message
+   defined as having no content, is done: no length check applies. -/
 inductive Fields where
-  | more | done | informational (status : Nat) | malformed
+  | more | done | informational (status : Nat) | malformed | sized (length : Nat)
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.3.2, 6.1 through 6.4, 6.6, 6.9 and 6.10. headers and
@@ -292,6 +312,15 @@ structure Stream where
      when the stream closed. An acknowledgment of a later one shows the
      peer has received the frames that closed it. -/
   closedAt : Nat := 0
+  /- RFC 9113 section 8.7: a received frame on this stream has been passed
+     to the application (a request, response or informational head, or
+     content). "If frames that are on a stream are passed to the
+     application layer for any stream, then REFUSED_STREAM MUST NOT be used
+     for that stream". -/
+  passed : Bool := false
+  /- RFC 9113 section 8.1.1: the content-length of the message received
+     on this stream, when it has one and can have content. -/
+  declared : Option Nat := none
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 4.3 and 6.10. A received field block waiting for
@@ -456,6 +485,15 @@ def WindowsFit (c : Connection) (pending : List Settings) : Prop :=
     (c.streams id).recvWindow + (PeakOf c pending : Int) - c.localSettings.initialWindowSize ≤
       (MaxWindow : Int)
 
+/- RFC 9113 section 8.1.1. Content of bytes more octets, after received,
+   fits the declared content-length; when it ends the message (last) the
+   total equals it. Content is the DATA payload without padding (6.1).
+   Without a declared length there is nothing to check. -/
+def Length (declared : Option Nat) (received bytes : Nat) (last : Bool) : Bool :=
+  match declared with
+  | none => true
+  | some n => received + bytes ≤ n && (!last || received + bytes == n)
+
 /- RFC 9113 sections 5.4 and 7. -/
 inductive Fault where
   | blocked | stream (error : ErrorCode) | connection (error : ErrorCode)
@@ -472,7 +510,8 @@ def Scope (d : Direction) (connection : Bool) (error : ErrorCode) : Fault :=
    Closed frames bypass message sequencing, never connection DATA accounting.
    Outbound DATA fits the peer's MAX_FRAME_SIZE (4.2); inbound frame sizes
    are checked by the frame decoder against our acknowledged value, which
-   Event.settings hands it when the peer acknowledges our SETTINGS.
+   Event.settings hands it when the peer acknowledges our SETTINGS, and
+   the stream-scoped size errors are SizeError.
    "The identifier of a newly established stream MUST be numerically greater
    than all streams that the initiating endpoint has opened or reserved ...
    An endpoint that receives an unexpected stream identifier MUST respond
@@ -482,6 +521,12 @@ def Scope (d : Direction) (connection : Bool) (error : ErrorCode) : Fault :=
    Our WINDOW_UPDATE is bounded by the window the peer can see (Projected). -/
 def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Option Fault := Id.run do
   if id > MaxWindow then return some (Scope d true .protocolError)
+  -- RFC 9113 section 8.7: "A server MUST NOT indicate that a stream has not
+  -- been processed unless it can guarantee that fact. If frames that are on
+  -- a stream are passed to the application layer for any stream, then
+  -- REFUSED_STREAM MUST NOT be used for that stream".
+  if d == .send && m == .reset .refusedStream && (Lookup c id).passed then
+    return some .blocked
   match m with
   | .headersFrame _ _ _ | .pushPromiseFrame _ _ | .continuation _ | .unknown _ =>
     return some (Scope d true .protocolError)
@@ -527,7 +572,7 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
   if RfcState s.state != .closed && !SequenceAllowed phase m then
     return some (Scope d false .protocolError)
   match m with
-  | .headers _ =>
+  | .headers last =>
     if (c.streams id).state == .idle then
       if !Fresh c d id || (d == .send && c.role != .client) ||
           (d == .receive && c.role != .server) then
@@ -537,6 +582,11 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
         (if Local c id then c.peerSettings.maxConcurrentStreams
          else c.localSettings.maxConcurrentStreams) then
       return some (Scope d false .refusedStream)
+    -- RFC 9113 section 8.1.1: trailers that end the message end its
+    -- content, which must then equal the declared content-length.
+    if d == .receive && RfcState s.state != .closed && s.recvPhase == .body &&
+        !Length s.declared s.received 0 last then
+      return some (.stream .protocolError)
   | .pushPromise promised =>
     if (d == .send && c.role != .server) || (d == .receive && c.role != .client) ||
         id % 2 != 1 || !Fresh c d promised || (Lookup c promised).state != .idle ||
@@ -548,6 +598,13 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
     let sw := if d == .send then s.sendWindow else s.recvWindow
     if RfcState s.state != .closed && !DataAllowed sw cw bytes padding last then
       return some (Scope d false .flowControlError)
+    -- RFC 9113 section 8.1.1: content past the declared content-length, or
+    -- a message ending with a different total, is malformed: "Malformed
+    -- requests or responses that are detected MUST be treated as a stream
+    -- error (Section 5.4.2) of type PROTOCOL_ERROR".
+    if d == .receive && RfcState s.state != .closed &&
+        !Length s.declared s.received bytes last then
+      return some (.stream .protocolError)
   | .windowUpdate more =>
     if RfcState s.state != .closed then
       match WindowError (if d == .receive then s.sendWindow else Projected c s) more with
@@ -782,6 +839,12 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     | .settings entries => return ReceiveSettings c entries
     | .settingsAck => return ReceiveAck c
     | _ => return (out, c)
+  -- RFC 9113 section 6.3: "Sending or receiving a PRIORITY frame does not
+  -- affect the state of any stream (Section 5.1). The PRIORITY frame can be
+  -- sent on a stream in any state, including "idle"". Identifiers are used
+  -- up only by opening or reserving (5.1.1), so no stream and no
+  -- high-water mark changes.
+  if let .priority _ := m then return (out, c)
   let s := Lookup c id
   if let .reset e := m then
     if RfcState s.state == .closed then return (out, c)
@@ -828,6 +891,9 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
         if d == .send then [Event.opened id] else [.request id]
       else if d == .receive && s.recvPhase == .initial then [.response id] else []
     | _ => []
+  -- RFC 9113 section 8.7: a request or response head indicated here has
+  -- been passed to the application.
+  let s' := if events.isEmpty then s' else { s' with passed := s'.passed || d == .receive }
   let s' := match m with
     | .headers _ =>
       if s.state == .idle then { s' with requested := true }
@@ -840,7 +906,8 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
 /- RFC 9113 sections 5.1, 5.4.2, 6.1 and 6.6. What a receiver does with a
    frame other than PRIORITY on a closed stream:
    - discard: minimal processing ("An endpoint can perform this minimal
-     processing for all streams that are in the closed state", 5.1);
+     processing for all streams that are in the closed state", 5.1), except
+     for DATA we did not race (see ClosedPermitted);
    - reset: a RST_STREAM of type STREAM_CLOSED (6.1 for DATA: "MUST respond
      with a stream error ... of type STREAM_CLOSED"; for other frames,
      "an endpoint MAY send additional RST_STREAM frames if it receives
@@ -888,7 +955,15 @@ def Racing (c : Connection) (id : Nat) : Bool := (c.streams id).racing && !Seen 
 
 /- RFC 9113 sections 5.1, 5.4.2, 6.1 and 6.6. Which closed-stream behaviors
    are permitted for a received frame m (not PRIORITY) on closed stream id.
-   - discard is always permitted.
+   - discard: for every frame but DATA. For DATA only while racing, the
+     one case 5.1 says it "MUST minimally process and then discard". 5.1
+     says minimal processing "can" be done for all closed streams, but 6.1
+     is a requirement for DATA: "If a DATA frame is received whose stream
+     is not in the "open" or "half-closed (local)" state, the recipient
+     MUST respond with a stream error (Section 5.4.2) of type
+     STREAM_CLOSED". This specification takes 6.1's MUST over 5.1's "can"
+     except where 5.1 itself requires the discard. The content still
+     counts toward the connection window either way (6.9).
    - reset: never while racing; never for RST_STREAM ("an endpoint MUST
      NOT send a RST_STREAM in response to a RST_STREAM frame", 5.4.2); never
      for PUSH_PROMISE, which must reserve its promised stream or fail the
@@ -907,7 +982,7 @@ def Racing (c : Connection) (id : Nat) : Bool := (c.streams id).racing && !Seen 
      neither "open" nor "half-closed (local)" as a connection error ... of
      type PROTOCOL_ERROR", 6.6). -/
 def ClosedPermitted (c : Connection) (id : Nat) (m : Message) : ClosedPolicy → Bool
-  | .discard => true
+  | .discard => match m with | .data _ _ _ => Racing c id | _ => true
   | .reset => !Racing c id && (match m with
       | .data _ _ _ => true
       | .reset _ | .pushPromise _ => false
@@ -917,13 +992,19 @@ def ClosedPermitted (c : Connection) (id : Nat) (m : Message) : ClosedPolicy →
   | .protocolError => Seen c id ||
       (!Racing c id && match m with | .pushPromise _ => true | _ => false)
 
+/- RFC 9113 sections 5.1 and 6.1. The behavior used when the chosen one is
+   not permitted here: minimal processing where it is permitted, else the
+   STREAM_CLOSED stream error 6.1 requires for DATA. -/
+def ClosedDefault (c : Connection) (id : Nat) (m : Message) : ClosedPolicy :=
+  if ClosedPermitted c id m .discard then .discard else .reset
+
 /- RFC 9113 sections 5.1, 5.4.2, 6.1 and 6.6. The chosen closed-stream
-   behavior, or minimal processing when the choice is not permitted here.
+   behavior, or ClosedDefault when the choice is not permitted here.
    A RST_STREAM sent on a closed stream changes no stream state and
    discards no content already received; DATA still counts toward the
    connection window and is consumed. -/
 noncomputable def Closed (ch : Choice) (c : Connection) (id : Nat) (m : Message) : Output × Connection :=
-  match (if ClosedPermitted c id m ch.closed then ch.closed else .discard) with
+  match (if ClosedPermitted c id m ch.closed then ch.closed else ClosedDefault c id m) with
   | .discard => AcceptFrame c .receive id m
   | .reset =>
     ({ wire := [.frame id (.reset .streamClosed)], processFields := CarriesFields .receive m },
@@ -1042,14 +1123,36 @@ noncomputable def Informational (ch : Choice) (c : Connection) (id : Nat) (endSt
         let next := match Transition s.state .receive (.headers false) with
           | .accept n => n
           | _ => s.state
-        ({ events := [.informational id status], processFields := true }, Put c id { s with state := next })
+        ({ events := [.informational id status], processFields := true },
+         Put c id { s with state := next, passed := true })
 
 /- RFC 9113 sections 4.3, 6.10, 8.1, 8.1.1 and 8.4.1. A whole field block,
    by what the decoder found in it. -/
+/- RFC 9113 sections 8.1 and 8.1.1. A valid header section declaring a
+   content-length of n. It is processed as HEADERS; if it starts the
+   message on a live stream, the stream records n, which Length checks
+   against the content that follows. With END_STREAM the message has no
+   content, so a nonzero n makes it malformed ("does not equal the sum of
+   the DATA frame payload lengths"). On trailers, or a stream that is not
+   live, the value bounds nothing and the block is processed as done. -/
+noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n : Nat) : Output × Connection :=
+  let s := Lookup c id
+  if !(s.state == .idle || (RfcState s.state != .closed && s.recvPhase == .initial)) then
+    HandleFrame ch c .receive id (.headers e)
+  else if e && n != 0 then MalformedHeaders ch c id e
+  else
+    let (o, c') := HandleFrame ch c .receive id (.headers e)
+    let s' := Lookup c' id
+    if c'.failure.isNone && s'.state != .idle && RfcState s'.state != .closed then
+      (o, Put c' id { s' with declared := some n })
+    else (o, c')
+
 noncomputable def Complete (ch : Choice) (c : Connection) (id : Nat) (b : Block) (f : Fields) : Output × Connection :=
   match b, f with
   | _, .more => ({}, c)
   | .headers _ e, .done => HandleFrame ch c .receive id (.headers e)
+  | .headers _ e, .sized n => Sized ch c id e n
+  | .promise _ p, .sized _ => HandleFrame ch c .receive id (.pushPromise p)
   | .headers _ e, .informational st => Informational ch c id e st
   | .headers _ e, .malformed => MalformedHeaders ch c id e
   | .promise _ p, .done => HandleFrame ch c .receive id (.pushPromise p)
@@ -1093,12 +1196,64 @@ noncomputable def Assemble (ch : Choice) (c : Connection) (d : Direction) (id : 
     | _ => Complete ch c id (.promise id p) f
   | none, m => HandleFrame ch c .receive id m
 
+/- RFC 9113 sections 4.2, 6.1 and 6.3. A received frame whose length is
+   wrong where 4.2 lets the error be scoped to a stream: DATA longer than
+   our SETTINGS_MAX_FRAME_SIZE, with its whole payload length, and PRIORITY
+   with a length other than 5 octets. -/
+inductive SizeFault where
+  | data (length : Nat)
+  | priority
+  deriving DecidableEq, Repr
+
+/- RFC 9113 sections 4.2, 5.1, 5.4.1, 5.4.2, 6.1, 6.3, 6.4, 6.8 and 6.9.
+   "An endpoint MUST send an error code of FRAME_SIZE_ERROR if a frame
+   exceeds the size defined in SETTINGS_MAX_FRAME_SIZE ... A frame size
+   error in a frame that could alter the state of the entire connection
+   MUST be treated as a connection error (Section 5.4.1); this includes
+   ... any frame with a stream identifier of 0" (4.2), and "A PRIORITY
+   frame with a length other than 5 octets MUST be treated as a stream
+   error (Section 5.4.2) of type FRAME_SIZE_ERROR" (6.3).
+   - The whole DATA payload counts against the connection window unless
+     the connection fails: "This is necessary even if the frame is in
+     error" (6.9). More than the connection window is its
+     FLOW_CONTROL_ERROR, as for any DATA (6.9.1).
+   - After our GOAWAY, a frame on a peer stream above the last is ignored
+     (6.8).
+   - On a stream we reset that the peer may not have seen reset, it is
+     discarded: "An endpoint MUST minimally process and then discard any
+     frames it receives in this state" (5.1).
+   - The receiver may treat the stream error as a connection error (5.4.1).
+     It must where the stream cannot be reset: "RST_STREAM frames MUST NOT
+     be sent for a stream in the "idle" state" (6.4). DATA on a reserved
+     stream is a connection error by 5.1 as well.
+   - Otherwise the stream error is a RST_STREAM of type FRAME_SIZE_ERROR
+     (5.4.2), which closes a live stream (Reset). On a closed stream it
+     changes no state, like the STREAM_CLOSED reply of 6.1. -/
+noncomputable def SizeError (ch : Choice) (c : Connection) (id : Nat) (f : SizeFault) : Output × Connection :=
+  let m : Message := match f with | .data n => .data n 0 false | .priority => .priority 0
+  let c' := DiscardData (DebitConnection c .receive m) m
+  let s := Lookup c id
+  let connectionScope := s.state == .idle || (match f with
+    | .data _ => s.state == .reservedLocal || s.state == .reservedRemote
+    | .priority => false)
+  if id == 0 || id > MaxWindow then Fail c .frameSizeError
+  else if Ignored c .receive id m then ({}, c')
+  else if (match f with
+      | .data n => !DataAllowed c.recvWindow c.recvWindow n 0 false
+      | .priority => false) then Fail c .flowControlError
+  else if RfcState s.state == .closed && Racing c id then ({}, c')
+  else if ch.escalate || connectionScope then Fail c .frameSizeError
+  else if RfcState s.state == .closed then ({ wire := [.frame id (.reset .frameSizeError)] }, c')
+  else Reset c' id .frameSizeError true
+
 /- RFC 9113 sections 5.1, 5.4, 6.5.2 and 6.8. Frames include both directions;
    application Read causes Deliver. Pause represents an idle scheduler turn.
    Timeout cancellation is an application policy expressed as an ordinary reset.
-   Shutdown sends a graceful GOAWAY naming the given last stream. -/
+   Shutdown sends a graceful GOAWAY naming the given last stream.
+   sizeError is a received frame with a stream-scoped size error (4.2). -/
 inductive Input where
   | frame (d : Direction) (stream : Nat) (message : Message)
+  | sizeError (stream : Nat) (fault : SizeFault)
   | settings (values : Settings)
   | deliver (stream bytes : Nat)
   | endStream (stream : Nat)
@@ -1115,9 +1270,15 @@ def Quiet (c : Connection) : Bool :=
     (Lookup c id).state == .idle || RfcState (Lookup c id).state == .closed
 
 /- RFC 9113 section 6.8. A graceful GOAWAY's last stream: at least every
-   peer stream already passed on ("the highest-numbered stream identifier
-   for which the sender of the GOAWAY frame might have taken some action on
-   or might yet take action on"), a valid identifier, and never more than
+   peer stream whose frames were passed to the application (Stream.passed;
+   "the highest-numbered stream identifier for which the sender of the
+   GOAWAY frame might have taken some action on or might yet take action
+   on ... "processed" means that some data from the stream was passed to
+   some higher layer of software"; "The last stream identifier can be set
+   to 0 if no streams were processed"). Peer streams that were never passed
+   on, such as ones refused with REFUSED_STREAM (8.7), may lie above it, so
+   the peer can retry them, and so may a stream the peer promised whose
+   response was not passed on. It is a valid identifier, and never more than
    an earlier GOAWAY named ("Endpoints MUST NOT increase the value they send
    in the last stream identifier"). Any such value is allowed, so the
    two-step shutdown is expressible: first 2^31-1 ("A server that is
@@ -1126,7 +1287,31 @@ def Quiet (c : Connection) : Bool :=
    code"), then "another GOAWAY frame with an updated last stream identifier"
    ("An endpoint MAY send multiple GOAWAY frames"). -/
 def GoawayAllowed (c : Connection) (last : Nat) : Prop :=
-  c.remoteHigh ≤ last ∧ last ≤ MaxWindow ∧ ∀ l, c.goawaySent = some l → last ≤ l
+  (∀ id, id ≠ 0 → Local c id = false → last < id → id ≤ MaxWindow →
+      (Lookup c id).passed = false) ∧
+    last ≤ MaxWindow ∧ ∀ l, c.goawaySent = some l → last ≤ l
+
+/- RFC 9113 sections 6.8 and 8.7. A peer stream above the last stream of
+   our GOAWAY that is still open or reserved: "Once the GOAWAY is sent, the
+   sender will ignore frames sent on streams initiated by the receiver if
+   the stream has an identifier higher than the included last stream
+   identifier", and the peer treats it as not processed. GoawayAllowed
+   leaves only streams never passed on here, such as one the peer promised
+   whose response was not passed on. It ends as refused, with no reset
+   sent. -/
+def Abandoned (c : Connection) (last id : Nat) : Bool :=
+  id != 0 && !Local c id && last < id && (Lookup c id).state != .idle &&
+    RfcState (Lookup c id).state != .closed
+
+def Shutdown (c : Connection) (last : Nat) : Output × Connection :=
+  let dropped := (List.range (c.remoteHigh + 1)).filter (Abandoned c last)
+  ({ wire := [.goaway last .noError],
+     events := dropped.map (fun id => Event.reset id .refusedStream) },
+   { c with
+       goawaySent := some last
+       owed := c.owed + (dropped.map (fun id => Undelivered (Lookup c id))).sum
+       streams := fun id =>
+         if Abandoned c last id then Refused (Lookup c id) (CloseMark c) else c.streams id })
 
 /- RFC 9113 sections 3.4, 5.1, 5.4, 5.2.2, 6.5.3, 6.8, 6.9.1 and 8.1.
    END is delivered only after all buffered content. Reset discards
@@ -1151,6 +1336,11 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
       else match m with
         | .settings _ => Assemble ch { c with prefaceReceived := true } d id m
         | _ => Fail c .protocolError
+    | .sizeError id f =>
+      -- RFC 9113 sections 3.4 and 4.3: it is not the peer's preface
+      -- SETTINGS, and no frame may interrupt a field block.
+      if !c.prefaceReceived || c.block.isSome then Fail c .protocolError
+      else SizeError ch c id f
     | .settings v =>
       if v.Valid && !c.transportClosed && WindowsFit c (c.unacked ++ [v]) then
         if c.unacked.length < SettingsLimit then
@@ -1162,7 +1352,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
       let s := Lookup c id
       if !s.failed && 0 < bytes && s.delivered + bytes ≤ s.received then
         ({ events := [.data id bytes] }, Put { c with owed := c.owed + bytes } id
-          { s with delivered := s.delivered + bytes, owed := s.owed + bytes })
+          { s with delivered := s.delivered + bytes, owed := s.owed + bytes, passed := true })
       else ({}, c)
     | .endStream id =>
       let s := Lookup c id
@@ -1176,8 +1366,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
       else ({}, c)
     | .connectionError e => Fail c e
     | .shutdown last =>
-      if !c.transportClosed ∧ GoawayAllowed c last then
-        ({ wire := [.goaway last .noError] }, { c with goawaySent := some last })
+      if !c.transportClosed ∧ GoawayAllowed c last then Shutdown c last
       else ({}, c)
     | .finish =>
       if (c.goawaySent.isSome || c.goawayReceived.isSome) && !c.transportClosed && Quiet c then
@@ -1216,22 +1405,25 @@ theorem step_total (c : Connection) (i : Input) : ∃ o c', Step c i o c' := by
    on received frames: every other input has the same result for every
    choice. -/
 theorem advance_choice_free (ch : Choice) (c : Connection) (i : Input)
-    (h : ∀ id m, i ≠ .frame .receive id m) : Advance ch c i = Advance {} c i := by
+    (h : ∀ id m, i ≠ .frame .receive id m) (h' : ∀ id f, i ≠ .sizeError id f) :
+    Advance ch c i = Advance {} c i := by
   cases i with
   | frame d id m =>
     cases d with
     | receive => exact absurd rfl (h id m)
     | send => simp [Advance, Assemble]
+  | sizeError id f => exact absurd rfl (h' id f)
   | _ => simp [Advance]
 
 /- RFC 9113 sections 5.1 through 5.4. Inputs other than received frames
    have exactly one permitted result. -/
 theorem step_local_deterministic (h : ∀ id m, i ≠ .frame .receive id m)
+    (h' : ∀ id f, i ≠ .sizeError id f)
     (h₁ : Step c i o₁ c₁) (h₂ : Step c i o₂ c₂) : o₁ = o₂ ∧ c₁ = c₂ := by
   obtain ⟨ch₁, e₁⟩ := h₁
   obtain ⟨ch₂, e₂⟩ := h₂
-  rw [advance_choice_free ch₁ c i h] at e₁
-  rw [advance_choice_free ch₂ c i h] at e₂
+  rw [advance_choice_free ch₁ c i h h'] at e₁
+  rw [advance_choice_free ch₂ c i h h'] at e₂
   have e := e₁.symm.trans e₂
   exact ⟨(Prod.mk.inj e).1, (Prod.mk.inj e).2⟩
 
@@ -1308,6 +1500,15 @@ theorem establish_high_monotone (c : Connection) (id : Nat) (s : Stream) :
     c.remoteHigh ≤ (Establish c id s).remoteHigh := by
   unfold Establish
   split <;> simp [Put, Nat.le_max_left]
+
+/- RFC 9113 section 5.1.1. The established stream is the one given. -/
+theorem establish_self (c : Connection) (id : Nat) (s : Stream) :
+    (Establish c id s).streams id = s := by
+  unfold Establish; split <;> simp [Put]
+
+theorem establish_recv_window (c : Connection) (id : Nat) (s : Stream) :
+    (Establish c id s).recvWindow = c.recvWindow := by
+  unfold Establish; split <;> rfl
 
 /- RFC 9113 section 5.1.1. Advancing one name does not overwrite another. -/
 theorem put_other (c : Connection) (id other : Nat) (s : Stream) (h : other ≠ id) :
@@ -1521,32 +1722,61 @@ theorem below_last_processed (c : Connection) (l id : Nat) (h : id ≤ l) :
    stream is allowed, with NO_ERROR, and is remembered. -/
 theorem shutdown_sends (c : Connection) (last : Nat) (live : c.failure = none)
     (open_ : c.transportClosed = false) (ok : GoawayAllowed c last) :
-    Advance ch c (.shutdown last) =
-      ({ wire := [.goaway last .noError] }, { c with goawaySent := some last }) := by
+    Advance ch c (.shutdown last) = Shutdown c last := by
   simp [Advance, live, open_, ok]
+
+theorem shutdown_wire (c : Connection) (last : Nat) :
+    (Shutdown c last).1.wire = [.goaway last .noError] ∧
+    (Shutdown c last).2.goawaySent = some last := ⟨rfl, rfl⟩
 
 theorem shutdown_refused (c : Connection) (last : Nat) (bad : ¬ GoawayAllowed c last) :
     Advance ch c (.shutdown last) = ({}, c) := by
   cases hf : c.failure <;> simp [Advance, hf, bad]
 
+/- RFC 9113 section 6.8. 2^31-1 is always an allowed first last stream. -/
+theorem goaway_max_allowed (c : Connection) (none_ : c.goawaySent = none) :
+    GoawayAllowed c MaxWindow :=
+  ⟨fun _ _ _ a b => absurd (Nat.lt_of_lt_of_le a b) (Nat.lt_irrefl _), Nat.le_refl _,
+   by simp [none_]⟩
+
+/- RFC 9113 sections 6.8 and 8.7. The last stream may be below peer
+   streams that were never passed on, such as ones refused before any
+   processing; with no stream passed on it may be 0. -/
+theorem goaway_zero_allowed (c : Connection) (none_ : c.goawaySent = none)
+    (unpassed : ∀ id, (Lookup c id).passed = false) : GoawayAllowed c 0 :=
+  ⟨fun id _ _ _ _ => unpassed id, by simp [MaxWindow], by simp [none_]⟩
+
 /- RFC 9113 section 6.8. The recommended two-step shutdown: a first GOAWAY
-   naming 2^31-1, then one naming the highest peer stream by then. -/
-theorem two_step_shutdown (c : Connection) (live : c.failure = none)
+   naming 2^31-1, then one naming any later last stream at or above every
+   peer stream passed on. -/
+theorem two_step_shutdown (c : Connection) (l2 : Nat) (live : c.failure = none)
     (open_ : c.transportClosed = false) (none_ : c.goawaySent = none)
-    (valid : c.remoteHigh ≤ MaxWindow) :
+    (bound : l2 ≤ MaxWindow)
+    (passedBelow : ∀ id, id ≠ 0 → Local c id = false → l2 < id → id ≤ MaxWindow →
+      (Lookup c id).passed = false) :
     (Advance ch c (.shutdown MaxWindow)).1.wire = [.goaway MaxWindow .noError] ∧
-    (Advance ch (Advance ch c (.shutdown MaxWindow)).2 (.shutdown c.remoteHigh)).1.wire =
-      [.goaway c.remoteHigh .noError] := by
-  have ok1 : GoawayAllowed c MaxWindow := ⟨valid, Nat.le_refl _, by simp [none_]⟩
-  let c1 : Connection := { c with goawaySent := some MaxWindow }
-  have ok2 : GoawayAllowed c1 c.remoteHigh :=
-    ⟨Nat.le_refl _, valid, by intro l h; simp [c1] at h; omega⟩
-  have live1 : c1.failure = none := live
-  have open1 : c1.transportClosed = false := open_
+    (Advance ch (Advance ch c (.shutdown MaxWindow)).2 (.shutdown l2)).1.wire =
+      [.goaway l2 .noError] := by
+  have ok1 : GoawayAllowed c MaxWindow := goaway_max_allowed c none_
   rw [shutdown_sends c MaxWindow live open_ ok1]
   refine ⟨rfl, ?_⟩
-  show (Advance ch c1 (.shutdown c1.remoteHigh)).1.wire = _
-  rw [shutdown_sends c1 c1.remoteHigh live1 open1 ok2]
+  have same : ∀ id, id ≤ MaxWindow → Lookup (Shutdown c MaxWindow).2 id = Lookup c id := by
+    intro id h
+    have nl : ¬ MaxWindow < id := by omega
+    have na : Abandoned c MaxWindow id = false := by simp [Abandoned, nl]
+    have hs : (Shutdown c MaxWindow).2.streams id = c.streams id := by simp [Shutdown, na]
+    unfold Lookup
+    rw [hs]
+    rfl
+  have ok2 : GoawayAllowed (Shutdown c MaxWindow).2 l2 :=
+    ⟨fun id a b d e => by
+        rw [same id e]
+        exact passedBelow id a (by simpa [Local, Shutdown] using b) d e,
+     bound, by intro l h; simp [Shutdown] at h; omega⟩
+  have live1 : (Shutdown c MaxWindow).2.failure = none := by simp [Shutdown, live]
+  have open1 : (Shutdown c MaxWindow).2.transportClosed = false := by simp [Shutdown, open_]
+  rw [shutdown_sends _ l2 live1 open1 ok2]
+  rfl
 
 /- RFC 9113 section 6.8. "Endpoints MUST NOT increase the value they send
    in the last stream identifier." -/
@@ -1556,7 +1786,7 @@ theorem shutdown_never_increases (c : Connection) (last l : Nat) (h : c.goawaySe
   by_cases ok : (c.failure.isSome = false ∧ c.transportClosed = false ∧ GoawayAllowed c last)
   · obtain ⟨hf, ho, allowed⟩ := ok
     have live : c.failure = none := by cases hc : c.failure <;> simp_all
-    rw [shutdown_sends c last live ho allowed] at sent
+    rw [shutdown_sends c last live ho allowed, (shutdown_wire c last).2] at sent
     simp at sent
     exact sent ▸ allowed.2.2 l h
   · have same : (Advance ch c (.shutdown last)).2 = c := by
@@ -1617,11 +1847,13 @@ theorem reset_never_replied (c : Connection) (id stream : Nat) (e reply : ErrorC
     · split
       · simp
       · split <;> simp
-  have notReset : ∀ p, (if ClosedPermitted c id (.reset e) p then p else .discard) ≠ .reset := by
-    intro p; cases p <;> simp [ClosedPermitted] <;> split <;> simp
+  have notReset : ∀ p, (if ClosedPermitted c id (.reset e) p then p
+      else ClosedDefault c id (.reset e)) ≠ .reset := by
+    intro p; cases p <;> simp [ClosedPermitted, ClosedDefault] <;> split <;> simp
   have closed : Wire.frame stream (.reset reply) ∉ (Closed ch c id (.reset e)).1.wire := by
     unfold Closed
-    generalize hp : (if ClosedPermitted c id (.reset e) ch.closed then ch.closed else .discard) = p
+    generalize hp : (if ClosedPermitted c id (.reset e) ch.closed then ch.closed
+      else ClosedDefault c id (.reset e)) = p
     cases p with
     | discard => exact accept
     | reset => exact absurd hp (notReset _)
@@ -1923,15 +2155,61 @@ theorem priority_any_state (c : Connection) (d : Direction) (id dep : Nat) (vali
   have nz : id ≠ 0 := by omega
   simp [FrameError, big, nz, Transition, SequenceAllowed]
 
-theorem priority_changes_no_stream (c : Connection) (id dep : Nat) (nz : id ≠ 0) :
-    (AcceptFrame c .receive id (.priority dep)).1 = {} ∧
-    ((AcceptFrame c .receive id (.priority dep)).2.streams id).state =
-      (if RfcState (Lookup c id).state = .closed then (c.streams id).state
-       else RfcState (Lookup c id).state) := by
-  by_cases hc : RfcState (Lookup c id).state = .closed
-  · simp [AcceptFrame, nz, hc, DebitConnection, DiscardData, CarriesFields]
-  · by_cases hl : Local c id <;>
-      simp [AcceptFrame, nz, hc, DebitConnection, CarriesFields, Transition, Establish, Put, hl]
+theorem priority_changes_no_stream (c : Connection) (d : Direction) (id dep : Nat) (nz : id ≠ 0) :
+    AcceptFrame c d id (.priority dep) =
+      ({ wire := if d == .send then [.frame id (.priority dep)] else [] }, c) := by
+  cases d <;> simp [AcceptFrame, nz, CarriesFields]
+
+/- RFC 9113 sections 5.1.1 and 6.3. A received PRIORITY, on a stream in
+   any state, idle included, leaves the whole connection as it was: no
+   stream state and no high-water mark changes, so a later HEADERS on that
+   identifier or a lower new one still opens a stream. -/
+theorem priority_received_changes_nothing (c : Connection) (id dep : Nat) (valid : ValidId id) :
+    HandleFrame ch c .receive id (.priority dep) = ({}, c) := by
+  have nz : id ≠ 0 := by have := valid.1; omega
+  unfold HandleFrame
+  split
+  · simp [CarriesFields, DebitConnection, DiscardData]
+  · rw [priority_any_state c .receive id dep valid]
+    simp [Policed, priority_changes_no_stream c .receive id dep nz]
+
+/- RFC 9113 section 6.3. PRIORITY with a length other than 5 on a live
+   stream, which this receiver does not escalate, is the stream error
+   FRAME_SIZE_ERROR: a RST_STREAM that closes the stream. -/
+theorem priority_size_resets (c : Connection) (id : Nat) (valid : ValidId id)
+    (keep : ch.escalate = false) (notIgnored : Ignored c .receive id (.priority 0) = false)
+    (live : Active (Lookup c id).state = true) :
+    (SizeError ch c id .priority).1.wire = [.frame id (.reset .frameSizeError)] ∧
+    RfcState (((SizeError ch c id .priority).2.streams id).state) = .closed := by
+  obtain ⟨pos, bound⟩ := valid
+  have nz : (id == 0) = false := by simp; omega
+  have big : ¬ id > MaxWindow := by omega
+  have ni : (Lookup c id).state ≠ .idle := by
+    intro h; simp [h, Active] at live
+  have nc : RfcState (Lookup c id).state ≠ .closed := by
+    intro h; cases hs : (Lookup c id).state <;> simp_all [Active, RfcState]
+  simp [SizeError, nz, big, notIgnored, nc, ni, keep, Reset, DiscardData, DebitConnection,
+    establish_self] <;> rfl
+
+/- RFC 9113 sections 4.2 and 6.9. An oversized DATA frame on a live stream
+   that does not fail the connection still debits the connection window
+   by its whole payload, and that credit is owed back. -/
+theorem data_size_debits (c : Connection) (id n : Nat) (valid : ValidId id)
+    (keep : ch.escalate = false) (notIgnored : Ignored c .receive id (.data n 0 false) = false)
+    (fits : DataAllowed c.recvWindow c.recvWindow n 0 false = true)
+    (live : Active (Lookup c id).state = true) :
+    (SizeError ch c id (.data n)).2.recvWindow = c.recvWindow - n := by
+  obtain ⟨pos, bound⟩ := valid
+  have nz : (id == 0) = false := by simp; omega
+  have big : ¬ id > MaxWindow := by omega
+  have ni : (Lookup c id).state ≠ .idle := by
+    intro h; simp [h, Active] at live
+  have nc : RfcState (Lookup c id).state ≠ .closed := by
+    intro h; cases hs : (Lookup c id).state <;> simp_all [Active, RfcState]
+  have nr : (Lookup c id).state ≠ .reservedLocal ∧ (Lookup c id).state ≠ .reservedRemote := by
+    constructor <;> intro h <;> simp [h, Active] at live
+  simp [SizeError, nz, big, notIgnored, fits, nc, ni, nr, keep, Reset, DiscardData,
+    DebitConnection, establish_recv_window]
 
 theorem priority_on_stream_zero_fails (c : Connection) (dep : Nat) :
     FrameError c .receive 0 (.priority dep) = some (.connection .protocolError) := by
@@ -2132,7 +2410,14 @@ theorem closed_racing_discards (ch : Choice) (c : Connection) (id : Nat) (m : Me
     Closed ch c id m = AcceptFrame c .receive id m := by
   have unseen : Seen c id = false := by
     simp only [Racing, Bool.and_eq_true, Bool.not_eq_true'] at racing; exact racing.2
-  cases hp : ch.closed <;> simp [Closed, ClosedPermitted, hp, racing, unseen]
+  have dp : ClosedPermitted c id m .discard = true := by
+    cases m <;> simp [ClosedPermitted, racing]
+  have np : ∀ p, p ≠ .discard → ClosedPermitted c id m p = false := by
+    intro p hp; cases p <;> simp_all [ClosedPermitted]
+  have dd : ClosedDefault c id m = .discard := by simp [ClosedDefault, dp]
+  cases hp : ch.closed
+  · simp [Closed, hp, dp]
+  all_goals simp [Closed, hp, np, dd]
 
 /- RFC 9113 section 6.1. DATA on a closed stream may be answered with a
    STREAM_CLOSED stream error unless we are waiting for the peer to see our
@@ -2140,6 +2425,16 @@ theorem closed_racing_discards (ch : Choice) (c : Connection) (id : Nat) (m : Me
 theorem closed_data_reset_permitted (c : Connection) (id b p : Nat) (l : Bool)
     (h : Racing c id = false) : ClosedPermitted c id (.data b p l) .reset = true := by
   simp [ClosedPermitted, h]
+
+/- RFC 9113 section 6.1. "If a DATA frame is received whose stream is not
+   in the "open" or "half-closed (local)" state, the recipient MUST respond
+   with a stream error": unless we are waiting for the peer to see our
+   RST_STREAM (5.1), DATA on a closed stream is never silently discarded;
+   the receiver resets the stream or fails the connection. -/
+theorem closed_data_not_discarded (c : Connection) (id b p : Nat) (l : Bool)
+    (h : Racing c id = false) : ClosedPermitted c id (.data b p l) .discard = false ∧
+    ClosedDefault c id (.data b p l) = .reset := by
+  simp [ClosedPermitted, ClosedDefault, h]
 
 /- RFC 9113 section 6.6. PUSH_PROMISE on a closed stream we did not reset
    may be a connection PROTOCOL_ERROR. -/
@@ -2571,5 +2866,51 @@ noncomputable def IdleRun (c : Connection) : Run where
 /- RFC 9113 sections 5.2.2 and 8.1. Idle scheduling never resolves pending work. -/
 theorem idle_has_no_progress (c : Connection) (pending : Connection → Prop) (h : pending c) :
     ∀ n, pending ((IdleRun c).state n) := by intro n; exact h
+
+/- RFC 9113 section 8.7. Once a received frame on a stream has been passed
+   to the application, a RST_STREAM(REFUSED_STREAM) on it is never sent:
+   the command is blocked and nothing changes. -/
+theorem refused_after_passed_blocked (ch : Choice) (c : Connection) (id : Nat)
+    (valid : id ≤ MaxWindow) (passed : (Lookup c id).passed = true) :
+    HandleFrame ch c .send id (.reset .refusedStream) = ({}, c) := by
+  have small : ¬ id > MaxWindow := by omega
+  simp [HandleFrame, Ignored, FrameError, small, passed]
+
+/- RFC 9113 section 8.7. A server never passes a request to the application
+   and then refuses its stream: the request indication marks the stream. -/
+theorem request_marks_passed (c : Connection) (id : Nat) (e : Bool) (nz : id ≠ 0)
+    (idle : (Lookup c id).state = .idle) :
+    ((AcceptFrame c .receive id (.headers e)).2.streams id).passed = true := by
+  simp [AcceptFrame, nz, idle, RfcState, DebitConnection, Establish, Put]
+  split <;> simp
+
+/- RFC 9113 section 8.1.1. Received DATA past the declared content-length
+   on a live stream is never accepted as it is: it is an error of some
+   scope (the stream PROTOCOL_ERROR, unless an earlier rule applies). -/
+theorem data_past_length (c : Connection) (id bytes padding n : Nat) (last : Bool)
+    (live : RfcState (Lookup c id).state ≠ .closed)
+    (declared : (Lookup c id).declared = some n)
+    (over : n < (Lookup c id).received + bytes) :
+    FrameError c .receive id (.data bytes padding last) ≠ none := by
+  have bad : Length (Lookup c id).declared (Lookup c id).received bytes last = false := by
+    simp [Length, declared]
+    omega
+  unfold FrameError
+  simp [bad, live, Scope]
+  repeat' split
+  all_goals simp [Id.run]
+
+/- RFC 9113 section 8.1.1. A message ending with content short of the
+   declared content-length is malformed. -/
+theorem end_short_of_length (n received bytes : Nat) (short : received + bytes < n) :
+    Length (some n) received bytes true = false := by
+  simp [Length]
+  omega
+
+/- RFC 9113 section 8.1.1. Content that exactly matches the declared
+   length, or any content when none is declared, passes. -/
+theorem length_exact (n received bytes : Nat) (last : Bool) (exact : received + bytes = n) :
+    Length (some n) received bytes last = true ∧ Length none received bytes last = true := by
+  simp [Length, exact]
 
 end Http2Spec
