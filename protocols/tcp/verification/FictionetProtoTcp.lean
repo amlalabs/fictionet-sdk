@@ -26,14 +26,14 @@ noncomputable section
 namespace fictionet_proto_tcp
 
 /-- [core::array::iter::IntoIter]
-    Source: '/rustc/library/core/src/array/iter.rs', lines 20:0-20:38
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::IntoIter]
     Visibility: public -/
 @[rust_type "core::array::iter::IntoIter"]
 axiom core.array.iter.IntoIter (T : Type _) (N : Std.Usize) : Type
 
 /-- [core::array::iter::{impl core::iter::traits::collect::IntoIterator<T, core::array::iter::IntoIter<T, N>> for [T; N]}::into_iter]:
-    Source: '/rustc/library/core/src/array/iter.rs', lines 59:4-59:40
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter]
     Visibility: public -/
 @[rust_fun
@@ -43,7 +43,7 @@ axiom Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
   Array T N → Result (core.array.iter.IntoIter T N)
 
 /-- [core::array::iter::{impl core::iter::traits::iterator::Iterator<T> for core::array::iter::IntoIter<T, N>}::next]:
-    Source: '/rustc/library/core/src/array/iter.rs', lines 245:4-245:44
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next]
     Visibility: public -/
 @[rust_fun
@@ -54,7 +54,7 @@ axiom core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
     (core.array.iter.IntoIter T N))
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -63,7 +63,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -72,7 +72,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -80,7 +80,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -89,7 +89,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -100,7 +100,7 @@ axiom U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
+    Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
     Visibility: public -/
 @[rust_fun
@@ -112,7 +112,7 @@ axiom core.ops.range.RangeInclusive.contains
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -122,7 +122,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -131,7 +131,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs', lines 1576:4-1579:28
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::filter]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::filter"]
@@ -141,7 +141,7 @@ axiom core.option.Option.filter
   Option T → P → Result (Option T)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -150,7 +150,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -160,7 +160,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -170,7 +170,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -182,7 +182,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -192,7 +192,7 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -201,57 +201,57 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_proto_tcp::tcp::HEADER_LEN]
-    Source: 'protocols/tcp/src/tcp.rs', lines 29:0-29:33
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.HEADER_LEN : Std.Usize := 20#usize
 
 /-- [fictionet_proto_tcp::tcp::MAX_OPTIONS]
-    Source: 'protocols/tcp/src/tcp.rs', lines 31:0-31:34
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.MAX_OPTIONS : Std.Usize := 40#usize
 
 /-- [fictionet_proto_tcp::tcp::flags::FIN]
-    Source: 'protocols/tcp/src/tcp.rs', lines 36:4-36:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.FIN : Std.U8 := 1#u8
 
 /-- [fictionet_proto_tcp::tcp::flags::SYN]
-    Source: 'protocols/tcp/src/tcp.rs', lines 37:4-37:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.SYN : Std.U8 := 2#u8
 
 /-- [fictionet_proto_tcp::tcp::flags::RST]
-    Source: 'protocols/tcp/src/tcp.rs', lines 38:4-38:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.RST : Std.U8 := 4#u8
 
 /-- [fictionet_proto_tcp::tcp::flags::PSH]
-    Source: 'protocols/tcp/src/tcp.rs', lines 39:4-39:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.PSH : Std.U8 := 8#u8
 
 /-- [fictionet_proto_tcp::tcp::flags::ACK]
-    Source: 'protocols/tcp/src/tcp.rs', lines 40:4-40:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.ACK : Std.U8 := 16#u8
 
 /-- [fictionet_proto_tcp::tcp::flags::URG]
-    Source: 'protocols/tcp/src/tcp.rs', lines 41:4-41:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.URG : Std.U8 := 32#u8
 
 /-- [fictionet_proto_tcp::tcp::flags::ECE]
-    Source: 'protocols/tcp/src/tcp.rs', lines 42:4-42:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.ECE : Std.U8 := 64#u8
 
 /-- [fictionet_proto_tcp::tcp::flags::CWR]
-    Source: 'protocols/tcp/src/tcp.rs', lines 43:4-43:29
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.CWR : Std.U8 := 128#u8
 
 /-- [fictionet_proto_tcp::tcp::Error]
-    Source: 'protocols/tcp/src/tcp.rs', lines 48:0-60:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.Error where
@@ -262,28 +262,28 @@ inductive tcp.Error where
 | Span : tcp.Error
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Error}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:9-47:14
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Error.Insts.CoreCloneClone.clone
   (self : tcp.Error) : Result tcp.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:9-47:14 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Error.Insts.CoreCloneClone : core.clone.Clone tcp.Error := {
   clone := tcp.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:16-47:20 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Error.Insts.CoreMarkerCopy : core.marker.Copy tcp.Error := {
   cloneInst := tcp.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Error}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:22-47:27
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Error.Insts.CoreFmtDebug.fmt
   (self : tcp.Error) (f : core.fmt.Formatter) :
@@ -297,21 +297,21 @@ def tcp.Error.Insts.CoreFmtDebug.fmt
   | tcp.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:22-47:27 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Error.Insts.CoreFmtDebug : core.fmt.Debug tcp.Error := {
   fmt := tcp.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:29-47:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.Error := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Error}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:29-47:38
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Error.Insts.CoreCmpPartialEqError.eq
   (self : tcp.Error) (other : tcp.Error) : Result Bool := do
@@ -320,7 +320,7 @@ def tcp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:29-47:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq tcp.Error
   tcp.Error := {
@@ -328,7 +328,7 @@ def tcp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq tcp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 47:40-47:42 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 impl_def tcp.Error.Insts.CoreCmpEq : core.cmp.Eq tcp.Error := {
   partialEqInst := tcp.Error.Insts.CoreCmpPartialEqError
@@ -337,7 +337,7 @@ impl_def tcp.Error.Insts.CoreCmpEq : core.cmp.Eq tcp.Error := {
 }
 
 /-- [fictionet_proto_tcp::tcp::Header]
-    Source: 'protocols/tcp/src/tcp.rs', lines 65:0-75:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 structure tcp.Header where
   source : Std.U16
@@ -351,28 +351,28 @@ structure tcp.Header where
   options : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Header}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:9-64:14
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Header.Insts.CoreCloneClone.clone
   (self : tcp.Header) : Result tcp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Header}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:9-64:14 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.Insts.CoreCloneClone : core.clone.Clone tcp.Header := {
   clone := tcp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::Header}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:16-64:20 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.Insts.CoreMarkerCopy : core.marker.Copy tcp.Header := {
   cloneInst := tcp.Header.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Header}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:22-64:27
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Header.Insts.CoreFmtDebug.fmt
   (self : tcp.Header) (f : core.fmt.Formatter) :
@@ -404,21 +404,21 @@ def tcp.Header.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Header") s values
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Header}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:22-64:27 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.Insts.CoreFmtDebug : core.fmt.Debug tcp.Header := {
   fmt := tcp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::Header}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:29-64:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.Header := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::Header> for fictionet_proto_tcp::tcp::Header}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:29-64:38
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : tcp.Header) (other : tcp.Header) : Result Bool := do
@@ -450,7 +450,7 @@ def tcp.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::Header> for fictionet_proto_tcp::tcp::Header}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:29-64:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq tcp.Header
   tcp.Header := {
@@ -458,14 +458,14 @@ def tcp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq tcp.Header
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:40-64:42
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::Header}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 64:40-64:42 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.Insts.CoreCmpEq : core.cmp.Eq tcp.Header := {
   partialEqInst := tcp.Header.Insts.CoreCmpPartialEqHeader
@@ -473,7 +473,7 @@ def tcp.Header.Insts.CoreCmpEq : core.cmp.Eq tcp.Header := {
 }
 
 /-- [fictionet_proto_tcp::tcp::TcpOption]
-    Source: 'protocols/tcp/src/tcp.rs', lines 348:0-355:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.TcpOption where
@@ -485,7 +485,7 @@ inductive tcp.TcpOption where
 | Other : Std.U8 → fictionet_codec.parse.Span → tcp.TcpOption
 
 /-- [fictionet_proto_tcp::tcp::OptionEvent]
-    Source: 'protocols/tcp/src/tcp.rs', lines 538:0-541:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.OptionEvent where
@@ -493,7 +493,7 @@ inductive tcp.OptionEvent where
 | End : tcp.OptionEvent
 
 /-- [fictionet_proto_tcp::tcp::OptionParser]
-    Source: 'protocols/tcp/src/tcp.rs', lines 428:0-434:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 structure tcp.OptionParser where
   «at» : Std.U8
@@ -504,7 +504,7 @@ structure tcp.OptionParser where
     tcp.Error)
 
 /-- [fictionet_proto_tcp::tcp::Options]
-    Source: 'protocols/tcp/src/tcp.rs', lines 547:0-555:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 structure tcp.Options where
   option : tcp.OptionParser
@@ -517,7 +517,7 @@ structure tcp.Options where
     tcp.Error)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::parser]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 359:4-367:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.parser : Result tcp.OptionParser := do
   ok
@@ -530,7 +530,7 @@ def tcp.TcpOption.parser : Result tcp.OptionParser := do
     }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::new]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 558:4-568:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.new : Result tcp.Options := do
   let op ← tcp.TcpOption.parser
@@ -546,7 +546,7 @@ def tcp.Options.new : Result tcp.Options := do
     }
 
 /-- [fictionet_proto_tcp::tcp::HeaderParser]
-    Source: 'protocols/tcp/src/tcp.rs', lines 177:0-184:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 structure tcp.HeaderParser where
   value : tcp.Header
@@ -558,7 +558,7 @@ structure tcp.HeaderParser where
     tcp.Error)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::parser]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 79:4-101:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Header.parser : Result tcp.HeaderParser := do
   let o ← tcp.Options.new
@@ -584,7 +584,7 @@ def tcp.Header.parser : Result tcp.HeaderParser := do
     }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}::end]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 522:4-528:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.end
   (self : tcp.OptionParser) :
@@ -598,7 +598,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.end
     else ok (core.result.Result.Err tcp.Error.Cut, self)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}::end]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 641:4-649:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.end
   (self : tcp.Options) :
@@ -622,7 +622,7 @@ def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.end
       ok (r1, { self with option := op })
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::OptionEvent>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::Options}::next]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 626:4-636:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError.next
   (self : tcp.Options) :
@@ -640,7 +640,7 @@ def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError.next
   | some _ => ok (o, { self with out := o1 })
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::Options}::full]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 606:4-608:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseBytewise.full
   (self : tcp.Options) : Result Bool := do
@@ -649,12 +649,12 @@ def tcp.Options.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{closure}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 582:20-582:43 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.advance_byte.closure := Unit
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 582:20-582:43 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def
   tcp.Options.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool.call_once
   (c : tcp.Options.advance_byte.closure) (tupled_args : Std.Usize) :
@@ -663,7 +663,7 @@ def
   ok (tupled_args <= tcp.MAX_OPTIONS)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{closure}}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 582:20-582:43 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def
   tcp.Options.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool
@@ -674,14 +674,14 @@ def
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}::reset]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 529:4-531:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.reset
   (self : tcp.OptionParser) : Result tcp.OptionParser := do
   tcp.TcpOption.parser
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::TcpOption>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::OptionParser}::next]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 515:4-517:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError.next
   (self : tcp.OptionParser) :
@@ -692,7 +692,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError.next
   ok (o, { self with out := o1 })
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::OptionParser}::advance_byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 437:4-492:5 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def tcp.OptionParser.advance_byte
   (self : tcp.OptionParser) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.OptionParser)
@@ -934,7 +934,7 @@ def tcp.OptionParser.advance_byte
         ok (r1, self)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 578:4-603:5 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def tcp.Options.advance_byte
   (self : tcp.Options) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.Options)
@@ -1111,7 +1111,7 @@ def tcp.Options.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::Options}::byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 610:4-618:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseBytewise.byte
   (self : tcp.Options) (byte : Std.U8) : Result tcp.Options := do
@@ -1128,7 +1128,7 @@ def tcp.Options.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 605:0-619:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise tcp.Options := {
@@ -1138,7 +1138,7 @@ def tcp.Options.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::Options}::step]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 621:4-623:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1149,12 +1149,12 @@ def tcp.Options.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{closure}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 139:54-139:71 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.emitter.closure := Unit
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{closure}}::call_once]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 139:54-139:71 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def
   tcp.Header.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : tcp.Header.emitter.closure)
@@ -1164,7 +1164,7 @@ def
   ok tcp.Error.Length
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{closure}}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 139:54-139:71 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def
   tcp.Header.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -1175,7 +1175,7 @@ def
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter]: loop 0:
-    Source: 'protocols/tcp/src/tcp.rs', lines 113:8-135:9
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[rust_loop]
 def tcp.Header.emitter_loop
@@ -1269,7 +1269,7 @@ def tcp.Header.emitter_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 105:4-172:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Header.emitter
   (self : tcp.Header) (bytes : Slice Std.U8) :
@@ -1384,14 +1384,14 @@ def tcp.Header.emitter
       fictionet_codec.emit.PutBytes) (core.convert.FromSame tcp.Error) residual
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::HeaderParser}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 176:9-176:14
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.CoreCloneClone.clone
   (self : tcp.HeaderParser) : Result tcp.HeaderParser := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 176:9-176:14 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.HeaderParser.Insts.CoreCloneClone : core.clone.Clone tcp.HeaderParser
   := {
@@ -1399,7 +1399,7 @@ def tcp.HeaderParser.Insts.CoreCloneClone : core.clone.Clone tcp.HeaderParser
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 176:16-176:20 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.HeaderParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.HeaderParser
   := {
@@ -1407,7 +1407,7 @@ def tcp.HeaderParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.HeaderParser
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::TcpOption}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:22-347:27
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreFmtDebug.fmt
   (self : tcp.TcpOption) (f : core.fmt.Formatter) :
@@ -1438,14 +1438,14 @@ def tcp.TcpOption.Insts.CoreFmtDebug.fmt
       "kind") __self_01 (toStr "data") __self_11
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:22-347:27 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreFmtDebug : core.fmt.Debug tcp.TcpOption := {
   fmt := tcp.TcpOption.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionEvent}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:22-537:27
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreFmtDebug.fmt
   (self : tcp.OptionEvent) (f : core.fmt.Formatter) :
@@ -1459,14 +1459,14 @@ def tcp.OptionEvent.Insts.CoreFmtDebug.fmt
   | tcp.OptionEvent.End => core.fmt.Formatter.write_str f (toStr "End")
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:22-537:27 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreFmtDebug : core.fmt.Debug tcp.OptionEvent := {
   fmt := tcp.OptionEvent.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionParser}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 427:22-427:27
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.CoreFmtDebug.fmt
   (self : tcp.OptionParser) (f : core.fmt.Formatter) :
@@ -1487,14 +1487,14 @@ def tcp.OptionParser.Insts.CoreFmtDebug.fmt
     (toStr "out") dyn4
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 427:22-427:27 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionParser.Insts.CoreFmtDebug : core.fmt.Debug tcp.OptionParser := {
   fmt := tcp.OptionParser.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Options}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 546:22-546:27
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.CoreFmtDebug.fmt
   (self : tcp.Options) (f : core.fmt.Formatter) :
@@ -1524,14 +1524,14 @@ def tcp.Options.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Options") s values
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 546:22-546:27 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.CoreFmtDebug : core.fmt.Debug tcp.Options := {
   fmt := tcp.Options.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::HeaderParser}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 176:22-176:27
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.CoreFmtDebug.fmt
   (self : tcp.HeaderParser) (f : core.fmt.Formatter) :
@@ -1560,14 +1560,14 @@ def tcp.HeaderParser.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 176:22-176:27 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.HeaderParser.Insts.CoreFmtDebug : core.fmt.Debug tcp.HeaderParser := {
   fmt := tcp.HeaderParser.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::HeaderParser}::fixed]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 190:4-215:5 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def tcp.HeaderParser.fixed
   (self : tcp.HeaderParser) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.HeaderParser)
@@ -1715,7 +1715,7 @@ def tcp.HeaderParser.fixed
   | _ => ok (core.result.Result.Err tcp.Error.Length, self)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::HeaderParser}::advance_byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 219:4-235:5 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def tcp.HeaderParser.advance_byte
   (self : tcp.HeaderParser) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.HeaderParser)
@@ -1871,7 +1871,7 @@ def tcp.HeaderParser.advance_byte
       ok (r1, { self with options := o })
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::HeaderParser}::full]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 238:4-240:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.full
   (self : tcp.HeaderParser) : Result Bool := do
@@ -1880,7 +1880,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::HeaderParser}::byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 242:4-250:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
   (self : tcp.HeaderParser) (byte : Std.U8) : Result tcp.HeaderParser := do
@@ -1897,7 +1897,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 237:0-251:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise tcp.HeaderParser := {
@@ -1907,7 +1907,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::HeaderParser}::step]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 253:4-255:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1919,7 +1919,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 252:0-256:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   tcp.HeaderParser Std.U8 := {
@@ -1929,7 +1929,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::Header>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::HeaderParser}::next]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 258:4-260:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError.next
   (self : tcp.HeaderParser) :
@@ -1940,7 +1940,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::Header>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 257:0-261:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError :
   fictionet_core.Source tcp.HeaderParser (core.result.Result
@@ -1953,7 +1953,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::show]: loop 0:
-    Source: 'protocols/tcp/src/tcp.rs', lines 278:8-292:9
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[rust_loop]
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show_loop
@@ -1979,7 +1979,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 275:4-342:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -2063,14 +2063,14 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show
   fictionet_codecviewViewInst.close view9
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::reset]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 272:4-274:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.reset
   (self : tcp.HeaderParser) : Result tcp.HeaderParser := do
   tcp.Header.parser
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::end]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 265:4-271:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.end
   (self : tcp.HeaderParser) :
@@ -2084,7 +2084,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.end
     else ok (core.result.Result.Err tcp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 262:0-343:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse tcp.HeaderParser tcp.Header tcp.Error := {
@@ -2100,35 +2100,35 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:9-347:14
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCloneClone.clone
   (self : tcp.TcpOption) : Result tcp.TcpOption := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:9-347:14 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreCloneClone : core.clone.Clone tcp.TcpOption := {
   clone := tcp.TcpOption.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:16-347:20 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpOption := {
   cloneInst := tcp.TcpOption.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:29-347:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpOption := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:29-347:38
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
   (self : tcp.TcpOption) (other : tcp.TcpOption) : Result Bool := do
@@ -2186,7 +2186,7 @@ def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:29-347:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption : core.cmp.PartialEq
   tcp.TcpOption tcp.TcpOption := {
@@ -2194,14 +2194,14 @@ def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::TcpOption}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:40-347:42
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.TcpOption) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 347:40-347:42 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpOption := {
   partialEqInst := tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption
@@ -2209,7 +2209,7 @@ def tcp.TcpOption.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpOption := {
 }
 
 /-- [fictionet_proto_tcp::tcp::OptionEncoder]
-    Source: 'protocols/tcp/src/tcp.rs', lines 406:0-412:1
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.OptionEncoder where
@@ -2225,12 +2225,12 @@ inductive tcp.OptionEncoder where
   tcp.OptionEncoder
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{closure}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 398:58-398:75 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.TcpOption.emitter.closure := Unit
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{closure}}::call_once]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 398:58-398:75 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def
   tcp.TcpOption.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : tcp.TcpOption.emitter.closure)
@@ -2240,7 +2240,7 @@ def
   ok tcp.Error.Length
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{closure}}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 398:58-398:75 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def
   tcp.TcpOption.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -2251,7 +2251,7 @@ def
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 370:4-402:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.emitter
   (self : tcp.TcpOption) (bytes : Slice Std.U8) :
@@ -2350,7 +2350,7 @@ def tcp.TcpOption.emitter
           tcp.OptionEncoder (core.convert.FromSame tcp.Error) residual
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::emit::Emit for fictionet_proto_tcp::tcp::OptionEncoder<'_0>}::emit]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 415:4-423:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
   (self : tcp.OptionEncoder) (out : Slice Std.U8) :
@@ -2381,7 +2381,7 @@ def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
     ok (p, tcp.OptionEncoder.Other s1, out1)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::emit::Emit for fictionet_proto_tcp::tcp::OptionEncoder<'_0>}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 414:0-424:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   tcp.OptionEncoder := {
@@ -2389,14 +2389,14 @@ def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionParser}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 427:9-427:14
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.CoreCloneClone.clone
   (self : tcp.OptionParser) : Result tcp.OptionParser := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 427:9-427:14 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionParser.Insts.CoreCloneClone : core.clone.Clone tcp.OptionParser
   := {
@@ -2404,7 +2404,7 @@ def tcp.OptionParser.Insts.CoreCloneClone : core.clone.Clone tcp.OptionParser
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 427:16-427:20 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionParser
   := {
@@ -2412,7 +2412,7 @@ def tcp.OptionParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionParser
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::OptionParser}::full]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 495:4-497:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.full
   (self : tcp.OptionParser) : Result Bool := do
@@ -2421,7 +2421,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::OptionParser}::byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 499:4-507:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.byte
   (self : tcp.OptionParser) (byte : Std.U8) : Result tcp.OptionParser := do
@@ -2438,7 +2438,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 494:0-508:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise tcp.OptionParser := {
@@ -2448,7 +2448,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::OptionParser}::step]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 510:4-512:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -2460,7 +2460,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 509:0-513:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   tcp.OptionParser Std.U8 := {
@@ -2470,7 +2470,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::TcpOption>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 514:0-518:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError :
   fictionet_core.Source tcp.OptionParser (core.result.Result
@@ -2484,7 +2484,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 661:4-720:5 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 def tcp.TcpOption.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (self : tcp.TcpOption) (place : fictionet_codec.view.Place) (view : V) :
@@ -2574,7 +2574,7 @@ def tcp.TcpOption.show
   fictionet_codecviewViewInst.close view4
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 532:4-534:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -2585,7 +2585,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.show
   tcp.TcpOption.show fictionet_codecviewViewInst found place view
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 519:0-535:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError :
   fictionet_codec.parse.Parse tcp.OptionParser tcp.TcpOption tcp.Error := {
@@ -2601,14 +2601,14 @@ def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionEvent}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:9-537:14
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreCloneClone.clone
   (self : tcp.OptionEvent) : Result tcp.OptionEvent := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:9-537:14 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreCloneClone : core.clone.Clone tcp.OptionEvent
   := {
@@ -2616,7 +2616,7 @@ def tcp.OptionEvent.Insts.CoreCloneClone : core.clone.Clone tcp.OptionEvent
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:16-537:20 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionEvent
   := {
@@ -2624,14 +2624,14 @@ def tcp.OptionEvent.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionEvent
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:29-537:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.OptionEvent := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::OptionEvent> for fictionet_proto_tcp::tcp::OptionEvent}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:29-537:38
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent.eq
   (self : tcp.OptionEvent) (other : tcp.OptionEvent) : Result Bool := do
@@ -2649,7 +2649,7 @@ def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::OptionEvent> for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:29-537:38 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent : core.cmp.PartialEq
   tcp.OptionEvent tcp.OptionEvent := {
@@ -2657,14 +2657,14 @@ def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::OptionEvent}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:40-537:42
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.OptionEvent) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 537:40-537:42 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreCmpEq : core.cmp.Eq tcp.OptionEvent := {
   partialEqInst := tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent
@@ -2672,34 +2672,34 @@ def tcp.OptionEvent.Insts.CoreCmpEq : core.cmp.Eq tcp.OptionEvent := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Options}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 546:9-546:14
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.CoreCloneClone.clone
   (self : tcp.Options) : Result tcp.Options := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 546:9-546:14 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.CoreCloneClone : core.clone.Clone tcp.Options := {
   clone := tcp.Options.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 546:16-546:20 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.CoreMarkerCopy : core.marker.Copy tcp.Options := {
   cloneInst := tcp.Options.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::default::Default for fictionet_proto_tcp::tcp::Options}::default]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 572:4-574:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.CoreDefaultDefault.default : Result tcp.Options := do
   tcp.Options.new
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::default::Default for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 571:0-575:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.CoreDefaultDefault : core.default.Default tcp.Options
   := {
@@ -2707,7 +2707,7 @@ def tcp.Options.Insts.CoreDefaultDefault : core.default.Default tcp.Options
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 620:0-624:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_coreSMU8 : fictionet_core.SM tcp.Options Std.U8
   := {
@@ -2717,7 +2717,7 @@ def tcp.Options.Insts.Fictionet_coreSMU8 : fictionet_core.SM tcp.Options Std.U8
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::OptionEvent>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 625:0-637:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError :
   fictionet_core.Source tcp.Options (core.result.Result
@@ -2730,7 +2730,7 @@ def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 653:4-658:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -2747,14 +2747,14 @@ def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.show
       "padding")) place.at v
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}::reset]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 650:4-652:5
+    Source: 'protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.reset
   (self : tcp.Options) : Result tcp.Options := do
   tcp.Options.new
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 638:0-659:1 -/
+    Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError :
   fictionet_codec.parse.Parse tcp.Options tcp.OptionEvent tcp.Error := {

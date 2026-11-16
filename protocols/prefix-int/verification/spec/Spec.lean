@@ -1,3 +1,4 @@
+module
 /-
 # Prefix integers: RFC 7541 Section 5.1
 
@@ -68,6 +69,8 @@ Left out, each with its reason:
   at least the minimal representation of every such value. That floor is
   stated here as `QpackLimits`; the rest of QPACK belongs to its own spec.
 -/
+
+@[expose] public section
 
 namespace PrefixInt
 
