@@ -75,23 +75,17 @@ fn help() -> io::Result<()> {
         the build that has -external-crate.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
         Every translator runs detached in fictionet-build.slice: core and codec under 8 GB,\n\
-        protocols on four CPUs under 40 GB and the shared aeneas.lock."
+        protocols on four CPUs under 20 GB; no lock."
     )
 }
 
-/// Core and codec translate under 1 GB, so they run beside other jobs;
-/// protocols takes the shared lock.
+/// Every crate runs beside other jobs: each translation has its own memory
+/// cap, and the build slice's cap keeps the machine safe, so no lock is held.
 fn scoped(executable: &Path, crate_name: &str) -> Command {
     let large = crate_name == "protocols";
     let mut command = Command::new("nohup");
-    if large {
-        command.args([
-            "flock",
-            "/home/souvik/Projects/amlalabs/.fictionet-comp-work/aeneas.lock",
-        ]);
-    }
     let memory = if large {
-        "MemoryMax=40G"
+        "MemoryMax=20G"
     } else {
         "MemoryMax=8G"
     };
