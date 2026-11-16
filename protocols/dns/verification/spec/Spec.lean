@@ -1545,7 +1545,7 @@ referral produced by the resolver, before section truncation. Negative
 answers with optional authority data use their own response context. -/
 def ReferralTruncation (limit : Nat) (q full : Message) (fb : Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
-  full.rcode = Rcode.noError ∧ full.header.aa = false ∧
+  full.rcode = Rcode.noError ∧
   (∃ ns ∈ full.authority, ns.type.val = RRType.ns) ∧
   Truncation (fun r => r.type.val = RRType.ns) limit q full fb sent rb
 
