@@ -882,6 +882,51 @@ impl<T: Layout<'static>> ListOf<T> {
         output.close();
     }
 }
+/// Why a field has no value to give: its parser refused the bytes, or the
+/// bytes stopped. `layout!` uses it.
+#[doc(hidden)]
+pub enum Stop<E> {
+    Part(E),
+    Flaw(Flaw),
+}
+
+/// The value a field's parser has to give, or `None` while more bytes can
+/// come. `ending` says the input is over, `boundary` that the length
+/// covering the field is spent, and `untouched` that the message has had
+/// no byte at all. `layout!` uses it.
+#[doc(hidden)]
+pub fn take<T: Layout<'static>>(
+    part: &mut T::Parser,
+    ending: bool,
+    boundary: bool,
+    untouched: bool,
+) -> Result<Option<T::Value>, Stop<T::Error>> {
+    let closing = ending | boundary;
+    if closing {
+        match part.end() {
+            Ok(()) => {}
+            Err(failure) => return Err(Stop::Part(failure.into())),
+        }
+    }
+    match part.next() {
+        Some(found) => match found {
+            Ok(fed) => match fed {
+                Fed::Last(found) => return Ok(Some(found)),
+                Fed::More(_) => {}
+            },
+            Err(failure) => return Err(Stop::Part(failure.into())),
+        },
+        None => {}
+    }
+    if !closing | (untouched & !boundary) {
+        Ok(None)
+    } else if boundary {
+        Err(Stop::Flaw(Flaw::Short))
+    } else {
+        Err(Stop::Flaw(Flaw::Cut))
+    }
+}
+
 /// The bits of `number` that are `width` wide and have `below` bits under
 /// them. `layout!` uses it.
 #[doc(hidden)]
@@ -1120,32 +1165,24 @@ macro_rules! layout {
 
                 #[allow(unused_variables)]
                 fn settle_field(&mut self, ending: bool) -> Result<bool, $error> {
-                    match self.at {
                     $(
-                        at if at == At::$field as usize => {
+                        if self.at == At::$field as usize {
                             $crate::layout!(@count $count self $field);
                             let boundary = $crate::layout!(@boundary $role self);
-                            if ending || boundary {
-                                self.parts.$field.end().map_err(|failure| {
-                                    <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure))
-                                })?;
-                            }
-                            let found = match self.parts.$field.next() {
-                                Some(Ok(Fed::Last(found))) => found,
-                                Some(Err(failure)) => return Err(<$error>::from(
-                                    Into::<<$wire as Layout<'static>>::Error>::into(failure))),
-                                _ if ending || boundary => {
-                                    if self.used == 0 && self.at == 0 && !boundary { return Ok(false); }
-                                    return Err(<$error>::from(if boundary { Flaw::Short } else { Flaw::Cut }));
-                                }
-                                _ => return Ok(false),
+                            let untouched = (self.used == 0) & (self.at == 0);
+                            let found = match $crate::layout::take::<$wire>(
+                                &mut self.parts.$field, ending, boundary, untouched,
+                            ) {
+                                Ok(Some(found)) => found,
+                                Ok(None) => return Ok(false),
+                                Err($crate::layout::Stop::Flaw(flaw)) => return Err(<$error>::from(flaw)),
+                                Err($crate::layout::Stop::Part(failure)) => return Err(<$error>::from(failure)),
                             };
                             $crate::layout!(@settle self $names $field [$wire] $role $rule found);
-                            Ok(true)
-                        },
+                            return Ok(true);
+                        }
                     )+
-                        _ => Ok(false),
-                    }
+                    Ok(false)
                 }
 
                 fn settle(&mut self, ending: bool) -> Result<(), $error> {
@@ -1398,14 +1435,20 @@ macro_rules! layout {
     // and move to the next field.
     (@settle $this:ident $names:tt $field:ident [$wire:ty] $role:tt $rule:tt $found:ident) => {
         $this.seen.$field = <$wire as Layout<'static>>::shifted($found, $this.base)?;
+        $crate::layout!(@ruled $this $names $rule $field);
+        $crate::layout!(@role $role $this $field);
+        $this.base = $this.used;
+        $this.at = $this.at.saturating_add(1);
+    };
+
+    // A field with no rule binds nothing.
+    (@ruled $this:ident $names:tt [] $field:ident) => {};
+    (@ruled $this:ident $names:tt $rule:tt $field:ident) => {
         {
             let seen = $this.seen;
             $crate::layout!(@bind seen $names);
             $crate::layout!(@check $rule $field);
         }
-        $crate::layout!(@role $role $this $field);
-        $this.base = $this.used;
-        $this.at = $this.at.saturating_add(1);
     };
 
     (@bind $seen:ident [$($field:ident)+]) => {
