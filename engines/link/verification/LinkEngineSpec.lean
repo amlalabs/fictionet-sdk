@@ -162,7 +162,7 @@ structure Choices where
   sample : (draw bound : Nat) → Fin (bound + 1)
 
 /-- RFC 4862 section 5.4.2 independent draw index for each address's DAD. -/
-def addressNumber (a : Ip6) : Nat := a.toList.foldl (fun acc b => 256 * acc + b.toNat) 0
+def addressNumber (a : Ip6) : Nat := Wire.beNat (a.toList.map Link.toWire)
 
 /-- RFC 4861 section 6.3.2 ReachableTime is between one half and three halves
 of BaseReachableTime, sampled uniformly at millisecond resolution. -/
@@ -1163,9 +1163,9 @@ def Initial (s : State) : Prop :=
 /-- RFC 4861 sections 5 through 8 finite executions of the transition relation. -/
 inductive Run : State → List Action → List (Option Output) → State → Prop where
   | nil (s : State) : Run s [] [] s
-  | cons {s s' s'' : State} {a : Action} {as : List Action}
+  | cons {s s' s'' : State} {a : Action} {«as» : List Action}
       {o : Option Output} {os : List (Option Output)} :
-      Transition s a o s' → Run s' as os s'' → Run s (a :: as) (o :: os) s''
+      Transition s a o s' → Run s' «as» os s'' → Run s (a :: «as») (o :: os) s''
 
 /-! ## Standard examples and rejected runs -/
 
