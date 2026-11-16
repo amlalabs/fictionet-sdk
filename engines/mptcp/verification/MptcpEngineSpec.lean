@@ -1748,7 +1748,7 @@ end Examples
 The INTERFACE section above, in Lean. An implementation (`Impl`) has four
 parts: the engine for one connection incarnation (`start`, `step`, `view`),
 the TCP binding below it (`receive`, `send`, `progress`), the host around it
-(`route`, `liveKeys`), and the entropy service (`seeds`, `entropy`).
+(`route`, `liveKeys`, `host`), and the entropy service (`seeds`, `entropy`).
 `Obligations`, at the end, lists what an implementation proves.
 
 * Configuration: `Config` with `ValidConfig`, and the host's live keys when
@@ -1763,7 +1763,8 @@ the TCP binding below it (`receive`, `send`, `progress`), the host around it
 * Around: the host routes JOIN SYNs by token and other segments by their
   subflow's tuple (`MptcpSpec.JoinDemultiplexed`,
   `MptcpSpec.EstablishedDemultiplexed`). It gives each new incarnation the
-  keys of the live ones. -/
+  keys of the live ones and its own seed. Its step (`HostInput`, `hostOf`)
+  composes receive, route and the incarnation's step. -/
 namespace Interface
 
 open MptcpSpec.Interface (Decoder Encoder encodeAll CodecObligations)
@@ -1875,10 +1876,11 @@ theorem optionBytes_tcpOptionOf {ctx : SegFlags} {b : Bytes} {m : MptcpSpec.Mptc
   next => cases h
 
 /-- What the TCP binding knows of a subflow when a segment arrives, before TCP
-processes it (RFC 9293 §3.3.1). `irs` is the lifted initial receive sequence
-number, which `TcpSpec.Tcb` does not keep. On the SYN that opens the subflow
-it is `TcpSpec.liftSeq tcb.rcvNext` of that SYN's sequence number, so the SYN
-is position 0. -/
+processes it (RFC 9293 §3.3.1). `irs` is the initial receive sequence number
+in TCP's frame: `(seq.toNat : Int)` of the SYN that opens the subflow, which
+is TCP's `rcvNext - 1` once it has processed that SYN
+(`TcpSpec.receiveSegment` sets `rcvNext := seq.toNat + 1`). `TcpSpec.Tcb`
+does not keep it. -/
 structure Subflow where
   path : Nat
   tuple : Tuple
@@ -1892,12 +1894,14 @@ def relative (isn base : Int) (s : TcpSpec.Seq) : Nat :=
 
 /-- The `Segment` the engine reads for TCP segment `seg` on subflow `sub`
 with engine options `options`. Positions are relative to each direction's
-initial sequence number. The send window is scaled (`TcpSpec.offeredWindow`;
+initial sequence number. A SYN is lifted near `irs` (before TCP processes the
+opening SYN its `rcvNext` is not yet in the peer's frame), every other
+segment near `rcvNext`. The send window is scaled (`TcpSpec.offeredWindow`;
 a SYN's is not, RFC 7323 §2.2). The urgent pointer is the position it names:
 the octet after the urgent data (RFC 9293 §3.1, §3.8.5). -/
 def segmentOf (sub : Subflow) (seg : TcpSpec.Segment)
     (options : List MptcpEngine.MptcpOption) : Segment :=
-  let seq := relative sub.irs sub.tcb.rcvNext seg.seq
+  let seq := relative sub.irs (if seg.syn then sub.irs else sub.tcb.rcvNext) seg.seq
   { path := sub.path, tuple := sub.tuple, syn := seg.syn, ack := seg.header.flags.ack,
     rst := seg.rst, fin := seg.fin, seq := seq,
     subAck := relative sub.tcb.iss sub.tcb.sndNext seg.header.ack,
@@ -1916,9 +1920,29 @@ def optionsOf (ctx : SegFlags) (raw : List Bytes) : List MptcpEngine.MptcpOption
 /-- RFC 8684 §3.1 and RFC 6824 §3.1: the whole segment is ignored when an
 option is rejected for a reason that does not allow ignoring that option
 alone (a v0 SYN with B = 1). TCP must not answer such a SYN, so the binding
-decides this before TCP processes the segment. -/
+decides this before TCP processes the segment (`tcpStepWith`, and the
+`tcpIgnored` obligation). -/
 def SegmentIgnored (ctx : SegFlags) (raw : List Bytes) : Prop :=
   ∃ b ∈ raw, ∃ e, decode ctx b = .error e ∧ ¬ CapableErrorReaction ctx e .ignoreOption
+
+/-- The segment a TCP event brings in: a SYN on a listener (`request`) or a
+segment on a connection (`segment`). -/
+def arrivalOf : TcpSpec.Event → Option TcpSpec.Segment
+  | .request a _ => some a.segment
+  | .segment a _ => some a.segment
+  | _ => none
+
+/-- An event that brings in a segment the whole of which is ignored. -/
+def EventIgnored (e : TcpSpec.Event) : Prop :=
+  ∃ p, arrivalOf e = some p ∧ SegmentIgnored (tcpFlags p) (rawOptions p)
+
+/-- RFC 6824 §3.1 ("this SYN MUST be silently ignored") and RFC 9293 §3.10:
+TCP on an MPTCP socket, below the engine. An event that brings in an ignored
+segment leaves TCP's state as it was and has no effect: no SYN/ACK, no RST,
+no ACK. Every other event is TCP's own step. -/
+noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
+    (e : TcpSpec.Event) : TcpSpec.Tcb × List TcpSpec.Effect :=
+  open Classical in if EventIgnored e then (t, []) else TcpSpec.step t ch time e
 
 /-- RFC 8684 §3 and RFC 9293 §3.1: `opts` are the TCP options to send `r`
 with. Each engine option is written by the codec for the segment's flags
@@ -1942,9 +1966,11 @@ def progressOf (sub : Subflow) (after : TcpSpec.Tcb) : TcpProgress :=
 
 /-! ### Around: the host -/
 
-/-- The incarnations that hold a key: past `listen` and not closed. -/
-def keyed (conns : List State) : List State :=
-  conns.filter fun s => s.phase != .closed && s.phase != .listen
+/-- An incarnation that holds a key: past `listen` and not closed. -/
+def isKeyed (s : State) : Bool := s.phase != .closed && s.phase != .listen
+
+/-- The incarnations that hold a key. -/
+def keyed (conns : List State) : List State := conns.filter isKeyed
 
 /-- RFC 8684 §3.1: the keys a new incarnation must not reuse. -/
 def liveKeysOf (conns : List State) : List UInt64 := (keyed conns).map (·.localKey)
@@ -1958,11 +1984,51 @@ def subflowTupleOf (t : Tuple) : SubflowTuple :=
     localPort := t.localEnd.port, remotePort := t.remoteEnd.port }
 
 /-- RFC 8684 §3.2: each subflow of a keyed incarnation that has not failed or
-closed, bound to the incarnation's local token. -/
+closed, bound to the incarnation's local token. This includes subflows whose
+MP_JOIN is not yet authenticated (`joinSent`, `joinReceived`,
+`preEstablished`): the third ACK of a JOIN, which carries HMAC-A, arrives on
+such a subflow and must reach its incarnation. `EstablishedDemultiplexed`
+describes `bindings` as the authenticated, live subflows; the unit report
+records this as a DISAGREEMENT. -/
 def bindingsOf (conns : List State) : List (SubflowTuple × UInt32) :=
   (keyed conns).flatMap fun s =>
     (s.paths.filter fun p => p.phase != .failed && p.phase != .closed).map
       fun p => (subflowTupleOf p.tuple, token s.localKey)
+
+/-- RFC 8684 §3.2 and RFC 9293 §3.4: each subflow tuple is bound to at most
+one token. TCP keeps at most one connection per socket pair, so two live
+subflows never share a tuple; when a tuple is bound to two tokens no choice
+of incarnation meets `EstablishedDemultiplexed`, and `routeEstablished`
+asks for routing only where this holds. -/
+def BoundOnce (bindings : List (SubflowTuple × UInt32)) : Prop :=
+  ∀ f t u, (f, t) ∈ bindings → (f, u) ∈ bindings → t = u
+
+/-- RFC 8684 §3.2: the engine path of the subflow with tuple `t` in
+incarnation `s`. It is the path that has the tuple, or a new path id when the
+incarnation has none yet (the SYN that opens the connection, or a JOIN SYN). -/
+def pathFor (s : State) (t : Tuple) : Nat :=
+  match s.paths.find? (fun p => decide (p.tuple = t)) with
+  | some p => p.id
+  | none => (s.paths.map (·.id)).foldr max 0 + 1
+
+/-- The host's incarnations, in order, each with the seed of its random
+source. -/
+abbrev Host (σ Seed : Type) := List (Seed × σ)
+
+/-- What the host is given. -/
+inductive HostInput (Seed : Type) where
+  /-- Start an incarnation with configuration `c` and a seed from the entropy
+  service. -/
+  | start (c : Config) (seed : Seed)
+  /-- TCP accepted `seg` on the subflow with tuple `tuple`. `tcb` is TCP's
+  state before the segment and `irs` the subflow's initial receive sequence
+  number (`Subflow`). `retainAddress` is the `packet` input's choice. TCP
+  (`Impl.tcp`) has already ignored a `SegmentIgnored` segment as a whole, so
+  such a segment never arrives here; `receive` drops it again. -/
+  | segment (tuple : Tuple) (tcb : TcpSpec.Tcb) (irs : Int) (seg : TcpSpec.Segment)
+      (retainAddress : Bool)
+  /-- Any other input for incarnation `i`. -/
+  | input (i : Nat) (input : Input)
 
 /-! ### The implementation -/
 
@@ -1981,13 +2047,20 @@ structure Impl (σ Seed : Type) where
   send : Segment → Option (List TcpSpec.TcpOption)
   /-- The `tcpProgress` input after TCP processed an event. -/
   progress : Subflow → TcpSpec.Tcb → TcpProgress
-  /-- The incarnation a segment belongs to, as an index into the host's list. -/
+  /-- TCP's step on this host's MPTCP sockets (listeners and subflows), with
+  the binding's check of each arriving segment before TCP processes it. -/
+  tcp : TcpSpec.Tcb → TcpSpec.Choice → Rat → TcpSpec.Event → TcpSpec.Tcb × List TcpSpec.Effect
+  /-- The incarnation a segment belongs to, as an index into the host's list.
+  It reads the segment's tuple, flags and options; the host receives the
+  segment on path 0 and picks the path after routing (`Impl.dispatch`). -/
   route : List σ → Segment → Option Nat
   /-- The keys a new incarnation must avoid. -/
   liveKeys : List σ → List UInt64
   /-- The entropy service: equally likely seeds, and the draws each gives. -/
   seeds : List Seed
   entropy : Seed → RandomSource
+  /-- The host's step at a millisecond time. -/
+  host : Host σ Seed → Nat → HostInput Seed → Host σ Seed
 
 /-- The states reached from `start c keys` by admitted inputs. -/
 inductive Impl.Reachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config)
@@ -2086,6 +2159,57 @@ theorem sendWith_obligations {dec : Decoder} {enc : Encoder}
     obtain ⟨b, hb⟩ := mem_zip_of_mem (by simpa using hl.symm) hm
     exact ⟨b, hz _ hb⟩
 
+/-! ### The host composed -/
+
+/-- The incarnation input a host input gives, and to which incarnation. A
+segment is received (`receive`, on path 0), routed (`route`), and given to
+the incarnation as a `packet` on the path its tuple has there (`pathFor`).
+`none` when the segment is ignored, no incarnation takes it, or the input
+starts an incarnation. -/
+def Impl.dispatch {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) :
+    HostInput Seed → Option (Nat × Input)
+  | .start .. => none
+  | .segment t tcb irs seg keep =>
+    (impl.receive ⟨0, t, tcb, irs⟩ seg).bind fun r =>
+      (impl.route (h.map (·.2)) r).bind fun i =>
+        h[i]?.map fun e => (i, .packet { r with path := pathFor (impl.view e.2) t } keep)
+  | .input i x => some (i, x)
+
+/-- Apply input `x` at `time` to incarnation `i`, with the random source of
+its seed. -/
+def Impl.feed {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time : Nat)
+    (i : Nat) (x : Input) : Host σ Seed :=
+  match h[i]? with
+  | none => h
+  | some e => h.set i (e.1, impl.step (impl.entropy e.1) e.2 time x)
+
+/-- RFC 8684 §3.1 and §3.2: the host's step as the composition of the parts.
+A new incarnation starts with the keys of the live ones (`liveKeys`) and its
+own seed; every other input goes where `dispatch` sends it. -/
+def Impl.hostOf {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time : Nat) :
+    HostInput Seed → Host σ Seed
+  | .start c seed => h ++ [(seed, impl.start c (impl.liveKeys (h.map (·.2))))]
+  | x => match impl.dispatch h x with
+    | none => h
+    | some (i, input) => impl.feed h time i input
+
+/-- The hosts reached from no incarnations by admitted host inputs, every
+incarnation with configuration `c`. A seed comes from the entropy service
+(`seeds`). An incarnation input must be admitted where it is applied: in
+particular the host ticks an incarnation to `time` before it gives it any
+other input then. -/
+inductive Impl.HostReachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config) :
+    Host σ Seed → Prop where
+  | nil : impl.HostReachable c []
+  | start {h : Host σ Seed} {time : Nat} {seed : Seed} : impl.HostReachable c h →
+      seed ∈ impl.seeds → impl.HostReachable c (impl.host h time (.start c seed))
+  | step {h : Host σ Seed} {time : Nat} {x : HostInput Seed} : impl.HostReachable c h →
+      (∀ c' seed, x ≠ .start c' seed) →
+      (∀ i input e, impl.dispatch h x = some (i, input) → h[i]? = some e →
+        (impl.view e.2).now ≤ time ∧ (input ≠ .tick → time = (impl.view e.2).now) ∧
+        Allowed (impl.entropy e.1) (impl.view e.2) input) →
+      impl.HostReachable c (impl.host h time x)
+
 /-- What an implementation proves, for configuration `c` and runs of at most
 `draws` key draws.
 
@@ -2097,11 +2221,17 @@ theorem sendWith_obligations {dec : Decoder} {enc : Encoder}
 * `sendSound`, `sendComplete`: the options sent are the codec's writing of
   the engine's options, and an output whose options can be written is sent.
 * `progress`: the binding reports TCP's actual state.
+* `tcp`: TCP below ignores a `SegmentIgnored` segment as a whole and is
+  TCP's own step otherwise (`Obligations.tcp_ignored`).
 * `routeJoin`, `routeEstablished`, `liveKeys`: the host routes JOIN SYNs by
   token and other segments by tuple (a SYN without MP_JOIN opens a new
   incarnation and is not routed), and gives each new incarnation the live
   keys.
-* `entropy`: the keys are hard to guess. -/
+* `entropy`: the keys are hard to guess.
+* `host`: the host's step is `hostOf`, the composition of the parts above. It
+  is what ties the live keys, the seeds and routing to the incarnations
+  (`Obligations.host_start`, `Obligations.dispatch_segment`,
+  `Obligations.hostReachable`). -/
 structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl σ Seed) :
     Prop where
   /-- RFC 8684 §3.1 and §3.3: a new incarnation is `Initial`. -/
@@ -2128,6 +2258,9 @@ structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl �
   sendComplete : ∀ r, (∃ opts, SendWire r opts) → (impl.send r).isSome
   /-- RFC 8684 §3, §3.3.4 and §3.3.5: TCP's actual state after an event. -/
   progress : ∀ sub after, impl.progress sub after = progressOf sub after
+  /-- RFC 6824 §3.1 and RFC 9293 §3.10: TCP on the host's MPTCP sockets
+  silently ignores a segment to ignore, before it processes it. -/
+  tcp : ∀ t ch time e, impl.tcp t ch time e = tcpStepWith t ch time e
   /-- RFC 8684 §3.2: a JOIN SYN goes to the incarnation whose token it names,
   and to none when no keyed incarnation has that token. -/
   routeJoin : ∀ conns r b id tok nonce, r.syn = true → r.ack = false →
@@ -2136,14 +2269,90 @@ structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl �
       (MptcpSpec.MptcpOption.joinSyn b id tok nonce)
       ((impl.route conns r).bind fun i => conns[i]?.map fun st => joinKeysOf (impl.view st))
   /-- RFC 8684 §3.2: any segment but a SYN goes to the incarnation its tuple
-  is bound to, and to none when no binding has that tuple. -/
+  is bound to, and to none when no binding has that tuple. Asked where each
+  tuple is bound once (`BoundOnce`). -/
   routeEstablished : ∀ conns r, (r.syn = true → r.ack = true) →
+    BoundOnce (bindingsOf (conns.map impl.view)) →
     EstablishedDemultiplexed (bindingsOf (conns.map impl.view)) (subflowTupleOf r.tuple)
       ((impl.route conns r).bind fun i => conns[i]?.map fun st => token (impl.view st).localKey)
   /-- RFC 8684 §3.1: a new incarnation avoids the keys of the live ones. -/
   liveKeys : ∀ conns, impl.liveKeys conns = liveKeysOf (conns.map impl.view)
   /-- RFC 8684 §3.1: "The key MUST be hard to guess." -/
   entropy : RandomSourceHardToGuess impl.seeds draws impl.entropy
+  /-- RFC 8684 §3.1 and §3.2: the host's step is the composition of the
+  parts. -/
+  host : ∀ h time x, impl.host h time x = impl.hostOf h time x
+
+/-- RFC 8684 §3.1: a new incarnation starts as `Initial` with the keys of the
+host's live incarnations. -/
+theorem Obligations.host_start {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
+    (h : Obligations c draws impl) (hs : Host σ Seed) (time : Nat) (seed : Seed) :
+    impl.host hs time (.start c seed) =
+      hs ++ [(seed, impl.start c (impl.liveKeys (hs.map (·.2))))] ∧
+    impl.view (impl.start c (impl.liveKeys (hs.map (·.2)))) =
+      Initial c (liveKeysOf ((hs.map (·.2)).map impl.view)) := by
+  refine ⟨by rw [h.host]; rfl, ?_⟩
+  rw [h.start, h.liveKeys]
+
+/-- RFC 8684 §3 and §3.2: a segment reaches an incarnation of the host as the
+projection of the TCP segment, with its decoded options, on the path its
+tuple has in that incarnation. -/
+theorem Obligations.dispatch_segment {σ Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ Seed} (h : Obligations c draws impl) {hs : Host σ Seed} {t : Tuple}
+    {tcb : TcpSpec.Tcb} {irs : Int} {seg : TcpSpec.Segment} {keep : Bool} {i : Nat}
+    {input : Input} (hd : impl.dispatch hs (.segment t tcb irs seg keep) = some (i, input)) :
+    ∃ e, hs[i]? = some e ∧ impl.route (hs.map (·.2))
+        (segmentOf ⟨0, t, tcb, irs⟩ seg (optionsOf (tcpFlags seg) (rawOptions seg))) = some i ∧
+      input = .packet (segmentOf ⟨pathFor (impl.view e.2) t, t, tcb, irs⟩ seg
+        (optionsOf (tcpFlags seg) (rawOptions seg))) keep := by
+  simp only [Impl.dispatch, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hd
+  obtain ⟨r, hr, j, hj, e, he, hie⟩ := hd
+  cases hie
+  have := h.receiveSound _ _ _ hr
+  subst this
+  exact ⟨e, he, hj, rfl⟩
+
+/-- RFC 8684 §3.1: every incarnation of a reachable host runs with the random
+source of a seed from the entropy service, and is a reachable state of the
+engine from `start`. -/
+theorem Obligations.hostReachable {σ Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ Seed} (h : Obligations c draws impl) {hs : Host σ Seed}
+    (hr : impl.HostReachable c hs) :
+    ∀ e ∈ hs, e.1 ∈ impl.seeds ∧ ∃ keys, impl.Reachable c keys (impl.entropy e.1) e.2 := by
+  induction hr with
+  | nil => intro e he; cases he
+  | @start hs time seed _ hseed ih =>
+    intro e he
+    rw [(h.host_start hs time seed).1] at he
+    rcases List.mem_append.mp he with he | he
+    · exact ih e he
+    · rw [List.mem_singleton] at he
+      subst he
+      exact ⟨hseed, _, .start⟩
+  | @step hs time x _ hx hadm ih =>
+    intro e he
+    rw [h.host] at he
+    have hof : impl.hostOf hs time x = match impl.dispatch hs x with
+        | none => hs
+        | some (i, input) => impl.feed hs time i input := by
+      cases x with
+      | start c' seed => exact absurd rfl (hx c' seed)
+      | segment => rfl
+      | input => rfl
+    rw [hof] at he
+    split at he
+    · exact ih e he
+    · next i input hd =>
+      unfold Impl.feed at he
+      split at he
+      · exact ih e he
+      · next old hold =>
+        rcases List.mem_or_eq_of_mem_set he with he | he
+        · exact ih e he
+        · subst he
+          obtain ⟨hseed, keys, hreach⟩ := ih old (List.mem_of_getElem? hold)
+          obtain ⟨hle, ht, ha⟩ := hadm i input old hd hold
+          exact ⟨hseed, keys, .step hreach hle ht ha⟩
 
 /-- An admitted input on a reachable state is a `Step`. -/
 theorem Obligations.step_Step {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
@@ -2185,6 +2394,178 @@ theorem start_step_of_spec {Seed : Type} (impl : Impl State Seed) (c : Config)
         finish (act random { impl.view st with now := time } input)) := by
   refine ⟨fun keys => by simp [hs, hv], fun keys random st time input _ _ _ _ => by simp [hv, ht]⟩
 
+/-- RFC 6824 §3.1: an event that brings in a segment to ignore leaves TCP's
+state as it was and sends nothing. -/
+theorem Obligations.tcp_ignored {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
+    (h : Obligations c draws impl) {e : TcpSpec.Event} (he : EventIgnored e)
+    (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat) : impl.tcp t ch time e = (t, []) := by
+  rw [h.tcp]
+  unfold tcpStepWith
+  simp [he]
+
+/-- RFC 6824 §3.1: a segment to ignore leaves every incarnation as it was. -/
+theorem Obligations.host_ignored {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
+    (h : Obligations c draws impl) (hs : Host σ Seed) (time : Nat) (t : Tuple) (tcb : TcpSpec.Tcb)
+    (irs : Int) (seg : TcpSpec.Segment) (keep : Bool)
+    (hi : SegmentIgnored (tcpFlags seg) (rawOptions seg)) :
+    impl.host hs time (.segment t tcb irs seg keep) = hs := by
+  rw [h.host]
+  simp [Impl.hostOf, Impl.dispatch, h.receiveIgnored _ _ hi]
+
+/-! ### The obligations can be met -/
+
+/-- The index of the first element that `p` accepts. -/
+def firstIdx {α : Type} (p : α → Bool) : List α → Option Nat
+  | [] => none
+  | a :: l => if p a then some 0 else (firstIdx p l).map (· + 1)
+
+theorem firstIdx_some {α : Type} {p : α → Bool} :
+    ∀ {l : List α} {i : Nat}, firstIdx p l = some i → ∃ a, l[i]? = some a ∧ p a = true
+  | [], _, h => by simp [firstIdx] at h
+  | a :: l, i, h => by
+    unfold firstIdx at h
+    split at h
+    · next ha => cases h; exact ⟨a, rfl, ha⟩
+    · obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨b, hb, hp⟩ := firstIdx_some hj
+      exact ⟨b, by simpa using hb, hp⟩
+
+theorem firstIdx_none {α : Type} {p : α → Bool} :
+    ∀ {l : List α}, firstIdx p l = none → ∀ a ∈ l, p a = false
+  | [], _, _, ha => by simp at ha
+  | b :: l, h, a, ha => by
+    unfold firstIdx at h
+    split at h
+    · cases h
+    · next hb =>
+      rcases List.mem_cons.mp ha with rfl | ha
+      · simpa using hb
+      · exact firstIdx_none (by simpa using h) a ha
+
+/-- A live subflow of `s` with flow `f`. -/
+def bindsFlow (s : State) (f : SubflowTuple) : Bool :=
+  isKeyed s && s.paths.any fun p =>
+    p.phase != .failed && p.phase != .closed && subflowTupleOf p.tuple == f
+
+/-- A route that meets `routeJoin` and `routeEstablished`: a JOIN SYN goes to
+the first keyed incarnation with its token, any other segment but a SYN to
+the first incarnation its tuple is bound to. -/
+def routeBy {σ : Type} (view : σ → State) (conns : List σ) (r : Segment) : Option Nat :=
+  if r.syn = true ∧ r.ack = false then
+    match joinOption? r with
+    | some (.joinSyn _ _ tok _) =>
+      firstIdx (fun st => isKeyed (view st) && token (view st).localKey == tok) conns
+    | _ => none
+  else firstIdx (fun st => bindsFlow (view st) (subflowTupleOf r.tuple)) conns
+
+theorem routeBy_join {σ : Type} (view : σ → State) (conns : List σ) (r : Segment)
+    (b : Bool) (id : UInt8) (tok nonce : UInt32) (hs : r.syn = true) (ha : r.ack = false)
+    (hj : joinOption? r = some (MptcpEngine.MptcpOption.joinSyn b id tok nonce)) :
+    JoinDemultiplexed ((keyed (conns.map view)).map joinKeysOf)
+      (MptcpSpec.MptcpOption.joinSyn b id tok nonce)
+      ((routeBy view conns r).bind fun i => conns[i]?.map fun st => joinKeysOf (view st)) := by
+  simp only [routeBy, hs, ha, and_self, ↓reduceIte, hj]
+  cases hf : firstIdx (fun st => isKeyed (view st) && token (view st).localKey == tok) conns with
+  | none =>
+    simp only [JoinDemultiplexed, Option.bind_none]
+    rintro ⟨k, hk, htok⟩
+    simp only [keyed, List.mem_map, List.mem_filter] at hk
+    obtain ⟨s, ⟨⟨st, hst, rfl⟩, hkey⟩, rfl⟩ := hk
+    have := firstIdx_none hf st hst
+    simp [hkey, joinKeysOf] at this htok
+    exact this htok
+  | some i =>
+    obtain ⟨st, hst, hp⟩ := firstIdx_some hf
+    simp only [Option.bind_some, hst, Option.map_some, JoinDemultiplexed]
+    simp only [Bool.and_eq_true, beq_iff_eq] at hp
+    refine ⟨?_, by simpa [joinKeysOf] using hp.2⟩
+    simp only [keyed, List.mem_map, List.mem_filter]
+    exact ⟨view st, ⟨⟨st, List.mem_of_getElem? hst, rfl⟩, hp.1⟩, rfl⟩
+
+theorem routeBy_established {σ : Type} (view : σ → State) (conns : List σ) (r : Segment)
+    (hs : r.syn = true → r.ack = true) (hb : BoundOnce (bindingsOf (conns.map view))) :
+    EstablishedDemultiplexed (bindingsOf (conns.map view)) (subflowTupleOf r.tuple)
+      ((routeBy view conns r).bind fun i => conns[i]?.map fun st => token (view st).localKey) := by
+  have hn : ¬ (r.syn = true ∧ r.ack = false) := by
+    rintro ⟨h1, h2⟩; rw [hs h1] at h2; cases h2
+  simp only [routeBy, hn, ↓reduceIte]
+  cases hf : firstIdx (fun st => bindsFlow (view st) (subflowTupleOf r.tuple)) conns with
+  | none =>
+    simp only [EstablishedDemultiplexed, Option.bind_none]
+    rintro ⟨t, ht⟩
+    simp only [bindingsOf, keyed, List.mem_flatMap, List.mem_filter, List.mem_map,
+      Prod.mk.injEq] at ht
+    obtain ⟨s, ⟨⟨st, hst, rfl⟩, hkey⟩, p, ⟨hp, hlive⟩, hflow, _⟩ := ht
+    have := firstIdx_none hf st hst
+    simp only [bindsFlow, hkey, Bool.true_and, List.any_eq_false] at this
+    exact this p hp (by simpa [hflow] using hlive)
+  | some i =>
+    obtain ⟨st, hst, hp⟩ := firstIdx_some hf
+    simp only [Option.bind_some, hst, Option.map_some, EstablishedDemultiplexed]
+    simp only [bindsFlow, Bool.and_eq_true, List.any_eq_true] at hp
+    obtain ⟨hkey, p, hpm, hlive⟩ := hp
+    simp only [beq_iff_eq] at hlive
+    have hmem : (subflowTupleOf r.tuple, token (view st).localKey) ∈
+        bindingsOf (conns.map view) := by
+      simp only [bindingsOf, keyed, List.mem_flatMap, List.mem_filter, List.mem_map,
+        Prod.mk.injEq]
+      exact ⟨view st, ⟨⟨st, List.mem_of_getElem? hst, rfl⟩, hkey⟩, p,
+        ⟨hpm, by simp [hlive.1.1, hlive.1.2]⟩, hlive.2, rfl⟩
+    exact ⟨hmem, fun u hu => hb _ _ _ hu hmem⟩
+
+/-- The spec's own engine with the adapter built from a codec, before its
+host is filled in. -/
+noncomputable def specParts {Seed : Type} (dec : Decoder) (enc : Encoder) (seeds : List Seed)
+    (entropy : Seed → RandomSource) : Impl State Seed where
+  start := Initial
+  step := fun random s time input => finish (act random { s with now := time } input)
+  view := id
+  receive := receiveWith dec
+  send := sendWith enc
+  progress := progressOf
+  tcp := tcpStepWith
+  route := routeBy id
+  liveKeys := liveKeysOf
+  seeds := seeds
+  entropy := entropy
+  host := fun h _ _ => h
+
+/-- The spec's own engine, with the host composed from its parts. -/
+noncomputable def specImpl {Seed : Type} (dec : Decoder) (enc : Encoder) (seeds : List Seed)
+    (entropy : Seed → RandomSource) : Impl State Seed :=
+  let parts := specParts dec enc seeds entropy
+  { parts with host := parts.hostOf }
+
+/-- Every obligation can be met together: the spec's own engine, a codec that
+meets `CodecObligations` and an entropy service whose keys are hard to guess
+meet the whole structure. -/
+theorem obligations_of_spec {Seed : Type} {dec : Decoder} {enc : Encoder}
+    (hcodec : CodecObligations dec enc) (c : Config) (draws : Nat) (seeds : List Seed)
+    (entropy : Seed → RandomSource) (hent : RandomSourceHardToGuess seeds draws entropy) :
+    Obligations c draws (specImpl dec enc seeds entropy) := by
+  obtain ⟨rs, ri, rc⟩ := receiveWith_obligations hcodec
+  obtain ⟨ss, sc⟩ := sendWith_obligations hcodec
+  refine
+    { start := fun keys => rfl
+      step := fun _ keys random st time input _ _ _ _ => rfl
+      receiveSound := rs
+      receiveIgnored := ri
+      receiveComplete := rc
+      sendSound := ss
+      sendComplete := sc
+      progress := fun _ _ => rfl
+      tcp := fun _ _ _ _ => rfl
+      routeJoin := fun conns r b aid tok nonce hs ha hj => ?_
+      routeEstablished := fun conns r hs hb => ?_
+      liveKeys := fun conns => by simp [specImpl, specParts]
+      entropy := hent
+      host := fun h time x => ?_ }
+  · have := routeBy_join id conns r b aid tok nonce hs ha hj
+    simpa [specImpl, specParts] using this
+  · have := routeBy_established id conns r hs (by simpa [specImpl, specParts] using hb)
+    simpa [specImpl, specParts] using this
+  · cases x <;> rfl
+
 namespace Examples
 
 -- RFC 6824 §3.1: a v0 MP_CAPABLE has no engine value.
@@ -2204,6 +2585,26 @@ private def tuple : Tuple := ⟨⟨.v4 [192, 0, 2, 2], 443⟩, ⟨.v4 [192, 0, 2
 
 -- The SYN is relative position 0 of the peer's direction.
 example : (segmentOf ⟨0, tuple, {}, 1000⟩ synSegment []).seq = 0 := by decide
+
+-- RFC 9293 §3.4 and RFC 8684 §3.3.1 with a peer ISN of 2^31 + 5, in the upper
+-- half of the sequence space. TCP's state after the SYN comes from
+-- `TcpSpec.receiveSegment` on a listener.
+private def highIsn : TcpSpec.Segment :=
+  { header := { seq := 2147483653, flags := { syn := true } } }
+private def highSub : Subflow := ⟨0, tuple, { state := .listen }, 2147483653⟩
+private def afterHighIsn : TcpSpec.Tcb :=
+  (TcpSpec.receiveSegment { state := .listen } {} highIsn 0).1
+
+-- TCP stores rcvNext unlifted, one past the SYN.
+example : afterHighIsn.rcvNext = 2147483654 := by rfl
+-- The SYN is position 0.
+example : (segmentOf highSub highIsn []).seq = 0 := by decide
+-- After the SYN, TCP expects position 1.
+example : (progressOf highSub afterHighIsn).receiveNext = 1 := by rfl
+-- The first data octet after the SYN is position 1.
+example : (segmentOf { highSub with tcb := afterHighIsn }
+    { header := { seq := 2147483654, flags := { ack := true } }, data := [7] } []).seq = 1 := by
+  rfl
 
 -- RFC 6824 §3.1: a v0 SYN with B = 1 is ignored as a whole.
 example : SegmentIgnored ⟨true, false, false⟩
