@@ -23,13 +23,16 @@ pub(super) fn first_algorithm(list: &[u8], name: &[u8]) -> bool {
         && (list.len() == name.len() || list.get(name.len()) == Some(&b','))
 }
 
-pub(super) fn read<L: Layout<'static, Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error>
+pub(super) fn read<L: Layout<'static, Error = wire::Error>>(
+    now: Time,
+    bytes: &[u8],
+) -> Result<L::Value, Error>
 where
     L::Parser: Parse<Error = wire::Error>,
 {
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
+    parser.step(now, &mut piece);
     parser.end()?;
     let found = parser.next().ok_or(Error::Limit)??;
     if !piece.is_empty() {
@@ -77,6 +80,11 @@ where
         bytes: &'a [u8],
     ) -> Result<(), Error> {
         let size = emit::<L>(self.tx.get_mut(5..).ok_or(Error::Limit)?, value, bytes)?;
+        self.seal(size)
+    }
+
+    /// Frames and protects the payload of this size already in the buffer.
+    fn seal(&mut self, size: usize) -> Result<(), Error> {
         if size == 0 || size > wire::MAX_PAYLOAD {
             return Err(Error::Limit);
         }
@@ -208,7 +216,7 @@ where
         Ok(())
     }
 
-    pub(super) fn packet(&mut self) -> Result<(), Error> {
+    pub(super) fn packet(&mut self, now: Time) -> Result<(), Error> {
         let tag = self
             .payload
             .of(&self.rx)
@@ -234,7 +242,7 @@ where
             match kind {
                 Message::Algorithms => {
                     let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+                        read::<wire::Message>(now, self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
                     let wire::Message::KexInit(value) = value else {
                         return Err(Error::State);
                     };
@@ -244,10 +252,10 @@ where
                     }
                     self.algorithms(value)?;
                 }
-                Message::Exchange => self.exchange()?,
+                Message::Exchange => self.exchange(now)?,
                 Message::NewKeys => {
                     let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+                        read::<wire::Message>(now, self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
                     if !matches!(value, wire::Message::NewKeys(_)) {
                         return Err(Error::State);
                     }
@@ -258,7 +266,7 @@ where
                 }
                 Message::Service => {
                     let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+                        read::<wire::Message>(now, self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
                     let wire::Message::ServiceRequest(request) = value else {
                         return Err(Error::State);
                     };
@@ -267,11 +275,11 @@ where
                     }
                     self.reply = Reply::Service;
                 }
-                Message::Authentication => self.authentication()?,
-                Message::Connection => self.connection()?,
+                Message::Authentication => self.authentication(now)?,
+                Message::Connection => self.connection(now)?,
                 Message::Ignore | Message::Disconnect => {
                     let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+                        read::<wire::Message>(now, self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
                     if matches!(value, wire::Message::Other(_, _)) {
                         self.reply = Reply::Unimplemented(self.sequence);
                     } else if !matches!(
@@ -297,7 +305,7 @@ where
         Ok(())
     }
 
-    pub(super) fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    pub(super) fn byte(&mut self, now: Time, byte: u8) -> Result<(), Error> {
         *self.rx.get_mut(self.used).ok_or(Error::Limit)? = byte;
         self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
         if self.state == State::Version {
@@ -333,7 +341,7 @@ where
                 Protection::Clear => {
                     let mut parser = wire::Packet::parser();
                     let mut input = Piece::new(self.rx.get(..end).ok_or(Error::Limit)?);
-                    parser.step(Time(0), &mut input);
+                    parser.step(now, &mut input);
                     parser.end()?;
                     self.payload = parser.next().ok_or(Error::Limit)??.found().payload;
                 }
@@ -366,7 +374,7 @@ where
                     };
                 }
             }
-            self.packet()?;
+            self.packet(now)?;
             self.used = 0;
             self.needed = 4;
         }
@@ -382,10 +390,12 @@ where
                 self.written = put(&mut self.tx, end, b"\r\n")?;
             }
             Reply::Offer => {
-                let bytes = self.algorithms;
-                let value =
-                    read::<wire::Message>(bytes.get(..self.algorithms_len).ok_or(Error::Limit)?)?;
-                self.encode::<wire::Message>(&value, &bytes)?;
+                let payload = self
+                    .algorithms
+                    .get(..self.algorithms_len)
+                    .ok_or(Error::Limit)?;
+                put(&mut self.tx, 5, payload)?;
+                self.seal(self.algorithms_len)?;
             }
             Reply::Exchange => {
                 let value = self.exchange_reply.take().ok_or(Error::State)?;
@@ -454,8 +464,8 @@ where
         Ok(true)
     }
 
-    pub(super) fn authentication(&mut self) -> Result<(), Error> {
-        let value = read::<auth::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+    pub(super) fn authentication(&mut self, now: Time) -> Result<(), Error> {
+        let value = read::<auth::Message>(now, self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
         let auth::Message::Request(request) = value else {
             return Err(Error::State);
         };
@@ -463,23 +473,24 @@ where
             return Err(Error::State);
         }
         if self.payload_bytes(request.method)? == b"password" {
-            let password = read::<auth::Password>(self.payload_bytes(request.data)?)?;
+            let password = read::<auth::Password>(now, self.payload_bytes(request.data)?)?;
             if password.change.value == 0 && password.extra.is_empty() {
                 let password = auth::Password::shifted(password, request.data.start)
                     .map_err(|failure| wire::Error::from(failure))?;
-                return self.password(request.user, Some(password.password));
+                return self.password(now, request.user, Some(password.password));
             }
         }
-        self.password(Span::EMPTY, None)
+        self.password(now, Span::EMPTY, None)
     }
 
-    fn connection(&mut self) -> Result<(), Error> {
-        let message = read::<channel::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
-        self.connection_message(message)
+    fn connection(&mut self, now: Time) -> Result<(), Error> {
+        let message =
+            read::<channel::Message>(now, self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+        self.connection_message(now, message)
     }
 
-    fn exchange(&mut self) -> Result<(), Error> {
-        let value = read::<exchange::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+    fn exchange(&mut self, now: Time) -> Result<(), Error> {
+        let value = read::<exchange::Message>(now, self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
         let exchange::Message::Init(init) = value else {
             return Err(Error::State);
         };

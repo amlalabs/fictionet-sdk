@@ -4,12 +4,8 @@
 
 mod front;
 mod state;
-#[cfg(test)]
-use fictionet_codec::Parse;
 use fictionet_codec::layout::Layout;
 use front::{contains_algorithm, first_algorithm, put, string};
-#[cfg(test)]
-use front::{emit, read};
 pub use state::State;
 
 use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, offer, sweep};
@@ -701,7 +697,8 @@ impl Question {
 struct Pending {
     question: Question,
     id: u64,
-    deadline: Time,
+    /// When an unanswered question lapses. An empty slot waits for nothing.
+    deadline: Option<Time>,
     reported: bool,
     answer: Option<bool>,
     port: u16,
@@ -715,7 +712,7 @@ impl Pending {
     const EMPTY: Self = Self {
         question: Question::Empty,
         id: 0,
-        deadline: Time(0),
+        deadline: None,
         reported: false,
         answer: None,
         port: 0,
@@ -779,7 +776,7 @@ impl Row<PendingSignal> for Pending {
                 self = Self {
                     question,
                     id,
-                    deadline,
+                    deadline: Some(deadline),
                     reported: false,
                     answer: None,
                     port: 0,
@@ -881,7 +878,6 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     wire_cursor: usize,
     event_cursor: usize,
     timeout: u64,
-    now: Time,
     window: u32,
     packet: u32,
     sequence: u32,
@@ -1022,7 +1018,6 @@ where
             next_channel: 0,
             next_pending: 0,
             timeout,
-            now: Time(0),
             wire_cursor: 0,
             event_cursor: 0,
             window: window.min(u32::try_from(RECEIVE).map_err(|_| Error::Limit)?),
@@ -1152,7 +1147,7 @@ where
         let public_end = put(&mut source, host_end, &public)?;
         let sig_end = string(&mut source, public_end, HOST)?;
         let sig_end = string(&mut source, sig_end, &signature)?;
-        let reply = exchange::Message::Reply(exchange::Reply {
+        self.exchange_reply = Some(exchange::Reply {
             host_key: Span {
                 start: 0,
                 end: host_end,
@@ -1167,10 +1162,6 @@ where
             },
         });
         self.exchange_bytes = source;
-        self.exchange_reply = Some(match reply {
-            exchange::Message::Reply(reply) => reply,
-            _ => return Err(Error::State),
-        });
         self.reply = Reply::Exchange;
         let receive_iv = derive::<H>(&shared, &hash, b'A', &self.session)?;
         let send_iv = derive::<H>(&shared, &hash, b'B', &self.session)?;
@@ -1457,7 +1448,7 @@ where
         Ok(Some(if asked == 0 { Some(port) } else { None }))
     }
 
-    fn insert(&mut self, question: Question) -> Result<usize, Error> {
+    fn insert(&mut self, now: Time, question: Question) -> Result<usize, Error> {
         let mut vacant = None;
         for (i, slot) in self.pending.iter().enumerate() {
             if vacant.is_none() && matches!(slot.question, Question::Empty) {
@@ -1466,7 +1457,7 @@ where
         }
         let index = vacant.ok_or(Error::Limit)?;
         let (id, after) = name(self.next_pending).ok_or(Error::Limit)?;
-        let deadline = Time(self.now.0.checked_add(self.timeout).ok_or(Error::Limit)?);
+        let deadline = Time(now.0.checked_add(self.timeout).ok_or(Error::Limit)?);
         let payload = self.payload.of(&self.rx).ok_or(Error::Limit)?;
         let offset = self.question_used;
         let length = payload.len();
@@ -1486,14 +1477,15 @@ where
         Ok(index)
     }
 
-    fn password(&mut self, user: Span, password: Option<Span>) -> Result<(), Error> {
+    fn password(&mut self, now: Time, user: Span, password: Option<Span>) -> Result<(), Error> {
         if let Some(password) = password {
-            self.insert(Question::Password { user, password })?;
+            self.insert(now, Question::Password { user, password })?;
         } else {
-            let index = self.insert(Question::Password {
+            let question = Question::Password {
                 user: Span::EMPTY,
                 password: Span::EMPTY,
-            })?;
+            };
+            let index = self.insert(now, question)?;
             self.pending_signal(index, PendingSignal::Reject)?;
         }
         Ok(())
@@ -1547,7 +1539,7 @@ where
         Ok(())
     }
 
-    fn connection_message(&mut self, message: channel::Message) -> Result<(), Error> {
+    fn connection_message(&mut self, now: Time, message: channel::Message) -> Result<(), Error> {
         match message {
             channel::Message::ChannelOpen(open) => {
                 if self.peer_used(open.head.sender) {
@@ -1591,7 +1583,7 @@ where
                             channel: id,
                             request: open.request,
                         };
-                        match self.insert(question) {
+                        match self.insert(now, question) {
                             Ok(_) => {}
                             Err(Error::Limit) => {
                                 self.channel_signal(index, ChannelSignal::Release)?;
@@ -1673,7 +1665,7 @@ where
                     reply: value.request.head.want_reply.value != 0,
                     starts,
                 };
-                match self.insert(question) {
+                match self.insert(now, question) {
                     Ok(index) => {
                         // RFC 4254 section 6 defines its requests for
                         // session channels; other kinds refuse them.
@@ -1707,7 +1699,7 @@ where
                         request: value.request,
                         reply,
                     };
-                    match self.insert(question) {
+                    match self.insert(now, question) {
                         Ok(index) => inserted = Some(index),
                         Err(Error::Limit) => {}
                         Err(error) => return Err(error),
@@ -1906,7 +1898,7 @@ where
             Command::Disconnect => {
                 self.phase(Message::Disconnect)?;
                 self.reply = Reply::Disconnect;
-                self.pending = [Pending::EMPTY; N];
+                each(&mut self.pending, PendingSignal::Release);
                 self.question_used = 0;
                 self.disconnected = true;
             }
@@ -1914,12 +1906,13 @@ where
         Ok(())
     }
 
-    fn expire(&mut self, index: usize) -> Result<bool, Error> {
+    fn expire(&mut self, now: Time, index: usize) -> Result<bool, Error> {
         let slot = *self.pending.get(index).ok_or(Error::Limit)?;
-        if !matches!(slot.question, Question::Empty)
-            && slot.answer.is_none()
-            && slot.deadline <= self.now
-        {
+        let lapsed = match slot.deadline {
+            Some(deadline) => deadline <= now,
+            None => false,
+        };
+        if slot.answer.is_none() && lapsed {
             match slot.question {
                 Question::Password { .. } => return Err(Error::Timeout),
                 Question::Request { channel, .. } => {
@@ -1947,11 +1940,10 @@ where
         Ok(false)
     }
     fn clock(&mut self, now: Time) -> Result<bool, Error> {
-        self.now = self.now.max(now);
         let mut result = Ok(false);
         for index in 0..N {
             if let Ok(did) = result {
-                result = self.expire(index).map(|more| did || more);
+                result = self.expire(now, index).map(|more| did || more);
             }
         }
         result
@@ -2134,7 +2126,6 @@ where
         if let Some(index) = pending {
             let slot = *self.pending.get(index).ok_or(Error::Limit)?;
             self.view_pending = Some(index);
-            self.view_len = slot.length;
             self.pending_signal(index, PendingSignal::Report)?;
             return Ok(Some(match slot.question {
                 Question::Password { user, password } => Event::Password {
@@ -2334,8 +2325,8 @@ fn shift<T: Copy>(buffer: &mut [T], count: usize, length: usize) -> Result<(), E
 
 impl Due for Pending {
     fn due(&self) -> Option<Time> {
-        if !matches!(self.question, Question::Empty) && self.answer.is_none() {
-            Some(self.deadline)
+        if self.answer.is_none() {
+            self.deadline
         } else {
             None
         }
@@ -2373,8 +2364,8 @@ where
     fn room(&self) -> bool {
         self.state != State::Closed && self.reply == Reply::None
     }
-    fn take(&mut self, _now: Time, byte: u8) {
-        if let Err(error) = self.byte(byte) {
+    fn take(&mut self, now: Time, byte: u8) {
+        if let Err(error) = self.byte(now, byte) {
             self.fail(error);
         }
     }
