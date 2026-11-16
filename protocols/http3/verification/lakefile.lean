@@ -11,5 +11,3 @@ package protoHttp3 where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoHttp3
-lean_lib QuicRules
-@[default_target] lean_lib PacketNumber

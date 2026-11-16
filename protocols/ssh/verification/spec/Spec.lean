@@ -34,7 +34,8 @@ How the spec is organised
   (`GreetingSendValid`, `PeerIdentOk`), the receiver delivers every packet a
   conforming sender can send within its limits (`RecvDirectionComplete`), every
   sent message is allowed in its context, every received payload decodes to
-  what the trace says, every handling of a received message is one the RFCs
+  what the trace says unless discarded after a wrong guess, every handling
+  of a received message is one the RFCs
   allow (`HandlingOk`), the key exchange rules hold per exchange (guessed
   packets, negotiation failure, the DH steps, NEWKEYS only after them), the
   keys and algorithms used on the wire are exactly the ones that the
@@ -70,6 +71,14 @@ Scope: what a stock SSH client or server uses from the assigned RFCs.
 
 Left out, each with its reason
 
+* The physical entropy source and random sampling implementation. These are
+  external primitives, as are the cryptographic functions below.
+  `RandomnessOk` binds every KEXINIT cookie and DH secret, including guessed
+  DH packets, to actual indexed draws from those sources. Randomness is a
+  property of the generator, not of one sample's bytes. `CapabilitiesOk`
+  separately records required implementation support, which may differ from
+  the algorithms enabled by local policy for this connection.
+
 * The block functions of DES, Blowfish, Twofish, AES, Serpent, IDEA and
   CAST-128, the ARCFOUR key stream, SHA-1 and MD5, and the DEFLATE / zlib
   stream format. They are defined by FIPS 46-3, FIPS 197, RFC 2144, FIPS
@@ -92,22 +101,16 @@ Left out, each with its reason
   OpenPGP format of RFC 2440, outside the assigned RFCs. The outer format
   identifier is stated; the contents and their verification are a parameter
   (`Prims.pgpVerify`).
-* SSH 1.x compatibility mode (RFC 4253 §5.1 server side, §5.2): it reverts to
-  the undocumented SSH-1 protocol, which this stack never speaks. The client
-  rule of §5.1 (treat "1.99" as "2.0") is included.
-* IANA registration of names (RFC 4251 §6: names without "@" "are only valid
-  if they are first registered with the IANA"): registry membership is not a
-  property of the bytes. Unregistered names never match in negotiation.
+* The undocumented SSH-1 packet protocol used after a legacy peer selects
+  version 1.x (RFC 4253 §5). The specified compatibility greeting "1.99",
+  including the server's prohibition on preceding lines, is included for
+  connections that continue using SSH-2.
+* IANA registration of names and ownership of vendor domains (RFC 4251 §6)
+  are administrative facts, outside the assigned RFC 4251 §5 wire scope.
+  Name syntax and case-sensitive negotiation are specified; equality of two
+  names does not establish their registration or domain ownership.
 * Timeouts and attempt limits (RFC 4252 §4) and re-keying intervals (RFC 4253
   §9): SHOULD-level and time-based, not message rules.
-* How a receiver applies the terminal dimensions of "pty-req" and
-  "window-change" (RFC 4254 §6.2: "Zero dimension parameters MUST be ignored.
-  The character/row dimensions override the pixel dimensions (when
-  nonzero)"). §6.2 also says "The dimension parameters are only
-  informational": they set local terminal state, and no message of the
-  protocol depends on them, so they have no effect on any byte a party sends
-  or on how it handles any message. The fields themselves are decoded and
-  encoded in full.
 * Algorithms and extensions from other RFCs that stock clients also use
   (aes*-ctr RFC 4344, hmac-sha2-* RFC 6668, curve25519-sha256 RFC 8731,
   ssh-ed25519 RFC 8709, rsa-sha2-* RFC 8332, ext-info RFC 8308,
@@ -142,8 +145,9 @@ Readings of the RFC text that the spec fixes (each is cited where it is used)
 * The empty language tag is allowed in language-tag fields: RFC 4253 §7.1 and
   RFC 4251 §5 use the empty name-list for "no language preference".
 * A receiver delivers a packet only if its MAC matches (RFC 4253 §6.4: "Data
-  integrity is protected by including with each packet a MAC"); the other
-  packet rules of §6 bind the sender, and a receiver may enforce them or not.
+  integrity is protected by including with each packet a MAC") and its
+  alignment satisfies §6 ("This constraint MUST be enforced"). Other sender
+  padding and minimum-size rules may also be checked by the receiver.
 * Key exchange method messages (30-49) and the packet after a guessing
   KEXINIT are processed only after this party has sent its own KEXINIT for
   that exchange (RFC 4253 §7.1: "After the SSH_MSG_KEXINIT message exchange,
@@ -164,15 +168,10 @@ Readings of the RFC text that the spec fixes (each is cited where it is used)
   connection: after it sends or receives DISCONNECT, after it refuses a
   received message for a reason `RefusalJustified` allows, or after a payload
   that does not decode (`RecvDirectionComplete`, `RecvStopped`).
-* RFC 4254 §5.2 "MUST NOT advertise a maximum packet size that would result
-  in transport packets larger than its transport layer is willing to
-  receive": under zlib the packet carrying a data message is counted at the
-  size of the data carried in DEFLATE stored blocks (RFC 1951 §3.2.4: at most
-  65535 bytes per block, 5 bytes of block header with the bits that align it,
-  plus 2 bytes for the zlib header of RFC 1950 §2.2 or for bits left over from
-  the previous packet), since a sender can always carry its data that way;
-  and the rule holds under every set of receive keys in force while the
-  channel is open, including those of later key re-exchanges (`MaxPacketAdvertOk`).
+* RFC 4254 §5.2 channel maxima must be representable within the transport's
+  receive limits. This is checked with the actual compression relation,
+  over valid compression histories, rather than a chosen compressed-size
+  estimate, and under every receive key epoch while the channel is open.
 * An "unprivileged port" (RFC 4254 §7.1) is 1024-65535: TCP ports are 16
   bits and ports below 1024 are the privileged (system) range.
 * RFC 4252 §5.1 "A client MUST NOT send a subsequent request if it has not
@@ -295,8 +294,6 @@ def validLabel (l : Bytes) : Bool :=
   (match l.getLast? with | some c => isAlpha c || isDigit c | none => false) &&
   l.all (fun b => isAlpha b || isDigit b || b = 45)
 
-def validFqdn (d : Bytes) : Bool := (splitOnByte 46 d).all validLabel
-
 /-- A host name label, RFC 1123 §2.1: as RFC 1034 §3.5, except that "the
 restriction on the first character is relaxed to allow either a letter or a
 digit". -/
@@ -305,6 +302,14 @@ def validHostLabel (l : Bytes) : Bool :=
   (match l.head? with | some c => isAlpha c || isDigit c | none => false) &&
   (match l.getLast? with | some c => isAlpha c || isDigit c | none => false) &&
   l.all (fun b => isAlpha b || isDigit b || b = 45)
+
+/-- RFC 4251 §6 domain syntax, RFC 1034 §3.1 and RFC 1123 §2.1:
+absolute names may end with a dot, and a label may begin with a digit. -/
+def validFqdn (d : Bytes) : Bool :=
+  let body := if d.getLast? = some 46 then d.dropLast else d
+  let labels := splitOnByte 46 body
+  !body.isEmpty && labels.all validHostLabel &&
+    (labels.map (fun l => l.length + 1)).sum + 1 ≤ 255
 
 /-- RFC 4252 §9 "client host name expressed as the FQDN in US-ASCII": a fully
 qualified host name, labels per RFC 1123 §2.1 separated by dots, optionally
@@ -733,6 +738,8 @@ inductive AuthCtx where
 structure Ctx where
   kex : Option KexMethodCtx
   auth : AuthCtx
+  /-- RFC 4254 §5.4: request names are local to the channel type. -/
+  channelType : Option ChanType := none
   deriving DecidableEq, Repr
 
 /-! ## Message decoding -/
@@ -903,7 +910,9 @@ def pBody (ctx : Ctx) (n : UInt8) : Parser Msg :=
   -- RFC 4254 §5.4
   | 98 => do
     let r ← pU32; let t ← pStr; let w ← pBool
-    let req ← pChanReq t
+    let req ← match ctx.channelType with
+      | some .session | none => pChanReq t
+      | some _ => do let data ← pRest; pure (.other t data)
     pure (.channelRequest r w req)
   | 99 => do let r ← pU32; pEnd; pure (.channelSuccess r)
   | 100 => do let r ← pU32; pEnd; pure (.channelFailure r)
@@ -1046,6 +1055,8 @@ def senderOf : Msg → Option Side
   | .userauthBanner .. => some .server
   | .userauthPkOk .. => some .server
   | .userauthPasswdChangereq .. => some .server
+  -- RFC 4252 §6 assigns every method-specific authentication message to servers.
+  | .unrecognized n _ => if isUserauthMethodSpecific n.toNat then some .server else none
   | _ => none
 
 /-- Names that have their own constructor; `other` must not use them, so each
@@ -1129,20 +1140,69 @@ def AuthMethod.SendValid : AuthMethod → Prop
   -- RFC 4252 §4: method names follow RFC 4251 §6
   | .other name _ => validAlgName name ∧ name ∉ authMethodKnown
 
+/-- RFC 4254 §7.2: a numeric IPv4 originator address consists of four
+decimal octets. Decimal leading zeros are not prohibited by SSH. -/
+def numericIpv4 (a : Bytes) : Bool :=
+  let parts := splitOnByte 46 a
+  parts.length = 4 && parts.all (fun p =>
+    1 ≤ p.length && p.length ≤ 3 && p.all isDigit &&
+    p.foldl (fun n b => 10 * n + (b.toNat - 48)) 0 ≤ 255)
+
+/-- RFC 4254 §7.2 numeric addresses, using the IPv6 representations of
+RFC 4291 §2.2, including a final dotted IPv4 address and one double colon. -/
+def numericIpv6 (a : Bytes) : Bool :=
+  let parts := splitOnByte 58 a
+  let leading := a.head? = some 58
+  let trailing := a.getLast? = some 58
+  let inner := if leading then parts.drop 1 else parts
+  let inner := if trailing then inner.dropLast else inner
+  let validPart := fun (i : Nat) (p : Bytes) =>
+    p.isEmpty || (p.length ≤ 4 && p.all isHexDigit) ||
+      (i + 1 = inner.length && numericIpv4 p)
+  let units := (inner.map (fun p =>
+    if p.isEmpty then 0 else if numericIpv4 p then 2 else 1)).sum
+  a.contains 58 &&
+  (!leading || a.take 2 = [58, 58]) &&
+  (!trailing || (a.reverse.take 2) = [58, 58]) &&
+  ((List.range inner.length).all (fun i => validPart i (inner.getD i []))) &&
+  (if inner.any List.isEmpty then
+    (inner.filter List.isEmpty).length = 1 && units < 8
+   else units = 8)
+
+/-- RFC 4254 §7.1-§7.2: an IP address or domain name, rather than opaque
+binary data. Host name resolution itself belongs to the network layer. -/
+def networkHost (a : Bytes) : Bool := numericIpv4 a || numericIpv6 a || validHostFqdn a
+
+/-- RFC 4254 §7.2 numeric address boundaries and RFC 4291 §2.2 examples. -/
+example : numericIpv4 (nm "192.168.7.38") = true ∧
+    numericIpv4 (nm "256.0.0.1") = false ∧
+    numericIpv6 (nm "::") = true ∧ numericIpv6 (nm "2001:db8::1") = true ∧
+    numericIpv6 (nm "::ffff:192.0.2.1") = true ∧
+    numericIpv6 (nm "1::2::3") = false ∧ numericIpv6 (nm ":1:2:3:4:5:6:7:8") = false := by decide
+
+/-- RFC 4254 §7.1: forwarding binds TCP ports, with zero requesting
+allocation. The empty address selects all supported protocol families. -/
 def GlobalReq.SendValid : GlobalReq → Prop
-  | .tcpipForward _ _ => True
-  | .cancelTcpipForward _ _ => True
+  | .tcpipForward a p | .cancelTcpipForward a p =>
+    (a = [] ∨ networkHost a = true) ∧ p.toNat ≤ 65535
   | .other name _ => validAlgName name ∧ name ∉ globalReqKnown
 
 def ChanType.SendValid : ChanType → Prop
   | .other name _ => validAlgName name ∧ name ∉ chanTypeKnown
+  -- RFC 4254 §7.2: originator addresses are numeric and TCP ports are 16 bits.
+  | .forwardedTcpip a p oa op =>
+    networkHost a = true ∧ p.toNat ≤ 65535 ∧
+      (numericIpv4 oa = true ∨ numericIpv6 oa = true) ∧ op.toNat ≤ 65535
+  | .directTcpip a p oa op =>
+    networkHost a = true ∧ p.toNat ≤ 65535 ∧
+      (numericIpv4 oa = true ∨ numericIpv6 oa = true) ∧ op.toNat ≤ 65535
   | _ => True
 
 /-- RFC 4254 §6: rules on channel request contents. -/
 def ChanReq.SendValid (wantReply : Bool) : ChanReq → Prop
   | .ptyReq _ _ _ _ _ m => ModesSendValid m
   -- §6.3.1 "The 'x11 authentication cookie' MUST be hexadecimal encoded."
-  | .x11Req _ _ ck _ => ck.all isHexDigit = true
+  | .x11Req _ _ ck _ => ck.all isHexDigit = true ∧ ck.length % 2 = 0
   | .subsystem s => validAlgName s
   -- §6.7-§6.10: these formats carry the literal boolean FALSE
   | .windowChange .. => wantReply = false
@@ -1150,14 +1210,14 @@ def ChanReq.SendValid (wantReply : Bool) : ChanReq → Prop
   | .signal s => wantReply = false ∧ validSignalName s
   | .exitStatus _ => wantReply = false
   | .exitSignal s _ m l => wantReply = false ∧ validSignalName s ∧ validUtf8 m ∧ validLangTag l
-  | .other name _ => validAlgName name ∧ name ∉ chanReqKnown
+  | .other name _ => validAlgName name
   | _ => True
 
 /-- RFC 4253 §7.1 KEXINIT sender rules: a 16-byte cookie; each of the eight
 algorithm name-lists contains at least one algorithm name and every name is a
 valid algorithm name (RFC 4251 §6); the language lists hold RFC 3066 tags; the
-reserved field is 0. "The 'cookie' MUST be a random value" is a property of
-the generator, not of one message. -/
+reserved field is 0. The cookie's random-source provenance is required by
+`RandomnessOk`, separately from these byte-content checks. -/
 def KexInit.SendValid (k : KexInit) : Prop :=
   k.cookie.length = 16 ∧
   (∀ l ∈ [k.kexAlgs, k.hostKeyAlgs, k.encC2S, k.encS2C, k.macC2S, k.macS2C,
@@ -1277,6 +1337,8 @@ inductive Handling where
 inductive Ev where
   | send (m : Msg)
   | recv (seq : Nat) (m : Msg) (h : Handling)
+  /-- The underlying connection is closed without another SSH packet. -/
+  | closed
   deriving DecidableEq, Repr
 
 abbrev Trace := List Ev
@@ -1307,11 +1369,16 @@ def isDisconnectSendAt (t : Trace) (j : Nat) : Bool :=
   | some (Ev.send m) => isDisconnectMsg m
   | _ => false
 
-/-- Neither side's DISCONNECT is in the trace. -/
+/-- RFC 4253 §10-§11: closure may use DISCONNECT or close the transport. -/
+def isClosingAt (t : Trace) (j : Nat) : Bool :=
+  isDisconnectSendAt t j || t[j]? == some Ev.closed
+
+/-- RFC 4253 §11.1: neither a DISCONNECT nor transport closure has occurred. -/
 def NoDisconnect (t : Trace) : Prop :=
   ∀ e ∈ t, match e with
     | .send m => isDisconnectMsg m = false
     | .recv _ m _ => isDisconnectMsg m = false
+    | .closed => False
 
 /-- A party: the local traces it can produce (`traces`), and the traces at
 which it may stop with nothing more to send and wait for input (`blocks`).
@@ -1322,12 +1389,12 @@ structure Party where
   traces : Trace → Prop
   blocks : Trace → Prop
 
-/-- A party blocks only at its own traces and only where it can still
-receive; at every trace of an open connection it either blocks or can send
-something. -/
+/-- RFC 4253 §10-§11: a party blocks only where it can still receive;
+at every open trace it can block, send, or close the underlying transport. -/
 def Party.Wf (T : Party) : Prop :=
   (∀ t, T.blocks t → T.traces t ∧ ∃ s m h, T.traces (t ++ [.recv s m h])) ∧
-  (∀ t, T.traces t → NoDisconnect t → T.blocks t ∨ ∃ m, T.traces (t ++ [.send m]))
+  (∀ t, T.traces t → NoDisconnect t →
+    T.blocks t ∨ (∃ m, T.traces (t ++ [.send m])) ∨ T.traces (t ++ [.closed]))
 
 /-- The party waits for input on an open connection. -/
 def Idle (T : Party) (t : Trace) : Prop := T.blocks t ∧ NoDisconnect t
@@ -1385,6 +1452,14 @@ def BlockAlg.blockLen : BlockAlg → Nat
   | .cast128 => 8
 
 structure Prims where
+  /-- The actual random source's independent sixteen-byte cookie draws,
+  indexed by connection and exchange (§7.1). Randomness is a contract of
+  this external generator, like correctness of SHA-1 below, not a property
+  that can be established by inspecting one generated value. -/
+  randomCookie : (connection exchange : Nat) → Bytes
+  /-- Independent random draws in [0, bound), for positive bound (§8).
+  The indices identify actual draws from the external random source. -/
+  randomBelow : (connection exchange draw bound : Nat) → Nat
   /-- The forward block function `E_key(block)` of a block algorithm. For
   `des` it is single DES (FIPS 46-3); 3des-cbc composes it (`des3Enc`). -/
   blockEnc : BlockAlg → (key block : Bytes) → Bytes
@@ -1446,6 +1521,29 @@ def decodeHostKey (blob : Bytes) : Except DecodeError (Option HostKey) :=
       let e ← pMpint; let n ← pMpint; pEnd
       pure (some (HostKey.rsa e n))
     else pure none : Parser (Option HostKey)).run' blob
+
+/-- RFC 4253 §6.6 defines the complete DSS and RSA public-key blobs and
+the format identifier of the OpenPGP blobs. A publickey probe still carries
+a public key in its advertised algorithm's format, even without a signature
+(RFC 4252 §7). Extension key formats belong to their defining specifications. -/
+def PublicKeyBlobOk (alg blob : Bytes) : Prop :=
+  if alg = nm "ssh-dss" then
+    ∃ p q g y, decodeHostKey blob = .ok (some (.dss p q g y))
+  else if alg = nm "ssh-rsa" then
+    ∃ e n, decodeHostKey blob = .ok (some (.rsa e n))
+  else if alg = nm "pgp-sign-rsa" ∨ alg = nm "pgp-sign-dss" then
+    ∃ data, blob = encStr alg ++ data
+  else True
+
+/-- RFC 4252 §7, §9 and RFC 4253 §6.6: keys in sent authentication
+requests and echoed probes have the format of the named algorithm. -/
+def AuthKeyBlobsSendOk (t : Trace) : Prop :=
+  ∀ m ∈ sentMsgs t, match m with
+    | .userauthRequest _ _ (.publickeyQuery alg key) |
+      .userauthRequest _ _ (.publickeySigned alg key _) |
+      .userauthRequest _ _ (.hostbased alg key _ _ _) |
+      .userauthPkOk alg key => PublicKeyBlobOk alg key
+    | _ => True
 
 /-- A signature: string format identifier, string blob. "ssh-dss": the blob is
 r then s, each a 160-bit unsigned integer "without lengths or padding", so
@@ -1533,11 +1631,11 @@ def versionChar (b : UInt8) : Bool := isVisible b && b != 45
 
 /-- RFC 4253 §4.2 sender rules: protoversion "2.0"; version strings of version
 characters; the null character MUST NOT be sent; at most 255 characters
-including CR LF. The line ends at its CR LF ("terminated by a single Carriage
-Return and a single Line Feed"), so the body holds neither CR nor LF. -/
+including CR LF. A LF ends the line. An interior CR in comments is data;
+the RFC specifies the ending CR LF but does not prohibit interior CR. -/
 def Ident.SendValid (i : Ident) : Prop :=
   i.proto = nm "2.0" ∧ i.software.all versionChar ∧
-  (∀ c, i.comments = some c → ¬ c.contains 0 ∧ ¬ c.contains 13 ∧ ¬ c.contains 10) ∧
+  (∀ c, i.comments = some c → ¬ c.contains 0 ∧ ¬ c.contains 10) ∧
   (identLine i).length ≤ 255
 
 /-- Why an identification exchange fails. -/
@@ -1671,8 +1769,13 @@ identification line. A client sends only its identification line. Binary
 packets follow (§4.2: "All packets following the identification string SHALL
 use the binary packet protocol"). -/
 def ServerGreetingSendValid (pre : List (Bytes × Bool)) (i : Ident) (wire : Bytes) : Prop :=
-  i.SendValid ∧ (∀ l ∈ pre, ¬ startsWithSSH l.1 ∧ ¬ l.1.contains 10 ∧ ¬ l.1.contains 13) ∧
-  wire = (pre.map (fun (l, crlf) => l ++ (if crlf then [13, 10] else [10]))).flatten ++ identLine i
+  (i.SendValid ∧ (∀ l ∈ pre, ¬ startsWithSSH l.1 ∧ ¬ l.1.contains 10) ∧
+    wire = (pre.map (fun (l, crlf) => l ++ (if crlf then [13, 10] else [10]))).flatten ++ identLine i) ∨
+  -- RFC 4253 §5.1: compatibility servers may announce 1.99, omit CR,
+  -- and MUST NOT send any lines before their identification string.
+  (i.proto = nm "1.99" ∧ i.software.all versionChar = true ∧
+    (∀ c, i.comments = some c → ¬ c.contains 0 ∧ ¬ c.contains 10) ∧
+    pre = [] ∧ (wire = identLine i ∨ wire = identBody i ++ [10]) ∧ wire.length ≤ 255)
 
 def ClientGreetingSendValid (i : Ident) (wire : Bytes) : Prop :=
   i.SendValid ∧ wire = identLine i
@@ -1768,15 +1871,14 @@ padding bytes ("Arbitrary-length padding"; "SHOULD consist of random bytes").
 Rules: at least four bytes of padding and at most 255; the concatenation of
 packet_length, padding_length, payload and padding is a multiple of the
 alignment ("MUST be enforced, even when using stream ciphers"); the packet is
-at least 16 bytes or the block size; the payload holds a message number;
-packet_length fits a uint32; the MAC is computed over the sequence number and
+at least 16 bytes or the block size; packet_length fits a uint32; the MAC is computed over the sequence number and
 the unencrypted packet. `peerMax` is the size the peer is known to process:
 35000, unless "the identification string indicates that the other party is
-able to process" more (§6.1). -/
+able to process" more (§6.1). The sending direction additionally requires
+an uncompressed message number; framing alone can carry an empty payload. -/
 def SendPacket (f : Framing) (peerMax seq : Nat) (payload : Bytes) (unenc mac : Bytes) : Prop :=
   ∃ padding : Bytes,
     4 ≤ padding.length ∧ padding.length ≤ 255 ∧
-    payload ≠ [] ∧
     (5 + payload.length + padding.length) % f.align = 0 ∧
     max 16 f.blockSize ≤ 5 + payload.length + padding.length ∧
     1 + payload.length + padding.length < 2 ^ 32 ∧
@@ -1785,22 +1887,20 @@ def SendPacket (f : Framing) (peerMax seq : Nat) (payload : Bytes) (unenc mac : 
     unenc.length + mac.length ≤ peerMax
 
 /-- The packets a receiver may accept, as a relation like `SendPacket`: a
-payload with a message number, padding of at most 255 bytes (one length
+payload, padding of at most 255 bytes (one length
 byte), a packet_length that fits a uint32, a matching MAC, and a total size
-within the receiver's limit. A packet over the receiver's own limit, one
-whose fields leave no payload byte (no message number), and one whose MAC
-does not match (§6.4, see the header) are never accepted. The padding,
-alignment and minimum-size rules are sender rules ("There MUST be at least
-four bytes of padding", "MUST be a multiple of the cipher block size or 8",
-"The minimum size of a packet is 16 (or the cipher block size, whichever is
-larger) bytes"); on the receive side §6.1 says only that implementations
-"SHOULD check that the packet length is reasonable", so a receiver may
-enforce them or not, and they are not required here. That the receiver
+within the receiver's limit. A packet over the receiver's own limit or whose MAC
+does not match (§6.4, see the header) is never accepted. An empty payload is
+a message-decoding error unless the whole packet must be discarded after a
+wrong guess. Alignment is checked
+because §6 says "This constraint MUST be enforced". The padding and minimum
+size constraints bind senders; a receiver may additionally check them. That the receiver
 accepts every packet a conforming sender produces is
 `RecvDirectionComplete`. -/
 def RecvPacketForm (f : Framing) (limit seq : Nat) (payload : Bytes) (unenc mac : Bytes) : Prop :=
   ∃ padding : Bytes,
-    padding.length ≤ 255 ∧ payload ≠ [] ∧
+    padding.length ≤ 255 ∧
+    (5 + payload.length + padding.length) % f.align = 0 ∧
     1 + payload.length + padding.length < 2 ^ 32 ∧
     unenc = unencryptedPacket payload padding ∧
     mac = f.mac seq unenc ∧ mac.length = f.macLen ∧
@@ -1840,6 +1940,17 @@ uses the output of the (n+1)-th key exchange (`epochAt`). The same function
 serves the sender and the receiver of the direction. -/
 def epochIdx (payloads : List Bytes) (i : Nat) : Nat :=
   ((payloads.take i).filter (· == [21])).length
+
+/-- A wrongly guessed packet is discarded before its message number is
+interpreted (§7.1), so even a discarded byte 21 does not install keys. -/
+def epochIdxExcept (ignored : List Nat) (payloads : List Bytes) (i : Nat) : Nat :=
+  ((List.range (min i payloads.length)).filter
+    (fun j => !ignored.contains j && payloads[j]? == some [21])).length
+
+/-- Discarding a wrong guess whose byte happens to be NEWKEYS must not
+install keys; the next genuine NEWKEYS does. -/
+example : epochIdxExcept [0] [[21], [21]] 1 = 0 ∧
+    epochIdxExcept [0] [[21], [21]] 2 = 1 := by decide
 
 
 /-! ## RFC 4253 §7.1 algorithm negotiation -/
@@ -1970,7 +2081,7 @@ and the recipient MUST NOT accept any data after receiving this message." A
 sent DISCONNECT is the last event of the sender's trace; after a received
 DISCONNECT the recipient processes no further message. -/
 def DisconnectRule (t : Trace) : Prop :=
-  (∀ i, isDisconnectSendAt t i = true → i + 1 = t.length) ∧
+  (∀ i, isClosingAt t i = true → i + 1 = t.length) ∧
   (∀ i s m h, t[i]? = some (Ev.recv s m h) → isDisconnectMsg m = true →
     ∀ j, i < j → j < t.length → ∀ s' m' h', t[j]? ≠ some (Ev.recv s' m' h'))
 
@@ -1983,7 +2094,7 @@ KEXINIT received came after the last NEWKEYS received. -/
 def recvKexState : Bool → List Ev → Bool
   | st, [] => st
   | st, .recv _ m _ :: r =>
-    recvKexState (if msgNum m = 20 then true else if msgNum m = 21 then false else st) r
+    recvKexState (match m with | .kexinit _ => true | .newkeys => false | _ => st) r
   | st, _ :: r => recvKexState st r
 
 def peerInKexWindow (t : Trace) (i : Nat) : Bool := recvKexState false (t.take i)
@@ -2379,6 +2490,10 @@ def defaultPeerLimits : Limits := ⟨32768, 35000⟩
 def epochIdxs (payloads : List Bytes) (e : Nat) : List Nat :=
   (List.range payloads.length).filter (fun i => epochIdx payloads i = e)
 
+/-- RFC 4253 §7.1, §7.3: epoch membership excludes discarded guesses. -/
+def epochIdxsExcept (ignored : List Nat) (payloads : List Bytes) (e : Nat) : List Nat :=
+  (List.range payloads.length).filter (fun i => epochIdxExcept ignored payloads i = e)
+
 def pick (l : List Bytes) (is : List Nat) : List Bytes := is.filterMap (l[·]?)
 
 /-- A packet rule: `SendPacket` for what a sender may emit, `RecvPacketForm`
@@ -2392,7 +2507,8 @@ e = `epochIdx payloads i`:
 * the epoch's algorithms and keys are `epochAt P dir kexes e` (§7.3);
 * the payload is compressed with the epoch's method, its context starting
   fresh at the epoch (§6.2); the uncompressed payload is at most `L.payload`
-  bytes (§6.1) and holds a message number;
+  bytes (§6.1). Sending requires a message number; receiving can deliver an
+  empty payload to the decoder or the unconditional wrong-guess discard;
 * the packet is framed by `pkt` with the epoch's block size, MAC and
   MAC key over the compressed payload ("The 'packet_length' field and 'mac'
   will be computed from the compressed payload"), sequence number i mod 2^32
@@ -2401,22 +2517,22 @@ and the wire is, epoch by epoch, the packets encrypted as one stream with the
 epoch's cipher, key and IV, each followed by its unencrypted MAC ("Encryption
 will be done after compression"). -/
 def DirectionWire (pkt : PacketRule) (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
-    (payloads : List Bytes) (wire : Bytes) : Prop :=
+    (payloads : List Bytes) (wire : Bytes) (ignored : List Nat := []) (allowEmpty : Bool := false) : Prop :=
   ∃ comp unencs macs : List Bytes,
     comp.length = payloads.length ∧ unencs.length = payloads.length ∧
     macs.length = payloads.length ∧
     (∀ i, i < payloads.length →
-      ∃ s, epochAt P dir kexes (epochIdx payloads i) = some s ∧
-        (let same := (List.range i).filter (fun j => epochIdx payloads j = epochIdx payloads i)
+      ∃ s, epochAt P dir kexes (epochIdxExcept ignored payloads i) = some s ∧
+        (let same := (List.range i).filter (fun j => epochIdxExcept ignored payloads j = epochIdxExcept ignored payloads i)
          CompressOk P s.comp (pick payloads same) (pick comp same)
            (payloads.getD i []) (comp.getD i [])) ∧
-        payloads.getD i [] ≠ [] ∧ (payloads.getD i []).length ≤ L.payload ∧
+        (allowEmpty = true ∨ payloads.getD i [] ≠ []) ∧ (payloads.getD i []).length ≤ L.payload ∧
         pkt (s.framing P) L.total (seqNo i) (comp.getD i []) (unencs.getD i [])
           (macs.getD i [])) ∧
-    wire = ((List.range (epochIdx payloads payloads.length + 1)).map (fun e =>
+    wire = ((List.range (epochIdxExcept ignored payloads payloads.length + 1)).map (fun e =>
       match epochAt P dir kexes e with
-      | some s => wireOf (s.cipherOf P) (pick unencs (epochIdxs payloads e))
-                    (pick macs (epochIdxs payloads e))
+      | some s => wireOf (s.cipherOf P) (pick unencs (epochIdxsExcept ignored payloads e))
+                    (pick macs (epochIdxsExcept ignored payloads e))
       | none => [])).flatten
 
 /-- A sender's direction: its wire is a `DirectionWire` of the payloads it
@@ -2433,8 +2549,8 @@ is within `L`); it switches keys on receiving NEWKEYS, since `epochIdx` counts
 the received NEWKEYS payloads. Whether it also enforces the sender's padding
 and alignment rules is its choice. -/
 def RecvDirectionSound (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
-    (wire : Bytes) (delivered : List Bytes) : Prop :=
-  ∃ used rest, wire = used ++ rest ∧ DirectionWire RecvPacketForm P dir kexes L delivered used
+    (wire : Bytes) (delivered : List Bytes) (ignored : List Nat := []) : Prop :=
+  ∃ used rest, wire = used ++ rest ∧ DirectionWire RecvPacketForm P dir kexes L delivered used ignored true
 
 /-- And it delivers every payload of every prefix of the wire that a
 conforming sender could have produced within the receiver's limits (§6.1:
@@ -2443,8 +2559,8 @@ payload length of 32768 bytes or less and a total packet size of 35000 bytes
 or less"; `RecvLimits L` makes `L` at least that). `ConnOk` requires this
 until the party stops reading (`RecvStopped`). -/
 def RecvDirectionComplete (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
-    (wire : Bytes) (delivered : List Bytes) : Prop :=
-  ∀ payloads used rest, wire = used ++ rest → DirectionWire SendPacket P dir kexes L payloads used →
+    (wire : Bytes) (delivered : List Bytes) (ignored : List Nat := []) : Prop :=
+  ∀ payloads used rest, wire = used ++ rest → DirectionWire SendPacket P dir kexes L payloads used ignored true →
     payloads <+: delivered
 
 /-! ## RFC 4253 §10 service names (the rules are in `ServiceTraceOk`) -/
@@ -2494,6 +2610,11 @@ structure AuthPolicy where
   supportsOther : Bytes → Bool
   /-- Whether the server can flush accumulated authentication state (§5). -/
   canFlush : Bool
+  /-- Password and hostbased authentication are optional (§5, §8, §9). -/
+  supportsPassword : Bool := true
+  supportsHostbased : Bool := true
+  /-- A server advertising password changes must implement them (§8). -/
+  supportsPasswordChange : Bool := true
 
 /-- RFC 4252 §5.1 FAILURE: "The value of 'partial success' MUST be TRUE if
 the authentication request to which this is a response was successful. It
@@ -2561,21 +2682,22 @@ def MethodReplyAllowed (Pr : Prims) (P : AuthPolicy) (sid : Bytes) (acc : List B
   -- authentication"; it SHOULD answer an expired password with
   -- PASSWD_CHANGEREQ.
   | .password pw =>
-    if P.passwordExpired user then
-      isFailure false reply ∨ ∃ p l, reply = .userauthPasswdChangereq p l
+    if !P.supportsPassword then isFailure false reply
+    else if P.passwordExpired user then
+      isFailure false reply ∨ (P.supportsPasswordChange = true ∧ ∃ p l, reply = .userauthPasswdChangereq p l)
     else if known ∧ P.passwordCorrect user pw = true then succeeded
     else isFailure false reply
   -- §8 change: changed (the method succeeded), FAILURE without partial
   -- success ("Either password changing was not supported, or the old password
   -- was bad"), or PASSWD_CHANGEREQ ("the new password was not acceptable").
   | .passwordChange old new =>
-    if known ∧ P.passwordCorrect user old = true then
-      if P.newPasswordAcceptable user new then succeeded ∨ isFailure false reply
-      else (∃ p l, reply = .userauthPasswdChangereq p l) ∨ isFailure false reply
+    if known ∧ P.supportsPassword = true ∧ P.supportsPasswordChange = true ∧ P.passwordCorrect user old = true then
+      if P.newPasswordAcceptable user new then succeeded
+      else ∃ p l, reply = .userauthPasswdChangereq p l
     else isFailure false reply
   -- §9: host key ownership, user permission and signature.
   | .hostbased alg key host cuser sig =>
-    let ok := known ∧ P.hostbasedAuthorized user alg key host cuser = true ∧
+    let ok := known ∧ P.supportsHostbased = true ∧ P.hostbasedAuthorized user alg key host cuser = true ∧
       AuthSigVerifies Pr alg key sig (hostbasedSignedData sid user service alg key host cuser)
     (ok → succeeded) ∧ (¬ ok → isFailure false reply)
   -- §5: "the server SHOULD simply reject requests that it does not
@@ -2716,7 +2838,8 @@ def ServerAuthTraceWith (Pr : Prims) (P : AuthPolicy) (sid : Bytes) (t : Trace)
       ∃ j, q < j ∧ j < q' ∧ isMethodSpecificSendAt t j = true) ∧
   (∀ (k : Nat), outs[k]? = some .disconnected →
     k + 1 = outs.length ∧ ∃ q u s a, reqs[k]? = some (q, u, s, a) ∧
-      ∀ j, q < j → j < t.length → isDisconnectSendAt t j = true) ∧
+      (∃ j, q < j ∧ isClosingAt t j = true) ∧
+      ∀ j, q < j → j < t.length → isClosingAt t j = true) ∧
   AuthStepsOk Pr P sid AuthState.start (reqs.map (fun (_, u, s, a) => (u, s, a))) outs
 
 def ServerAuthTraceOk (Pr : Prims) (P : AuthPolicy) (sid : Bytes) (t : Trace) : Prop :=
@@ -2773,6 +2896,7 @@ def successRequestPos (t : Trace) : Option Nat :=
 /-- Position `i` is before the request that resulted in SUCCESS was
 processed (or no SUCCESS has been sent). -/
 def beforeSuccessAt (t : Trace) (i : Nat) : Prop :=
+  Msg.serviceAccept serviceConnection ∉ sentMsgs (t.take i) ∧
   match successRequestPos t with
   | some q => ¬ q < i
   | none => True
@@ -2785,13 +2909,12 @@ after the request that resulted in SSH_MSG_USERAUTH_SUCCESS being sent MUST
 be passed to the service being run on top of this protocol. Such messages
 can be identified by their message numbers". A message the service does not
 recognize is answered with UNIMPLEMENTED (RFC 4253 §11.4). -/
-def ServerAuthGateOk (t : Trace) : Prop :=
-  ∀ (i : Nat) s m h, t[i]? = some (Ev.recv s m h) → 80 ≤ msgNum m →
-    let afterSuccess := match successRequestPos t with
-      | some q => decide (q < i)
-      | none => false
+def ServerAuthGateOk (t : Trace) (discarded : Nat → Bool := fun _ => false) : Prop :=
+  ∀ (i : Nat) s m h, t[i]? = some (Ev.recv s m h) → discarded i = false → 80 ≤ msgNum m →
+    let afterSuccess := (sentMsgs (t.take i)).contains (.serviceAccept serviceConnection) ||
+      (match successRequestPos t with | some q => q < i | none => false)
     if afterSuccess then
-      h = Handling.processed ∨ ((∃ n b, m = .unrecognized n b) ∧ h = Handling.ignored)
+      True
     else
       h = Handling.refused .beforeAuth ∧
       ∀ j, i < j → j < t.length → (∃ m', t[j]? = some (Ev.send m')) → isDisconnectSendAt t j = true
@@ -2834,6 +2957,26 @@ def ServiceTraceOk (supported : Bytes → Bool) (t : Trace) : Prop :=
       i < j ∧ supported name = true) ∧
   (∀ i name, (i, name) ∈ serviceRequestsRecv t → supported name = false →
     ∀ (j : Nat) m, i < j → t[j]? = some (Ev.send m) → isDisconnectMsg m = true)
+
+/-- RFC 4253 §10 and RFC 4252 §5.3: application messages belong to the
+service requested on this connection. The client may pipeline after its
+request with explicit server authentication (§7); connection messages may
+follow the authentication request that will succeed (§5.1), without waiting
+to receive SUCCESS. The server starts the selected service only on acceptance. -/
+def ServiceUseTraceOk (side : Side) (t : Trace) : Prop :=
+  ∀ i m, t[i]? = some (Ev.send m) →
+    let pre := t.take i
+    (50 ≤ msgNum m ∧ msgNum m ≤ 79 →
+      if side = .client then Msg.serviceRequest serviceUserauth ∈ sentMsgs pre
+      else Msg.serviceAccept serviceUserauth ∈ sentMsgs pre) ∧
+    (80 ≤ msgNum m ∧ msgNum m ≤ 127 →
+      if side = .client then
+        Msg.serviceRequest serviceConnection ∈ sentMsgs pre ∨
+        ∃ u a, Msg.userauthRequest u serviceConnection a ∈ sentMsgs pre
+      else
+        Msg.serviceAccept serviceConnection ∈ sentMsgs pre ∨
+        ∃ p s u a h, successRequestPos pre = some p ∧
+          pre[p]? = some (Ev.recv s (.userauthRequest u serviceConnection a) h))
 
 /-! ## RFC 4254 connection protocol rules -/
 
@@ -2956,6 +3099,7 @@ def OpenReplyOk (known : Bytes → Bool) (fs : ForwardState) (sender : UInt32) (
      | _ => True)
   | .channelOpenFailure r c _ _ =>
     r = sender ∧
+    (0xFE000000 ≤ c ∧ c < 0xFF000000 → (chanTypeName t).contains 64 = true) ∧
     (match t with
      | .other name _ => known name = false → c = SSH_OPEN_UNKNOWN_CHANNEL_TYPE
      | _ => True)
@@ -3130,8 +3274,7 @@ def ChanRepliesTraceOk (supported : ChanReq → Bool) (t : Trace) : Prop :=
     ChanRepliesOk supported (chanRequestsIn (chanLife (t.take n) ci.c ci.pc ci.b) ci.c)
       (chanRepliesIn (chanLife (t.take n) ci.c ci.pc ci.b) ci.pc)
 
-/-- RFC 4254 §6.5: "Only one of these requests can succeed per channel"
-(shell, exec, subsystem). -/
+/-- RFC 4254 §6.5: the three program-start requests. -/
 def isProgramReq : ChanReq → Bool
   | .shell | .exec _ | .subsystem _ => true
   | _ => false
@@ -3140,11 +3283,252 @@ def AtMostOneProgram (received sent : List Msg) : Prop :=
   (((wantReplyChanReqs received).zip (chanReplies sent)).filter (fun (q, m) =>
     isProgramReq q && match m with | .channelSuccess _ => true | _ => false)).length ≤ 1
 
-/-- Per channel, over its whole life. -/
+/-- RFC 4254 §6.5 projected onto wire acknowledgements. The full rule,
+including silent starts, is `ProgramOutcomesOk`. Kept as a wire-level helper. -/
 def AtMostOneProgramTraceOk (t : Trace) : Prop :=
   ∀ ci, ChannelAt t ci →
     AtMostOneProgram (chanRequestsIn (chanLife t ci.c ci.pc ci.b) ci.c)
       (chanRepliesIn (chanLife t ci.c ci.pc ci.b) ci.pc)
+
+/-- RFC 4254 §5.1, §5.4: the type belongs to the channel incarnation,
+including when a number has been reused after both CLOSE messages. -/
+def channelTypeAt (t : Trace) (ci : ChanInfo) : Option ChanType :=
+  match t[ci.b]? with
+  | some (.recv _ (.channelOpenConfirmation ..) .processed) =>
+    ((sentMsgs (t.take ci.b)).filterMap (fun m => match m with
+      | .channelOpen c _ _ ty => if c = ci.c then some ty else none
+      | _ => none)).getLast?
+  | some (.send (.channelOpenConfirmation ..)) =>
+    ((processedMsgs (t.take ci.b)).filterMap (fun m => match m with
+      | .channelOpen pc _ _ ty => if pc = ci.pc then some ty else none
+      | _ => none)).getLast?
+  | _ => none
+
+/-- RFC 4254 §6.8: client and server in the session rules mean the session
+originator and its peer, independently of their transport roles. -/
+def originatedSession (t : Trace) (ci : ChanInfo) : Bool :=
+  match t[ci.b]? with
+  | some (.recv _ (.channelOpenConfirmation ..) .processed) => true
+  | _ => false
+
+/-- RFC 4254 §6.2, §6.7: an effective terminal dimension records its unit,
+so a character dimension cannot accidentally be interpreted as pixels. -/
+inductive TerminalDimension where
+  | characters (value : UInt32)
+  | pixels (value : UInt32)
+  deriving DecidableEq, Repr
+
+/-- RFC 4254 §6.2: zero dimensions do not change the previous value;
+nonzero character dimensions take precedence over pixel dimensions. -/
+def terminalDimension (old : Option TerminalDimension) (cells pixels : UInt32) : Option TerminalDimension :=
+  if cells != 0 then some (.characters cells)
+  else if pixels != 0 then some (.pixels pixels)
+  else old
+
+/-- RFC 4254 §6.2, §6.7: terminal width and height, initially unspecified. -/
+abbrev TerminalSize := Option TerminalDimension × Option TerminalDimension
+
+/-- RFC 4254 §6.2, §6.7: the informational size after accepting a size request. -/
+def terminalSizeAfter (old : TerminalSize) : ChanReq → TerminalSize
+  | .ptyReq _ c r w h _ | .windowChange c r w h =>
+    (terminalDimension old.1 c w, terminalDimension old.2 r h)
+  | _ => old
+
+/-- RFC 4254 §6.2: zero is ignored and character dimensions override pixels. -/
+example : terminalDimension (some (.pixels 640)) 0 0 = some (.pixels 640) ∧
+    terminalDimension (some (.pixels 640)) 80 1024 = some (.characters 80) := by decide
+
+/-- RFC 4254 §5.4, §6.5: actual request outcomes, including requests with no
+reply. They describe whether the requested action succeeded, not merely
+whether a reply packet was emitted. Every processed request has one outcome. -/
+def ChannelOutcomesOk (supported : ChanReq → Bool) (authorized : ChanReq → Bool)
+    (t : Trace) (outcomes : List (Nat × Bool)) : Prop :=
+  outcomes.map Prod.fst = (indexed t).filterMap (fun (i, e) => match e with
+    | .recv _ (.channelRequest ..) .processed => some i
+    | _ => none) ∧
+  (∀ i ok, (i, ok) ∈ outcomes → ∀ s c w q,
+    t[i]? = some (Ev.recv s (.channelRequest c w q) .processed) →
+    (ok = true → supported q = true ∧
+      (isProgramReq q = true → authorized q = true)) ∧
+    ∀ ci, ChanOpenAt t ci i → ci.c = c →
+      ∀ j reply, (chanRepliesIn (chanLife t ci.c ci.pc ci.b) ci.pc)[j]? = some reply →
+        j = (wantReplyChanReqs (chanRequestsIn ((t.take i).drop (ci.b + 1)) ci.c)).length →
+        w = true → (reply = .channelSuccess ci.pc ↔ ok = true))
+
+/-- RFC 4254 §6.5: at most one actual shell, exec or subsystem start,
+whether or not the originator requested acknowledgement. -/
+def ProgramOutcomesOk (t : Trace) (outcomes : List (Nat × Bool)) : Prop :=
+  ∀ ci, ChannelAt t ci →
+    (outcomes.filter (fun (i, ok) => ok && ci.b < i && i < lifeEnd t ci &&
+      match t[i]? with
+      | some (.recv _ (.channelRequest c _ q) .processed) => c == ci.c && isProgramReq q
+      | _ => false)).length ≤ 1
+
+/-- RFC 4254 §6.2, §6.7: the observed terminal metadata at each trace
+boundary changes only for a successful size request on that channel. -/
+def TerminalTraceOk (t : Trace) (outcomes : List (Nat × Bool))
+    (sizes : Nat → UInt32 → TerminalSize) : Prop :=
+  ∀ ci, ChannelAt t ci → ∀ i, ci.b < i → i < lifeEnd t ci →
+    sizes (i + 1) ci.c =
+      match t[i]? with
+      | some (.recv _ (.channelRequest c _ q) .processed) =>
+        if c = ci.c ∧ (i, true) ∈ outcomes then terminalSizeAfter (sizes i ci.c) q
+        else sizes i ci.c
+      | _ => sizes i ci.c
+
+/-- RFC 4254 §6.2, §6.5, §6.8-§6.10: permitted ignoring of session
+requests and notifications. The role here is the session role, not the
+transport role. A signal can be ignored by a system without signals. -/
+def SessionIgnorable (t : Trace) (i : Nat) (m : Msg) : Prop :=
+  ∃ ci r w q, ChanOpenAt t ci i ∧ ci.c = r ∧ channelTypeAt t ci = some .session ∧
+    m = .channelRequest r w q ∧ w = false ∧
+    ((match q with | .signal _ => True | _ => False) ∨
+      (originatedSession t ci = true ∧
+        (match q with
+         | .ptyReq .. | .shell | .exec _ | .subsystem _ | .xonXoff _ |
+           .exitStatus _ | .exitSignal .. => True
+         | _ => False)))
+
+/-- RFC 4254 §7.1: bind addresses carry these distinct listener scopes.
+An ordinary address or domain name is resolved by the host network layer. -/
+inductive BindScope where
+  | allFamilies | allIpv4 | allIpv6 | loopbackFamilies | loopbackIpv4 | loopbackIpv6
+  | host (address : Bytes)
+  deriving DecidableEq, Repr
+
+/-- RFC 4254 §7.1: the special bind address strings and their meanings. -/
+def bindScope (address : Bytes) : BindScope :=
+  if address = [] then .allFamilies
+  else if address = nm "0.0.0.0" then .allIpv4
+  else if address = nm "::" then .allIpv6
+  else if address = nm "localhost" then .loopbackFamilies
+  else if address = nm "127.0.0.1" then .loopbackIpv4
+  else if address = nm "::1" then .loopbackIpv6
+  else .host address
+
+/-- RFC 4254 §4, §7.1: the observed result of each global request, and
+the actual bound port for successful forwarding. A no-reply request still
+has an outcome and changes listener state when it succeeds. -/
+structure GlobalOutcome where
+  pos : Nat
+  succeeded : Bool
+  boundPort : UInt32
+  /-- RFC 4254 §7.1: actual listener scope installed by the request. -/
+  scope : BindScope := .allFamilies
+  deriving DecidableEq, Repr
+
+/-- RFC 4254 §4, §7.1: every processed request has one actual outcome;
+acknowledgements agree with those outcomes and with the actual bound port.
+Dynamic allocation uses an available unprivileged TCP port. Availability is
+an observation of the host network at the time the request is handled. -/
+def GlobalOutcomesOk (supported : GlobalReq → Bool) (portAvailable : Nat → Bytes → UInt32 → Bool)
+    (t : Trace) (outcomes : List GlobalOutcome) : Prop :=
+  outcomes.map GlobalOutcome.pos = (indexed t).filterMap (fun (i, e) => match e with
+    | .recv _ (.globalRequest ..) .processed => some i
+    | _ => none) ∧
+  ∀ o ∈ outcomes, ∀ s w req, t[o.pos]? = some (Ev.recv s (.globalRequest w req) .processed) →
+    (o.succeeded = true → supported req = true ∧
+      match req with
+      | .tcpipForward a p =>
+        o.scope = bindScope a ∧
+        portAvailable o.pos a o.boundPort = true ∧ o.boundPort.toNat ≤ 65535 ∧
+        (if p = 0 then w = true → 1024 ≤ o.boundPort.toNat else o.boundPort = p)
+      | _ => True) ∧
+    (w = true → ∀ reply,
+      (globalReplies (sentMsgs t))[(wantReplyGlobals (processedMsgs (t.take o.pos))).length]? = some reply →
+      ((∃ data, reply = .requestSuccess data) ↔ o.succeeded = true) ∧
+      (req = .tcpipForward (match req with | .tcpipForward a _ => a | _ => []) 0 →
+        o.succeeded = true → reply = .requestSuccess (encU32 o.boundPort)))
+
+/-- RFC 4254 §7.2: the numeric IPv4 value for comparing address spellings. -/
+def ipv4Value (a : Bytes) : List Nat :=
+  (splitOnByte 46 a).map (fun part => part.foldl (fun n b => 10 * n + (b.toNat - 48)) 0)
+
+/-- RFC 4291 §2.2, used by RFC 4254 §7.1-§7.2: expand a validated IPv6
+address to its eight sixteen-bit words, including an embedded IPv4 tail. -/
+def ipv6Value (a : Bytes) : List Nat :=
+  let parts := splitOnByte 58 a
+  let parts := if a.head? = some 58 then parts.drop 1 else parts
+  let parts := if a.getLast? = some 58 then parts.dropLast else parts
+  let words := fun p =>
+    if numericIpv4 p then
+      let octets := ipv4Value p
+      [256 * octets.getD 0 0 + octets.getD 1 0, 256 * octets.getD 2 0 + octets.getD 3 0]
+    else if p.isEmpty then []
+    else [p.foldl (fun n b => 16 * n +
+      (if isDigit b then b.toNat - 48 else if b < 97 then b.toNat - 55 else b.toNat - 87)) 0]
+  let count := ((parts.map words).map List.length).sum
+  (parts.map (fun p => if p.isEmpty then List.replicate (8 - count) 0 else words p)).flatten
+
+/-- RFC 4254 §7.1: semantic equality of numeric IP address spellings. -/
+def sameAddress (a b : Bytes) : Bool :=
+  (numericIpv4 a && numericIpv4 b && ipv4Value a == ipv4Value b) ||
+  (numericIpv6 a && numericIpv6 b && ipv6Value a == ipv6Value b)
+
+/-- RFC 4254 §7.1 and RFC 1034 §3.1: bind targets compare numeric addresses
+by value and DNS names without
+case or the optional final root dot. Distinct DNS aliases need not identify
+the same listener, even if they currently resolve to the same address. -/
+def sameBindAddress (a b : Bytes) : Bool :=
+  let dnsName := fun (name : Bytes) =>
+    (if name.getLast? = some 46 then name.dropLast else name).map
+      (fun c => if 65 ≤ c && c ≤ 90 then c + 32 else c)
+  a == b || sameAddress a b ||
+    (validHostFqdn a && validHostFqdn b && dnsName a == dnsName b)
+
+/-- RFC 4254 §7.1-§7.2: a successful forwarding remains active until a
+successful cancellation for the same address and bound port. -/
+def ActiveForward (t : Trace) (outcomes : List GlobalOutcome) (j : Nat) (port : UInt32)
+    (scope : BindScope) : Prop :=
+  ∃ o ∈ outcomes, ∃ s w a p, o.pos < j ∧ o.succeeded = true ∧ o.boundPort = port ∧
+    o.scope = scope ∧
+    t[o.pos]? = some (Ev.recv s (.globalRequest w (.tcpipForward a p)) .processed) ∧
+    ¬ ∃ cancel ∈ outcomes, ∃ s' w' cancelAddress,
+      o.pos < cancel.pos ∧ cancel.pos < j ∧ cancel.succeeded = true ∧
+      sameBindAddress a cancelAddress = true ∧
+      t[cancel.pos]? = some (Ev.recv s' (.globalRequest w' (.cancelTcpipForward cancelAddress port)) .processed)
+
+/-- RFC 4291 §2.2 equivalent IPv6 spellings used by RFC 4254 §7.1. -/
+example : sameAddress (nm "::1") (nm "0:0:0:0:0:0:0:1") = true ∧
+    sameAddress (nm "::ffff:192.0.2.1") (nm "0:0:0:0:0:ffff:c000:201") = true := by decide
+
+/-- RFC 4254 §7.1: the connected address belongs to the actual listener
+scope. Only ordinary domain resolution is external; wildcard and loopback
+semantics cannot be overridden by that resolver. -/
+def BindScope.accepts (resolve : Bytes → List Bytes) (address : Bytes) : BindScope → Bool
+  | .allFamilies => numericIpv4 address || numericIpv6 address
+  | .allIpv4 => numericIpv4 address
+  | .allIpv6 => numericIpv6 address
+  | .loopbackFamilies =>
+    (numericIpv4 address && (ipv4Value address).head? == some 127) ||
+    sameAddress address (nm "::1")
+  | .loopbackIpv4 => sameAddress address (nm "127.0.0.1")
+  | .loopbackIpv6 => sameAddress address (nm "::1")
+  | .host name =>
+    if numericIpv4 name || numericIpv6 name then sameAddress address name
+    else (resolve name).any (sameAddress address)
+
+/-- RFC 4254 §7.2: outgoing forwarded channels originate from an active
+remote forwarding at the connected address and port. Session closure does
+not enter this condition. -/
+def ForwardSendOk (resolve : Bytes → List Bytes) (t : Trace) (outcomes : List GlobalOutcome) : Prop :=
+  ∀ j c w mp a p oa op, t[j]? = some (Ev.send (.channelOpen c w mp (.forwardedTcpip a p oa op))) →
+    ∃ scope, ActiveForward t outcomes j p scope ∧ scope.accepts resolve a = true
+
+/-- RFC 4254 §6.3: every outgoing X11 channel identifies the successful
+request whose forwarding it uses. A single-connection grant is consumed
+once; closing the session stops new opens but does not close existing X11
+channels. These are actual source associations, not a fresh choice per rule. -/
+def X11SendOk (t : Trace) (outcomes : List (Nat × Bool)) (origins : List (Nat × Nat)) : Prop :=
+  origins.map Prod.fst = (indexed t).filterMap (fun (i, e) => match e with
+    | .send (.channelOpen _ _ _ (.x11 ..)) => some i
+    | _ => none) ∧
+  ∀ j i, (j, i) ∈ origins → ∃ ci s w single proto cookie screen,
+    i < j ∧ (i, true) ∈ outcomes ∧ ChanOpenAt t ci i ∧
+    channelTypeAt t ci = some .session ∧
+    t[i]? = some (Ev.recv s (.channelRequest ci.c w (.x11Req single proto cookie screen)) .processed) ∧
+    ChanOpenAt t ci j ∧
+    (single = true → (origins.filter (fun pair => pair.2 = i)).length ≤ 1)
 
 /-- The smallest transport packet (RFC 4253 §6) for a payload of
 `payloadLen` bytes under framing `f`: at least four bytes of padding, total
@@ -3153,36 +3537,28 @@ def minPacketTotal (f : Framing) (payloadLen : Nat) : Nat :=
   let base := max (5 + payloadLen + 4) (max 16 f.blockSize)
   (base + f.align - 1) / f.align * f.align + f.macLen
 
-/-- The length of the compressed payload that carries `n` payload bytes under
-compression `z` (§6.2), for the sizing rule of RFC 4254 §5.2 (see the
-header): unchanged for "none"; for "zlib", the bytes in DEFLATE stored blocks
-(RFC 1951 §3.2.4: "LEN is the number of data bytes in the block", a 16-bit
-field, so at most 65535 per block; each block has 3 header bits, the bits
-that skip "to the next byte boundary", and the 4 bytes of LEN and NLEN, so 5
-bytes), plus 2 bytes: the 2-byte zlib header (RFC 1950 §2.2, CMF and FLG) in
-the first packet of a key epoch, or in a later packet at most one byte of
-bits left over from the previous packet. A stored block needs no empty block
-after it at the partial flush (§6.2: "If the current block is not a stored
-block, one or more empty blocks are added"). -/
-def compressedBound : CompAlg → Nat → Nat
-  | .none, n => n
-  | .zlib, n => 2 + n + 5 * max 1 ((n + 65534) / 65535)
+/-- RFC 4253 §6.2: a valid compression history starts with a fresh context
+and each compressed payload continues the preceding history. -/
+def CompressionHistoryOk (P : Prims) (z : CompAlg) (inputs outputs : List Bytes) : Prop :=
+  inputs.length = outputs.length ∧ ∀ i input output,
+    inputs[i]? = some input → outputs[i]? = some output →
+    CompressOk P z (inputs.take i) (outputs.take i) input output
 
-/-- RFC 4254 §5.2: "MUST NOT advertise a maximum packet size that would result
-in transport packets larger than its transport layer is willing to receive".
-A data packet of `maxPacket` bytes travels in at most a CHANNEL_EXTENDED_DATA
-payload of 13 + maxPacket bytes (number, recipient, data type code, string
-length); under the receive keys and algorithms `s`, its uncompressed payload
-must fit the receiver's payload limit (§6.1: the limit is on the
-uncompressed payload), and the smallest transport packet that carries it,
-compressed with `s`'s method (`compressedBound`; §6.2: "The 'packet_length'
-field and 'mac' will be computed from the compressed payload"), must fit the
-total limit. ("MUST NOT generate data packets larger than its transport layer
-is willing to send" holds through `SendDirectionOk`, which bounds every
-packet sent.) -/
+/-- RFC 4254 §5.2 and RFC 4253 §6-§6.2: every data message allowed by the
+advertised maximum can be carried within the receive transport's limits,
+under every valid prior compression context. Padding and compressed bytes
+are RFC-allowed choices; no particular compressor or guessed expansion
+bound is imposed. Both ordinary and extended data include their SSH field
+overhead. The sender's actual encoding must separately fit its own and its
+peer's transport limits in `ConnOk`. -/
 def MaxPacketAdvertOk (P : Prims) (L : Limits) (s : EpochState) (maxPacket : Nat) : Prop :=
   13 + maxPacket ≤ L.payload ∧
-  minPacketTotal (s.framing P) (compressedBound s.comp (13 + maxPacket)) ≤ L.total
+  ∀ inputs outputs, CompressionHistoryOk P s.comp inputs outputs →
+    ∀ (recipient code : UInt32) data, data.length ≤ maxPacket →
+      ∀ m ∈ [Msg.channelData recipient data, Msg.channelExtendedData recipient code data],
+        ∃ compressed unenc mac,
+          CompressOk P s.comp inputs outputs (encodeMsg m) compressed ∧
+          SendPacket (s.framing P) L.total (seqNo inputs.length) compressed unenc mac
 
 def advertisedMax : Msg → Option UInt32
   | .channelOpen _ _ mp _ => some mp
@@ -3277,7 +3653,8 @@ before it has received the peer's KEXINIT, so nothing it sends is a guess. -/
 def OwnGuessOk (side : Side) (t : Trace) (k : Nat) : Prop :=
   ∀ w ko, ownWindow t k = some w → ownKexinit t k = some ko →
     if ko.firstKexFollows then
-      ∀ j m, nextSend t w.1 = some (j, m) → GuessPacketOk side ko.kexAlgs.head? m
+      ∀ j m, nextSend t w.1 = some (j, m) →
+        isDisconnectMsg m = true ∨ GuessPacketOk side ko.kexAlgs.head? m
     else
       ∀ j m, w.1 < j → j < w.2 → t[j]? = some (Ev.send m) → isKexMethodSpecific (msgNum m) = true →
         ∃ p, ((peerWindow t k).map Prod.fst) = some p ∧ p < j
@@ -3302,6 +3679,14 @@ def wrongGuessAt (side : Side) (t : Trace) (i : Nat) : Bool :=
       kp.firstKexFollows && guessWrong rfcCaps c s && ((nextRecv t w.1).map (·.1) == some i)
     | _, _, _ => false)
 
+/-- Whether the next incoming packet is owed unconditional discard. -/
+def wrongGuessPending (side : Side) (t : Trace) : Bool :=
+  (List.range t.length).any (fun k =>
+    match peerWindow t k, peerKexinit t k, kexPairMsgs side t k with
+    | some w, some (_, kp), some (c, s) =>
+      kp.firstKexFollows && guessWrong rfcCaps c s && (nextRecv t w.1).isNone
+    | _, _, _ => false)
+
 /-- See the header: key exchange method messages in the peer's window, and
 the packet after a guessing KEXINIT, are processed only after this party has
 sent its own KEXINIT of that exchange. -/
@@ -3320,7 +3705,7 @@ more and sends nothing but DISCONNECT. The DISCONNECT itself is owed
 (`negotiationObligation`). -/
 def NegotiationFailOk (side : Side) (t : Trace) (k : Nat) : Prop :=
   ∀ p f, pairKnownAt t k = some p → negAt side t k = some (.error f) →
-    ∀ j, p < j → j < t.length → isDisconnectSendAt t j = true
+    ∀ j, p < j → j < t.length → isClosingAt t j = true
 
 def kexdhInitsOf (l : List (Nat × Msg)) : List (Nat × Int) :=
   l.filterMap (fun (i, m) => match m with | .kexdhInit e => some (i, e) | _ => none)
@@ -3397,6 +3782,16 @@ structure Conn where
   secrets : List Nat
   trace : Trace
   recvPayloads : List Bytes
+  /-- Identifies this connection's draws from the external random source. -/
+  randomness : Nat := 0
+  /-- RFC 4254 §5.4, §6.5: observed action outcomes, including no-reply requests. -/
+  chanOutcomes : List (Nat × Bool) := []
+  /-- RFC 4254 §6.2, §6.7: terminal metadata at each trace boundary. -/
+  terminalSizes : Nat → UInt32 → TerminalSize := fun _ _ => (none, none)
+  /-- RFC 4254 §4, §7.1: actual global request outcomes and bound ports. -/
+  globalOutcomes : List GlobalOutcome := []
+  /-- RFC 4254 §6.3: which forwarding request produced each X11 open. -/
+  x11Origins : List (Nat × Nat) := []
 
 def Conn.vC (c : Conn) : Ident := if c.side = .client then c.ownIdent else c.peerIdent
 def Conn.vS (c : Conn) : Ident := if c.side = .client then c.peerIdent else c.ownIdent
@@ -3404,6 +3799,12 @@ def Conn.vS (c : Conn) : Ident := if c.side = .client then c.peerIdent else c.ow
 /-- The two directions: the one this party sends on, and the one it receives
 on. -/
 def Conn.dirs (c : Conn) : Dir × Dir := if c.side = .client then (.c2s, .s2c) else (.s2c, .c2s)
+
+/-- RFC 4253 §7.1: a server lists only algorithms for which it actually
+has a host key; RFC 4253 §6.6 supplies each known key's wire format. -/
+def HostKeyOffersOk (c : Conn) : Prop :=
+  c.side = .server → ∀ ki, Msg.kexinit ki ∈ sentMsgs c.trace →
+    ∀ alg ∈ ki.hostKeyAlgs, ∃ key, c.hostKeys alg = some key ∧ PublicKeyBlobOk alg key
 
 /-- I_C and I_S of exchange k (§8: "the payload of the client's
 SSH_MSG_KEXINIT"): this party's own KEXINIT payload as sent, and the peer's
@@ -3496,6 +3897,35 @@ def DhExchangeOk (P : Prims) (c : Conn) (k : Nat) : Prop :=
         (∀ j, (sendPositions c.trace isNewkeysMsg)[k]? = some j →
           ∃ r ∈ sentRepliesIn c.trace ow, r.1 < j)
 
+/-- The random secret exponent for this connection and group. The client
+draws from 2 through q-1; the server from 1 through q-1 (§8). -/
+def randomDhExponent (P : Prims) (c : Conn) (k : Nat) (G : DhGroup) (draw : Nat := 0) : Nat :=
+  if c.side = .client then 2 + P.randomBelow c.randomness k draw (G.q - 2)
+  else 1 + P.randomBelow c.randomness k draw (G.q - 1)
+
+/-- Cookies and DH secrets are the actual external generator's draws, not
+arbitrary constants selected to satisfy the arithmetic afterwards. -/
+def RandomnessOk (P : Prims) (c : Conn) : Prop :=
+  (∀ k ki, ownKexinit c.trace k = some ki → ki.cookie = P.randomCookie c.randomness k) ∧
+  (∀ k n G, negAt c.side c.trace k = some (.ok n) → dhGroupOf n.kex = some G →
+    c.secrets[k]? = some (randomDhExponent P c k G) ∨
+      (ownGuessWrong c.side c.trace k = true ∧
+        c.secrets[k]? = some (randomDhExponent P c k G 1))) ∧
+  (∀ k ki w j m G, ownKexinit c.trace k = some ki → ownWindow c.trace k = some w →
+    ki.firstKexFollows = true → ki.kexAlgs.head?.bind dhGroupOf = some G →
+    nextSend c.trace w.1 = some (j, m) →
+    isDisconnectMsg m = true ∨
+      m = .kexdhInit ((G.g ^ randomDhExponent P c k G % G.p : Nat) : Int))
+
+/-- NEWKEYS finishes a completed exchange (§7.3); a prefix containing only
+our KEXINIT does not suffice to send it. -/
+def NewkeysReady (P : Prims) (c : Conn) : Prop :=
+  ∀ j, c.trace[j]? = some (Ev.send .newkeys) →
+    let k := (sendPositions (c.trace.take j) isNewkeysMsg).length
+    ∃ neg, negAt c.side (c.trace.take j) k = some (.ok neg) ∧
+      ((dhGroupOf neg.kex).isSome = true →
+        ∃ output, ({ c with trace := c.trace.take j } : Conn).kexOutputAt P k = some output)
+
 /-! ## Decoding and sending contexts over the trace -/
 
 def kexCtxOf : Option (Except NegotiationFailure Negotiated) → Option KexMethodCtx
@@ -3512,16 +3942,66 @@ def authCtxOf : AuthMethod → AuthCtx
 def lastAuthMethod (ms : List Msg) : Option AuthMethod :=
   (ms.filterMap (fun m => match m with | .userauthRequest _ _ a => some a | _ => none)).getLast?
 
-/-- The context in which this party decodes the payload it processes at
-position i: 30-49 are the DH messages while the peer is inside its window of
-an exchange whose KEXINITs are both known and which negotiated a DH method
-(§7.1, §8, §12); 60 is PK_OK or PASSWD_CHANGEREQ at the client after a
-"publickey" or "password" request (RFC 4252 §6-§8). -/
+/-- RFC 4252 §5.1: requests are answered in order, including pipelined requests.
+An extension method that has received a method-specific response is aborted
+when the client sends a new request. The boolean records that response. -/
+def pendingAuth : List (AuthMethod × Bool) → Trace → List (AuthMethod × Bool)
+  | pending, [] => pending
+  | pending, Ev.send (.userauthRequest _ _ a) :: rest =>
+    let remaining := match pending with
+      | (.other _ _, true) :: more => more
+      | _ => pending
+    pendingAuth (remaining ++ [(a, false)]) rest
+  | pending, Ev.recv _ m _ :: rest =>
+    if isAuthFinal m then pendingAuth pending.tail rest
+    else if isUserauthMethodSpecific (msgNum m) then
+      pendingAuth (match pending with | [] => [] | (a, _) :: more => (a, true) :: more) rest
+    else pendingAuth pending rest
+  | pending, _ :: rest => pendingAuth pending rest
+
+/-- RFC 4252 §5.1: the next response belongs to the oldest pending request;
+RFC 4253 §7.1 discarded guesses cannot acknowledge authentication. -/
+def nextAuthMethod (t : Trace) : Option AuthMethod :=
+  let relevant := (indexed t).filterMap (fun (i, e) =>
+    if wrongGuessAt .client t i then none else
+      match e with | .recv _ _ (.refused _) => none | _ => some e)
+  ((pendingAuth [] relevant).head?).map Prod.fst
+
+/-- RFC 4254 §5.1, §5.4: the latest confirmed incarnation of a local or
+peer channel number determines its request namespace. -/
+def channelTypeForRecipient (t : Trace) (i : Nat) (sending : Bool) (recipient : UInt32) : Option ChanType := do
+  let channels := (indexed (t.take i)).filterMap (fun (b, event) =>
+    match event with
+    | .recv _ (.channelOpenConfirmation c pc _ _ _) .processed =>
+      let opens := (sentMsgs (t.take b)).filterMap (fun m => match m with
+        | .channelOpen n ow om ty => if n = c then some (ow, om, ty) else none
+        | _ => none)
+      opens.getLast?.map (fun (_, _, ty) => (c, pc, ty))
+    | .send (.channelOpenConfirmation pc c _ _ _) =>
+      let opens := (processedMsgs (t.take b)).filterMap (fun m => match m with
+        | .channelOpen n sw sm ty => if n = pc then some (sw, sm, ty) else none
+        | _ => none)
+      opens.getLast?.map (fun (_, _, ty) => (c, pc, ty))
+    | _ => none)
+  let (_, _, ty) ← (channels.filter (fun (c, pc, _) =>
+    (if sending then pc else c) = recipient)).getLast?
+  pure ty
+
+/-- RFC 4254 §5.4: the request's recipient selects the channel namespace. -/
+def channelRequestContext (t : Trace) (i : Nat) (sending : Bool) : Option ChanType := do
+  let event ← t[i]?
+  let recipient ← match event with
+    | .send (.channelRequest r ..) | .recv _ (.channelRequest r ..) _ => some r
+    | _ => none
+  channelTypeForRecipient t i sending recipient
+
+/-- RFC 4253 §7 and RFC 4252 §6: method and channel namespaces in receive order. -/
 def recvCtxAt (side : Side) (t : Trace) (i : Nat) : Ctx where
+  channelType := channelRequestContext t i false
   kex := if peerInKexWindow t i then
       kexCtxOf (negAt side (t.take i) (recvPositions (t.take i) isNewkeysMsg).length)
     else none
-  auth := if side = .client then ((lastAuthMethod (sentMsgs (t.take i))).map authCtxOf).getD .other
+  auth := if side = .client then ((nextAuthMethod (t.take i)).map authCtxOf).getD .other
     else .other
 
 /-- The context in which the peer will decode what this party sends at
@@ -3530,6 +4010,7 @@ exchange or, before the peer's KEXINIT is known (a guessed packet), this
 party's preferred method; 60 at the server after a "publickey" or "password"
 request. -/
 def sendCtxAt (side : Side) (t : Trace) (j : Nat) : Ctx where
+  channelType := channelRequestContext t j true
   kex :=
     let pre := t.take j
     let k := (sendPositions pre isNewkeysMsg).length
@@ -3538,13 +4019,45 @@ def sendCtxAt (side : Side) (t : Trace) (j : Nat) : Ctx where
       | some r => kexCtxOf (some r)
       | none => ((ownKexinit pre k).bind (fun ko => ko.kexAlgs.head?)).map kexKind
     else none
-  auth := if side = .server then ((lastAuthMethod (recvMsgs (t.take j))).map authCtxOf).getD .other
+  auth := if side = .server then ((lastAuthMethod (processedMsgs (t.take j))).map authCtxOf).getD .other
     else .other
+
+/-- Pipelining a password request after a publickey query does not change
+the interpretation of the query's first response. -/
+example :
+    let query := Msg.userauthRequest (nm "user") serviceConnection
+      (.publickeyQuery (nm "ssh-rsa") (nm "key"))
+    let password := Msg.userauthRequest (nm "user") serviceConnection (.password (nm "secret"))
+    let reply := Msg.userauthPkOk (nm "ssh-rsa") (nm "key")
+    let t := [Ev.send query, Ev.send password]
+    decodeMsg (recvCtxAt .client t 2) (encodeMsg reply) = .ok reply ∧
+      (recvCtxAt .client (t ++ [Ev.recv 0 reply .processed]) 3).auth = .password := by
+  constructor <;> rfl
 
 /-- Every message this party sends is allowed for its role, follows the
 content rules, and decodes as itself at the peer (`MaySendIn`). -/
 def MaySendTraceOk (side : Side) (t : Trace) : Prop :=
   ∀ (j : Nat) m, t[j]? = some (Ev.send m) → MaySendIn (sendCtxAt side t j) side m
+
+/-- RFC 4254 §5.4: select the namespace from the wire recipient before
+decoding the request body, including malformed payloads without a trace event. -/
+def recvPayloadCtxAt (side : Side) (t : Trace) (i : Nat) (payload : Bytes) : Ctx :=
+  let ctx := recvCtxAt side t i
+  match payload with
+  | 98 :: body =>
+    match pU32.run body with
+    | .ok (recipient, _) => { ctx with channelType := channelTypeForRecipient t i false recipient }
+    | .error _ => ctx
+  | _ => ctx
+
+/-- RFC 4254 §5.4: a channel-local request named shell need not have the
+session request's empty body on a channel of another type. -/
+example :
+    let payload := encodeMsg (.channelRequest 7 true (.other (nm "shell") [42]))
+    decodeMsg ⟨none, .other, some (.other (nm "example@test.example") [])⟩ payload =
+      .ok (.channelRequest 7 true (.other (nm "shell") [42])) ∧
+    decodeMsg ⟨none, .other, some .session⟩ payload = .error .trailing := by
+  constructor <;> rfl
 
 /-- The trace's receive events are the received payloads, decoded in their
 context, in order: the k-th recv event has sequence number k and its message
@@ -3555,11 +4068,22 @@ def RecvMatches (c : Conn) : Prop :=
     | .recv s m _ => some (i, s, m)
     | _ => none)
   (∀ (k : Nat) i s m, evs[k]? = some (i, s, m) →
-    s = k ∧ ∃ p, c.recvPayloads[k]? = some p ∧ decodeMsg (recvCtxAt c.side c.trace i) p = .ok m) ∧
+    s = k ∧ ∃ p, c.recvPayloads[k]? = some p ∧
+      (if wrongGuessAt c.side c.trace i then
+        m = .unrecognized (p.headD 0) p.tail
+       else decodeMsg (recvPayloadCtxAt c.side c.trace i p) p = .ok m)) ∧
   (c.recvPayloads.length = evs.length ∨
     (c.recvPayloads.length = evs.length + 1 ∧
+      wrongGuessPending c.side c.trace = false ∧
       ∃ p e, c.recvPayloads.getLast? = some p ∧
-        decodeMsg (recvCtxAt c.side c.trace c.trace.length) p = .error e))
+        decodeMsg (recvPayloadCtxAt c.side c.trace c.trace.length p) p = .error e))
+
+/-- Sequence positions discarded under the wrong-guess rule. They still
+consume packet sequence numbers and compression state, but no message state. -/
+def Conn.discardedPackets (c : Conn) : List Nat :=
+  (indexed c.trace).filterMap (fun (i, e) => match e with
+    | .recv s _ _ => if wrongGuessAt c.side c.trace i then some s else none
+    | _ => none)
 
 /-! ## How a party may handle what it receives -/
 
@@ -3600,8 +4124,10 @@ def PeerConsistent (side : Side) (t : Trace) (i : Nat) (m : Msg) : Prop :=
   | .kexdhInit _ => peerInKexWindow t i = true
   | .kexdhReply .. => peerInKexWindow t i = true
   | .serviceAccept n => (serviceRequestsOf (sentMsgs pre))[(serviceAcceptsOf (recvMsgs pre)).length]? = some n
-  | .userauthFailure .. | .userauthSuccess | .userauthPkOk .. | .userauthPasswdChangereq .. =>
-    (lastAuthMethod (sentMsgs pre)).isSome ∧ Msg.userauthSuccess ∉ recvMsgs pre
+  | .userauthFailure _ partialSuccess =>
+    (nextAuthMethod pre).isSome ∧ (Msg.userauthSuccess ∈ recvMsgs pre → partialSuccess = false)
+  | .userauthSuccess | .userauthPkOk .. | .userauthPasswdChangereq .. =>
+    (nextAuthMethod pre).isSome ∧ Msg.userauthSuccess ∉ recvMsgs pre
   | .userauthBanner .. => Msg.userauthSuccess ∉ recvMsgs pre
   | .requestSuccess _ | .requestFailure =>
     (globalReplies (recvMsgs pre)).length < (wantReplyGlobals (sentMsgs pre)).length
@@ -3641,7 +4167,7 @@ is empty (RFC 4254 §5.2: "Both parties MAY ignore all extra data sent after
 the allowed window is empty"). -/
 def Ignorable (side : Side) (t : Trace) (i : Nat) (m : Msg) : Prop :=
   (∃ d, m = .ignore d) ∨ (∃ a ms l, m = .debug a ms l) ∨ isUnrec m = true ∨
-  wrongGuessAt side t i = true ∨
+  wrongGuessAt side t i = true ∨ SessionIgnorable t i m ∨
   (side = .server ∧ (∃ u s a, m = .userauthRequest u s a) ∧ Msg.userauthSuccess ∈ sentMsgs (t.take i)) ∨
   (isDataMsg m = true ∧ ∃ ci, ChanOpenAt t ci i ∧ chanRecipient m = some ci.c ∧ recvWindowAt t ci i ≤ 0)
 
@@ -3661,7 +4187,7 @@ def MustNotProcess (P : Prims) (c : Conn) (i : Nat) (m : Msg) : Prop :=
 unrecognized message is never refused for its content or state: it is
 answered with UNIMPLEMENTED (§11.4). -/
 def RefusalJustified (P : Prims) (c : Conn) (i : Nat) (m : Msg) : Refusal → Prop
-  | .kexWindow => peerInKexWindow c.trace i = true ∧ kexAllowed (msgNum m) = false
+  | .kexWindow => peerInKexWindow c.trace i = true ∧ kexAllowed (msgNum m) = false ∧ isUnrec m = false
   | .beforeAuth => c.side = .server ∧ 80 ≤ msgNum m ∧ beforeSuccessAt c.trace i
   | .content => ¬ m.SendValid ∧ isUnrec m = false
   | .dhValue => DhValueBad c.side c.trace i m
@@ -3688,27 +4214,15 @@ def unimplementedOwedSeqs (side : Side) (t : Trace) : List UInt32 :=
     | .recv s (.unrecognized _ _) _ => if wrongGuessAt side t i then none else some (UInt32.ofNat s)
     | _ => none)
 
-/-- §11.4 over a party's trace: "An implementation MUST respond to all
-unrecognized messages with an SSH_MSG_UNIMPLEMENTED message in the order in
-which the messages were received. Such messages MUST be otherwise ignored."
-* at every point, the UNIMPLEMENTED replies sent are, in order, a prefix of
-  the sequence numbers owed so far;
-* an owed unrecognized message is ignored, and its reply is sent before the
-  party processes any later received message and before it sends a
-  DISCONNECT (replies follow the order in which messages were received).
-That the reply is sent at all is `unimplementedObligation`. -/
+/-- §11.4 orders UNIMPLEMENTED replies by the messages received. It does
+not require replying before receiving the next message. Handling enforces
+ignoring the unrecognized message; liveness supplies each owed reply. -/
 def UnimplementedTraceOk (side : Side) (t : Trace) : Prop :=
-  (∀ n, n ≤ t.length → unimplementedSent (sentMsgs (t.take n)) <+: unimplementedOwedSeqs side (t.take n)) ∧
-  ∀ (i : Nat) s n b h, t[i]? = some (Ev.recv s (.unrecognized n b) h) → (∀ r, h ≠ Handling.refused r) →
-    wrongGuessAt side t i = false →
-    h = Handling.ignored ∧
-    ∀ j, i < j → j < t.length →
-      (∃ e, t[j]? = some e ∧ isRecvEv e = true) ∨ isDisconnectSendAt t j = true →
-      ∃ k, i < k ∧ k < j ∧ t[k]? = some (Ev.send (.unimplemented (UInt32.ofNat s)))
+  ∀ n, n ≤ t.length → unimplementedSent (sentMsgs (t.take n)) <+: unimplementedOwedSeqs side (t.take n)
 
 /-! ## The whole connection -/
 
-/-- What a party's conformance is relative to: the primitives, its own
+/- What a party's conformance is relative to: the primitives, its own
 receive limits, the limits the peer's identification string indicates if
 any (§6.1: "unless the identification string indicates that the other party
 is able to process" more; the format of that indication is not defined),
@@ -3717,8 +4231,36 @@ whether it requires CR before LF in the peer's identification line
 supported services,
 the global and channel requests it supports, the channel types it
 understands, and the client's multi-step authentication methods. -/
+/-- Actual implementation capabilities, distinct from algorithms enabled by
+local policy in a particular KEXINIT. Required support does not force an
+algorithm to be advertised in every connection. -/
+structure Capabilities where
+  kex : Bytes → Bool
+  publicKey : Bytes → Bool
+  cipher : Bytes → Bool
+  mac : Bytes → Bool
+  compression : Bytes → Bool
+  authMethod : Bytes → Bool
+
+/-- RFC 4253 §6.2-§6.6 and §8 require these algorithms; RFC 4252 §7
+requires publickey authentication. Every advertised algorithm is actually
+implemented. These predicates describe the implementation, not wire data. -/
+def CapabilitiesOk (a : Capabilities) (t : Trace) : Prop :=
+  a.kex (nm "diffie-hellman-group1-sha1") = true ∧
+  a.kex (nm "diffie-hellman-group14-sha1") = true ∧
+  a.publicKey (nm "ssh-dss") = true ∧ a.cipher (nm "3des-cbc") = true ∧
+  a.mac (nm "hmac-sha1") = true ∧ a.compression (nm "none") = true ∧
+  a.authMethod (nm "publickey") = true ∧
+  (∀ ki, Msg.kexinit ki ∈ sentMsgs t →
+    (∀ n ∈ ki.kexAlgs, a.kex n = true) ∧
+    (∀ n ∈ ki.hostKeyAlgs, a.publicKey n = true) ∧
+    (∀ n ∈ ki.encC2S ++ ki.encS2C, a.cipher n = true) ∧
+    (∀ n ∈ ki.macC2S ++ ki.macS2C, a.mac n = true) ∧
+    (∀ n ∈ ki.compC2S ++ ki.compS2C, a.compression n = true))
+
 structure Env where
   P : Prims
+  capabilities : Capabilities
   ownLimits : Limits
   peerIndicated : Option Limits
   identMode : IdentMode
@@ -3728,6 +4270,14 @@ structure Env where
   chanSupported : ChanReq → Bool
   knownChanType : Bytes → Bool
   multiStep : Bytes → Bool
+  /-- RFC 4254 §5.2: the local transport's own sending limits. -/
+  ownSendLimits : Limits := defaultPeerLimits
+  /-- RFC 4254 §6.5: commands authorized for this authenticated connection. -/
+  commandAuthorized : ChanReq → Bool := fun _ => false
+  /-- RFC 4254 §7.1: actual host port availability before handling a request. -/
+  portAvailable : Nat → Bytes → UInt32 → Bool := fun _ _ _ => false
+  /-- RFC 4254 §7.1: actual host name resolution for listener addresses. -/
+  resolveHost : Bytes → List Bytes := fun _ => []
 
 /-- RFC 4254 §5.2 advertising rule over the trace: each maximum packet size
 this party advertises fits the receive keys and algorithms in effect when it
@@ -3748,7 +4298,7 @@ after this message"), it refused a received message (`HandlingOk` allows a
 refusal only where `RefusalJustified` does), or a payload it received did not
 decode (`RecvMatches`: that payload is the last one it reads). -/
 def RecvStopped (c : Conn) : Prop :=
-  (∃ j, isDisconnectSendAt c.trace j = true) ∨
+  (∃ j, isClosingAt c.trace j = true) ∨
   (∃ s m h, Ev.recv s m h ∈ c.trace ∧ (isDisconnectMsg m = true ∨ ∃ r, h = Handling.refused r)) ∨
   (c.trace.filter isRecvEv).length < c.recvPayloads.length
 
@@ -3775,28 +4325,36 @@ def ConnOk (E : Env) (c : Conn) (sendBytes recvBytes : Bytes) : Prop :=
   sendBytes = greeting ++ sendWire ∧ GreetingSendValid c.side c.ownIdent greeting ∧
   PeerIdentOk c.side E.identMode recvBytes c.peerIdent recvWire ∧
   (recvWire = [] → c.recvPayloads = []) ∧
-  RecvLimits E.ownLimits ∧ RecvMatches c ∧
+  RecvLimits E.ownLimits ∧ RecvMatches c ∧ CapabilitiesOk E.capabilities t ∧
   -- what it sends
-  MaySendTraceOk c.side t ∧ KexWindowOk (sentMsgs t) ∧ BeforeFirstKexOk (sentMsgs t) ∧
+  MaySendTraceOk c.side t ∧ AuthKeyBlobsSendOk t ∧ KexWindowOk (sentMsgs t) ∧ BeforeFirstKexOk (sentMsgs t) ∧
   DisconnectRule t ∧
   -- how it handles what it receives
   HandlingOk E.P c ∧ UnimplementedTraceOk c.side t ∧ KexOrderOk t ∧
   -- every key exchange
   (∀ k, OwnGuessOk c.side t k ∧ PeerGuessOk c.side t k ∧ NegotiationFailOk c.side t k ∧
     DhExchangeOk E.P c k) ∧
+  RandomnessOk E.P c ∧ NewkeysReady E.P c ∧ HostKeyOffersOk c ∧
   -- the wire, under exactly the keys those exchanges produced
-  SendDirectionOk E.P c.dirs.1 kexes (E.peerIndicated.getD defaultPeerLimits)
+  SendDirectionOk E.P c.dirs.1 kexes
+    ⟨min E.ownSendLimits.payload (E.peerIndicated.getD defaultPeerLimits).payload,
+      min E.ownSendLimits.total (E.peerIndicated.getD defaultPeerLimits).total⟩
     ((sentMsgs t).map encodeMsg) sendWire ∧
-  RecvDirectionSound E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads ∧
-  (RecvStopped c ∨ RecvDirectionComplete E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads) ∧
+  RecvDirectionSound E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads c.discardedPackets ∧
+  (RecvStopped c ∨ RecvDirectionComplete E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads c.discardedPackets) ∧
   -- authentication and services
-  (c.side = .server → ServerAuthTraceOk E.P E.auth sid t ∧ ServerAuthGateOk t ∧ BannerTraceOk t ∧
+  ServiceUseTraceOk c.side t ∧
+  (c.side = .server → ServerAuthTraceOk E.P E.auth sid t ∧ ServerAuthGateOk t (wrongGuessAt c.side t) ∧ BannerTraceOk t ∧
     ServiceTraceOk E.services t) ∧
   (c.side = .client → ClientAuthTraceOk E.multiStep t ∧ ClientAuthSigOk E.P sid t) ∧
   -- connection protocol
   GlobalRepliesTraceOk E.globalSupported t ∧ ChanRepliesTraceOk E.chanSupported t ∧
   OpenRepliesTraceOk E.knownChanType t ∧ ChanSendOk t ∧ ChanNumberOk t ∧
-  AtMostOneProgramTraceOk t ∧ MaxPacketAdvertTraceOk E.P kexes E.ownLimits c
+  MaxPacketAdvertTraceOk E.P kexes E.ownLimits c ∧
+  ChannelOutcomesOk E.chanSupported E.commandAuthorized t c.chanOutcomes ∧
+  ProgramOutcomesOk t c.chanOutcomes ∧ TerminalTraceOk t c.chanOutcomes c.terminalSizes ∧
+  GlobalOutcomesOk E.globalSupported E.portAvailable t c.globalOutcomes ∧
+  ForwardSendOk E.resolveHost t c.globalOutcomes ∧ X11SendOk t c.chanOutcomes c.x11Origins
 
 /-! ## Obligations: what a party MUST send in response -/
 
@@ -3816,10 +4374,24 @@ def kexinitObligation : Obligation where
     (sendPositions (t.take i) isKexinitMsg).length ≤ (recvPositions (t.take i) isKexinitMsg).length
   met t i := (recvPositions (t.take i) isKexinitMsg).length < (sendPositions t isKexinitMsg).length
 
+/-- RFC 4253 §7.1: setting first_kex_packet_follows promises an actual
+guessed packet. A party cannot set it and then wait indefinitely; connection
+closure still discharges the obligation under §11. -/
+def guessedPacketObligation : Obligation where
+  owed t i := ∃ ki, t[i]? = some (Ev.send (.kexinit ki)) ∧ ki.firstKexFollows = true
+  met t i := (nextSend t i).isSome = true
+
 /-- §7.1 "both sides MUST disconnect" when negotiation fails. -/
 def negotiationObligation (side : Side) : Obligation where
   owed t i := ∃ k f, pairKnownAt t k = some i ∧ negAt side t k = some (.error f)
-  met t i := ∃ j, i < j ∧ isDisconnectSendAt t j = true
+  met t i := ∃ j, i < j ∧ isClosingAt t j = true
+
+/-- RFC 4252 §6 requires closing on connection-layer messages received
+before authentication completes; recording a refusal alone is insufficient. -/
+def authGateObligation (side : Side) : Obligation where
+  owed t i := side = .server ∧ ∃ s m,
+    t[i]? = some (Ev.recv s m (.refused .beforeAuth))
+  met t i := ∃ j, i < j ∧ isClosingAt t j = true
 
 /-- §8 step 1: once a DH method is negotiated, the client sends its
 KEXDH_INIT. -/
@@ -3890,15 +4462,26 @@ def closeObligation : Obligation where
   met t i := ∀ ci, ChanOpenAt t ci i →
     ∃ j, ci.b < j ∧ j < lifeEnd t ci ∧ t[j]? = some (Ev.send (.channelClose ci.pc))
 
+/-- RFC 4254 §6.10: after returning an exit status the sending side closes
+the channel. This applies without a reply request or a peer CLOSE. -/
+def exitStatusObligation : Obligation where
+  owed t i := ∃ ci status, ChanOpenAt t ci i ∧ channelTypeAt t ci = some .session ∧
+    t[i]? = some (Ev.send (.channelRequest ci.pc false (.exitStatus status)))
+  met t i := ∀ ci status, ChanOpenAt t ci i →
+    t[i]? = some (Ev.send (.channelRequest ci.pc false (.exitStatus status))) →
+    ∃ j, i < j ∧ j < lifeEnd t ci ∧ t[j]? = some (Ev.send (.channelClose ci.pc))
+
 /-- Every "MUST respond" of the RFCs, over the set of traces a party can
 produce. Together with `ConnOk` on each of its connections, this is what a
 conforming party satisfies. -/
 def PartyLive (side : Side) (Pr : Prims) (A : AuthPolicy) (T : Party) : Prop :=
   T.Wf ∧ Obliged T (unimplementedObligation side) ∧ Obliged T kexinitObligation ∧
+  Obliged T guessedPacketObligation ∧
   Obliged T (negotiationObligation side) ∧ Obliged T (dhInitObligation side) ∧
+  Obliged T (authGateObligation side) ∧
   Obliged T (dhReplyObligation side) ∧ Obliged T (newkeysObligation side) ∧
   Obliged T (serviceObligation side) ∧ Obliged T (authObligation side Pr A) ∧
   Obliged T globalObligation ∧ Obliged T openObligation ∧
-  Obliged T chanRequestObligation ∧ Obliged T closeObligation
+  Obliged T chanRequestObligation ∧ Obliged T closeObligation ∧ Obliged T exitStatusObligation
 
 end Ssh
