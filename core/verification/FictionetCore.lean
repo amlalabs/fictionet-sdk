@@ -1090,33 +1090,33 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
 }
 
 /-- [fictionet_core::Time]
-    Source: 'core/src/lib.rs', lines 16:0-16:25
+    Source: 'core/src/lib.rs', lines 18:0-18:25
     Visibility: public -/
 @[reducible]
 def Time := Std.U64
 
 /-- [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}::clone]:
-    Source: 'core/src/lib.rs', lines 15:9-15:14
+    Source: 'core/src/lib.rs', lines 17:9-17:14
     Visibility: public -/
 def Time.Insts.CoreCloneClone.clone (self : Time) : Result Time := do
   ok self
 
 /-- Trait implementation: [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:9-15:14 -/
+    Source: 'core/src/lib.rs', lines 17:9-17:14 -/
 @[reducible]
 def Time.Insts.CoreCloneClone : core.clone.Clone Time := {
   clone := Time.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::Copy for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:16-15:20 -/
+    Source: 'core/src/lib.rs', lines 17:16-17:20 -/
 @[reducible]
 def Time.Insts.CoreMarkerCopy : core.marker.Copy Time := {
   cloneInst := Time.Insts.CoreCloneClone
 }
 
 /-- [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}::fmt]:
-    Source: 'core/src/lib.rs', lines 15:22-15:27
+    Source: 'core/src/lib.rs', lines 17:22-17:27
     Visibility: public -/
 def Time.Insts.CoreFmtDebug.fmt
   (self : Time) (f : core.fmt.Formatter) :
@@ -1126,41 +1126,41 @@ def Time.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
 
 /-- Trait implementation: [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:22-15:27 -/
+    Source: 'core/src/lib.rs', lines 17:22-17:27 -/
 @[reducible]
 def Time.Insts.CoreFmtDebug : core.fmt.Debug Time := {
   fmt := Time.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::StructuralPartialEq for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
+    Source: 'core/src/lib.rs', lines 17:29-17:38 -/
 @[reducible]
 def Time.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Time := {
 }
 
 /-- [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}::eq]:
-    Source: 'core/src/lib.rs', lines 15:29-15:38
+    Source: 'core/src/lib.rs', lines 17:29-17:38
     Visibility: public -/
 def Time.Insts.CoreCmpPartialEqTime.eq
   (self : Time) (other : Time) : Result Bool := do
   ok (self = other)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:29-15:38 -/
+    Source: 'core/src/lib.rs', lines 17:29-17:38 -/
 @[reducible]
 def Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq Time Time := {
   eq := Time.Insts.CoreCmpPartialEqTime.eq
 }
 
 /-- [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}::assert_fields_are_eq]:
-    Source: 'core/src/lib.rs', lines 15:40-15:42
+    Source: 'core/src/lib.rs', lines 17:40-17:42
     Visibility: public -/
 def Time.Insts.CoreCmpEq.assert_fields_are_eq (self : Time) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:40-15:42 -/
+    Source: 'core/src/lib.rs', lines 17:40-17:42 -/
 @[reducible]
 def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1168,14 +1168,14 @@ def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
 }
 
 /-- [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}::cmp]:
-    Source: 'core/src/lib.rs', lines 15:56-15:59
+    Source: 'core/src/lib.rs', lines 17:56-17:59
     Visibility: public -/
 def Time.Insts.CoreCmpOrd.cmp
   (self : Time) (other : Time) : Result Ordering := do
   ok (core.cmp.impls.OrdU64.cmp self other)
 
 /-- [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}::partial_cmp]:
-    Source: 'core/src/lib.rs', lines 15:44-15:54
+    Source: 'core/src/lib.rs', lines 17:44-17:54
     Visibility: public -/
 def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   (self : Time) (other : Time) : Result (Option Ordering) := do
@@ -1183,7 +1183,7 @@ def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:44-15:54 -/
+    Source: 'core/src/lib.rs', lines 17:44-17:54 -/
 @[reducible]
 impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
@@ -1193,7 +1193,7 @@ impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:56-15:59 -/
+    Source: 'core/src/lib.rs', lines 17:56-17:59 -/
 @[reducible]
 impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
   eqInst := Time.Insts.CoreCmpEq
@@ -1203,7 +1203,7 @@ impl_def Time.Insts.CoreCmpOrd : core.cmp.Ord Time := {
 }
 
 /-- [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}::hash]:
-    Source: 'core/src/lib.rs', lines 15:61-15:65
+    Source: 'core/src/lib.rs', lines 17:61-17:65
     Visibility: public -/
 def Time.Insts.CoreHashHash.hash
   {__H : Type _} (corehashHasherInst : core.hash.Hasher __H) (self : Time)
@@ -1213,7 +1213,7 @@ def Time.Insts.CoreHashHash.hash
   U64.Insts.CoreHashHash.hash corehashHasherInst self state
 
 /-- Trait implementation: [fictionet_core::{impl core::hash::Hash for fictionet_core::Time}]
-    Source: 'core/src/lib.rs', lines 15:61-15:65 -/
+    Source: 'core/src/lib.rs', lines 17:61-17:65 -/
 @[reducible]
 def Time.Insts.CoreHashHash : core.hash.Hash Time := {
   hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
@@ -1221,7 +1221,7 @@ def Time.Insts.CoreHashHash : core.hash.Hash Time := {
 }
 
 /-- Trait declaration: [fictionet_core::Source]
-    Source: 'core/src/lib.rs', lines 19:0-31:1
+    Source: 'core/src/lib.rs', lines 21:0-33:1
     Visibility: public -/
 structure Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
@@ -1229,7 +1229,7 @@ structure Source (Self : Type _) (T : Type _) where
   skip : Self → Std.Usize → Result Self
 
 /-- [fictionet_core::Source::ready]:
-    Source: 'core/src/lib.rs', lines 23:4-25:5
+    Source: 'core/src/lib.rs', lines 25:4-27:5
     Visibility: public -/
 @[trait_default]
 def Source.ready.default
@@ -1237,7 +1237,7 @@ def Source.ready.default
   ok (Array.to_slice (Std.Array.empty T))
 
 /-- [fictionet_core::Source::skip]:
-    Source: 'core/src/lib.rs', lines 28:4-30:5
+    Source: 'core/src/lib.rs', lines 30:4-32:5
     Visibility: public -/
 @[trait_default]
 def Source.skip.default
@@ -1247,20 +1247,20 @@ def Source.skip.default
   ok self
 
 /-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 34:0-39:1
+    Source: 'core/src/lib.rs', lines 36:0-41:1
     Visibility: public -/
 structure SM (Self : Type _) (T : Type _) where
   step : forall {I : Type} (SourceInst : Source I T), Self → Time → I →
     Result ((Option Time) × Self × I)
 
 /-- [fictionet_core::FromIter]
-    Source: 'core/src/lib.rs', lines 42:0-42:30
+    Source: 'core/src/lib.rs', lines 44:0-44:30
     Visibility: public -/
 @[reducible]
 def FromIter (I : Type _) := I
 
 /-- [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}::next]:
-    Source: 'core/src/lib.rs', lines 45:4-47:5
+    Source: 'core/src/lib.rs', lines 47:4-49:5
     Visibility: public -/
 def FromIter.Insts.Fictionet_coreSource.next
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
@@ -1271,7 +1271,7 @@ def FromIter.Insts.Fictionet_coreSource.next
   ok (o, t)
 
 /-- Trait implementation: [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}]
-    Source: 'core/src/lib.rs', lines 44:0-48:1 -/
+    Source: 'core/src/lib.rs', lines 46:0-50:1 -/
 @[reducible]
 def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
   (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
@@ -1565,6 +1565,202 @@ def piece.take
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
         (piece.Piece B) residual
     ok (o1, held1)
+
+/-- [fictionet_core::settle::example::Evens]
+    Source: 'core/src/settle/example.rs', lines 9:0-11:1 -/
+structure settle.example.Evens where
+  held : Option Std.U8
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}::step]:
+    Source: 'core/src/settle/example.rs', lines 14:4-27:5
+    Visibility: public -/
+def settle.example.Evens.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Evens)
+  (now : Time) (inputs : I) :
+  Result ((Option Time) × settle.example.Evens × I)
+  := do
+  let b := core.option.Option.is_some self.held
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some byte =>
+      let i ← lift (byte &&& 1#u8)
+      if i = 0#u8
+      then ok (some now, { held := o }, inputs1)
+      else ok (some now, self, inputs1)
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Evens}]
+    Source: 'core/src/settle/example.rs', lines 13:0-28:1 -/
+@[reducible]
+def settle.example.Evens.Insts.Fictionet_coreSMU8 : SM settle.example.Evens
+  Std.U8 := {
+  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
+    settle.example.Evens.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+}
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}::next]:
+    Source: 'core/src/settle/example.rs', lines 31:4-35:5
+    Visibility: public -/
+def settle.example.Evens.Insts.Fictionet_coreSourceU8.next
+  (self : settle.example.Evens) :
+  Result ((Option Std.U8) × settle.example.Evens)
+  := do
+  ok (self.held, { held := none })
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Evens}]
+    Source: 'core/src/settle/example.rs', lines 30:0-36:1 -/
+@[reducible]
+def settle.example.Evens.Insts.Fictionet_coreSourceU8 : Source
+  settle.example.Evens Std.U8 := {
+  next := settle.example.Evens.Insts.Fictionet_coreSourceU8.next
+  ready := Source.ready.default Std.U8
+  skip := Source.skip.default Std.U8
+}
+
+/-- [fictionet_core::settle::example::Slot]
+    Source: 'core/src/settle/example.rs', lines 39:0-41:1 -/
+structure settle.example.Slot where
+  held : Option Std.U8
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}::step]:
+    Source: 'core/src/settle/example.rs', lines 44:4-55:5
+    Visibility: public -/
+def settle.example.Slot.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (SourceIU8Inst : Source I Std.U8) (self : settle.example.Slot)
+  (now : Time) (inputs : I) :
+  Result ((Option Time) × settle.example.Slot × I)
+  := do
+  let b := core.option.Option.is_some self.held
+  if b
+  then ok (none, self, inputs)
+  else
+    let (o, inputs1) ← SourceIU8Inst.next inputs
+    match o with
+    | none => ok (none, self, inputs1)
+    | some _ => ok (some now, { held := o }, inputs1)
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::SM<u8> for fictionet_core::settle::example::Slot}]
+    Source: 'core/src/settle/example.rs', lines 43:0-56:1 -/
+@[reducible]
+def settle.example.Slot.Insts.Fictionet_coreSMU8 : SM settle.example.Slot
+  Std.U8 := {
+  step := fun {I : Type} (SourcePU8Inst : Source I Std.U8) =>
+    settle.example.Slot.Insts.Fictionet_coreSMU8.step SourcePU8Inst
+}
+
+/-- [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}::next]:
+    Source: 'core/src/settle/example.rs', lines 59:4-63:5
+    Visibility: public -/
+def settle.example.Slot.Insts.Fictionet_coreSourceU8.next
+  (self : settle.example.Slot) :
+  Result ((Option Std.U8) × settle.example.Slot)
+  := do
+  ok (self.held, { held := none })
+
+/-- Trait implementation: [fictionet_core::settle::example::{impl fictionet_core::Source<u8> for fictionet_core::settle::example::Slot}]
+    Source: 'core/src/settle/example.rs', lines 58:0-64:1 -/
+@[reducible]
+def settle.example.Slot.Insts.Fictionet_coreSourceU8 : Source
+  settle.example.Slot Std.U8 := {
+  next := settle.example.Slot.Insts.Fictionet_coreSourceU8.next
+  ready := Source.ready.default Std.U8
+  skip := Source.skip.default Std.U8
+}
+
+/-- [fictionet_core::settle::busy]:
+    Source: 'core/src/settle.rs', lines 51:0-56:1 -/
+def settle.busy (answer : Option Time) (now : Time) : Result Bool := do
+  match answer with
+  | none => ok false
+  | some «at» => ok («at» = now)
+
+/-- [fictionet_core::settle::earliest]:
+    Source: 'core/src/settle.rs', lines 59:0-67:1 -/
+def settle.earliest
+  (a : Option Time) (b : Option Time) : Result (Option Time) := do
+  match a with
+  | none => ok b
+  | some x =>
+    match b with
+    | none => ok a
+    | some y => if x <= y
+                then ok a
+                else ok b
+
+/-- [fictionet_core::settle::round]:
+    Source: 'core/src/settle.rs', lines 33:0-48:1 -/
+def settle.round
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result ((Option Time) × S × L × U)
+  := do
+  let (below, lower1, inputs1) ← SMInst.step SourceInst lower now inputs
+  let (above, upper1, lower2) ← SMInst1.step SourceInst1 upper now lower1
+  let b ← settle.busy below now
+  if b
+  then ok (some now, inputs1, lower2, upper1)
+  else
+    let b1 ← settle.busy above now
+    if b1
+    then ok (some now, inputs1, lower2, upper1)
+    else let o ← settle.earliest below above
+         ok (o, inputs1, lower2, upper1)
+
+/-- [fictionet_core::settle::settle]: loop body 0:
+    Source: 'core/src/settle.rs', lines 27:4-27:56
+    Visibility: public -/
+@[rust_loop_body]
+def settle.settle_loop.body
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result (ControlFlow (S × L × U) (S × L × U))
+  := do
+  let (o, inputs1, lower1, upper1) ←
+    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
+  let b ← settle.busy o now
+  if b
+  then ok (cont (inputs1, lower1, upper1))
+  else ok (done (inputs1, lower1, upper1))
+
+/-- [fictionet_core::settle::settle]: loop 0:
+    Source: 'core/src/settle.rs', lines 27:4-27:56
+    Visibility: public -/
+@[rust_loop]
+def settle.settle_loop
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result (S × L × U)
+  := do
+  loop
+    (fun (inputs1, lower1, upper1) => settle.settle_loop.body SourceInst SMInst
+      SourceInst1 SMInst1 now inputs1 lower1 upper1)
+    (inputs, lower, upper)
+
+/-- [fictionet_core::settle::settle]:
+    Source: 'core/src/settle.rs', lines 12:0-29:1
+    Visibility: public -/
+def settle.settle
+  {I : Type _} {T : Type _} {S : Type _} {L : Type _} {U : Type _} (SourceInst
+  : Source S I) (SMInst : SM L I) (SourceInst1 : Source L T) (SMInst1 : SM U T)
+  (now : Time) (inputs : S) (lower : L) (upper : U) :
+  Result ((Option Time) × S × L × U)
+  := do
+  let (first, inputs1, lower1, upper1) ←
+    settle.round SourceInst SMInst SourceInst1 SMInst1 now inputs lower upper
+  let b ← settle.busy first now
+  if b
+  then
+    let (inputs2, lower2, upper2) ←
+      settle.settle_loop SourceInst SMInst SourceInst1 SMInst1 now inputs1
+        lower1 upper1
+    ok (some now, inputs2, lower2, upper2)
+  else ok (first, inputs1, lower1, upper1)
 
 /-- Trait declaration: [fictionet_core::timers::Timers]
     Source: 'core/src/timers.rs', lines 15:0-28:1
