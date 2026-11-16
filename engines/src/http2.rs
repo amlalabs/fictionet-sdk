@@ -507,47 +507,80 @@ fn replenish(room: i64, window: i64) -> u32 {
     }
 }
 
-/// PING data waiting to be given, in arrival order.
-struct Pings {
-    items: Vec<[u8; 8]>,
-    given: usize,
+/// PING frames each queue holds (RFC 9113 section 10.5): answers to the
+/// peer's PINGs, our PINGs waiting for an ACK, and matched ACKs waiting to be
+/// reported.
+const PINGS: usize = 8;
+
+/// SETTINGS frames of ours waiting for an ACK. Values set beyond these wait,
+/// and newer values replace them.
+const UNACKED: usize = 4;
+
+/// At most K items, oldest first.
+#[derive(Clone, Copy)]
+struct Queue<T: Copy, const K: usize> {
+    items: [T; K],
+    len: usize,
 }
 
-impl Pings {
-    fn new() -> Self {
+impl<T: Copy, const K: usize> Queue<T, K> {
+    fn new(fill: T) -> Self {
         Self {
-            items: Vec::new(),
-            given: 0,
+            items: [fill; K],
+            len: 0,
         }
     }
 
-    fn push(&mut self, data: [u8; 8]) {
-        self.items.push(data);
+    fn full(&self) -> bool {
+        self.len >= K
     }
 
-    fn pull(&mut self) -> Option<[u8; 8]> {
-        let data = *self.items.get(self.given)?;
-        self.given = self.given.saturating_add(1);
-        if self.given == self.items.len() {
-            self.items.clear();
-            self.given = 0;
+    fn get(&self, at: usize) -> Option<T> {
+        if at >= self.len {
+            return None;
         }
-        Some(data)
+        match self.items.get(at) {
+            Some(&item) => Some(item),
+            None => None,
+        }
     }
-}
 
-/// Removes the item at `at`, keeping the order of the rest.
-fn remove_at(items: &mut Vec<[u8; 8]>, at: usize) {
-    let mut kept = Vec::new();
-    let mut i = 0usize;
-    while i < items.len() {
-        match items.get(i) {
-            Some(&item) if i != at => kept.push(item),
-            _ => {}
+    fn set(&mut self, at: usize, item: T) {
+        if let Some(entry) = self.items.get_mut(at) {
+            *entry = item;
         }
-        i = i.saturating_add(1);
     }
-    *items = kept;
+
+    /// Adds `item` last. A full queue is left as it is; callers check `full`.
+    fn push(&mut self, item: T) {
+        if self.len < K {
+            self.set(self.len, item);
+            self.len = self.len.saturating_add(1);
+        }
+    }
+
+    /// Removes the item at `at`, keeping the order of the rest.
+    fn remove(&mut self, at: usize) {
+        if at >= self.len {
+            return;
+        }
+        let last = self.len.saturating_sub(1);
+        let mut i = at;
+        while i < last {
+            let j = i.saturating_add(1);
+            if let Some(item) = self.get(j) {
+                self.set(i, item);
+            }
+            i = j;
+        }
+        self.len = last;
+    }
+
+    fn pop(&mut self) -> Option<T> {
+        let item = self.get(0)?;
+        self.remove(0);
+        Some(item)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -673,6 +706,7 @@ impl Row<RowSignal> for Slot {
 /// admitted; the remaining row carries a refusal until its reset is pulled.
 /// Each direction buffers at most the initial window per stream; receive
 /// buffering across the connection is also bounded by the initial window.
+/// PING and SETTINGS queues hold at most PINGS and UNACKED frames.
 pub struct Http2<const N: usize> {
     role: Role,
     slots: [Slot; N],
@@ -682,10 +716,10 @@ pub struct Http2<const N: usize> {
     remote_high: u32,
     peer: Settings,
     local: Settings,
-    sent: Vec<Settings>,
+    sent: Queue<Settings, UNACKED>,
     settings_written: usize,
     prefaced: bool,
-    settings_acked: usize,
+    waiting: Option<Settings>,
     acks_out: u32,
     settings_event: bool,
     timeout: u64,
@@ -702,10 +736,10 @@ pub struct Http2<const N: usize> {
     closed: bool,
     wire_cursor: usize,
     event_cursor: usize,
-    answers: Pings,
-    pings: Vec<[u8; 8]>,
+    answers: Queue<[u8; 8], PINGS>,
+    pings: Queue<[u8; 8], PINGS>,
     pings_sent: usize,
-    pongs: Pings,
+    pongs: Queue<[u8; 8], PINGS>,
     block: Option<Block>,
 }
 
@@ -715,7 +749,7 @@ impl<const N: usize> Http2<N> {
     pub fn new(role: Role, settings: Settings, timeout: u64) -> Self {
         let mut rx = Vec::new();
         let mut tx = Vec::new();
-        let mut sent = Vec::new();
+        let mut sent = Queue::new(Settings::DEFAULT);
         sent.push(if settings.valid() {
             settings
         } else {
@@ -739,7 +773,7 @@ impl<const N: usize> Http2<N> {
             sent,
             settings_written: 0,
             prefaced: false,
-            settings_acked: 0,
+            waiting: None,
             acks_out: 0,
             settings_event: false,
             timeout,
@@ -756,10 +790,10 @@ impl<const N: usize> Http2<N> {
             closed: false,
             wire_cursor: 0,
             event_cursor: 0,
-            answers: Pings::new(),
-            pings: Vec::new(),
+            answers: Queue::new([0; 8]),
+            pings: Queue::new([0; 8]),
             pings_sent: 0,
-            pongs: Pings::new(),
+            pongs: Queue::new([0; 8]),
             block: None,
         }
     }
@@ -905,6 +939,8 @@ impl<const N: usize> Http2<N> {
             None => self.remote_high,
         });
         self.goaway_out = true;
+        self.pings = Queue::new([0; 8]);
+        self.pings_sent = 0;
         self.reserved = 0;
         self.buffered = 0;
         for bytes in &mut self.rx {
@@ -1540,12 +1576,13 @@ impl<const N: usize> Http2<N> {
     /// effect. Every stream's receive window moves by the difference in
     /// initial window size (section 6.9.2). An ACK for nothing is ignored.
     fn settings_ack(&mut self) {
-        if self.settings_acked >= self.settings_written {
+        if self.settings_written == 0 {
             return;
         }
-        let Some(&next) = self.sent.get(self.settings_acked) else {
+        let Some(next) = self.sent.pop() else {
             return;
         };
+        self.settings_written = self.settings_written.saturating_sub(1);
         let delta = i64::from(next.initial_window_size)
             .saturating_sub(i64::from(self.local.initial_window_size));
         let mut i = 0usize;
@@ -1560,12 +1597,10 @@ impl<const N: usize> Http2<N> {
             i = i.saturating_add(1);
         }
         self.local = next;
-        self.settings_acked = self.settings_acked.saturating_add(1);
         self.settings_event = true;
-        if self.settings_acked == self.sent.len() {
-            self.sent.clear();
-            self.settings_written = 0;
-            self.settings_acked = 0;
+        if let Some(settings) = self.waiting {
+            self.waiting = None;
+            self.sent.push(settings);
         }
     }
 
@@ -1574,8 +1609,8 @@ impl<const N: usize> Http2<N> {
     fn peer_ping_ack(&mut self, data: [u8; 8]) {
         let mut i = 0usize;
         while i < self.pings_sent {
-            if self.pings.get(i) == Some(&data) {
-                remove_at(&mut self.pings, i);
+            if self.pings.get(i) == Some(data) {
+                self.pings.remove(i);
                 self.pings_sent = self.pings_sent.saturating_sub(1);
                 self.pongs.push(data);
                 return;
@@ -1586,7 +1621,7 @@ impl<const N: usize> Http2<N> {
 
     /// The oldest SETTINGS of ours not yet written, if any.
     fn write_settings(&mut self) -> Option<Wire> {
-        let settings = *self.sent.get(self.settings_written)?;
+        let settings = self.sent.get(self.settings_written)?;
         self.settings_written = self.settings_written.saturating_add(1);
         Some(Wire::Frame {
             stream: 0,
@@ -1602,7 +1637,11 @@ impl<const N: usize> Http2<N> {
         match command {
             Command::Settings(settings) => {
                 if settings.valid() {
-                    self.sent.push(settings);
+                    if self.sent.full() {
+                        self.waiting = Some(settings);
+                    } else {
+                        self.sent.push(settings);
+                    }
                 }
             }
             Command::Open { end_stream } => {
@@ -1613,7 +1652,15 @@ impl<const N: usize> Http2<N> {
                     self.open(false, stream);
                 }
             }
-            Command::Ping { data } => self.pings.push(data),
+            Command::Ping { data } => {
+                // The oldest PING still unanswered is forgotten; its late
+                // ACK is then ignored like any unmatched one.
+                if self.pings.full() && self.pings_sent != 0 {
+                    self.pings.remove(0);
+                    self.pings_sent = self.pings_sent.saturating_sub(1);
+                }
+                self.pings.push(data);
+            }
             Command::Shutdown => {
                 if self.sent_goaway.is_none() {
                     self.sent_goaway = Some(self.remote_high);
@@ -1936,8 +1983,14 @@ impl<const N: usize> Timed for Http2<N> {
 }
 
 impl<const N: usize> Takes<Input> for Http2<N> {
+    /// Each frame queues at most one PING answer or one matched ACK, so a
+    /// full queue waits for the wire or the events to be pulled.
     fn room(&self) -> bool {
-        self.error.is_none() && !self.closed && self.vacancy().0.is_some()
+        self.error.is_none()
+            && !self.closed
+            && self.vacancy().0.is_some()
+            && !self.answers.full()
+            && !self.pongs.full()
     }
 
     fn take(&mut self, now: Time, item: Input) {
@@ -1946,8 +1999,10 @@ impl<const N: usize> Takes<Input> for Http2<N> {
 }
 
 impl<const N: usize> Takes<Command> for Http2<N> {
+    /// A Command::Ping needs a free place or a written PING to forget; PINGs
+    /// not yet written wait for the wire to be pulled.
     fn room(&self) -> bool {
-        true
+        !self.pings.full() || self.pings_sent != 0
     }
 
     fn take(&mut self, _now: Time, item: Command) {
@@ -2036,13 +2091,13 @@ impl<const N: usize> Source<Wire> for Http2<N> {
             });
         }
         // RFC 9113 section 6.7: answers go before other frames.
-        if let Some(data) = self.answers.pull() {
+        if let Some(data) = self.answers.pop() {
             return Some(Wire::Frame {
                 stream: 0,
                 message: Message::PingAck { data },
             });
         }
-        if let Some(&data) = self.pings.get(self.pings_sent) {
+        if let Some(data) = self.pings.get(self.pings_sent) {
             self.pings_sent = self.pings_sent.saturating_add(1);
             return Some(Wire::Frame {
                 stream: 0,
@@ -2089,7 +2144,7 @@ impl<const N: usize> Source<Event> for Http2<N> {
             self.goaway_event = None;
             return Some(Event::Goaway { last_stream, error });
         }
-        if let Some(data) = self.pongs.pull() {
+        if let Some(data) = self.pongs.pop() {
             return Some(Event::PingAck { data });
         }
         if self.settings_event {

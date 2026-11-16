@@ -9,6 +9,7 @@ namespace Http2Spec
    whether it is an informational (1xx) head and its status (8.1).
    It assembles field blocks from CONTINUATION frames (4.3, 6.10).
    PRIORITY signals are checked and otherwise ignored (5.3.2).
+   Our outstanding PINGs and unacknowledged SETTINGS are bounded (10.5).
    Left out here: frame syntax and sizes and field decoding (the frame
    decoder and HPACK in protocols), the connection preface and TLS.
    DATA carries content length and total padding length, including its length
@@ -200,6 +201,15 @@ def MaxWindow : Nat := 2 ^ 31 - 1
 /- RFC 9113 sections 5.2.1 and 6.9.2. -/
 def InitialWindow : Nat := 65535
 
+/- RFC 9113 section 10.5. The engine's bounds: PINGs of ours outstanding,
+   and SETTINGS of ours waiting for an ACK. -/
+def PingLimit : Nat := 8
+def SettingsLimit : Nat := 4
+
+/- RFC 9113 sections 6.7 and 10.5. The newest PingLimit outstanding PINGs;
+   an older one is forgotten, and its late ACK matches nothing. -/
+def Recent (pings : List Nat) : List Nat := pings.drop (pings.length - PingLimit)
+
 /- RFC 9113 section 5.1.1. Zero is reserved for connection control. -/
 def ValidId (id : Nat) : Prop := 0 < id ∧ id ≤ MaxWindow
 
@@ -256,6 +266,7 @@ structure Connection where
   peerSettings : Settings := {}
   localSettings : Settings := {}
   unacked : List Settings := []
+  waiting : Option Settings := none
   sendWindow : Int := InitialWindow
   recvWindow : Int := InitialWindow
   failure : Option ErrorCode := none
@@ -580,14 +591,20 @@ def LocalWindow (c : Connection) (delta : Int) : Connection :=
       if s.state == .idle then s else { s with recvWindow := s.recvWindow + delta } }
 
 /- RFC 9113 section 6.5.3. Our values take effect when the peer
-   acknowledges them, oldest first. An ACK for nothing changes nothing. -/
+   acknowledges them, oldest first. An ACK for nothing changes nothing.
+   Values set while SettingsLimit frames were unacknowledged go out now. -/
 def ReceiveAck (c : Connection) : Output × Connection :=
   match c.unacked with
   | [] => ({}, c)
   | v :: rest =>
-    ({ events := [.settings v c.peerSettings] },
-     LocalWindow { c with localSettings := v, unacked := rest }
-       ((v.initialWindowSize : Int) - c.localSettings.initialWindowSize))
+    let c' := LocalWindow { c with localSettings := v, unacked := rest }
+      ((v.initialWindowSize : Int) - c.localSettings.initialWindowSize)
+    match c.waiting with
+    | none => ({ events := [.settings v c.peerSettings] }, c')
+    | some w =>
+      ({ wire := [.frame 0 (.settings (Entries c.role w))],
+         events := [.settings v c.peerSettings] },
+       { c' with unacked := rest ++ [w], waiting := none })
 
 /- RFC 9113 sections 5.1, 6.1, 6.2, 6.4, 6.6, 6.9 and 8.1. Successful frames
    emit exactly their wire obligation or application indication. Content is
@@ -605,7 +622,7 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     | .goaway last e => return ReceiveGoaway c last e
     | .ping x =>
       if d == .receive then return ({ wire := [.frame 0 (.pingAck x)] }, c)
-      else return (out, { c with pings := c.pings ++ [x] })
+      else return (out, { c with pings := Recent (c.pings ++ [x]) })
     | .pingAck x =>
       if x ∈ c.pings then return ({ events := [.pingAck x] }, { c with pings := c.pings.erase x })
       else return ({}, c)
@@ -780,7 +797,9 @@ noncomputable def Advance (c : Connection) (input : Input) : Output × Connectio
     | .frame d id m => if d == .send && c.transportClosed then ({}, c) else Assemble c d id m
     | .settings v =>
       if v.Valid && !c.transportClosed then
-        ({ wire := [.frame 0 (.settings (Entries c.role v))] }, { c with unacked := c.unacked ++ [v] })
+        if c.unacked.length < SettingsLimit then
+          ({ wire := [.frame 0 (.settings (Entries c.role v))] }, { c with unacked := c.unacked ++ [v] })
+        else ({}, { c with waiting := some v })
       else ({}, c)
     | .deliver id bytes =>
       let s := Lookup c id
@@ -1176,9 +1195,23 @@ theorem ping_on_stream_fails (c : Connection) (id x : Nat) (valid : ValidId id)
 
 /- RFC 9113 section 6.7. A sent PING is outstanding until its ACK. -/
 theorem ping_sent_outstanding (c : Connection) (x : Nat) :
-    (HandleFrame c .send 0 (.ping x)).2.pings = c.pings ++ [x] ∧
+    (HandleFrame c .send 0 (.ping x)).2.pings = Recent (c.pings ++ [x]) ∧
     (HandleFrame c .send 0 (.ping x)).1.wire = [.frame 0 (.ping x)] := by
   simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow]
+
+/- RFC 9113 section 10.5. At most PingLimit PINGs are outstanding; below
+   the limit nothing is forgotten, and the newest PING is always kept. -/
+theorem recent_bounded (pings : List Nat) : (Recent pings).length ≤ PingLimit := by
+  simp [Recent]; omega
+
+theorem recent_keeps_all (pings : List Nat) (room : pings.length ≤ PingLimit) :
+    Recent pings = pings := by
+  simp [Recent, Nat.sub_eq_zero_of_le room]
+
+theorem recent_keeps_newest (pings : List Nat) (x : Nat) : x ∈ Recent (pings ++ [x]) := by
+  unfold Recent
+  rw [List.drop_append_of_le_length (by simp [PingLimit])]
+  simp
 
 /- RFC 9113 section 6.7. An ACK matching an outstanding PING answers it
    once; an ACK that matches none changes nothing. -/
@@ -1245,14 +1278,54 @@ theorem invalid_settings_not_acknowledged (c : Connection) (entries : List Setti
 /- RFC 9113 section 6.5.3. Sending values does not apply them. -/
 theorem our_settings_wait_for_ack (c : Connection) (v : Settings) (live : c.failure = none) :
     (Advance c (.settings v)).2.localSettings = c.localSettings := by
-  by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;> simp [Advance, live, valid, hc]
+  by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
+    by_cases room : c.unacked.length < SettingsLimit <;> simp [Advance, live, valid, hc, room]
+
+/- RFC 9113 sections 6.5.3 and 10.5. At most SettingsLimit SETTINGS of ours
+   wait for an ACK. Values set beyond them wait unsent, and newer values
+   replace them: SETTINGS values are absolute, so the newest decide. -/
+theorem settings_bounded (c : Connection) (v : Settings)
+    (bound : c.unacked.length ≤ SettingsLimit) :
+    (Advance c (.settings v)).2.unacked.length ≤ SettingsLimit := by
+  cases hf : c.failure with
+  | some e => simp [Advance, hf, bound]
+  | none =>
+    by_cases valid : v.Valid = true
+    · cases hc : c.transportClosed
+      · by_cases room : c.unacked.length < SettingsLimit
+        · simp [Advance, hf, valid, hc, room] <;> omega
+        · simp [Advance, hf, valid, hc, room, bound]
+      · simp [Advance, hf, valid, hc, bound]
+    · simp [Advance, hf, valid, bound]
+
+theorem settings_wait_when_full (c : Connection) (v : Settings) (live : c.failure = none)
+    (open_ : c.transportClosed = false) (valid : v.Valid = true)
+    (full : SettingsLimit ≤ c.unacked.length) :
+    Advance c (.settings v) = ({}, { c with waiting := some v }) := by
+  have : ¬ c.unacked.length < SettingsLimit := by omega
+  simp [Advance, live, open_, valid, this]
+
+theorem ack_bounded (c : Connection) (bound : c.unacked.length ≤ SettingsLimit) :
+    (ReceiveAck c).2.unacked.length ≤ SettingsLimit := by
+  cases h : c.unacked with
+  | nil => simp [ReceiveAck, h]
+  | cons v rest =>
+    rw [h] at bound
+    cases hw : c.waiting <;> simp_all [ReceiveAck, LocalWindow] <;> omega
 
 /- RFC 9113 section 6.5.3. Each ACK applies the oldest unacknowledged
-   values; an ACK with none outstanding changes nothing. -/
+   values, and waiting values then go out; an ACK with none outstanding
+   changes nothing. -/
 theorem ack_applies_oldest (c : Connection) (v : Settings) (rest : List Settings)
     (h : c.unacked = v :: rest) :
-    (ReceiveAck c).2.localSettings = v ∧ (ReceiveAck c).2.unacked = rest := by
-  simp [ReceiveAck, h, LocalWindow]
+    (ReceiveAck c).2.localSettings = v ∧ (ReceiveAck c).2.unacked = rest ++ c.waiting.toList ∧
+    (ReceiveAck c).2.waiting = none := by
+  cases hw : c.waiting <;> simp [ReceiveAck, h, hw, LocalWindow]
+
+theorem ack_sends_waiting (c : Connection) (v w : Settings) (rest : List Settings)
+    (h : c.unacked = v :: rest) (hw : c.waiting = some w) :
+    (ReceiveAck c).1.wire = [.frame 0 (.settings (Entries c.role w))] := by
+  simp [ReceiveAck, h, hw]
 
 theorem stray_ack_ignored (c : Connection) (h : c.unacked = []) : ReceiveAck c = ({}, c) := by
   simp [ReceiveAck, h]
@@ -1263,8 +1336,7 @@ theorem ack_moves_receive_windows (c : Connection) (v : Settings) (rest : List S
     (h : c.unacked = v :: rest) (live : (c.streams id).state ≠ .idle) :
     ((ReceiveAck c).2.streams id).recvWindow =
       (c.streams id).recvWindow + v.initialWindowSize - c.localSettings.initialWindowSize := by
-  simp [ReceiveAck, h, LocalWindow, live]
-  omega
+  cases hw : c.waiting <;> simp [ReceiveAck, h, hw, LocalWindow, live] <;> omega
 
 /- RFC 9113 sections 6.5.2 and 6.6. With push disabled, a received
    PUSH_PROMISE is never accepted. -/
