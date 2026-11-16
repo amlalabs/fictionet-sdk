@@ -23,14 +23,14 @@ theorem send_refused_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (he : UdpSpec.sendResult a (sendOf bytes c) = .error e)
     (room : UdpSpec.userRoom a = true) :
     ∃ s', Udp.send ipI asRef s c = ok s' ∧
-      Rel bytes s' (UdpSpec.send a (sendOf bytes c) (.error e)) := by
+      Rel bytes s' (UdpSpec.send a (sendOf bytes c) (.error e)) ∧ s'.ip = s.ip := by
   obtain ⟨r, hr, hrv⟩ := send_result_spec bytes ipI asRef hasRef s a h hip c
   rw [he] at hrv
   cases r with
   | Ok src => cases hrv
   | Err err =>
     have heq : sendError err = e := Except.error.inj hrv
-    refine ⟨_, by simp only [Udp.send, hr, bind_ok]; rfl, ?_⟩
+    refine ⟨{ s with answer := some (.Sent (.Err err)) }, by simp only [Udp.send, hr, bind_ok], ?_, rfl⟩
     have := h.answer_only bytes (.Sent (.Err err))
     have hp : a.pending = none := by
       simp only [UdpSpec.userRoom, Bool.and_eq_true, Option.isNone_iff_eq_none] at room
