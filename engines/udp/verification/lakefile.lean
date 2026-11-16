@@ -28,3 +28,5 @@ package udpProofs where
 @[default_target] lean_lib Checksum
 
 @[default_target] lean_lib IcmpSteps
+
+@[default_target] lean_lib ChecksumSpec
