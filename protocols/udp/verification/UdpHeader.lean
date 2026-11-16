@@ -460,15 +460,9 @@ theorem header_reads (s : layout.Record udp.Header udp.Error Seen Parts)
 /-! ## The wire spec -/
 
 /-- The spec's octet for a translated byte. -/
-def oct (b : U8) : UInt8 := UInt8.ofNat b.val
+def oct (b : U8) : UInt8 := ⟨b.bv⟩
 
-theorem oct_toNat (b : U8) : (oct b).toNat = b.val := by
-  have := b.hmax
-  simp only [oct, UInt8.toNat_ofNat']
-  exact Nat.mod_eq_of_lt (by scalar_tac)
-
-theorem beNat_two (x y : U8) : beNat [x, y] = Udp.be16 (oct x) (oct y) := by
-  simp [beNat, Udp.be16, oct_toNat]
+theorem beNat_two (x y : U8) : beNat [x, y] = Udp.be16 (oct x) (oct y) := rfl
 
 /-- The header's fields as the spec's `Udp.Header` (RFC 768, Format). -/
 def specHeader (h : udp.Header) : Udp.Header :=
@@ -561,10 +555,6 @@ theorem header_emitter (v : udp.Header) (bytes : Slice U8) :
     exact hc
   · simp [udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.values, h8, EmitsAs]
 
-theorem beBytes_two (n : Nat) : (beBytes 2 n).map oct = Udp.u16be n := by
-  simp only [beBytes, List.map_cons, List.map_nil, Udp.u16be, List.cons.injEq, and_true]
-  constructor <;> apply UInt8.toNat_inj.mp <;> simp [oct_toNat, byte_val, UInt8.toNat_ofNat']
-
 /-- The header's bytes, followed by the data, are the wire spec's `layout`
 of the datagram with that checksum field: ports, Length (header plus data)
 and checksum, each two octets most significant first (RFC 768 Format). -/
@@ -574,8 +564,9 @@ theorem header_layout (v : udp.Header) (d : Udp.Datagram) (x : Nat)
     (beBytes 2 v.source.val ++ (beBytes 2 v.destination.val ++
       (beBytes 2 v.length.val ++ beBytes 2 v.checksum.val))).map oct ++ d.data =
       Udp.layout d x := by
-  simp only [List.map_append, beBytes_two, Udp.layout, List.append_assoc]
+  simp only [List.map_append, Udp.layout, Udp.beBytes, List.append_assoc]
   rw [hs, hd, hl, hx]
+  rfl
 
 #print axioms header_reads
 #print axioms header_parse_spec
