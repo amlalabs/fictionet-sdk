@@ -938,16 +938,19 @@ pub fn take<T: Layout<'static>>(
     }
 }
 
-/// The value a tagged choice's parser has to give, its spans counted from
-/// `base`, or `None` while more bytes can come. `ending` says the input is
-/// over. `layout!` uses it.
+/// The value a field's or a choice's parser has to give, its spans
+/// counted from `base`, or `None` while more bytes can come. `ending`,
+/// `boundary` and `untouched` are as [`take`] has them. Either failure is
+/// the layout's. `layout!` uses it.
 #[doc(hidden)]
-pub fn chosen<T: Layout<'static>, E: From<T::Error> + From<Flaw>>(
+pub fn field<T: Layout<'static>, E: From<T::Error> + From<Flaw>>(
     part: &mut T::Parser,
     ending: bool,
+    boundary: bool,
+    untouched: bool,
     base: usize,
 ) -> Result<Option<T::Value>, E> {
-    let found = match take::<T>(part, ending, false, false) {
+    let found = match take::<T>(part, ending, boundary, untouched) {
         Ok(found) => found,
         Err(stop) => {
             return match stop {
@@ -1787,13 +1790,12 @@ macro_rules! layout {
                             $crate::layout!(@count $count this $path);
                             let boundary = $crate::layout!(@boundary $role this);
                             let untouched = (this.used == 0) & (this.at == 0);
-                            let found = match $crate::layout::take::<$wire>(
-                                &mut $crate::layout!(@part this $path), ending, boundary, untouched,
+                            let found = match $crate::layout::field::<$wire, $error>(
+                                &mut $crate::layout!(@part this $path), ending, boundary, untouched, this.base,
                             ) {
                                 Ok(Some(found)) => found,
                                 Ok(None) => return Ok(false),
-                                Err($crate::layout::Stop::Flaw(flaw)) => return Err(<$error>::from(flaw)),
-                                Err($crate::layout::Stop::Part(failure)) => return Err(<$error>::from(failure)),
+                                Err(error) => return Err(error),
                             };
                             $crate::layout!(@settle this $names $field $path [$wire] $role $rule found);
                             return Ok(true);
@@ -1875,11 +1877,11 @@ macro_rules! layout {
     (@boundary opens $this:ident) => { false };
     (@boundary $covered:ident $this:ident) => { $this.left == 0 };
 
-    // A field has arrived: place its spans in the message, check its rule,
+    // A field has arrived, its spans placed in the message: check its rule,
     // and move to the next field.
     (@settle $this:ident $names:tt $field:ident $path:tt [$wire:ty] $role:tt $rule:tt
         $found:ident) => {
-        $this.seen.$field = <$wire as Layout<'static>>::shifted($found, $this.base)?;
+        $this.seen.$field = $found;
         $crate::layout!(@ruled $this $names $rule $field);
         $crate::layout!(@role $role $this $field);
         $this.base = $this.used;
@@ -2233,21 +2235,21 @@ macro_rules! layout {
                     let tag = self.tag;
                     let found = match self.at {
                         $( Some(At::$choice) => {
-                            match $crate::layout::chosen::<$wire, $error>(&mut self.parts.$choice, ending, base) {
+                            match $crate::layout::field::<$wire, $error>(&mut self.parts.$choice, ending, false, false, base) {
                                 Ok(Some(found)) => Some($name::$choice(found)),
                                 Ok(None) => None,
                                 Err(error) => return Err(error),
                             }
                         } )+
                         $( Some(At::$flagged) => {
-                            match $crate::layout::chosen::<$fwire, $error>(&mut self.parts.$flagged, ending, base) {
+                            match $crate::layout::field::<$fwire, $error>(&mut self.parts.$flagged, ending, false, false, base) {
                                 Ok(Some(found)) => Some($name::$flagged(tag, found)),
                                 Ok(None) => None,
                                 Err(error) => return Err(error),
                             }
                         } )?
                         $( Some(At::$other) => {
-                            match $crate::layout::chosen::<$owire, $error>(&mut self.parts.$other, ending, base) {
+                            match $crate::layout::field::<$owire, $error>(&mut self.parts.$other, ending, false, false, base) {
                                 Ok(Some(found)) => Some($name::$other(tag, found)),
                                 Ok(None) => None,
                                 Err(error) => return Err(error),
