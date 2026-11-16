@@ -13,3 +13,4 @@ logs/
 # Lean build output
 .lake/
 lake-manifest.json
+PLAN.md
