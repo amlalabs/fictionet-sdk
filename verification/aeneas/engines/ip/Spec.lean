@@ -5,8 +5,9 @@ import Std
 
 This file states what a correct host IP engine must do. It covers both
 families: IPv4 (RFC 791 as updated by RFC 1122 sections 3.2.1 and 3.3.2-3.3.3,
-reassembled as in RFC 815) and IPv6 (RFC 8200 sections 3, 4, 4.1-4.5, 4.7 and
-5). The engine is a host, not a gateway (RFC 1122 3.1: the gateway function
+reassembled as in RFC 815, with the Identification rules of RFC 6864 and the
+Source Quench rule of RFC 6633) and IPv6 (RFC 8200 sections 3, 4, 4.1-4.5, 4.7
+and 5). The engine is a host, not a gateway (RFC 1122 3.1: the gateway function
 "MUST default to the non-gateway mode").
 
 Conventions.
@@ -29,10 +30,15 @@ Outside this spec, with the reason:
   does not forward (RFC 1122 3.1).
 * Local fragmentation on send. It is optional (RFC 1122 3.3.3 "MAY"; RFC 8200
   4.5 "may divide the packet"). A send larger than the link MTU is refused.
-* Meaning of IPv4 options (source route reversal, record route, timestamp).
-  The received options go up unchanged in `Delivery.header`, as RFC 1122
-  3.2.1.8 requires. This engine understands none of them, so it ignores them
-  all, which 3.2.1.8 allows ("silently ignore the others").
+* Acting on IPv4 options beyond what a host's IP layer must do. This engine
+  checks the option list's structure (RFC 1122 3.2.2.5), refuses an incomplete
+  source route it does not forward (RFC 1122 3.3.5), and refuses to send more
+  than one Source Route option (RFC 1122 3.2.1.8(c)). Reversing a source route,
+  updating Record Route and Timestamp in an Echo Reply (RFC 1122 3.2.2.6) and
+  choosing options on send belong to the ICMP layer and the transport: the
+  received header with its options goes up in `Delivery.header` and
+  `Control.header`, as RFC 1122 3.2.1.8 requires, and a send carries the
+  options it is given.
 * IPv6 extension headers on send, the Authentication and Encapsulating
   Security Payload headers (RFC 4302, RFC 4303), Mobile IPv6 Routing types and
   jumbograms (RFC 2675). AH and ESP are Next Header values the engine does not
@@ -43,7 +49,9 @@ Outside this spec, with the reason:
   `Output.error`.
 * Multicast membership (IGMP, MLD), ARP resolution and replies (RFC 826), the
   neighbor cache (RFC 4861 7.3) and autoconfiguration (RFC 4862). ARP and
-  Neighbor Discovery messages are checked here and handed up.
+  Neighbor Discovery messages are checked here and handed up. MLD messages
+  (RFC 2710 3, RFC 3810 4: types 130, 131, 132 and 143) are known ICMPv6
+  types and go up to the ICMP layer, where the MLD layer makes its own checks.
 * Link-layer framing, and the meaning of Type of Service, Traffic Class and
   Flow Label. Received values go up in `Delivery.header`.
 -/
@@ -89,7 +97,8 @@ structure Config where
   /-- RFC 1122 3.2.1.3: the host's own IPv4 addresses. -/
   local4 : List UInt8 → Bool
   /-- RFC 1122 3.2.1.3: the broadcast addresses valid for the connected
-  networks (directed and subnet broadcasts). -/
+  networks (directed and subnet broadcasts), including the forms with 0 in
+  place of -1 that RFC 1122 3.3.6 says a host SHOULD accept. -/
   broadcast4 : List UInt8 → Bool
   /-- RFC 1122 3.2.1.3 (3): IPv4 multicast groups joined on the interface. -/
   groups4 : List UInt8 → Bool
@@ -116,6 +125,8 @@ structure Config where
   timeout4 : Nat
   /-- How many datagrams may be in reassembly at once. -/
   slots : Nat
+  /-- The maximum datagram lifetime (MDL) in milliseconds (RFC 6864 1, 4.3). -/
+  mdl : Nat
   /-- TTL and Hop Limit used when a send names none (RFC 1122 3.2.1.7). -/
   defaultTtl : Nat
   defaultHopLimit : Nat
@@ -137,6 +148,11 @@ structure Config.Valid (cfg : Config) : Prop where
   timeout4 : 60000 ≤ cfg.timeout4 ∧ cfg.timeout4 ≤ 120000
   /-- RFC 1122 3.2.1.4: every host supports reassembly. -/
   slots : 0 < cfg.slots
+  /-- RFC 6864 1: the MDL "is typically interpreted as two minutes and is
+  related to the recommended reassembly timeout [RFC1122]". Two minutes is also
+  the longest reassembly timeout (RFC 1122 3.3.2), so an Identification stays
+  unused at least as long as a receiver may hold its fragments. -/
+  mdl : 120000 ≤ cfg.mdl
   /-- RFC 1122 3.2.1.7: "A host MUST NOT send a datagram with a Time-to-Live
   (TTL) value of zero." TTL and Hop Limit are 8-bit fields. -/
   ttl : 0 < cfg.defaultTtl ∧ cfg.defaultTtl ≤ 255
@@ -150,11 +166,22 @@ def loopback4 (a : List UInt8) : Bool := octet a 0 == 127
 def limited4 (a : List UInt8) : Bool := a == [255, 255, 255, 255]
 def zero4 (a : List UInt8) : Bool := a == [0, 0, 0, 0]
 
+/-- An IP broadcast destination. RFC 1122 3.2.1.3: the limited broadcast
+{-1, -1} and the broadcasts of the connected networks (`broadcast4`). RFC 1122
+3.3.6: "All hosts SHOULD recognize and accept any of these non-standard
+broadcast addresses as the destination address of an incoming datagram", the
+forms "substituting 0 for -1": {0, 0} here, and the network forms in
+`broadcast4`. -/
+def broadcastTo4 (cfg : Config) (a : List UInt8) : Bool :=
+  limited4 a || zero4 a || cfg.broadcast4 a
+
 /-- RFC 1122 3.2.1.3: a datagram is destined for the host if its destination
 is one of the host's addresses, a broadcast address valid for the connected
-network, or a multicast group the host has joined. -/
+network, or a multicast group the host has joined. A loopback destination
+never arrives from a link: {127, any} "MUST NOT appear outside a host". -/
 def destined4 (cfg : Config) (a : List UInt8) : Bool :=
-  cfg.local4 a || cfg.broadcast4 a || limited4 a || (multicast4 a && cfg.groups4 a)
+  !loopback4 a &&
+    (cfg.local4 a || broadcastTo4 cfg a || (multicast4 a && cfg.groups4 a))
 
 /-- RFC 1122 3.2.1.3: broadcast addresses "MUST NOT be used as a source
 address", loopback addresses "MUST NOT appear outside a host", and a source
@@ -205,14 +232,25 @@ def WellFormed4 (p : List UInt8) : Prop :=
 
 /-- RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that
 is not destined for the host" and one "containing an IP source address that is
-invalid by the rules of this section." -/
-def Addressed4 (cfg : Config) (p : List UInt8) : Prop :=
-  destined4 cfg (destination4 p) = true ∧ validSource4 cfg (source4 p) = true
+invalid by the rules of this section." RFC 1122 3.3.6: "A host SHOULD
+silently discard a datagram that is received via a link-layer broadcast (see
+Section 2.4) but does not specify an IP multicast or broadcast destination
+address." `linkBroadcast` says how the datagram arrived. -/
+def Addressed4 (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Prop :=
+  destined4 cfg (destination4 p) = true ∧ validSource4 cfg (source4 p) = true ∧
+  (linkBroadcast = true →
+    (broadcastTo4 cfg (destination4 p) || multicast4 (destination4 p)) = true)
 
 /-- RFC 791 3.1 (Options): an option is a single octet (End of Option List 0,
 No Operation 1) or a type, a length counting type and length octets, and data.
-End of Option List ends the list. The result is the offset of the first option
-that does not fit, if any. -/
+End of Option List ends the list. The options with a pointer have a smallest
+legal pointer: Loose and Strict Source Route (131, 137) and Record Route (7)
+"the smallest legal value for the pointer is 4"; Timestamp (68) "The smallest
+legal value is 5". The result is the offset of the first option that does not
+fit or has an illegal pointer, if any. -/
+def minPointer (kind : Nat) : Nat :=
+  if kind = 7 ∨ kind = 131 ∨ kind = 137 then 4 else if kind = 68 then 5 else 0
+
 def optionFault : Nat → List UInt8 → Nat → Option Nat
   | _, [], _ => none
   | 0, _ :: _, position => some position
@@ -222,12 +260,50 @@ def optionFault : Nat → List UInt8 → Nat → Option Nat
       else match rest with
         | [] => some position
         | length :: data =>
-            if 2 ≤ length.toNat ∧ length.toNat - 2 ≤ data.length then
+            if 2 ≤ length.toNat ∧ length.toNat - 2 ≤ data.length ∧
+                (0 < minPointer kind.toNat →
+                  minPointer kind.toNat - 1 ≤ length.toNat ∧ minPointer kind.toNat ≤ octet data 0) then
               optionFault fuel (data.drop (length.toNat - 2)) (position + length.toNat)
             else some position
 
 def optionsFault4 (p : List UInt8) : Option Nat :=
   optionFault (ihl p * 4) ((header4 p).drop 20) 20
+
+/-- The options of a list whose structure is sound, each as its octets (type,
+length, data). No Operation and End of Option List carry nothing. -/
+def optionList : Nat → List UInt8 → List (List UInt8)
+  | _, [] => []
+  | 0, _ :: _ => []
+  | fuel + 1, kind :: rest =>
+      if kind.toNat = 0 then []
+      else if kind.toNat = 1 then optionList fuel rest
+      else match rest with
+        | [] => []
+        | length :: data =>
+            (kind :: length :: data.take (length.toNat - 2)) ::
+              optionList fuel (data.drop (length.toNat - 2))
+
+def options4 (p : List UInt8) : List (List UInt8) :=
+  optionList (ihl p * 4) ((header4 p).drop 20)
+
+/-- RFC 791 3.1: Loose Source and Record Route (131) and Strict Source and
+Record Route (137). -/
+def sourceRoute (o : List UInt8) : Bool := octet o 0 == 131 || octet o 0 == 137
+
+/-- RFC 791 3.1: "If the pointer is greater than the length, the source route
+is empty (and the recorded route full)". RFC 1122 3.2.1.8(c): only a
+"completed source route (i.e., the pointer points beyond the last field)" has
+reached its final destination. A pointer at or below the length leaves the
+route incomplete. -/
+def openRoute (o : List UInt8) : Bool := sourceRoute o && decide (octet o 2 ≤ octet o 1)
+
+/-- The datagram carries a source route that is not complete. -/
+def routeOpen4 (p : List UInt8) : Bool := (options4 p).any openRoute
+
+/-- The options of a received datagram leave nothing for the IP layer to
+report: their structure is sound (RFC 1122 3.2.2.5) and no source route is
+incomplete (RFC 1122 3.3.5). -/
+def Clean4 (p : List UInt8) : Prop := optionsFault4 p = none ∧ routeOpen4 p = false
 
 /-! ## IPv6 header and addresses (RFC 8200 3) -/
 
@@ -244,10 +320,15 @@ a packet should not discard a packet with Hop Limit equal to zero". -/
 def WellFormed6 (p : List UInt8) : Prop :=
   40 ≤ p.length ∧ octet p 0 / 16 = 6 ∧ 40 + payloadLength6 p ≤ p.length
 
+/-- RFC 4291 2.5.3: the loopback address ::1. -/
+def loopback6 (a : List UInt8) : Bool := a == List.replicate 15 0 ++ [1]
+
 /-- The packet is for this node (RFC 8200 3, Destination Address), and its
 source is not multicast (RFC 4291 2.7: "Multicast addresses must not be used as
-source addresses in IPv6 packets"). -/
+source addresses in IPv6 packets"). RFC 4291 2.5.3: "A packet received on an
+interface with a destination address of loopback must be dropped." -/
 def Addressed6 (cfg : Config) (p : List UInt8) : Prop :=
+  loopback6 (destination6 p) = false ∧
   (cfg.own6 (destination6 p) || (multicast6 (destination6 p) && cfg.groups6 (destination6 p))) = true ∧
   multicast6 (source6 p) = false
 
@@ -498,6 +579,12 @@ structure Control where
   hopLimit : Nat
   /-- The packet carried a Fragment header or was reassembled. -/
   fragmentHeader : Bool
+  /-- The received IPv4 header with its options, or every IPv6 header before
+  the ICMPv6 message. RFC 1122 3.2.1.8: options "MUST be passed to the
+  transport layer (or to ICMP processing when the datagram is an ICMP
+  message)"; 3.2.2.6 needs them to reverse a source route and update Record
+  Route and Timestamp in an Echo Reply. -/
+  header : List UInt8
   bytes : List UInt8
 
 -- RFC 4443 2.3: the ICMPv6 checksum covers the IPv6 pseudo header (RFC 8200 8.1).
@@ -514,7 +601,10 @@ def icmpError4 (kind : Nat) : Bool :=
 
 /-- ICMP messages handed to the ICMP layer.
 IPv4 (RFC 1122 3.2.2): "If an ICMP message of unknown type is received, it MUST
-be silently discarded." The known types are the errors 3, 4, 5, 11 and 12, Echo
+be silently discarded." Source Quench (4) is discarded too: RFC 6633 3 updates
+RFC 1122 3.2.2.3 ("the IP layer MAY silently discard it"), and RFC 6633 8 makes
+it required: "Hosts, security gateways, and firewalls MUST silently discard
+received ICMP Source Quench packets". The known types are the errors 3, 5, 11 and 12, Echo
 (0, 8), Timestamp (13, 14) and Address Mask (17, 18). Information Request and
 Reply (15, 16) are not known: "A host SHOULD NOT implement these messages"
 (3.2.2.7). Every code of a known type goes up: Destination Unreachable codes 6-12
@@ -526,15 +616,17 @@ IPv6 (RFC 4443 2.4): "If an ICMPv6 error message of unknown type is received at
 its destination, it MUST be passed to the upper-layer process", so every type
 below 128 goes up if it holds the 40-octet invoking IPv6 header (2.4(d)). "If an
 ICMPv6 informational message of unknown type is received, it MUST be silently
-discarded": Echo (128, 129) is known here, and Neighbor Discovery goes through
-`ValidNeighbor`. -/
+discarded": Echo (128, 129) and the MLD messages are known here (Multicast
+Listener Query 130, Report 131 and Done 132, RFC 2710 3; Version 2 Report 143,
+RFC 3810 4), and Neighbor Discovery goes through `ValidNeighbor`. -/
 def ValidIcmp (c : Control) : Prop :=
   ValidChecksum c ∧ 8 ≤ c.bytes.length ∧
   let kind := octet c.bytes 0
   if c.ipv6 then
-    (kind < 128 ∧ 48 ≤ c.bytes.length) ∨ kind = 128 ∨ kind = 129
+    (kind < 128 ∧ 48 ≤ c.bytes.length) ∨ kind = 128 ∨ kind = 129 ∨
+    kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143
   else
-    (icmpError4 kind = true ∧ 28 ≤ c.bytes.length) ∨ kind = 0 ∨ kind = 8 ∨
+    (icmpError4 kind = true ∧ kind ≠ 4 ∧ 28 ≤ c.bytes.length) ∨ kind = 0 ∨ kind = 8 ∨
     ((kind = 13 ∨ kind = 14) ∧ 20 ≤ c.bytes.length) ∨
     ((kind = 17 ∨ kind = 18) ∧ 12 ≤ c.bytes.length)
 
@@ -555,12 +647,13 @@ def ndOptions : Nat → List UInt8 → Bool → Prop
       0 < n ∧ n * 8 - 2 ≤ data.length ∧
       (kind.toNat = 1 → allowSource = true) ∧ ndOptions fuel (data.drop (n * 8 - 2)) allowSource
 
-/-- The receive validity checks of RFC 4861 6.1.1 (Router Solicitation), 6.1.2
-(Router Advertisement), 7.1.1 (Neighbor Solicitation), 7.1.2 (Neighbor
-Advertisement) and 8.1 (Redirect): Hop Limit 255, valid checksum, code 0, the
-fixed lengths, options, and the per-message address rules. RFC 6980 5: Neighbor
-Discovery messages with a Fragment header MUST be silently ignored, even when
-offset and M are zero. -/
+/-- The receive validity checks of RFC 4861 6.1.2 (Router Advertisement),
+7.1.1 (Neighbor Solicitation), 7.1.2 (Neighbor Advertisement) and 8.1
+(Redirect): Hop Limit 255, valid checksum, code 0, the fixed lengths, options,
+and the per-message address rules. A Router Solicitation (133) is never valid
+at a host: "Hosts MUST silently discard any received Router Solicitation
+Messages" (RFC 4861 6.1.1). RFC 6980 5: Neighbor Discovery messages with a
+Fragment header MUST be silently ignored, even when offset and M are zero. -/
 def ValidNeighbor (c : Control) : Prop :=
   c.ipv6 = true ∧ c.source.length = 16 ∧ c.destination.length = 16 ∧
   c.hopLimit = 255 ∧ c.fragmentHeader = false ∧ ValidChecksum c ∧
@@ -569,9 +662,9 @@ def ValidNeighbor (c : Control) : Prop :=
   let target := (c.bytes.drop 8).take 16
   let destination := (c.bytes.drop 24).take 16
   let unspecified := c.source.all (· == 0)
-  let fixed := if kind = 133 then 8 else if kind = 134 then 16 else if kind = 137 then 40 else 24
-  133 ≤ kind ∧ kind ≤ 137 ∧ fixed ≤ c.bytes.length ∧
-  ndOptions c.bytes.length (c.bytes.drop fixed) (!unspecified || (kind != 133 && kind != 135)) ∧
+  let fixed := if kind = 134 then 16 else if kind = 137 then 40 else 24
+  134 ≤ kind ∧ kind ≤ 137 ∧ fixed ≤ c.bytes.length ∧
+  ndOptions c.bytes.length (c.bytes.drop fixed) (!unspecified || kind != 135) ∧
   (kind = 134 → linkLocal c.source) ∧
   (kind = 135 → octet target 0 ≠ 255 ∧
     (unspecified = true → c.destination = [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ target.drop 13)) ∧
@@ -596,7 +689,7 @@ multicast address, or a datagram sent as a link-layer broadcast, or a non-initia
 fragment, or a datagram whose source address does not define a single host". -/
 def mayReport4 (cfg : Config) (d : List UInt8) (linkBroadcast : Bool) : Bool :=
   !(protocol4 d == 1 && icmpError4 (octet d (ihl d * 4))) &&
-  !cfg.broadcast4 (destination4 d) && !limited4 (destination4 d) &&
+  !broadcastTo4 cfg (destination4 d) &&
   !multicast4 (destination4 d) && !linkBroadcast && fragmentOffset d == 0 &&
   singleHost4 cfg (source4 d)
 
@@ -630,6 +723,11 @@ with code: 2 (Protocol Unreachable), when the designated transport protocol is
 not supported". -/
 def unreachable4 (d : List UInt8) : Report :=
   { ipv6 := false, kind := 3, code := 2, pointer := 0, invoking := d }
+
+/-- RFC 1122 3.3.5: "the host SHOULD return an ICMP Destination Unreachable
+(code 5, Source Route Failed) message". -/
+def routeFailed4 (d : List UInt8) : Report :=
+  { ipv6 := false, kind := 3, code := 5, pointer := 0, invoking := d }
 
 def problem6 (p : List UInt8) (limit code pointer : Nat) : Report :=
   { ipv6 := true, kind := 4, code := code, pointer := pointer, invoking := p.take limit }
@@ -670,7 +768,7 @@ structure Send where
 /-- Why a received packet was silently discarded. RFC 1122 3.1: a host "SHOULD
 record the event in a statistics counter". -/
 inductive Reason where
-  | header | address | option | protocol | icmp | neighbor | broadcastEcho | arp
+  | header | address | option | sourceRoute | protocol | icmp | neighbor | broadcastEcho | arp
   | capacity | size | unaligned | conflict | overlap | duplicate | abandoned | fragment
   | expired
   deriving DecidableEq
@@ -701,7 +799,7 @@ structure Machine where
   ttl : Nat
   hopLimit : Nat
   /-- IPv4 identities sent with Don't Fragment clear, with the time each may
-  still be alive (RFC 791 3.2, Identification). -/
+  not be repeated (RFC 6864 4.3: one MDL). -/
   recent : List (Key × Nat)
 
 def Machine.lookup (s : Machine) (k : Key) : Option Reassembly :=
@@ -734,7 +832,7 @@ def Initial (cfg : Config) (s : Machine) : Prop :=
 
 def control4 (h payload : List UInt8) (fragmented : Bool) : Control :=
   { ipv6 := false, source := source4 h, destination := destination4 h, hopLimit := ttl4 h,
-    fragmentHeader := fragmented, bytes := payload }
+    fragmentHeader := fragmented, header := h, bytes := payload }
 
 def delivery4 (h payload : List UInt8) : Delivery :=
   { ipv6 := false, source := source4 h, destination := destination4 h,
@@ -750,8 +848,7 @@ inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportab
   /-- RFC 1122 3.2.2.6: "An ICMP Echo Request destined to an IP broadcast or IP
   multicast address MAY be silently discarded." -/
   | echoBroadcast (s) (protocol : protocol4 h = 1) (echo : octet payload 0 = 8)
-      (group : (cfg.broadcast4 (destination4 h) || limited4 (destination4 h) ||
-        multicast4 (destination4 h)) = true) :
+      (group : (broadcastTo4 cfg (destination4 h) || multicast4 (destination4 h)) = true) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         (s.drop .broadcastEcho (h ++ payload))
   | icmpBad (s) (protocol : protocol4 h = 1) (bad : ¬ ValidIcmp (control4 h payload fragmented)) :
@@ -803,36 +900,47 @@ broadcast). -/
 inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine → Prop where
   | malformed (s p b) (bad : ¬ WellFormed4 p) :
       Receive4 cfg s p b (s.drop .header p)
-  | misaddressed (s p b) (ok : WellFormed4 p) (bad : ¬ Addressed4 cfg p) :
+  | misaddressed (s p b) (ok : WellFormed4 p) (bad : ¬ Addressed4 cfg p b) :
       Receive4 cfg s p b (s.drop .address p)
   /-- Malformed options. RFC 1122 3.2.2.5: "A host SHOULD generate Parameter
-  Problem messages." Passing the datagram on with the options unread is also
-  allowed: 3.2.1.8 only asks that the IP layer "not crash". -/
-  | badOption (s p b k) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  Problem messages", with the pointer at the faulty option. The datagram is not
+  passed on. -/
+  | badOption (s p b k) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b)
       (fault : optionsFault4 p = some k) :
       Receive4 cfg s p b
         ((s.report (mayReport4 cfg (datagram4 p) b) (problem4 (datagram4 p) k)).drop .option p)
+  /-- An incomplete source route at a host that does not forward. RFC 1122
+  3.3.5: "If a host receives a datagram with an incomplete source route but does
+  not forward it for some reason, the host SHOULD return an ICMP Destination
+  Unreachable (code 5, Source Route Failed) message, unless the datagram was
+  itself an ICMP error message." `mayReport4` covers that exception and the
+  other limits of 3.2.2. The datagram has not reached its final destination
+  (3.2.1.8(c)), so it is not delivered. -/
+  | sourceRouteFailed (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b)
+      (sound : optionsFault4 p = none) (unfinished : routeOpen4 p = true) :
+      Receive4 cfg s p b
+        ((s.report (mayReport4 cfg (datagram4 p) b) (routeFailed4 (datagram4 p))).drop .sourceRoute p)
   /-- A whole datagram. RFC 791's example releases any reassembly with the same
   identity; nothing requires it, so keeping it is allowed too. -/
-  | whole (s s1 s' p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  | whole (s s1 s' p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (unfragmented : moreFragments p = false ∧ fragmentOffset p = 0)
       (flush : s1 = s ∨ s1 = s.put (key4 p) none)
       (dispatch : Dispatch4 cfg (header4 p) (payload4 p) false
         (mayReport4 cfg (datagram4 p) b) (datagram4 p) s1 s') :
       Receive4 cfg s p b s'
-  | full (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  | full (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
       (absent : s.lookup (key4 p) = none) (occupied : cfg.slots ≤ s.slots.length) :
       Receive4 cfg s p b (s.drop .capacity p)
-  | irregularDrop (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  | irregularDrop (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
       (irregular : Irregular4 cfg s p) :
       Receive4 cfg s p b (s.drop .fragment p)
-  | irregularAbandon (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  | irregularAbandon (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
       (irregular : Irregular4 cfg s p) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .fragment p)
-  | keep (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  | keep (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : ihl p * 4 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
@@ -841,7 +949,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
         (s.put (key4 p) (some (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g))))
   /-- The datagram is complete. RFC 791 3.2 step (15): "Submit datagram to next
   step"; step (16): free the reassembly resources. -/
-  | finish (s s' p b g n z out) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  | finish (s s' p b g n z out) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : ihl p * 4 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
@@ -851,7 +959,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
       (dispatch : Dispatch4 cfg z.header out true z.reportable z.invoking (s.put (key4 p) none) s') :
       Receive4 cfg s p b s'
   /-- Complete, but the first fragment's header makes it too large. -/
-  | finishOversize (s p b g n z) (ok : WellFormed4 p) (addressed : Addressed4 cfg p)
+  | finishOversize (s p b g n z) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : ihl p * 4 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
@@ -863,7 +971,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
 
 def control6 (p : List UInt8) (limit position : Nat) (fragmented : Bool) : Control :=
   { ipv6 := true, source := source6 p, destination := destination6 p, hopLimit := octet p 7,
-    fragmentHeader := fragmented, bytes := slice p position limit }
+    fragmentHeader := fragmented, header := p.take position, bytes := slice p position limit }
 
 def delivery6 (p : List UInt8) (limit protocol position : Nat) : Delivery :=
   { ipv6 := true, source := source6 p, destination := destination6 p, protocol := protocol,
@@ -1129,27 +1237,41 @@ def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
 
 /-! ## Sending -/
 
+/-- RFC 1122 3.2.1.3 (a), (b): {0, 0} and {0, Host-number} "MUST NOT be sent,
+except as a source address as part of an initialization procedure by which the
+host learns its own IP address". -/
+def thisNetwork4 (a : List UInt8) : Bool := octet a 0 == 0
+
 /-- RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address
-MUST be one of its own IP addresses (but not a broadcast or multicast address)";
-`{0, 0}` and `{127, any}` are never destinations on a link. RFC 1122 3.2.1.7: no
-TTL of zero. RFC 791 3.1: options fill at most 40 octets (IHL is 4 bits). RFC 1122
-3.3.3: without local fragmentation a datagram is at most the link MTU. -/
+MUST be one of its own IP addresses (but not a broadcast or multicast
+address)". While it learns its address (DHCP, for one) the source may be
+{0, 0} or {0, Host-number} instead: the IP layer cannot tell that procedure
+from others, so such a source is an allowed choice of the sender. {0, any} is
+never a destination, and {127, any} "MUST NOT appear outside a host", as
+source or destination. RFC 1122 3.2.1.7: no TTL of zero. RFC 791 3.1: options
+fill at most 40 octets (IHL is 4 bits), and each is well formed. RFC 1122
+3.2.1.8(c): "An IP header containing more than one Source Route option MUST
+NOT be sent". RFC 1122 3.3.3: without local fragmentation a datagram is at
+most the link MTU. -/
 def Sendable4 (cfg : Config) (req : Send) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
-  cfg.local4 req.source = true ∧ cfg.broadcast4 req.source = false ∧
-  multicast4 req.source = false ∧ zero4 req.destination = false ∧
-  loopback4 req.destination = false ∧
+  (cfg.local4 req.source || thisNetwork4 req.source) = true ∧
+  validSource4 cfg req.source = true ∧
+  thisNetwork4 req.destination = false ∧ loopback4 req.destination = false ∧
   (∀ v, req.hopLimit = some v → 0 < v ∧ v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
-  req.options.length ≤ 40 ∧
+  req.options.length ≤ 40 ∧ optionFault 40 req.options 20 = none ∧
+  ((optionList 40 req.options).filter sourceRoute).length ≤ 1 ∧
   20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤ min cfg.mtu4 65535
 
 /-- RFC 8200 3 and 5: a packet no larger than the link MTU. The source is the
 node's own unicast address, or unspecified while it has none (RFC 4862 5.4);
 never multicast (RFC 4291 2.7). The unspecified address is never a destination
-(RFC 4291 2.5.2). -/
+(RFC 4291 2.5.2). The loopback address "must never be sent outside a single
+node" (RFC 4291 2.5.3), as source or destination. -/
 def Sendable6 (cfg : Config) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
   (cfg.own6 req.source || unspecified6 req.source) = true ∧ multicast6 req.source = false ∧
+  loopback6 req.source = false ∧ loopback6 req.destination = false ∧
   unspecified6 req.destination = false ∧
   (∀ v, req.hopLimit = some v → v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options = [] ∧ req.payload.length ≤ 65535 ∧ 40 + req.payload.length ≤ cfg.mtu6
@@ -1171,20 +1293,26 @@ def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   slice bytes 20 length = req.options ++ List.replicate (length - 20 - req.options.length) 0 ∧
   Sums (bytes.take length) ∧ bytes.drop length = req.payload
 
-/-- RFC 791 3.2 (Identification): the sender "must choose the Identifier to be
-unique for this source, destination pair and protocol for the time the datagram
-(or any fragment of it) could be alive". A datagram with Don't Fragment set is
-never fragmented, so it needs no unique value. The time alive is bounded by the
-TTL in seconds (RFC 791 3.1). -/
+/-- Identification, as RFC 6864 (which updates RFC 791 3.2 and RFC 1122
+3.2.1.5) states it. Every datagram this host sends has More Fragments and
+Fragment Offset zero, so with Don't Fragment set it is atomic (RFC 6864 4:
+"(DF==1)&&(MF==0)&&(frag_offset==0)"), and "Originating sources MAY set the
+IPv4 ID field of atomic datagrams to any value" (4.1). Otherwise it is
+non-atomic: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID
+values within one MDL for a given source address/destination address/protocol
+tuple" (4.3), and "The IPv4 ID of non-atomic datagrams MUST NOT be reused when
+sending a copy of an earlier non-atomic datagram" (4.2), which replaces RFC
+1122 3.2.1.5's "MAY optionally retain the same Identification field". -/
 def FreshId (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   dontFragment bytes = true ∨
   ∀ e ∈ s.recent, e.1 = Key.v4 req.source req.destination req.protocol (identification bytes) →
     e.2 ≤ s.now
 
-def remember (s : Machine) (req : Send) (bytes : List UInt8) : List (Key × Nat) :=
+/-- A non-atomic datagram's identity stays taken for one MDL. -/
+def remember (cfg : Config) (s : Machine) (req : Send) (bytes : List UInt8) : List (Key × Nat) :=
   if dontFragment bytes then s.recent
   else s.recent ++ [(Key.v4 req.source req.destination req.protocol (identification bytes),
-    s.now + 1000 * req.hopLimit.getD s.ttl)]
+    s.now + cfg.mdl)]
 
 /-- The IPv6 packet on the wire (RFC 8200 3): Version 6, Traffic Class from the
 request, any Flow Label, Payload Length, Next Header, Hop Limit (the request's,
@@ -1230,7 +1358,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | send4 (s req bytes) (ok : Sendable4 cfg req) (emits : Emits4 s req bytes)
       (fresh : FreshId s req bytes) :
       Transition cfg s (.send req)
-        { s with transmitted := s.transmitted ++ [bytes], recent := remember s req bytes }
+        { s with transmitted := s.transmitted ++ [bytes], recent := remember cfg s req bytes }
   | send6 (s req bytes) (ok : Sendable6 cfg req) (emits : Emits6 s req bytes) :
       Transition cfg s (.send req) { s with transmitted := s.transmitted ++ [bytes] }
   | refuse (s req) (bad : ¬ Sendable4 cfg req ∧ ¬ Sendable6 cfg req) :
@@ -1402,11 +1530,11 @@ theorem receive4_keeps {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Boo
   | malformed => exact keeps_of_slots rfl rfl
   | misaddressed => exact keeps_of_slots rfl rfl
   | badOption => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
+  | sourceRouteFailed => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
   | whole =>
-      rename_i flush dispatch
-      rcases flush with h1 | h1
-      · subst h1; exact dispatch4_keeps dispatch
-      · subst h1; exact keeps_trans (keeps_put_none _ _) (dispatch4_keeps dispatch)
+      rcases ‹_ = _ ∨ _ = _› with h1 | h1
+      · subst h1; exact dispatch4_keeps (by assumption)
+      · subst h1; exact keeps_trans (keeps_put_none _ _) (dispatch4_keeps (by assumption))
   | full => exact keeps_of_slots rfl rfl
   | irregularDrop => exact keeps_of_slots rfl rfl
   | irregularAbandon => exact keeps_drop (keeps_put_none _ _) _ _
