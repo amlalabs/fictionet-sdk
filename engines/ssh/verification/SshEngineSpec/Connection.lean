@@ -2380,7 +2380,8 @@ example : ¬ OpenReplyOk (fun _ => false) ⟨false, []⟩ 7
 
 namespace RfcExamples
 
-/-- RFC 4254 section 4: a forwarding refusal follows its request. -/
+/-- RFC 4254 section 4: a local reply-order check, without an established
+connection. A forwarding refusal follows its request. -/
 private def forwardingRun : Trace :=
   [.recv 0 (.globalRequest true (.tcpipForward (nm "localhost") 8080)) .processed,
    .send .requestFailure]
@@ -2411,6 +2412,216 @@ example : ¬ GlobalRepliesTraceOk (fun _ => false) prematureReplyRun := by
   have first := h 1 (by decide)
   simp [prematureReplyRun, forwardingRun, GlobalRepliesOk, processedMsgs,
     sentMsgs, wantReplyGlobals, globalReplies] at first
+
+/-! The following checks cover the complete connection relation. -/
+
+/-- RFC 4253 sections 11.4 and 11.1: answer an unknown transport message,
+then close. Both packets use the initial cleartext epoch, before NEWKEYS.
+Unlike a connection-service reply, UNIMPLEMENTED is allowed at this stage. -/
+private def unknownMessageRun : Trace :=
+  [.recv 0 (.unrecognized 10 []) .ignored, .send (.unimplemented 0), .closed]
+
+private def exampleIdent : Ident := ⟨nm "2.0", nm "example", none⟩
+
+private def unknownMessageConn : Conn where
+  side := .client
+  ownIdent := exampleIdent
+  peerIdent := exampleIdent
+  hostKeys := fun _ => none
+  hostKeyTrusted := fun _ => false
+  secrets := []
+  trace := unknownMessageRun
+  recvPayloads := [[10]]
+
+/-- Primitives and account policy are arbitrary: neither is used before key
+exchange or authentication. The fixture supplies the mandatory capabilities. -/
+private def exampleEnv (P : Prims) (A : AuthPolicy) : Env where
+  P := P
+  auth := A
+  capabilities := ⟨fun _ => true, fun _ => true, fun _ => true,
+    fun _ => true, fun _ => true, fun _ => true⟩
+  ownLimits := defaultPeerLimits
+  peerIndicated := none
+  identMode := .strict
+  services := fun _ => false
+  globalSupported := fun _ => false
+  chanSupported := fun _ => false
+  knownChanType := fun _ => false
+  multiStep := fun _ => false
+
+private def unknownReplyPacket : Bytes :=
+  unencryptedPacket (encodeMsg (.unimplemented 0)) [0, 0, 0, 0, 0, 0]
+
+private def unknownInputPacket : Bytes :=
+  unencryptedPacket [10] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+private theorem unknownMessage_get (i : Nat) (e : Ev) :
+    [Ev.recv 0 (.unrecognized 10 []) .ignored, .send (.unimplemented 0), .closed][i]? = some e ↔
+      (i = 0 ∧ e = .recv 0 (.unrecognized 10 []) .ignored) ∨
+      (i = 1 ∧ e = .send (.unimplemented 0)) ∨ (i = 2 ∧ e = .closed) := by
+  rcases i with _ | _ | _ | i <;> simp [eq_comm]
+
+private theorem unknownMessage_noChannel (ci : ChanInfo) :
+    ¬ ChannelAt [.recv 0 (.unrecognized 10 []) .ignored, .send (.unimplemented 0), .closed] ci := by
+  simp [ChannelAt, unknownMessage_get]
+
+private theorem unknownMessage_closing (i : Nat) :
+    isClosingAt [.recv 0 (.unrecognized 10 []) .ignored, .send (.unimplemented 0), .closed] i = true ↔ i = 2 := by
+  rcases i with _ | _ | _ | i <;>
+    simp [isClosingAt, isDisconnectSendAt, isDisconnectMsg]
+
+attribute [local simp] unknownMessage_get unknownMessage_noChannel unknownMessage_closing
+
+private theorem unknownReply_wire (P : Prims) (dir : Dir) :
+    SendDirectionOk P dir [] defaultPeerLimits
+      [encodeMsg (.unimplemented 0)] unknownReplyPacket := by
+  refine ⟨[encodeMsg (.unimplemented 0)], [unknownReplyPacket], [[]], rfl, rfl, rfl, ?_, ?_⟩
+  · intro i hi
+    have hi : i = 0 := by simpa using hi
+    subst i
+    refine ⟨EpochState.initial, rfl, rfl, by decide, by decide, ?_⟩
+    change SendPacket Framing.initial 35000 0 (encodeMsg (.unimplemented 0)) unknownReplyPacket []
+    exact ⟨[0, 0, 0, 0, 0, 0], by decide⟩
+  · rfl
+
+private theorem unknownInput_wire (P : Prims) (dir : Dir) :
+    DirectionWire RecvPacketForm P dir [] defaultPeerLimits [[10]] unknownInputPacket [] true := by
+  refine ⟨[[10]], [unknownInputPacket], [[]], rfl, rfl, rfl, ?_, ?_⟩
+  · intro i hi
+    have hi : i = 0 := by simpa using hi
+    subst i
+    refine ⟨EpochState.initial, rfl, rfl, Or.inl rfl, by decide, ?_⟩
+    change RecvPacketForm Framing.initial 35000 0 [10] unknownInputPacket []
+    exact ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by decide⟩
+  · rfl
+
+set_option maxHeartbeats 2000000 in
+private theorem unknownMessageConn_ok (P : Prims) (A : AuthPolicy) :
+    ConnOk (exampleEnv P A) unknownMessageConn
+      (identLine exampleIdent ++ unknownReplyPacket)
+      (identLine exampleIdent ++ unknownInputPacket) := by
+  unfold ConnOk
+  refine ⟨identLine exampleIdent, unknownReplyPacket, unknownInputPacket, rfl, ?_⟩
+  dsimp only [unknownMessageConn, exampleEnv]
+  dsimp [GreetingSendValid, ClientGreetingSendValid, Ident.SendValid, exampleIdent,
+    PeerIdentOk, RecvLimits, defaultPeerLimits, CapabilitiesOk, sentMsgs,
+    unknownMessageRun, Conn.kexOutputs, sendPositions, recvPositions, indexed,
+    indexedFrom, isNewkeysMsg, takeSomes]
+  repeat' apply And.intro
+  all_goals try dsimp [RecvMatches, MaySendTraceOk, AuthKeyBlobsSendOk, KexWindowOk,
+    BeforeFirstKexOk, DisconnectRule, HandlingOk, UnimplementedTraceOk,
+    KexOrderOk, OwnGuessOk, PeerGuessOk, NegotiationFailOk, DhExchangeOk,
+    RandomnessOk, NewkeysReady, HostKeyOffersOk, RecvStopped,
+    ServiceUseTraceOk, ClientAuthTraceOk, ClientAuthSigOk,
+    GlobalRepliesTraceOk, ChanRepliesTraceOk, OpenRepliesTraceOk,
+    ChanSendOk, ChanNumberOk, MaxPacketAdvertTraceOk, ChannelOutcomesOk,
+    ProgramOutcomesOk, TerminalTraceOk, GlobalOutcomesOk, ForwardSendOk, X11SendOk,
+    ownKexinit, peerKexinit, kexPairMsgs, negAt, sentMsgs, recvSeqMsgs,
+    ownWindow, peerWindow, sendPositions, recvPositions, indexed, indexedFrom,
+    kexinitOf, isKexinitMsg, isNewkeysMsg, takeSomes,
+    kexWindowOk, beforeFirstKexOk, kexAllowed, msgNum, isTransportGeneric,
+    Ignorable, isUnrec, isDisconnectMsg, isOpenReply, isDataMsg, advertisedMax,
+    MaySendIn, Msg.SendValid, MaySend, GlobalRepliesOk,
+    processedMsgs, wantReplyGlobals, globalReplies, unimplementedSent,
+    unimplementedOwedSeqs, wrongGuessAt, peerWindow, recvPositions, indexedFrom,
+    Conn.dirs, Conn.discardedPackets]
+  all_goals try simp_all
+  all_goals try rfl
+  all_goals try decide
+  all_goals try exact unknownReply_wire P _
+  all_goals try exact ⟨unknownInputPacket, [], by simp, unknownInput_wire P _⟩
+  all_goals try (dsimp [chanRecipient, localNumberOf, kexinitOf]; simp_all)
+  all_goals try (intro k; rcases k with _ | k <;> simp_all; rfl)
+  all_goals try
+    intro n hn
+    have hn' : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 := by omega
+    rcases hn' with rfl | rfl | rfl | rfl <;> simp_all
+  change ∀ k ki, ([] : List KexInit)[k]? = some ki → ki.cookie = P.randomCookie 0 k
+  simp
+
+/-- The finite conversation waits initially, answers, then closes. -/
+private def unknownMessageParty : Party where
+  traces := fun t => t <+: unknownMessageRun
+  blocks := fun t => t = []
+
+private theorem unknownMessageParty_wf : unknownMessageParty.Wf := by
+  constructor
+  · rintro t rfl
+    exact ⟨by simp [unknownMessageParty], 0, .unrecognized 10 [], .ignored,
+      by simp [unknownMessageParty, unknownMessageRun]⟩
+  · intro t ht hopen
+    have hlen := ht.length_le
+    have heq := List.prefix_iff_eq_take.mp ht
+    change t = unknownMessageRun.take t.length at heq
+    have hlen : t.length ≤ 3 := hlen
+    have cases : t.length = 0 ∨ t.length = 1 ∨ t.length = 2 ∨ t.length = 3 := by omega
+    rcases cases with h | h | h | h <;> simp [h, unknownMessageRun] at heq
+    · subst t; exact Or.inl rfl
+    · subst t; exact Or.inr (Or.inl ⟨.unimplemented 0,
+        by simp [unknownMessageParty, unknownMessageRun]⟩)
+    · subst t; exact Or.inr (Or.inr (by simp [unknownMessageParty, unknownMessageRun]))
+    · subst t; simp [NoDisconnect] at hopen
+
+private theorem unknownMessageParty_noRun (r : Nat → Ev) : ¬ Run unknownMessageParty r := by
+  intro hr
+  have hlen := (hr 4).length_le
+  simp [runPrefix, unknownMessageRun] at hlen
+
+private theorem unknownMessageParty_obliged (o : Obligation)
+    (h : ∀ i, ¬ o.owed [] i) : Obliged unknownMessageParty o := by
+  constructor
+  · rintro t ⟨rfl, _⟩ i hi
+    exact False.elim (h i hi)
+  · intro r hr
+    exact False.elim (unknownMessageParty_noRun r hr)
+
+private theorem unknownMessageParty_live (P : Prims) (A : AuthPolicy) :
+    PartyLive .client P A unknownMessageParty := by
+  refine ⟨unknownMessageParty_wf, ?_⟩
+  repeat' first | apply unknownMessageParty_obliged | apply And.intro
+  all_goals dsimp [unimplementedObligation, kexinitObligation, guessedPacketObligation,
+    negotiationObligation, dhInitObligation, authGateObligation, dhReplyObligation,
+    newkeysObligation, serviceObligation, authObligation, globalObligation,
+    openObligation, chanRequestObligation, closeObligation, exitStatusObligation,
+    pairKnownAt, ownWindow, peerWindow, sendPositions, recvPositions,
+    indexed, indexedFrom, dhDoneAt, ChanOpenAt, ChannelAt]
+  all_goals simp
+
+/-- This run incurs a real response obligation and sends its matching reply
+before closure; it does not rely on closure to discharge that obligation. -/
+example : (unimplementedObligation .client).owed unknownMessageRun 0 ∧
+    (unimplementedObligation .client).met unknownMessageRun 0 := by
+  constructor
+  · exact ⟨0, 10, [], rfl, by decide⟩
+  · exact ⟨0, 10, [], .ignored, 1, rfl, by decide, rfl⟩
+
+example (P : Prims) (A : AuthPolicy) :
+    ConnOk (exampleEnv P A) unknownMessageConn
+      (identLine exampleIdent ++ unknownReplyPacket)
+      (identLine exampleIdent ++ unknownInputPacket) ∧
+    PartyLive .client P A unknownMessageParty ∧
+    unknownMessageParty.traces unknownMessageRun :=
+  ⟨unknownMessageConn_ok P A, unknownMessageParty_live P A, by simp [unknownMessageParty]⟩
+
+/-- The local forwarding example cannot be a conforming connection: its
+REQUEST_FAILURE precedes NEWKEYS and service establishment. -/
+private def prematureServiceConn : Conn :=
+  { unknownMessageConn with
+    trace := forwardingRun ++ [.closed]
+    recvPayloads := [encodeMsg (.globalRequest true (.tcpipForward (nm "localhost") 8080))] }
+
+private def prematureServiceParty : Party where
+  traces := fun t => t <+: prematureServiceConn.trace
+  blocks := fun t => t = []
+
+example (P : Prims) (A : AuthPolicy) (sendBytes recvBytes : Bytes) :
+    ¬ (ConnOk (exampleEnv P A) prematureServiceConn sendBytes recvBytes ∧
+      PartyLive .client P A prematureServiceParty ∧
+      prematureServiceParty.traces prematureServiceConn.trace) := by
+  rintro ⟨h, _⟩
+  rcases h with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hfirst, _⟩
+  change false = true at hfirst
+  contradiction
 
 end RfcExamples
 
