@@ -399,6 +399,11 @@ fn add_address(sum: &mut Internet, address: &Address) {
     }
 }
 
+/// A 16-bit field from its two octets, high first (network order).
+fn word(high: u8, low: u8) -> u16 {
+    u16::from(high) * 256 + u16::from(low)
+}
+
 fn add_word(sum: &mut Internet, word: u16) {
     let [high, low] = word.to_be_bytes();
     sum.byte(high);
@@ -619,8 +624,8 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         if quoted.len() < 4 {
             return self.drop(DropReason::IcmpShort);
         }
-        let local_port = u16::from_be_bytes([quoted[0], quoted[1]]);
-        let remote_port = u16::from_be_bytes([quoted[2], quoted[3]]);
+        let local_port = word(quoted[0], quoted[1]);
+        let remote_port = word(quoted[2], quoted[3]);
         let at = match self.lookup(&e.local_address, local_port) {
             Some(at) => at,
             None => return self.drop(DropReason::IcmpNoPort),
@@ -852,10 +857,18 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// RFC 1122 4.1.4: GET_MAXSIZES in UDP payload octets, capped by the
     /// length fields.
+    #[expect(
+        clippy::implicit_saturating_sub,
+        reason = "Aeneas's library has no theorem for saturating_sub; the two cases are proved as written"
+    )]
     fn max_payload(v4: bool, size: usize) -> usize {
         let field: usize = if v4 { 65535 - 20 } else { 65535 };
         let capped = if size < field { size } else { field };
-        capped.saturating_sub(HEADER_LEN)
+        if capped < HEADER_LEN {
+            0
+        } else {
+            capped - HEADER_LEN
+        }
     }
 
     fn command(&mut self, command: Command<B>) {
