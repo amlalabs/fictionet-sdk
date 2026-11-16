@@ -585,7 +585,9 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                                     None => failure = true,
                                 }
                                 match message.next() {
-                                    Some(Ok(Fed::More(ndp::Event::Header(value)))) => header = Some(value),
+                                    Some(Ok(Fed::More(ndp::Event::Header(value)))) => {
+                                        header = Some(value)
+                                    }
                                     Some(Err(_)) | None => failure = true,
                                     _ => {}
                                 }
