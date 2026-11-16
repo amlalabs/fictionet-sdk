@@ -63,7 +63,7 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 9001 5.2; RFC 9369 3.3.1 | initial_salt of each version; SHA-256; "client in", "server in"; TLS 1.3 HKDF-Expand-Label MUST be used | `initialSalt`, `initialSecret`, `clientInitialSecret`, `serverInitialSecret` |
 | RFC 9001 5.3 | nonce = 62-bit packet number padded to the IV length XOR IV | `xorNonce`, `quic_packet_nonces_distinct` |
 | RFC 9001 5.3, 5.4.1 | a suite MUST NOT be negotiated without a header protection scheme; none for AES-128-CCM-8 | `AeadAlg.hpAlg`, `QuicAeadOk` |
-| RFC 9001 5.3, 6.6 | confidentiality and integrity limits of each AEAD QUIC uses; every one has both | `AeadAlg.confidentialityLimit`, `AeadAlg.integrityLimit`, `twoPow21_5`, `quicAeadOk_limits` |
+| RFC 9001 5.3, 6.6, B | confidentiality and integrity limits of each AEAD QUIC uses, every one has both; higher limits for packets of at most 2^11 octets (a choice) | `AeadAlg.confidentialityLimit`, `AeadAlg.integrityLimit`, `twoPow21_5`, `twoPow26_5`, `quicAeadOk_limits` |
 | RFC 9001 5.4.1 | a five-octet mask | `hpMask`, `length_aesMask`, `length_chachaMask` |
 | RFC 9001 5.4.2 | 16-octet samples | `hpSampleLen` |
 | RFC 9001 5.4.3 | mask = AES-ECB(hp_key, sample) | `aesMask`, `BlockCipher` |
