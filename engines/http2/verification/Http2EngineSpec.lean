@@ -64,6 +64,7 @@ below: the current endpoint does not formally discharge them.
 | §7 | Unknown error codes cause no special behavior. | `ErrorCode.unknown`, `HandleFrame` |
 | §8.1 | No other frames may interrupt HEADERS and its CONTINUATION frames. | `Assemble`, `FrameError` |
 | §8.1 | Trailers contain no pseudo-fields; receiving them is malformed. | `Interface.classify`, `SequenceAllowed` |
+| §8.1 | After the opening request HEADERS or final response HEADERS, receiving HEADERS without END_STREAM MUST make the request or response malformed. | `SequenceAllowed`, `FrameError` |
 | §8.1 | END_STREAM before a final response is malformed. | `FrameError`, `SequenceAllowed` |
 | §8.1 | Do not discard a complete response on NO_ERROR RST_STREAM. | `Reset`, `Interface.notice` |
 | §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`; forwarding duty below |
