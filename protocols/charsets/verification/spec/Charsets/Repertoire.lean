@@ -153,4 +153,72 @@ theorem IsIa5.ucs {c : Nat} (h : IsIa5 c) : IsUcs c := by
   simp only
   omega
 
+/-! ## ISO/IEC 10646-1:2000
+
+X.680 (07/2002), which RFC 5280, RFC 5958 and RFC 5915 cite, refers to
+ISO/IEC 10646-1:2000 (its clause 2.2). That edition's clause 1, NOTE 1: "The
+Unicode Standard, Version 3.0, provides a set of characters, names, and coded
+representations that are identical with those in this Part 1 of this
+International Standard." `Data.assigned30` is every position with an entry
+in `UnicodeData-3.0.0.txt`, surrogates left out; it has the private use zone
+E000 to F8FF of the Basic Multilingual Plane (clause 8).
+
+The private use planes have no entries in that file and are taken from the
+text. Clause 10.2: "The code positions of the 32 groups from Group 60 to
+Group 7F shall be for private use. The code positions of Plane 0F and Plane
+10, and of the 32 planes from Plane E0 to Plane FF, of Group 00 shall be for
+private use." Clause 7 a): "On any plane, code positions FFFE and FFFF shall
+not be used." Clause 7 b) is the rule of the 2003 edition word for word. The
+2003 edition keeps only Planes 0F and 10 of these (its clause 10.2), so the
+two editions differ above 10FFFF. -/
+
+/-- A private use position outside the Basic Multilingual Plane in ISO/IEC
+10646-1:2000 (clause 10.2, with 7 a)): Planes 0F and 10 and Planes E0 to FF
+of Group 00, and Groups 60 to 7F, without FFFE and FFFF of each plane. -/
+def IsPrivateUse2000 (c : Nat) : Prop :=
+  c % 0x10000 < 0xFFFE ∧
+  ((0xF0000 ≤ c ∧ c ≤ 0x10FFFF) ∨ (0xE00000 ≤ c ∧ c ≤ 0xFFFFFF) ∨
+    (0x60000000 ≤ c ∧ c ≤ 0x7FFFFFFF))
+
+/-- A character of ISO/IEC 10646-1:2000: an allocated or private use code
+position (clause 7 b)). -/
+def IsUcs2000 (c : Nat) : Prop := Data.assigned30.Mem c ∨ IsPrivateUse2000 c
+
+/-- A character of the Basic Multilingual Plane of ISO/IEC 10646-1:2000. -/
+def IsBmp2000 (c : Nat) : Prop := Data.assigned30.Mem c
+
+instance (c : Nat) : Decidable (IsPrivateUse2000 c) := by
+  unfold IsPrivateUse2000; infer_instance
+instance (c : Nat) : Decidable (IsUcs2000 c) := by unfold IsUcs2000; infer_instance
+instance (c : Nat) : Decidable (IsBmp2000 c) := by unfold IsBmp2000; infer_instance
+
+/-- The 2000 edition allocates nothing outside the Basic Multilingual Plane:
+a character there is private use. -/
+theorem IsBmp2000.bmp {c : Nat} (h : IsBmp2000 c) : c < 0x10000 := by
+  have hsub : Ranges.subset Data.assigned30 [(0, 0xFFFD)] = true := by decide +kernel
+  obtain ⟨r, hr, _, h2⟩ := Ranges.subset_sound hsub c h
+  simp only [List.mem_singleton] at hr
+  subst hr
+  simp only at h2
+  omega
+
+/-- Up to 10FFFF the 2003 edition keeps every character of the 2000 edition. -/
+theorem IsUcs2000.ucs {c : Nat} (h : IsUcs2000 c) (hc : c ≤ 0x10FFFF) : IsUcs c := by
+  unfold IsUcs
+  rcases h with h | ⟨hlow, h⟩
+  · exact Ranges.subset_sound (s := Data.assigned30) (by decide +kernel) c h
+  · have hsub : Ranges.subset [(0xF0000, 0xFFFFD), (0x100000, 0x10FFFD)] Data.assigned40
+        = true := by decide +kernel
+    apply Ranges.subset_sound hsub c
+    by_cases hp : c ≤ 0xFFFFF
+    · exact ⟨(0xF0000, 0xFFFFD), by simp, by simp only; omega, by simp only; omega⟩
+    · exact ⟨(0x100000, 0x10FFFD), by simp, by simp only; omega, by simp only; omega⟩
+
+/-- The private use zone is in, a surrogate and a position the 2000 edition
+leaves unallocated are out, and a private use plane above 10FFFF is in. -/
+theorem ucs2000_examples :
+    IsUcs2000 0xE000 ∧ ¬ IsUcs2000 0xD800 ∧ ¬ IsUcs2000 0x0220 ∧ ¬ IsUcs2000 0x10000 ∧
+    IsUcs2000 0xE00000 ∧ ¬ IsUcs 0xE00000 ∧ ¬ IsUcs2000 0x10FFFE := by
+  decide +kernel
+
 end Charsets
