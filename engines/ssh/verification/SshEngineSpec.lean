@@ -368,22 +368,6 @@ structure Account where
   publicKeys : List (Bytes × Bytes)
   privileged : Bool
 
-/-- RFC 4254 section 7.1: special bind-address scopes passed to the listener service;
-domain-name resolution and local interface knowledge belong there. -/
-inductive BindScope where
-  | allFamilies | allV4 | allV6 | loopbackFamilies | loopbackV4 | loopbackV6
-  | address (value : Bytes)
-  deriving DecidableEq, Repr
-
-/-- RFC 4254 section 7.1: preserve the distinct wildcard/loopback meanings. -/
-def bindScope (addr : Bytes) : BindScope :=
-  if addr = [] then .allFamilies
-  else if addr = «name» "0.0.0.0" then .allV4
-  else if addr = «name» "::" then .allV6
-  else if addr = «name» "localhost" then .loopbackFamilies
-  else if addr = «name» "127.0.0.1" then .loopbackV4
-  else if addr = «name» "::1" then .loopbackV6 else .address addr
-
 /-- RFC 4253 sections 4.2, 7.1, 10; RFC 4252 sections 4-9; RFC 4254 sections 5-8. Local
 choices are explicit services and authorization policies. An authentication plan is an
 alternative multiset of successful methods; empty plans allow access without
@@ -420,9 +404,9 @@ structure Config where
   privilegesDropped : Bool
   knownTerminalMode : UInt8 → Bool
   signalsSupported : Bool
-  authorizeForward : Bytes → BindScope → UInt32 → Bool
-  listenerMatches : BindScope → Bytes → Bool
-  portAvailable : List (BindScope × UInt32) → BindScope → UInt32 → Bool
+  authorizeForward : Bytes → Ssh.BindScope → UInt32 → Bool
+  listenerMatches : Ssh.BindScope → Bytes → Bool
+  portAvailable : List (Ssh.BindScope × UInt32) → Ssh.BindScope → UInt32 → Bool
   receiveWindow : UInt32
   receiveMaxPacket : UInt32
 
@@ -1078,7 +1062,7 @@ coded address length limit is imposed by SSH. -/
 def forwardAuthorized (c : Config) (s : State) (addr : Bytes) (port : UInt32) : Bool :=
   let privileged := s.auth.accepted && (s.accounts (c.normalizeUser s.auth.user)).any (·.privileged)
   (port == 0 || 1024 ≤ port.toNat || privileged) &&
-    c.authorizeForward s.auth.user (bindScope addr) port
+    c.authorizeForward s.auth.user (Ssh.bindScope addr) port
 
 /-- RFC 4254 section 7.1: for a reply-wanted zero-port request, allocate an available
 unprivileged TCP port. Other cases have no response-specific data. -/
@@ -1092,7 +1076,7 @@ def forwardResult (c : Config) (s : State) (q : PendingGlobal) (accepted : Bool)
       if !forwardAuthorized c s addr port || actual == 0 || 65536 ≤ actual.toNat ||
           (actual.toNat < 1024 && !privileged) ||
           (port == 0 && q.wantReply && actual.toNat < 1024) ||
-          !c.portAvailable (s.localForwards.map (fun f => (bindScope f.address, f.port))) (bindScope addr) actual ||
+          !c.portAvailable (s.localForwards.map (fun f => (Ssh.bindScope f.address, f.port))) (Ssh.bindScope addr) actual ||
           (⟨addr, actual⟩ : Forward) ∈ s.localForwards then (s, false, [])
       else ({ s with localForwards := s.localForwards ++ [⟨addr, actual⟩] }, true, if port = 0 && q.wantReply then c.codec.boundPortData actual else [])
   | .cancelTcpipForward addr port =>
@@ -1375,7 +1359,7 @@ def answerRequest (c : Config) (s : State) (ch : Channel) (accepted : Bool) : St
 and its address scope, not exact wildcard string equality. -/
 def outgoingOpenAllowed (c : Config) (s : State) : ChanType → Bool
   | .forwardedTcpip addr port _ _ =>
-      s.localForwards.any (fun f => f.port == port && c.listenerMatches (bindScope f.address) addr)
+      s.localForwards.any (fun f => f.port == port && c.listenerMatches (Ssh.bindScope f.address) addr)
   | .x11 .. => (x11Grant s false).isSome
   | .session | .directTcpip .. => true
   | .other .. => false
