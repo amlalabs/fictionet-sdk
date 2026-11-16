@@ -1,4 +1,4 @@
-import FictionetIp
+import FictionetEngines
 import Spec
 
 open Aeneas Aeneas.Std Result
@@ -6,20 +6,20 @@ open Aeneas Aeneas.Std Result
 namespace IpProofs
 
 -- This theorem is about the translated Rust function, for all machine words.
-theorem overlap_exact (a b : fictionet_ip.ip.reassembly.Range) :
-    fictionet_ip.ip.reassembly.overlaps a b =
+theorem overlap_exact (a b : fictionet_engines.ip.reassembly.Range) :
+    fictionet_engines.ip.reassembly.overlaps a b =
       ok (decide (a.start.val < b.end.val ∧ b.start.val < a.end.val)) := by
-  unfold fictionet_ip.ip.reassembly.overlaps
+  unfold fictionet_engines.ip.reassembly.overlaps
   split <;> simp_all
 
-theorem overlap_symmetric (a b : fictionet_ip.ip.reassembly.Range) :
-    fictionet_ip.ip.reassembly.overlaps a b = fictionet_ip.ip.reassembly.overlaps b a := by
+theorem overlap_symmetric (a b : fictionet_engines.ip.reassembly.Range) :
+    fictionet_engines.ip.reassembly.overlaps a b = fictionet_engines.ip.reassembly.overlaps b a := by
   rw [overlap_exact, overlap_exact]
   simp only [and_comm]
 
-theorem touching_is_disjoint (a b : fictionet_ip.ip.reassembly.Range)
+theorem touching_is_disjoint (a b : fictionet_engines.ip.reassembly.Range)
     (touching : a.end = b.start) :
-    fictionet_ip.ip.reassembly.overlaps a b = ok false := by
+    fictionet_engines.ip.reassembly.overlaps a b = ok false := by
   rw [overlap_exact]
   simp [touching]
 

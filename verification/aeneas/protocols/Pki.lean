@@ -1,7 +1,7 @@
-import FictionetPki
+import FictionetProtocols
 
 open Aeneas Aeneas.Std Result
-open fictionet_pki
+open fictionet_protocols
 
 namespace Pki
 
