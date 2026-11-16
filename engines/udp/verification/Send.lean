@@ -131,7 +131,8 @@ theorem send_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (hip : IpLaw ipI s.ip a.addresses a.ip) (c : Send B)
     (room : UdpSpec.userRoom a = true) :
     ∃ s', Udp.send ipI asRef s c = ok s' ∧
-      Rel bytes s' (UdpSpec.send a (sendOf bytes c) (UdpSpec.sendResult a (sendOf bytes c))) := by
+      Rel bytes s' (UdpSpec.send a (sendOf bytes c) (UdpSpec.sendResult a (sendOf bytes c))) ∧
+      s'.ip = s.ip := by
   cases hres : UdpSpec.sendResult a (sendOf bytes c) with
   | error e => exact UdpCommands.send_refused_refines bytes ipI asRef hasRef s a h hip c e hres room
   | ok x =>
@@ -146,7 +147,7 @@ theorem send_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         (by simpa [sendOf] using hfit)
       let o : Outgoing B :=
         ⟨src, c.destination, out, c.payload, c.options, c.ttl, c.tos, c.id, c.dont_fragment⟩
-      refine ⟨{ s with answer := some (.Sent (.Ok src)), pending := some (.Send o) }, ?_, ?_⟩
+      refine ⟨{ s with answer := some (.Sent (.Ok src)), pending := some (.Send o) }, ?_, ?_, rfl⟩
       · simp only [Udp.send, hr, bind_ok, hout]
         rfl
       · have hp : a.pending = none := by
@@ -167,26 +168,27 @@ theorem command_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (hip : IpLaw ipI s.ip a.addresses a.ip) (c : Command B)
     (room : UdpSpec.userRoom a = true) :
     ∃ s' a', Udp.command ipI asRef s c = ok s' ∧ Rel bytes s' a' ∧
-      UdpSpec.Transition a (.userStep (some (UdpCommands.commandOf bytes c))) (.stepped true) a' := by
+      UdpSpec.Transition a (.userStep (some (UdpCommands.commandOf bytes c))) (.stepped true) a' ∧
+      s'.ip = s.ip := by
   cases c with
   | Bind address p =>
-    obtain ⟨s', r, hs, hr, hrel⟩ := bind_refines bytes ipI asRef s a h hip address p
-    exact ⟨s', _, hs, hrel, .userBind a _ _ r room hr⟩
+    obtain ⟨s', r, hs, hr, hrel, hsip⟩ := bind_refines bytes ipI asRef s a h hip address p
+    exact ⟨s', _, hs, hrel, .userBind a _ _ r room hr, hsip⟩
   | Unbind b =>
-    obtain ⟨s', hs, hrel⟩ := unbind_refines bytes ipI asRef s a h b
-    exact ⟨s', _, hs, hrel, .userUnbind a _ room⟩
+    obtain ⟨s', hs, hrel, hsip⟩ := unbind_refines bytes ipI asRef s a h b
+    exact ⟨s', _, hs, hrel, .userUnbind a _ room, hsip⟩
   | Send c =>
-    obtain ⟨s', hs, hrel⟩ := send_refines bytes ipI asRef hasRef s a h hip c room
-    exact ⟨s', _, hs, hrel, .userSend a _ _ room rfl⟩
+    obtain ⟨s', hs, hrel, hsip⟩ := send_refines bytes ipI asRef hasRef s a h hip c room
+    exact ⟨s', _, hs, hrel, .userSend a _ _ room rfl, hsip⟩
   | SourceAddress r t =>
-    obtain ⟨s', hs, hrel⟩ := command_source_refines bytes ipI asRef s a h hip r t
-    exact ⟨s', _, hs, hrel, .userSource a _ _ room⟩
+    obtain ⟨s', hs, hrel, hsip⟩ := command_source_refines bytes ipI asRef s a h hip r t
+    exact ⟨s', _, hs, hrel, .userSource a _ _ room, hsip⟩
   | MaxSizes l r t =>
-    obtain ⟨s', hs, hrel⟩ := command_max_sizes_refines bytes ipI asRef s a h hip l r t
-    exact ⟨s', _, hs, hrel, .userMaxSizes a _ _ _ room⟩
+    obtain ⟨s', hs, hrel, hsip⟩ := command_max_sizes_refines bytes ipI asRef s a h hip l r t
+    exact ⟨s', _, hs, hrel, .userMaxSizes a _ _ _ room, hsip⟩
   | Advise adv =>
-    obtain ⟨s', hs, hrel⟩ := command_advise_refines bytes ipI asRef s a h adv
-    exact ⟨s', _, hs, hrel, .userAdvise a _ room⟩
+    obtain ⟨s', hs, hrel, hsip⟩ := command_advise_refines bytes ipI asRef s a h adv
+    exact ⟨s', _, hs, hrel, .userAdvise a _ room, hsip⟩
 
 /-- A user step that takes a command returns the current time and takes the
 command's spec transition. -/
@@ -198,10 +200,11 @@ theorem user_step_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (hn : src.next i = ok (some c, i')) :
     ∃ s' a', Udp.Insts.Fictionet_coreSMCommand.step ipI asRef src s now i =
         ok (some now, s', i') ∧ Rel bytes s' a' ∧
-      UdpSpec.Transition a (.userStep (some (UdpCommands.commandOf bytes c))) (.stepped true) a' := by
-  obtain ⟨s', a', hs, hrel, ht⟩ := command_refines bytes ipI asRef hasRef s a h hip c room
+      UdpSpec.Transition a (.userStep (some (UdpCommands.commandOf bytes c))) (.stepped true) a' ∧
+      s'.ip = s.ip := by
+  obtain ⟨s', a', hs, hrel, ht, hsip⟩ := command_refines bytes ipI asRef hasRef s a h hip c room
   exact ⟨s', a', by simp [Udp.Insts.Fictionet_coreSMCommand.step,
-    UdpCommands.user_room_refines bytes ipI asRef s a h, room, hn, hs], hrel, ht⟩
+    UdpCommands.user_room_refines bytes ipI asRef s a h, room, hn, hs], hrel, ht, hsip⟩
 
 /-- Protocol and engine joined, for sending: a send the engine accepts
 leaves for IP a datagram that is an allowed encoding under the UDP protocol
@@ -220,7 +223,7 @@ theorem send_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       Udp.Encodes { addrs, checksumOff := !c.checksum }
         ⟨c.binding.port.val, c.destination_port.val, (bytes c.payload).map UdpBridge.toU⟩
         ((outgoing bytes o).bytes.map UdpBridge.toU) := by
-  obtain ⟨s', hs', hrel⟩ := send_refines bytes ipI asRef hasRef s a h hip c room
+  obtain ⟨s', hs', hrel, -⟩ := send_refines bytes ipI asRef hasRef s a h hip c room
   obtain ⟨addrs, ha, henc⟩ := UdpBridge.send_encodes a hs (sendOf bytes c) x hres
   have hp := hrel.ip.1
   rw [hres] at hp
