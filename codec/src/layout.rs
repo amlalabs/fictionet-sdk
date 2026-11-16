@@ -1041,16 +1041,190 @@ impl<A: Parse + Bytewise, B: Parts> Parts for (A, B) {
     }
 }
 
-/// What differs between struct layouts: the fields read so far, their
-/// parsers, which fields a length covers, and what each field does when it
-/// arrives. `layout!` implements it for each struct, and [`Record`] is the
-/// parser of every one.
+/// The wire types of a struct layout's fields, as nested pairs: `(A, (B,
+/// ()))`. A value of each, the lengths among them, is `Values`. `opens`
+/// and `covered` hold a bit for each
+/// field, the first field in bit 0: whether it is a length, and whether a
+/// length covers it. `layout!` uses it.
+#[doc(hidden)]
+pub trait Wires {
+    type Values: Copy;
+    /// A value to hold each field's place until it is read.
+    const EMPTY: Self::Values;
+
+    /// The count of bytes the values are written in.
+    fn size(values: &Self::Values) -> usize;
+
+    /// The count of bytes of the first values that a length covers: those
+    /// up to the first clear bit of `covered`.
+    fn covered(values: &Self::Values, covered: u64) -> usize;
+
+    /// What the length at place `at` covers.
+    fn length(values: &Self::Values, at: usize, covered: u64) -> usize;
+
+    /// Each value with its spans counted from a point `by` bytes earlier.
+    fn shifted(values: Self::Values, by: usize) -> Result<Self::Values, Flaw>;
+
+    /// Shows each value, the first at position `at` and named by `names`
+    /// from place `nth`. A length shows the size of what it covers.
+    #[allow(clippy::too_many_arguments)]
+    fn show<V: View>(
+        values: &Self::Values,
+        names: &[&'static str],
+        nth: usize,
+        opens: u64,
+        covered: u64,
+        at: usize,
+        bytes: &[u8],
+        output: &mut V,
+    );
+}
+
+impl Wires for () {
+    type Values = ();
+    const EMPTY: () = ();
+
+    fn size(_: &()) -> usize {
+        0
+    }
+
+    fn covered(_: &(), _: u64) -> usize {
+        0
+    }
+
+    fn length(_: &(), _: usize, _: u64) -> usize {
+        0
+    }
+
+    fn shifted(_: (), _: usize) -> Result<(), Flaw> {
+        Ok(())
+    }
+
+    fn show<V: View>(_: &(), _: &[&'static str], _: usize, _: u64, _: u64, _: usize, _: &[u8], _: &mut V) {}
+}
+
+impl<W: Layout<'static>, R: Wires> Wires for (W, R) {
+    type Values = (W::Value, R::Values);
+    const EMPTY: Self::Values = (<W as Layout<'static>>::EMPTY, R::EMPTY);
+
+    fn size(values: &Self::Values) -> usize {
+        <W as Layout<'static>>::size(&values.0).saturating_add(R::size(&values.1))
+    }
+
+    fn covered(values: &Self::Values, covered: u64) -> usize {
+        if covered & 1 == 0 {
+            return 0;
+        }
+        <W as Layout<'static>>::size(&values.0).saturating_add(R::covered(&values.1, covered >> 1))
+    }
+
+    fn length(values: &Self::Values, at: usize, covered: u64) -> usize {
+        match at.checked_sub(1) {
+            None => R::covered(&values.1, covered >> 1),
+            Some(at) => R::length(&values.1, at, covered >> 1),
+        }
+    }
+
+    fn shifted(values: Self::Values, by: usize) -> Result<Self::Values, Flaw> {
+        let first = match <W as Layout<'static>>::shifted(values.0, by) {
+            Ok(first) => first,
+            Err(flaw) => return Err(flaw),
+        };
+        match R::shifted(values.1, by) {
+            Ok(rest) => Ok((first, rest)),
+            Err(flaw) => Err(flaw),
+        }
+    }
+
+    fn show<V: View>(
+        values: &Self::Values,
+        names: &[&'static str],
+        nth: usize,
+        opens: u64,
+        covered: u64,
+        at: usize,
+        bytes: &[u8],
+        output: &mut V,
+    ) {
+        let name = field_name(names, nth);
+        let size = <W as Layout<'static>>::size(&values.0);
+        let next = nth.saturating_add(1);
+        let after = at.saturating_add(size);
+        if opens & 1 != 0 {
+            let length = R::covered(&values.1, covered >> 1);
+            output.field(name, span_at(at, size), Value::Number(length as u128));
+            return R::show(&values.1, names, next, opens >> 1, covered >> 1, after, bytes, output);
+        }
+        <W as Layout<'static>>::show(&values.0, name, at, bytes, output);
+        R::show(&values.1, names, next, opens >> 1, covered >> 1, after, bytes, output);
+    }
+}
+
+/// The name at place `nth` of `names`, or the place itself.
+fn field_name(names: &[&'static str], nth: usize) -> Name {
+    match names.get(nth) {
+        Some(&name) => Name::Is(name),
+        None => Name::Nth(nth),
+    }
+}
+
+/// The emitter of a struct layout's fields: each field's, one after
+/// another, as `Seq<A, Seq<B, C>>`. Any field's failure is the struct's.
+/// `layout!` uses it.
+#[doc(hidden)]
+pub trait Emits<'a, E> {
+    type Values;
+    type Emitter: Emit;
+
+    fn emitter(values: &Self::Values, bytes: &'a [u8]) -> Result<Self::Emitter, E>;
+}
+
+impl<'a, E: From<W::Error>, W: Layout<'a>> Emits<'a, E> for (W, ()) {
+    type Values = (W::Value, ());
+    type Emitter = W::Emitter;
+
+    fn emitter(values: &Self::Values, bytes: &'a [u8]) -> Result<W::Emitter, E> {
+        match W::emitter(&values.0, bytes) {
+            Ok(emitter) => Ok(emitter),
+            Err(failure) => Err(E::from(failure)),
+        }
+    }
+}
+
+impl<'a, E: From<W::Error>, W: Layout<'a>, X, R> Emits<'a, E> for (W, (X, R))
+where
+    (X, R): Emits<'a, E>,
+{
+    type Values = (W::Value, <(X, R) as Emits<'a, E>>::Values);
+    type Emitter = Seq<W::Emitter, <(X, R) as Emits<'a, E>>::Emitter>;
+
+    fn emitter(values: &Self::Values, bytes: &'a [u8]) -> Result<Self::Emitter, E> {
+        let first = match W::emitter(&values.0, bytes) {
+            Ok(emitter) => emitter,
+            Err(failure) => return Err(E::from(failure)),
+        };
+        match <(X, R) as Emits<'a, E>>::emitter(&values.1, bytes) {
+            Ok(rest) => Ok(Seq::new(first, rest)),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// The values of a struct layout's fields, the lengths among them.
+#[doc(hidden)]
+pub type Values<F> = <<F as Writes>::Wires as Wires>::Values;
+
+/// What the parser of a struct layout needs of it: the fields read so far,
+/// their parsers, which fields a length covers, and what each field does
+/// when it arrives. `layout!` implements it for each struct, and
+/// [`Record`] is the parser of every one. Each type here is named by the
+/// layout, so a parser's type stays short however deep layouts nest.
 #[doc(hidden)]
 pub trait Fields: Sized {
     type Error: From<Flaw>;
     /// Every field read so far, the lengths among them.
     type Seen: Copy;
-    /// The fields' parsers, in order.
+    /// The fields' parsers.
     type Parts: Parts;
     /// One past the last field: the value has been given.
     const DONE: usize;
@@ -1059,19 +1233,58 @@ pub trait Fields: Sized {
     /// No field read yet.
     const NOTHING: Self::Seen;
 
+    /// A parser at the start of each field.
+    fn parts() -> Self::Parts;
+
     /// Settles the field at `record.at` if its parser has a value: places
     /// its spans, checks its rules and moves on. `Ok(false)` while the
     /// field waits for more bytes.
     fn settle_field(record: &mut Record<Self>, ending: bool) -> Result<bool, Self::Error>;
 
-    /// The struct the fields make.
+    /// The struct the fields read make.
     fn value(seen: &Self::Seen) -> Self;
+}
 
-    /// The struct's name, as a output shows it.
-    fn name() -> &'static str;
+/// What writing and showing a struct layout need of it: the wire types of
+/// its fields, which are lengths, and their names. `layout!` implements it
+/// for each struct.
+#[doc(hidden)]
+pub trait Writes: Fields {
+    type Wires: Wires;
+    /// Bit `at` is set when the field at place `at` is a length.
+    const OPENS: u64;
+    /// The struct's name, and each field's, as an output shows them.
+    const NAME: &'static str;
+    const NAMES: &'static [&'static str];
 
-    /// Shows `value` as [`Layout::show`] does.
-    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], output: &mut V);
+    /// The struct the values make.
+    fn from_values(values: &Values<Self>) -> Self;
+
+    /// The struct's fields, each length empty.
+    fn values(value: &Self) -> Values<Self>;
+}
+
+/// The count of bytes a struct layout is written in.
+#[doc(hidden)]
+pub fn record_size<F: Writes>(value: &F) -> usize {
+    F::Wires::size(&F::values(value))
+}
+
+/// A struct layout with its spans counted from a point `by` bytes earlier.
+#[doc(hidden)]
+pub fn record_shifted<F: Writes>(value: F, by: usize) -> Result<F, Flaw> {
+    let values = F::Wires::shifted(F::values(&value), by)?;
+    Ok(F::from_values(&values))
+}
+
+/// Shows a struct layout as [`Layout::show`] does: a group with each field
+/// inside it, the lengths among them, in the order they are on the wire.
+#[doc(hidden)]
+pub fn record_show<F: Writes, V: View>(value: &F, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+    let values = F::values(value);
+    output.open(name, span_at(at, F::Wires::size(&values)));
+    F::Wires::show(&values, F::NAMES, 0, F::OPENS, F::COVERED, at, bytes, output);
+    output.close();
 }
 
 /// Reads one field after another: the parser of every struct layout. `at`
@@ -1090,15 +1303,15 @@ pub struct Record<F: Fields> {
 }
 
 impl<F: Fields> Record<F> {
-    /// A parser at the start of a struct, with its fields' parsers.
-    pub fn new(parts: F::Parts) -> Self {
+    /// A parser at the start of a struct.
+    pub fn new() -> Self {
         Record {
             at: 0,
             used: 0,
             base: 0,
             left: 0,
             seen: F::NOTHING,
-            parts,
+            parts: F::parts(),
             out: None,
         }
     }
@@ -1224,7 +1437,7 @@ impl<F: Fields> Source<Result<Fed<F>, F::Error>> for Record<F> {
     }
 }
 
-impl<F: Fields> Parse for Record<F> {
+impl<F: Writes> Parse for Record<F> {
     type Out = F;
     type Error = F::Error;
 
@@ -1243,14 +1456,36 @@ impl<F: Fields> Parse for Record<F> {
     }
 
     fn show<V: View>(&self, found: &F, place: Place<'_>, output: &mut V) {
-        F::show_fields(
+        record_show(
             found,
-            Name::Is(F::name()),
+            Name::Is(F::NAME),
             place.fed,
             rest(place.input, place.fed),
             output,
         );
     }
+}
+
+/// Shows one choice of a tagged choice as [`Layout::show`] does: a group of
+/// two, the tag as it is on the wire, then the choice, under the choice's
+/// name. `layout!` uses it.
+#[doc(hidden)]
+#[allow(clippy::too_many_arguments)]
+pub fn choice_show<T: Layout<'static, Value: Into<u128>>, W: Layout<'static>, V: View>(
+    tag: T::Value,
+    value: &W::Value,
+    name: Name,
+    choice: &'static str,
+    at: usize,
+    bytes: &[u8],
+    output: &mut V,
+) {
+    let width = <T as Layout<'static>>::size(&<T as Layout<'static>>::EMPTY);
+    let head = span_at(at, width);
+    output.open(name, span_at(at, width.saturating_add(<W as Layout<'static>>::size(value))));
+    output.field(Name::Is("tag"), head, Value::Number(tag.into()));
+    <W as Layout<'static>>::show(value, Name::Is(choice), head.end, bytes, output);
+    output.close();
 }
 
 /// The bits of `number` that are `width` wide and have `below` bits under
@@ -1430,42 +1665,63 @@ macro_rules! layout {
             [$($kept)* { $m $field $wire }] $cover $($rest)*);
     };
 
-    (@names $head:tt [$({ $m:tt $field:ident $($more:tt)* })+] $all:tt $kept:tt) => {
-        $crate::layout!(@paths $head [$($field)+] [] [] $all $kept);
+    (@names $head:tt $fields:tt $all:tt $kept:tt) => {
+        $crate::layout!(@paths $head [] [] $all $kept);
     };
 
-    // Each field's place among the nested pairs of parsers: a `1` for each
-    // field before it.
-    (@paths $head:tt $names:tt [$($done:tt)*] [$($path:tt)*]
+    // Each field's place among the nested pairs of values and parsers: a
+    // `1` for each field before it.
+    (@paths $head:tt [$($done:tt)*] [$($path:tt)*]
         [{ $m:tt $field:ident $($more:tt)* } $($rest:tt)*] $kept:tt) => {
-        $crate::layout!(@paths $head $names [$($done)* { $m $field [$($path)*] $($more)* }]
+        $crate::layout!(@paths $head [$($done)* { $m $field [$($path)*] $($more)* }]
             [$($path)* 1] [$($rest)*] $kept);
     };
-    (@paths $head:tt $names:tt $done:tt $path:tt [] $kept:tt) => {
-        $crate::layout!(@build $head $names $done $kept);
+    (@paths $head:tt [$({ $m:tt $field:ident $path:tt $($more:tt)* })+] $end:tt [] $kept:tt) => {
+        $crate::layout!(@build $head [$({ $field $path })+]
+            [$({ $m $field $path $($more)* })+] $kept);
     };
 
-    // The parser of a field, by its place among the nested pairs.
+    // The parser or value of a field, by its place among the nested pairs.
     (@part $this:ident [$($one:tt)*]) => {
-        ($this.parts $(.$one)*).0
+        ($this.parts.0 $(.$one)*).0
     };
+    (@in $values:ident [$($one:tt)*]) => {
+        ($values $(.$one)*).0
+    };
+    (@wires [$wire:ty] $([$rest:ty])*) => {
+        ($wire, $crate::layout!(@wires $([$rest])*))
+    };
+    (@wires) => { () };
     (@parts_type [$wire:ty] $([$rest:ty])*) => {
-        (<$wire as $crate::layout::Layout<'static>>::Parser, $crate::layout!(@parts_type $([$rest])*))
+        (<$wire as Layout<'static>>::Parser, $crate::layout!(@parts_type $([$rest])*))
     };
     (@parts_type) => { () };
     (@parts_value [$wire:ty] $([$rest:ty])*) => {
-        (<$wire as $crate::layout::Layout<'static>>::parser(), $crate::layout!(@parts_value $([$rest])*))
+        (<$wire as Layout<'static>>::parser(), $crate::layout!(@parts_value $([$rest])*))
     };
     (@parts_value) => { () };
 
-    // Whether a length covers a field.
+    // A struct's fields as nested pairs, each length empty.
+    (@values $value:ident { opens $field:ident [$wire:ty] } $($rest:tt)*) => {
+        (<$wire as Layout<'static>>::EMPTY, $crate::layout!(@values $value $($rest)*))
+    };
+    (@values $value:ident { $role:ident $field:ident [$wire:ty] } $($rest:tt)*) => {
+        ($value.$field, $crate::layout!(@values $value $($rest)*))
+    };
+    (@values $value:ident) => { () };
+
+    // Whether a field is a length, and whether a length covers it.
+    (@opens opens) => { 1u64 };
+    (@opens $other:ident) => { 0u64 };
     (@covers plain) => { 0u64 };
     (@covers opens) => { 0u64 };
     (@covers $covered:ident) => { 1u64 };
 
-    // Every field has its type and its place: write the struct and its two
-    // machines. The first list has every field on the wire. The second
-    // leaves out the lengths, which the struct does not hold.
+    // Every field has its type and its place: write the struct, and what
+    // the record parser and the emitter need of it. The first list names
+    // each field on the wire by its place, the second has every field on
+    // the wire, and the third leaves out the lengths, which the struct
+    // does not hold.
     (@build [[$(#[$meta:meta])*] $vis:vis $name:ident [$error:ty]] $names:tt
         [$({ [$(#[$m:meta])*] $field:ident $path:tt [$wire:ty] $role:tt $count:tt $rule:tt })+]
         [$({ [$(#[$km:meta])*] $keep:ident [$kwire:ty] })+]) => {
@@ -1477,7 +1733,6 @@ macro_rules! layout {
 
         #[allow(non_upper_case_globals, non_local_definitions)]
         impl $name { const CODEC: () = {
-            use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
 
@@ -1485,29 +1740,48 @@ macro_rules! layout {
             #[allow(non_camel_case_types)]
             enum At { $($field,)+ }
 
-            // One past the last field: the value has been given.
-            const DONE: usize = [$(At::$field as usize,)+].len();
+            type FieldWires = $crate::layout!(@wires $([$wire])+);
 
             // Every field read so far, the lengths among them.
             #[derive(Clone, Copy)]
             pub struct Seen { $($field: <$wire as Layout<'static>>::Value,)+ }
 
-            const NOTHING: Seen = Seen { $($field: <$wire as Layout<'static>>::EMPTY,)+ };
+            // The fields' parsers, as nested pairs.
+            pub struct Parts($crate::layout!(@parts_type $([$wire])+));
+
+            impl $crate::layout::Parts for Parts {
+                fn full_at(&self, at: usize) -> bool {
+                    self.0.full_at(at)
+                }
+
+                fn byte_at(&mut self, at: usize, byte: u8) {
+                    self.0.byte_at(at, byte)
+                }
+
+                fn run_at(&mut self, at: usize, bytes: &[u8], used: usize, limit: usize) -> usize {
+                    self.0.run_at(at, bytes, used, limit)
+                }
+
+                fn reset(&mut self) {
+                    self.0.reset()
+                }
+            }
 
             impl $crate::layout::Fields for $name {
                 type Error = $error;
                 type Seen = Seen;
-                type Parts = $crate::layout!(@parts_type $([$wire])+);
-                const DONE: usize = DONE;
+                type Parts = Parts;
+                const DONE: usize = [$(At::$field as usize,)+].len();
                 const COVERED: u64 = 0u64
                     $(| ($crate::layout!(@covers $role) << (At::$field as u32)))+;
-                const NOTHING: Seen = NOTHING;
+                const NOTHING: Seen = Seen { $($field: <$wire as Layout<'static>>::EMPTY,)+ };
+
+                fn parts() -> Parts {
+                    Parts($crate::layout!(@parts_value $([$wire])+))
+                }
 
                 #[allow(unused_variables)]
-                fn settle_field(
-                    this: &mut $crate::layout::Record<$name>,
-                    ending: bool,
-                ) -> Result<bool, $error> {
+                fn settle_field(this: &mut $crate::layout::Record<$name>, ending: bool) -> Result<bool, $error> {
                     $(
                         if this.at == At::$field as usize {
                             $crate::layout!(@count $count this $path);
@@ -1521,7 +1795,7 @@ macro_rules! layout {
                                 Err($crate::layout::Stop::Flaw(flaw)) => return Err(<$error>::from(flaw)),
                                 Err($crate::layout::Stop::Part(failure)) => return Err(<$error>::from(failure)),
                             };
-                            $crate::layout!(@settle this $names $field [$wire] $role $rule found);
+                            $crate::layout!(@settle this $names $field $path [$wire] $role $rule found);
                             return Ok(true);
                         }
                     )+
@@ -1531,129 +1805,61 @@ macro_rules! layout {
                 fn value(seen: &Seen) -> $name {
                     $name { $($keep: seen.$keep,)+ }
                 }
+            }
 
-                fn name() -> &'static str {
-                    stringify!($name)
+            impl $crate::layout::Writes for $name {
+                type Wires = FieldWires;
+                const OPENS: u64 = 0u64
+                    $(| ($crate::layout!(@opens $role) << (At::$field as u32)))+;
+                const NAME: &'static str = stringify!($name);
+                const NAMES: &'static [&'static str] = &[$(stringify!($field),)+];
+
+                #[allow(unused_variables)]
+                fn from_values(values: &$crate::layout::Values<$name>) -> $name {
+                    $crate::layout!(@bind values $names);
+                    $name { $($keep,)+ }
                 }
 
-                fn show_fields<V: $crate::view::View>(
-                    value: &$name,
-                    name: $crate::view::Name,
-                    at: usize,
-                    bytes: &[u8],
-                    output: &mut V,
-                ) {
-                    show_fields(value, name, at, bytes, output);
+                fn values(value: &$name) -> $crate::layout::Values<$name> {
+                    $crate::layout!(@values value $({ $role $field [$wire] })+)
                 }
             }
-            pub type Emitter<'a> = $crate::layout!(@emitter_type 'a $([$wire])+);
 
             impl<'a> Layout<'a> for $name {
                 type Value = $name;
                 type Error = $error;
                 type Parser = $crate::layout::Record<$name>;
-                type Emitter = Emitter<'a>;
+                type Emitter = <FieldWires as $crate::layout::Emits<'a, $error>>::Emitter;
                 const EMPTY: $name = $name { $($keep: <$kwire as Layout<'static>>::EMPTY,)+ };
 
                 fn parser() -> $crate::layout::Record<$name> {
-                    $crate::layout::Record::new($crate::layout!(@parts_value $([$wire])+))
+                    $crate::layout::Record::new()
                 }
 
-                #[allow(unused_variables, unused_mut, unused_assignments)]
-                fn emitter(value: &$name, bytes: &'a [u8]) -> Result<Emitter<'a>, $error> {
-                    let mut seen = NOTHING;
-                    $( seen.$keep = value.$keep; )+
-                    // Each length is the size of the fields it covers.
-                    let mut covered = [0usize; DONE];
-                    let mut open = 0usize;
-                    $( $crate::layout!(@measure $role covered open seen $field [$wire]); )+
-                    $( $crate::layout!(@length $role covered seen $field); )+
-                    $( $crate::layout!(@agree $count seen $field); )+
-                    $( $crate::layout!(@ruled_value seen $names $rule $field); )+
-                    $(let $field = match <$wire as Layout<'a>>::emitter(&seen.$field, bytes) {
-                        Ok(emitter) => emitter,
-                        Err(failure) => return Err(<$error>::from(failure)),
-                    };)+
-                    Ok($crate::layout!(@emitter_value $names))
+                /// Each length is the size of the fields it covers.
+                #[allow(unused_variables, unused_mut)]
+                fn emitter(value: &$name, bytes: &'a [u8]) -> Result<Self::Emitter, $error> {
+                    let mut values = <$name as $crate::layout::Writes>::values(value);
+                    $( $crate::layout!(@length $role values $field $path $name); )+
+                    $crate::layout!(@bind values $names);
+                    $( $crate::layout!(@agree $count $field); )+
+                    $( $crate::layout!(@check $rule $field); )+
+                    <FieldWires as $crate::layout::Emits<'a, $error>>::emitter(&values, bytes)
                 }
 
-                fn size(value: &$name) -> usize { wire_size(value) }
+                fn size(value: &$name) -> usize {
+                    $crate::layout::record_size(value)
+                }
 
                 fn shifted(value: $name, by: usize) -> Result<$name, Flaw> {
-                    Ok($name { $($keep: <$kwire as Layout<'static>>::shifted(value.$keep, by)?,)+ })
+                    $crate::layout::record_shifted(value, by)
                 }
 
-                /// A group with each field inside it, the lengths among
-                /// them, in the order they are on the wire.
-                #[allow(unused_variables, unused_mut, unused_assignments)]
                 fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {
-                    show_fields(value, name, at, bytes, output);
+                    $crate::layout::record_show(value, name, at, bytes, output);
                 }
             }
-
-            fn wire_size(value: &$name) -> usize {
-                    0usize
-                        $(.saturating_add($crate::layout!(@size $role value $field [$wire])))+
-                }
-
-            fn show_fields<V: $crate::view::View>(
-                    value: &$name,
-                    name: $crate::view::Name,
-                    at: usize,
-                    bytes: &[u8],
-                    output: &mut V,
-                ) {
-                    output.open(name, $crate::layout::span_at(at, wire_size(value)));
-                    // Each length is the size of the fields it covers.
-                    let mut covered = [0usize; DONE];
-                    let mut open = 0usize;
-                    $( $crate::layout!(@measure $role covered open value $field [$wire]); )+
-                    let mut at = at;
-                    $( $crate::layout!(@show $role covered value $field [$wire] at bytes output); )+
-                    output.close();
-                }
-
-
         }; }
-    };
-
-    (@emitter_type $life:lifetime [$wire:ty]) => {
-        <$wire as $crate::layout::Layout<$life>>::Emitter
-    };
-    (@emitter_type $life:lifetime [$wire:ty] $([$rest:ty])+) => {
-        $crate::parse::Seq<
-            <$wire as $crate::layout::Layout<$life>>::Emitter,
-            $crate::layout!(@emitter_type $life $([$rest])+),
-        >
-    };
-    (@emitter_value [$field:ident]) => { $field };
-    (@emitter_value [$field:ident $($rest:ident)+]) => {
-        $crate::parse::Seq::new($field, $crate::layout!(@emitter_value [$($rest)+]))
-    };
-
-    // A length shows the size of what it covers. Any other field shows
-    // its value. Each moves the place on by its own size.
-    (@show opens $covered:ident $value:ident $field:ident [$wire:ty]
-        $at:ident $bytes:ident $output:ident) => {
-        let width = <$wire as Layout<'static>>::size(&<$wire as Layout<'static>>::EMPTY);
-        let length = $covered.get(At::$field as usize).copied().unwrap_or(0);
-        $output.field(
-            $crate::view::Name::Is(stringify!($field)),
-            $crate::layout::span_at($at, width),
-            $crate::view::Value::Number(length as u128),
-        );
-        $at = $at.saturating_add(width);
-    };
-    (@show $other:ident $covered:ident $value:ident $field:ident [$wire:ty]
-        $at:ident $bytes:ident $output:ident) => {
-        <$wire as Layout<'static>>::show(
-            &$value.$field,
-            $crate::view::Name::Is(stringify!($field)),
-            $at,
-            $bytes,
-            $output,
-        );
-        $at = $at.saturating_add(<$wire as Layout<'static>>::size(&$value.$field));
     };
 
     // A counted list is told its count, from the field that holds it.
@@ -1669,19 +1875,10 @@ macro_rules! layout {
     (@boundary opens $this:ident) => { false };
     (@boundary $covered:ident $this:ident) => { $this.left == 0 };
 
-    // The most bytes a field may take, and how many of the bytes it took
-    // come out of the length that covers it.
-    (@available plain $this:ident $most:expr) => { $most };
-    (@available opens $this:ident $most:expr) => { $most };
-    (@available $covered:ident $this:ident $most:expr) => { $this.left };
-
-    (@spent plain $count:expr) => { 0usize };
-    (@spent opens $count:expr) => { 0usize };
-    (@spent $covered:ident $count:expr) => { $count };
-
     // A field has arrived: place its spans in the message, check its rule,
     // and move to the next field.
-    (@settle $this:ident $names:tt $field:ident [$wire:ty] $role:tt $rule:tt $found:ident) => {
+    (@settle $this:ident $names:tt $field:ident $path:tt [$wire:ty] $role:tt $rule:tt
+        $found:ident) => {
         $this.seen.$field = <$wire as Layout<'static>>::shifted($found, $this.base)?;
         $crate::layout!(@ruled $this $names $rule $field);
         $crate::layout!(@role $role $this $field);
@@ -1693,22 +1890,16 @@ macro_rules! layout {
     (@ruled $this:ident $names:tt [] $field:ident) => {};
     (@ruled $this:ident $names:tt $rule:tt $field:ident) => {
         {
-            let seen = $this.seen;
-            $crate::layout!(@bind seen $names);
+            $crate::layout!(@read $this $names);
             $crate::layout!(@check $rule $field);
         }
     };
 
-    (@ruled_value $seen:ident $names:tt [] $field:ident) => {};
-    (@ruled_value $seen:ident $names:tt $rule:tt $field:ident) => {
-        {
-            $crate::layout!(@bind $seen $names);
-            $crate::layout!(@check $rule $field);
-        }
+    (@read $this:ident [$({ $field:ident $path:tt })+]) => {
+        $( let $field = $this.seen.$field; )+
     };
-
-    (@bind $seen:ident [$($field:ident)+]) => {
-        $( let $field = $seen.$field; )+
+    (@bind $values:ident [$({ $field:ident [$($one:tt)*] })+]) => {
+        $( let $field = $crate::layout!(@in $values [$($one)*]); )+
     };
 
     // Each rule of a field in turn: a pattern its value matches, or a
@@ -1741,40 +1932,22 @@ macro_rules! layout {
         }
     };
 
-    // Writing: add up what each length covers, then make each length.
-    (@measure plain $covered:ident $open:ident $seen:ident $field:ident [$wire:ty]) => {};
-    (@measure opens $covered:ident $open:ident $seen:ident $field:ident [$wire:ty]) => {
-        $open = At::$field as usize;
-    };
-    (@measure $inside:ident $covered:ident $open:ident $seen:ident $field:ident [$wire:ty]) => {
-        if let Some(sum) = $covered.get_mut($open) {
-            *sum = sum.saturating_add(<$wire as Layout<'static>>::size(&$seen.$field));
-        }
-    };
-
-    (@length opens $covered:ident $seen:ident $field:ident) => {
-        $seen.$field = match $covered.get(At::$field as usize) {
-            Some(&sum) => match sum.try_into() {
-                Ok(length) => length,
-                Err(_) => return Err(Flaw::Size.into()),
-            },
-            None => return Err(Flaw::Size.into()),
+    // Writing: each length is the size of the fields it covers.
+    (@length opens $values:ident $field:ident $path:tt $name:ident) => {
+        $crate::layout!(@in $values $path) = match <<$name as $crate::layout::Writes>::Wires as $crate::layout::Wires>::length(
+            &$values, At::$field as usize, <$name as $crate::layout::Fields>::COVERED,
+        ).try_into() {
+            Ok(length) => length,
+            Err(_) => return Err(Flaw::Size.into()),
         };
     };
-    (@length $other:ident $covered:ident $seen:ident $field:ident) => {};
+    (@length $other:ident $values:ident $field:ident $path:tt $name:ident) => {};
 
-    (@agree none $seen:ident $field:ident) => {};
-    (@agree [$count:ident] $seen:ident $field:ident) => {
-        if usize::try_from($seen.$count).ok() != Some($seen.$field.count) {
+    (@agree none $field:ident) => {};
+    (@agree [$count:ident] $field:ident) => {
+        if usize::try_from($count).ok() != Some($field.count) {
             return Err(Flaw::Size.into());
         }
-    };
-
-    (@size opens $value:ident $field:ident [$wire:ty]) => {
-        <$wire as Layout<'static>>::size(&<$wire as Layout<'static>>::EMPTY)
-    };
-    (@size $other:ident $value:ident $field:ident [$wire:ty]) => {
-        <$wire as Layout<'static>>::size(&$value.$field)
     };
 
     // The bits of one number, most significant first.
@@ -2248,24 +2421,32 @@ macro_rules! layout {
                     }
                 }
 
-                fn size(value: &$name) -> usize { wire_size(value) }
-
-                fn shifted(value: $name, by: usize) -> Result<$name, Flaw> {
-                    Ok(match value {
-                        $( $name::$choice(value) => {
-                            $name::$choice(<$wire as Layout<'static>>::shifted(value, by)?)
-                        } )+
-                        $( $name::$flagged(tag, value) => {
-                            $name::$flagged(tag, <$fwire as Layout<'static>>::shifted(value, by)?)
-                        } )?
-                        $( $name::$other(tag, value) => {
-                            $name::$other(tag, <$owire as Layout<'static>>::shifted(value, by)?)
-                        } )?
-                    })
+                fn size(value: &$name) -> usize {
+                    let choice = match value {
+                        $( $name::$choice(value) => <$wire as Layout<'static>>::size(value), )+
+                        $( $name::$flagged(_, value) => <$fwire as Layout<'static>>::size(value), )?
+                        $( $name::$other(_, value) => <$owire as Layout<'static>>::size(value), )?
+                    };
+                    <$tag as Layout<'static>>::size(&<$tag as Layout<'static>>::EMPTY).saturating_add(choice)
                 }
 
-                /// A group of two: the tag as it is on the wire, then the
-                /// choice, under the choice's name.
+                fn shifted(value: $name, by: usize) -> Result<$name, Flaw> {
+                    match value {
+                        $( $name::$choice(value) => match <$wire as Layout<'static>>::shifted(value, by) {
+                            Ok(value) => Ok($name::$choice(value)),
+                            Err(flaw) => Err(flaw),
+                        }, )+
+                        $( $name::$flagged(tag, value) => match <$fwire as Layout<'static>>::shifted(value, by) {
+                            Ok(value) => Ok($name::$flagged(tag, value)),
+                            Err(flaw) => Err(flaw),
+                        }, )?
+                        $( $name::$other(tag, value) => match <$owire as Layout<'static>>::shifted(value, by) {
+                            Ok(value) => Ok($name::$other(tag, value)),
+                            Err(flaw) => Err(flaw),
+                        }, )?
+                    }
+                }
+
                 fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {
                     show_fields(value, name, at, bytes, output);
                 }
@@ -2281,53 +2462,33 @@ macro_rules! layout {
                 matches!(tag, $($value)|+)
             }
 
-            fn wire_size(value: &$name) -> usize {
-                    <$tag as Layout<'static>>::size(&<$tag as Layout<'static>>::EMPTY).saturating_add(match value {
-                        $( $name::$choice(value) => <$wire as Layout<'static>>::size(value), )+
-                        $( $name::$flagged(_, value) => <$fwire as Layout<'static>>::size(value), )?
-                        $( $name::$other(_, value) => <$owire as Layout<'static>>::size(value), )?
-                    })
-                }
-
+            /// A group of two: the tag as it is on the wire, then the
+            /// choice, under the choice's name.
             fn show_fields<V: $crate::view::View>(
-                    value: &$name,
-                    name: $crate::view::Name,
-                    at: usize,
-                    bytes: &[u8],
-                    output: &mut V,
-                ) {
-                    use $crate::view::{Name, Value};
-                    let head = $crate::layout::span_at(
-                        at,
-                        <$tag as Layout<'static>>::size(&<$tag as Layout<'static>>::EMPTY),
-                    );
-                    output.open(name, $crate::layout::span_at(at, wire_size(value)));
-                    match value {
-                        $( $name::$choice(value) => {
-                            let tag: Tag = $value;
-                            output.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
-                            <$wire as Layout<'static>>::show(
-                                value, Name::Is(stringify!($choice)), head.end, bytes, output,
-                            );
-                        } )+
-                        $( $name::$flagged(tag, value) => {
-                            let tag: Tag = *tag | $bit;
-                            output.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
-                            <$fwire as Layout<'static>>::show(
-                                value, Name::Is(stringify!($flagged)), head.end, bytes, output,
-                            );
-                        } )?
-                        $( $name::$other(tag, value) => {
-                            output.field(Name::Is("tag"), head, Value::Number(u128::from(*tag)));
-                            <$owire as Layout<'static>>::show(
-                                value, Name::Is(stringify!($other)), head.end, bytes, output,
-                            );
-                        } )?
-                    }
-                    output.close();
+                value: &$name,
+                name: $crate::view::Name,
+                at: usize,
+                bytes: &[u8],
+                output: &mut V,
+            ) {
+                match value {
+                    $( $name::$choice(value) => {
+                        $crate::layout::choice_show::<$tag, $wire, V>(
+                            $value, value, name, stringify!($choice), at, bytes, output,
+                        )
+                    } )+
+                    $( $name::$flagged(tag, value) => {
+                        $crate::layout::choice_show::<$tag, $fwire, V>(
+                            *tag | $bit, value, name, stringify!($flagged), at, bytes, output,
+                        )
+                    } )?
+                    $( $name::$other(tag, value) => {
+                        $crate::layout::choice_show::<$tag, $owire, V>(
+                            *tag, value, name, stringify!($other), at, bytes, output,
+                        )
+                    } )?
                 }
-
-
+            }
         }; }
     };
 
