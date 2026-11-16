@@ -1,0 +1,1515 @@
+import ModbusProtoSpec
+
+/-!
+# Modbus TCP engine
+
+[APP] Modbus Application Protocol V1.1b3, April 26, 2012.
+https://www.modbus.org/file/secure/modbusprotocolspecification.pdf
+[TCP] Modbus Messaging on TCP/IP Implementation Guide V1.0b, October 24, 2006.
+https://www.modbus.org/file/secure/messagingimplementationguide.pdf
+
+## MUST and MUST NOT coverage
+
+These are Modbus Organization documents, not RFCs. The table includes
+mandatory field tables and diagrams as well as MUST/MUST NOT prose.
+Names are in `Spec`; wire predicates named `Modbus` belong to the imported
+protocol specification. The lower-layer behavioral duties explicitly
+listed as comments in `TransportRequirements` remain prose obligations;
+this table does not claim that those comments are proved predicates.
+
+| Source section | Mandatory requirement | Definition stating it |
+| --- | --- | --- |
+| APP 4.1-4.2, TCP 3.1.2-3.1.3 | Wire size, byte order, MBAP length/protocol, complete stream frames | `Modbus.decodeRequest`, `Modbus.decodeResponse`, `Modbus.decodeFrame`, `Modbus.encodeAdu`; protocol boundary below |
+| APP 4.3-4.4 | Device-mapped data, address bounds, aliases and confined effects | `DataModel.WellFormed`, `AddressOk`, `Confined`, `Written`, `Executes` |
+| APP 4.5, 7 | Function support, parameter/address checks and actual execution determine replies | `Supported`, `FunctionAllowed`, `SyntaxRefusal`, `Transition.unsupported`, `Transition.rejected`, `Transition.addressError`, `Transition.valueError`, `Transition.success`, `Transition.failure` |
+| APP 5, Annex A | Only assigned/public or external user-defined services; no public override | `Supported`, `Capabilities.extension`, `Executes`, `FailureEffect` |
+| APP 6.1-6.4 | Read permitted quantities and exact mapped bit/register values | `Request.FieldsValid`, `AddressOk`, `Executes`, `ResponseMatches` |
+| APP 6.5-6.6 | Write single coil/register then echo address and value | `Request.Valid`, `Written`, `Executes`, `ResponseMatches` |
+| APP 6.7-6.10, 6.13 | Serial-only operations have no direct TCP service | `FunctionAllowed`, `Transition.serialOnly`, `Transition.invalid`, `Supported` |
+| APP 6.11-6.12 | Bounded multiple writes and echoed start/quantity | `Request.FieldsValid`, `Written`, `Executes`, `ResponseMatches` |
+| APP 6.14-6.15 | Reference type 6, sequential file groups, bounded PDUs, matched read groups and complete write echo | `Request.FieldsValid`, `Request.staticAddressOk`, `FileAddressOk`, `Executes`, `ResponseMatches`; byte counts in `Modbus.decodeRequest` and `Modbus.decodeResponse` |
+| APP 6.16 | Mask-write formula and mask/address echo | `Executes`, `ResponseMatches` |
+| APP 6.17 | Bounded read/write quantities; write before read | `Request.FieldsValid`, `Written`, `Executes`, `ResponseMatches` |
+| APP 6.18 | FIFO read nondestructive; at most 31 words or exception 03 | `ValueOk`, `Executes`, `ResponseMatches`, `Transition.valueError` |
+| APP 6.19-6.20, Annex B | MEI framing from codec; CiA and private service semantics external | `Modbus.decodeRequest`, `Modbus.decodeResponse`, `Capabilities.extension`, `Executes` |
+| APP 6.21 | Mandatory basic objects, supported conformity, whole objects that fit, actual data and access type | `DataModel.WellFormed`, `streamObjects`, `DevIdExecutes`, `ResponseMatches` |
+| APP 6.21 | Stream starts at zero; subsequent requests use previous Next Object Id | `StreamSession`, `Transition.startStream`, `Transition.continueStream`, `acceptResponse` |
+| APP 6.21 | Unknown stream object restarts; unknown individual object gets 02; final/individual Next Object Id zero | `streamObjects`, `AddressOk`, `DevIdExecutes` |
+| APP 7, TCP 4.4.2.5 | Exceptions reflect actual service failure; acknowledge/busy programming cases are restricted | `Transition.failure`, `Transition.memoryParity`, `Transition.programming`, `GoodResponse` |
+| TCP 3.1.3 | Response echoes transaction and unit identifiers, protocol zero | `responseOutput`, `Slot`, `Modbus.ResponseAdu` |
+| TCP 4.1, 4.2.1.2 | Always listen on 502 alongside configured service port | `TransportRequirements.listens`, `TransportRequirements.defaultCorrect` |
+| TCP 4.1, 4.2.3 | Optional security mode forbids unauthorized hosts | `TransportRequirements` behavioral duty; formal admission is `Modbus.ConnectionAuthorized`, `Modbus.AcceptConnection` |
+| TCP 4.2.1.1, rule 2 | Accept peer close and retire affected transactions | `Transition.close`, `close`; connection lifetime policy in `TransportRequirements` |
+| TCP 4.2.1.1, rule 4; 4.4.1.2 | Outstanding identifiers unique on each connection, independent across connections | `FreeTid`, `Matches`, `Transition.submit`, `Transition.retry` |
+| TCP 4.2.1.1, rules 5-6 | Separate roles and one transmitted ADU per TCP PDU | `Connection.role`, `Open`, `TcpOutput`, `TransportRequirements` behavioral duty; `Modbus.SeparateFlows`, `Modbus.OneAduPerSegment` |
+| TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and ordinary eviction | `TransportRequirements` behavioral duty; formal rules in `Modbus.ConnectionPolicy.WellFormed`, `Modbus.AcceptConnection`, `Modbus.OpenClientConnection` |
+| TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles | `Transition.opened`; connection establishment/lifetime in `TransportRequirements` |
+| TCP 4.3.2 | Socket buffers below driver resources | `TransportRequirements.flowControl` |
+| TCP 4.3.3.1 | Configure address, subnet and nonzero on-link gateway or local/loopback fallback | `TransportRequirements.localAddress`, `TransportRequirements.subnetMask`, `TransportRequirements.gatewayNonzero`, `TransportRequirements.gatewayOnLink`; class/mask validation in `Modbus.IpConfigurationOk` |
+| TCP 4.4.1.1-4.4.1.2 | Destination/context retained; client capacity declared and bounded; reject demands when full | `Pending`, `requestOutput`, `Config.limits`, `Transition.full` |
+| TCP 4.4.1.2 | Direct unit FF or zero; valid gateway serial unit | `UnitIdOk`, `Transition.submit` |
+| TCP 4.4.1.3 | Unmatched responses discarded on the receiving connection | `Matches`, `Transition.unmatched` |
+| TCP 4.4.1.3 | Matched responses checked for protocol, function and format; normal and exception replies positive; direct unit discarded | `GoodResponse`, `ResponseMatches`, `Transition.responseProtocol`, `Transition.response`, `Transition.badResponse`, `Transition.codecResponseError`, `acceptResponse` |
+| TCP 4.4.1.4 | Timeout includes transport/device delay; retry timeout exceeds reasonable response time | `Config.reasonableResponseMs`, `Config.retryDelay`, `Transition.sendOk`, `expireOne`, `tick` |
+| TCP 4.4.2.1-4.4.2.2 | Declared server capacity; full server answers 06 before service checks; bad protocol discarded | `Config.limits`, `Transition.busyDecoded`, `Transition.busyRejected`, `Transition.wrongProtocol` |
+| TCP 4.4.2.3-4.4.2.4 | Backend implements actual application service/data effects | `Invocation`, `Waiting`, `Executes`, `Transition.success`, `Transition.application` |
+| TCP 4.4.2.5 | Reply on saved connection with saved unit/TID; context freed when sent | `Slot`, `responseOutput`, `Transition.queueResponse`, `drainTcp` |
+| TCP 4.4 diagrams | Every queued service/response progresses when consumers progress | `Run`, `Progress`, `ConsumersFair`, `Conforms` |
+
+## INTERFACE
+
+`Transition` runs one client/server messaging module over several TCP connections.
+Inputs are connection establishment/closure, decoded indications and responses,
+application demands, backend completions, application data changes, millisecond
+ticks, and queue drains. Retry, continuation, response scheduling and parameter
+error processing are internal engine steps, represented as explicit inputs;
+transaction identifiers are engine choices subject to `FreeTid`, not caller
+permission to reuse a pending identifier. Outputs are FIFO queues of TCP ADUs, backend
+invocations, and application confirmations. A server slot remains allocated until
+its response is handed to TCP management. Different connections have separate
+transaction identifier spaces and fixed client/server roles. Server resources and
+application data are shared across the module's connections.
+
+The semantic messages mirror `Modbus.Request`, `Modbus.NormalResponse`,
+`Modbus.Response`, `Modbus.FileReadSub`, `Modbus.FileWriteSub`,
+`Modbus.ReadDevIdCode`, `Modbus.DevIdResponse`, and `Modbus.UnitTarget` in
+protocols/modbus/verification/spec/ModbusProtoSpec.lean. Only constructors usable on TCP
+are repeated here. `Envelope` is the semantic projection of `Modbus.Adu`:
+transaction identifier, protocol identifier, unit identifier, and decoded PDU.
+`RequestError` is the TCP-relevant subset of `Modbus.RequestError`.
+`ResponseError` abstracts `Modbus.ResponseError`; every codec rejection becomes
+a negative confirmation after transaction matching. These are temporary local
+message declarations, to be replaced by protocol-spec imports.
+
+The protocol layer owns bytes, MBAP length, stream buffering, PDU size, padding,
+function/MEI syntax, byte counts, ASCII encoding, and per-message validity. It
+delivers complete ADUs once, in stream order, including all ADUs already buffered
+without requiring another network read [TCP 3.1.2]. A `decoded` request has passed
+`decodeRequest`; `Request.Valid` records its semantic domain, not an alternative
+wire parser. Rejections retain the actual function and any complete address
+operands parsed from the rejected request. They are observations of the codec,
+never choices by the engine. A response is decoded against the matched request;
+`ResponseMatches` additionally records the semantic correlation used below.
+The codec encodes each output using `EncodesRequest`, `EncodesResponse`, and
+`ResponseAdu`: protocol zero, echoed transaction and unit on server replies, and
+the computed length. Outgoing FC15 requests additionally satisfy
+`RequestPaddingZero`; outgoing FC1/FC2 responses have zero padding [APP 6.1,
+6.2, 6.11]. No input supplies a verdict about successful execution.
+
+TCP management is a separate lower-layer component, as explicitly permitted by
+[TCP 4.2.1.1] explicit connection management. `TransportRequirements` states its
+binding obligations. It supplies fresh connection handles, the remote identity,
+ordered complete ADUs, send results, and close/error notifications. Handles are
+never reused within a run. Each TCP output contains exactly one ADU; management
+keeps separate client and server flows, sends on the named connection, and does
+not coalesce multiple ADUs into one TCP PDU [TCP 4.2.1.1 rules 4-6]. Receiving
+still handles splitting and coalescing by a peer. TCP retransmission, keepalive,
+socket configuration and IP configuration belong to that component, not to a
+Modbus response timer. Port and connection obligations are not waived by this
+boundary. Pools/access control apply when automatic management is selected;
+they are described in `TransportRequirements`, not silently replaced by close.
+
+The backend supplies real application changes and completion/failure events
+[TCP 4.4.2.3-4]. `Executes` binds both local and asynchronous processing to the
+same data effects. Layout and overlay are device-specific [APP 4.3-4.4]. A
+fixed overlay relation permits effects on aliased items, while `Confined` and
+`Written` prevent unrelated changes or false write acknowledgements. External
+device changes occur only through the explicit `application` input. A failed
+execution can have partial effects, but only on its write targets and aliases;
+the standards promise no rollback. Invalid requests never execute.
+
+## Scope and choices
+
+All public TCP functions defined in [APP] are covered: 1-6, 15, 16, 20-24,
+and 43/14. Serial-only 7, 8, 11, 12, 17 have no TCP service [APP 6.7-6.10,
+6.13]; an `other` request for them gets 01. Serial framing/CRC, broadcast
+execution on a serial bus, and gateway forwarding are jobs of other endpoints.
+A client can address a gateway and receives all exception bytes, including
+0A/0B; this direct server never fabricates gateway exceptions. CiA semantics of
+43/13 and private function semantics are defined outside these documents
+[APP 5, 6.19-6.20, Annex B]; their execution is an explicit application-supplied
+relation confined to those constructors. Their standard Modbus transaction,
+correlation, routing, and exception behavior remains covered here.
+
+No fixed response time or server application deadline exists [TCP 4.4.1.4].
+Only successful client sends start a response timer. A configured retry count
+can be zero; a retry can retain or change the transaction identifier, provided
+it remains unique on that connection. Time advances only by `tick delta`.
+Exception responses, including busy, are positive confirmations; deciding
+whether to send another demand belongs to the application [TCP 4.4.2.5].
+There is no replay cache: receiving a repeated request is another transaction,
+so retrying a write need not provide exactly-once execution.
+
+Data/address error precedence follows the alternatives in [APP 4.5 figure 9]
+and the per-function diagrams. A syntax/value error may get 02 only when a
+complete parsed address operand actually fails against the device; otherwise
+03. Function support and resource checks precede service processing. Undefined
+PDUs (no function, invalid request function, impossible framing/oversize) have
+no specified exchange: the codec can report `unusable`, allowing discard or
+connection close. A parseable rejected request can instead receive the stated
+exception. Nothing turns a malformed frame into a successful request.
+
+Device identification objects have a configured order, since [APP 6.21] does
+not prescribe increasing identifiers. Segments are nonempty prefixes containing
+whole objects; all remaining objects are returned if they fit. When they do not
+fit, any nonempty fitting prefix is allowed, not only a maximal packing.
+Unknown starting objects restart the stream; individual access to an unknown
+object gets 02. Stream-only devices reject individual access with 03 (the
+document does not separately define that case). `StreamSession` enforces the
+client's first-object-zero and continuation rules across transactions; ordinary
+`submit` cannot bypass it with a stream request.
+
+Each definition below cites the section imposing its behavior. Progress is a
+run obligation at the end, not a claimed theorem obtained by inventing a timer.
+-/
+
+namespace Spec
+
+/-! ## Semantic protocol boundary [APP 4, 6; TCP 3.1.3] -/
+
+/-- Protocol `Modbus.Byte` and `Modbus.Bytes` [APP 4.2]. -/
+abbrev Byte := UInt8
+abbrev Bytes := List Byte
+
+/-- Protocol `Modbus.FileReadSub` [APP 6.14]. -/
+structure FileReadSub where
+  refType : Byte
+  fileNumber : Nat
+  recordNumber : Nat
+  recordLength : Nat
+  deriving DecidableEq
+
+/-- Protocol `Modbus.FileWriteSub` [APP 6.15]. -/
+structure FileWriteSub where
+  refType : Byte
+  fileNumber : Nat
+  recordNumber : Nat
+  data : List Nat
+  deriving DecidableEq
+
+/-- Protocol `Modbus.ReadDevIdCode` [APP 6.21]. -/
+inductive ReadDevIdCode where
+  | basic | regular | extended | specific
+  deriving DecidableEq
+
+/-- The requested description category [APP 6.21]. -/
+def ReadDevIdCode.level : ReadDevIdCode → Nat
+  | .basic => 1 | .regular => 2 | .extended => 3 | .specific => 0
+
+/-- TCP constructors of protocol `Modbus.Request` [APP 6]. -/
+inductive Request where
+  | readCoils (start qty : Nat)
+  | readDiscreteInputs (start qty : Nat)
+  | readHoldingRegisters (start qty : Nat)
+  | readInputRegisters (start qty : Nat)
+  | writeSingleCoil (addr : Nat) (on : Bool)
+  | writeSingleRegister (addr value : Nat)
+  | writeMultipleCoils (start : Nat) (values : List Bool)
+  | writeMultipleRegisters (start : Nat) (values : List Nat)
+  | readFileRecord (subs : List FileReadSub)
+  | writeFileRecord (subs : List FileWriteSub)
+  | maskWriteRegister (addr andMask orMask : Nat)
+  | readWriteMultipleRegisters (readStart readQty writeStart : Nat) (writeValues : List Nat)
+  | readFifoQueue (pointer : Nat)
+  | canopenGeneralReference (data : Bytes)
+  | readDeviceIdentification (code : ReadDevIdCode) (objectId : Nat)
+  | other (fc : Nat) (data : Bytes)
+  deriving DecidableEq
+
+/-- Protocol `Modbus.Request.functionCode` [APP 5.1, 6]. -/
+def Request.functionCode : Request → Nat
+  | .readCoils .. => 1 | .readDiscreteInputs .. => 2
+  | .readHoldingRegisters .. => 3 | .readInputRegisters .. => 4
+  | .writeSingleCoil .. => 5 | .writeSingleRegister .. => 6
+  | .writeMultipleCoils .. => 15 | .writeMultipleRegisters .. => 16
+  | .readFileRecord .. => 20 | .writeFileRecord .. => 21
+  | .maskWriteRegister .. => 22 | .readWriteMultipleRegisters .. => 23
+  | .readFifoQueue .. => 24
+  | .canopenGeneralReference .. | .readDeviceIdentification .. => 43
+  | .other fc _ => fc
+
+/-- Fixed domain of semantic requests, supplied by protocol validation
+[APP 4.1, 6 request tables]. Address existence is deliberately not here.
+File reference type and file/record range are handled by the static domain
+below; device-map and individual-object existence are server checks.
+Size expressions describe the validity domain without defining wire encoding. -/
+def Request.FieldsValid : Request → Prop
+  | .readCoils a n | .readDiscreteInputs a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 2000
+  | .readHoldingRegisters a n | .readInputRegisters a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 125
+  | .writeSingleCoil a _ => a < 65536
+  | .writeSingleRegister a v => a < 65536 ∧ v < 65536
+  | .writeMultipleCoils a vs => a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 1968
+  | .writeMultipleRegisters a vs =>
+      a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 123 ∧ ∀ v ∈ vs, v < 65536
+  | .readFileRecord subs =>
+      7 ≤ 7 * subs.length ∧ 7 * subs.length ≤ 245 ∧
+      2 + (subs.map (fun s => 2 + 2 * s.recordLength)).sum ≤ 247 ∧
+      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536
+  | .writeFileRecord subs =>
+      let size := (subs.map (fun s => 7 + 2 * s.data.length)).sum
+      9 ≤ size ∧ size ≤ 251 ∧
+      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧
+        ∀ v ∈ s.data, v < 65536
+  | .maskWriteRegister a n o => a < 65536 ∧ n < 65536 ∧ o < 65536
+  | .readWriteMultipleRegisters a n w vs =>
+      a < 65536 ∧ 1 ≤ n ∧ n ≤ 125 ∧ w < 65536 ∧
+      1 ≤ vs.length ∧ vs.length ≤ 121 ∧ ∀ v ∈ vs, v < 65536
+  | .readFifoQueue a => a < 65536
+  | .readDeviceIdentification _ o => o < 256
+  | .canopenGeneralReference d => d.length ≤ 251
+  | .other fc d =>
+      ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110) ∨
+        fc ∈ [9, 10, 13, 14, 41, 42, 90, 91, 125, 126, 127]) ∧ d.length ≤ 252
+
+/-- The static address domain exposed by protocol `Modbus.Request.staticAddressOk`
+[APP 4.4, 6.14-6.15]. Device-map existence is still an engine check. -/
+def Request.staticAddressOk : Request → Prop
+  | .readCoils a n | .readDiscreteInputs a n
+  | .readHoldingRegisters a n | .readInputRegisters a n => a + n ≤ 65536
+  | .writeMultipleCoils a vs => a + vs.length ≤ 65536
+  | .writeMultipleRegisters a vs => a + vs.length ≤ 65536
+  | .readWriteMultipleRegisters a n w vs => a + n ≤ 65536 ∧ w + vs.length ≤ 65536
+  | .readFileRecord subs => ∀ sb ∈ subs,
+      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
+      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.recordLength ≤ 10000
+  | .writeFileRecord subs => ∀ sb ∈ subs,
+      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
+      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.data.length ≤ 10000
+  | _ => True
+
+/-- The codec's complete semantic request domain [APP 4.1, 4.4, 5, 6].
+Unassigned public codes are reserved for future use, not private services.
+Client demands outside this domain fail locally; static address failures
+received from peers are `RequestError.addressOutOfRange`. -/
+def Request.Valid (q : Request) : Prop := q.FieldsValid ∧ q.staticAddressOk
+
+/-- Protocol `Modbus.DevIdResponse` [APP 6.21]. -/
+structure DevIdResponse where
+  code : ReadDevIdCode
+  conformity : Nat
+  moreFollows : Bool
+  nextObjectId : Nat
+  objects : List (Nat × Bytes)
+  deriving DecidableEq
+
+/-- TCP constructors of protocol `Modbus.NormalResponse` [APP 6]. -/
+inductive NormalResponse where
+  | readCoils (bits : List Bool)
+  | readDiscreteInputs (bits : List Bool)
+  | readHoldingRegisters (values : List Nat)
+  | readInputRegisters (values : List Nat)
+  | writeSingleCoil (addr : Nat) (on : Bool)
+  | writeSingleRegister (addr value : Nat)
+  | writeMultipleCoils (start qty : Nat)
+  | writeMultipleRegisters (start qty : Nat)
+  | readFileRecord (groups : List (List Nat))
+  | writeFileRecord (subs : List FileWriteSub)
+  | maskWriteRegister (addr andMask orMask : Nat)
+  | readWriteMultipleRegisters (values : List Nat)
+  | readFifoQueue (values : List Nat)
+  | canopenGeneralReference (data : Bytes)
+  | readDeviceIdentification (r : DevIdResponse)
+  | other (fc : Nat) (data : Bytes)
+  deriving DecidableEq
+
+/-- Protocol `Modbus.Response`; exception `fc` is the response function
+(request function plus 128), matching that type [APP 7; TCP 4.4.1.3]. -/
+inductive Response where
+  | normal (r : NormalResponse)
+  | exception (fc : Nat) (code : Byte)
+  deriving DecidableEq
+
+/-- Semantic MBAP metadata, corresponding to protocol `Modbus.Adu`.
+Length is consumed by the codec [TCP 3.1.3]. -/
+structure Envelope (α : Type) where
+  transactionId : Fin 65536
+  protocolId : Fin 65536
+  unitId : Byte
+  pdu : α
+
+/-- Protocol `Modbus.UnitTarget` [TCP 4.4.1.2]. -/
+inductive UnitTarget where
+  | direct
+  | gateway (slave : Nat)
+  deriving DecidableEq
+
+/-- Direct destinations use FF or the expressly accepted zero; gateway
+destinations retain the slave address, including serial broadcast zero
+[TCP 4.4.1.2]. This does not implement gateway forwarding. -/
+def UnitIdOk : UnitTarget → Byte → Prop
+  | .direct, u => u = 0xFF ∨ u = 0
+  | .gateway sl, u => sl ≤ 247 ∧ u.toNat = sl
+
+/-! ## Application data and execution [APP 4.3-4.4, 6] -/
+
+/-- TCP-relevant projection of protocol `Modbus.DataModel`. `objectOrder`
+is a device choice, not an imposed increasing order [APP 6.21]. -/
+structure DataModel where
+  discreteInputs : Nat → Option Bool
+  coils : Nat → Option Bool
+  inputRegisters : Nat → Option Nat
+  holdingRegisters : Nat → Option Nat
+  fileRecords : Nat → Nat → Option Nat
+  fifoQueues : Nat → Option (List Nat)
+  deviceObjects : Nat → Option Bytes
+  level : Nat
+  individual : Bool
+  objectOrder : List Nat
+
+/-- Identification category [APP 6.21]. Reserved objects are excluded by
+`WellFormed`, not treated as optional regular objects. -/
+def objectCategory (o : Nat) : Nat := if o ≤ 2 then 1 else if o < 128 then 2 else 3
+
+/-- Shared model invariants [APP 4.3-4.4, 6.14-6.15, 6.18, 6.21].
+FIFO queues may contain more than 31 words: reading one must return 03.
+Identification invariants apply when that interface is implemented. -/
+def DataModel.WellFormed (m : DataModel) (identification : Bool) : Prop :=
+  (∀ a v, m.inputRegisters a = some v → a < 65536 ∧ v < 65536) ∧
+  (∀ a v, m.holdingRegisters a = some v → a < 65536 ∧ v < 65536) ∧
+  (∀ a, (m.coils a).isSome → a < 65536) ∧
+  (∀ a, (m.discreteInputs a).isSome → a < 65536) ∧
+  (∀ f a v, m.fileRecords f a = some v → 1 ≤ f ∧ f < 65536 ∧ a < 10000 ∧ v < 65536) ∧
+  (∀ a vs, m.fifoQueues a = some vs → a < 65536 ∧ ∀ v ∈ vs, v < 65536) ∧
+  (identification = true →
+    1 ≤ m.level ∧ m.level ≤ 3 ∧ m.objectOrder.Nodup ∧ m.objectOrder.head? = some 0 ∧
+    (∀ i, i ≤ 2 → (m.deviceObjects i).isSome) ∧
+    (∀ i, i ∈ m.objectOrder ↔ (m.deviceObjects i).isSome) ∧
+    ∀ i v, m.deviceObjects i = some v →
+      i < 256 ∧ (i ≤ 6 ∨ 128 ≤ i) ∧ objectCategory i ≤ m.level ∧
+      9 + v.length ≤ 253 ∧ (i ≤ 6 → ∀ b ∈ v, b.toNat < 128))
+
+/-- Protocol `Modbus.Item`, extended with file cells and FIFO queues for
+confinement of application data effects [APP 4.3, 6.14-6.18]. -/
+inductive Item where
+  | coil (a : Nat) | discreteInput (a : Nat)
+  | inputRegister (a : Nat) | holdingRegister (a : Nat)
+  | file (f a : Nat) | fifo (a : Nat)
+  deriving DecidableEq
+
+/-- Items directly written by a request [APP 6.5-6.6, 6.11-6.12,
+6.15-6.17]. Read FIFO never clears a queue. -/
+def Request.targets : Request → Item → Prop
+  | .writeSingleCoil a _, .coil b => a = b
+  | .writeMultipleCoils a vs, .coil b => a ≤ b ∧ b < a + vs.length
+  | .writeSingleRegister a _, .holdingRegister b => a = b
+  | .writeMultipleRegisters a vs, .holdingRegister b => a ≤ b ∧ b < a + vs.length
+  | .maskWriteRegister a _ _, .holdingRegister b => a = b
+  | .readWriteMultipleRegisters _ _ a vs, .holdingRegister b => a ≤ b ∧ b < a + vs.length
+  | .writeFileRecord subs, .file f a =>
+      ∃ sb ∈ subs, sb.fileNumber = f ∧ sb.recordNumber ≤ a ∧ a < sb.recordNumber + sb.data.length
+  | _, _ => False
+
+/-- Values of an item, encoded only for comparing model projections, not
+for transmission [APP 4.3]. -/
+def DataModel.item (m : DataModel) : Item → Option (List Nat)
+  | .coil a => (m.coils a).map (fun b => [if b then 1 else 0])
+  | .discreteInput a => (m.discreteInputs a).map (fun b => [if b then 1 else 0])
+  | .inputRegister a => (m.inputRegisters a).map (fun v => [v])
+  | .holdingRegister a => (m.holdingRegisters a).map (fun v => [v])
+  | .file f a => (m.fileRecords f a).map (fun v => [v])
+  | .fifo a => m.fifoQueues a
+
+/-- Device capabilities, fixed for this module [APP 5, 6, 7; TCP 4.4.2.1].
+`extension` supplies only behavior defined outside the two cited sources;
+it cannot override a public service or its address/value checks. -/
+structure Capabilities where
+  supportsFunction : Nat → Bool
+  supportsCanopen : Bool
+  supportsIdentification : Bool
+  overlay : Item → Item → Prop
+  extension : DataModel → Request → DataModel → NormalResponse → Prop
+  /-- Device-defined programming services [APP 7, codes 05 and 06].
+  This predicate does not alter any public function's semantics. -/
+  programming : Request → Bool
+
+/-- Actual support, including the fixed serial-only exclusions [APP 6.7-6.10,
+6.13, 6.19-6.21; TCP 4.4.2.2]. -/
+def Supported (c : Capabilities) (q : Request) : Prop :=
+  c.supportsFunction q.functionCode = true ∧
+  match q with
+  | .canopenGeneralReference _ => c.supportsCanopen = true
+  | .readDeviceIdentification .. => c.supportsIdentification = true
+  | .other f _ => f ∉ [7, 8, 11, 12, 17]
+  | _ => True
+
+/-- A write changes only targets and device-defined aliases, and never
+changes the identification/mapping configuration as a side effect [APP 4.3].
+The overlay is fixed for a run; reads have no targets. -/
+def Confined (c : Capabilities) (q : Request) (m m' : DataModel) : Prop :=
+  (∀ i, (¬∃ j, q.targets j ∧ (j = i ∨ c.overlay j i)) → m'.item i = m.item i) ∧
+  m'.deviceObjects = m.deviceObjects ∧ m'.level = m.level ∧
+  m'.individual = m.individual ∧ m'.objectOrder = m.objectOrder ∧
+  (∀ i, (m'.item i).isSome = (m.item i).isSome)
+
+/-- Reads a contiguous block, failing on any unmapped item [APP 4.4, 6]. -/
+def readRange {α : Type} (table : Nat → Option α) (a n : Nat) : Option (List α) :=
+  (List.range n).mapM (fun i => table (a + i))
+
+/-- Address and span checks include both the final address and holes
+[APP 4.4, 7 code 02, figures 11-16, 21-22, 26-27]. -/
+def RangeExists {α : Type} (table : Nat → Option α) (a n : Nat) : Prop :=
+  a < 65536 ∧ a + n ≤ 65536 ∧ ∀ i, i < n → (table (a + i)).isSome
+
+/-- File reference checks, including reference type 6 [APP 6.14-6.15,
+figures 24-25]. File numbers above 10 are valid. -/
+def FileAddressOk (m : DataModel) (ref : Byte) (f a n : Nat) : Prop :=
+  ref = 6 ∧ 1 ≤ f ∧ f < 65536 ∧ a < 10000 ∧ a + n ≤ 10000 ∧
+  ∀ i, i < n → (m.fileRecords f (a + i)).isSome
+
+/-- Request address checks depend on the current application model
+[APP 4.5, 6.1-6.6, 6.11-6.12, 6.14-6.18, 6.21]. Unknown stream object
+identifiers restart; only individual object access requires existence. -/
+def AddressOk (m : DataModel) : Request → Prop
+  | .readCoils a n => RangeExists m.coils a n
+  | .readDiscreteInputs a n => RangeExists m.discreteInputs a n
+  | .readHoldingRegisters a n => RangeExists m.holdingRegisters a n
+  | .readInputRegisters a n => RangeExists m.inputRegisters a n
+  | .writeSingleCoil a _ => RangeExists m.coils a 1
+  | .writeSingleRegister a _ | .maskWriteRegister a _ _ => RangeExists m.holdingRegisters a 1
+  | .writeMultipleCoils a vs => RangeExists m.coils a vs.length
+  | .writeMultipleRegisters a vs => RangeExists m.holdingRegisters a vs.length
+  | .readWriteMultipleRegisters a n w vs =>
+      RangeExists m.holdingRegisters a n ∧ RangeExists m.holdingRegisters w vs.length
+  | .readFileRecord subs =>
+      ∀ sb ∈ subs, FileAddressOk m sb.refType sb.fileNumber sb.recordNumber sb.recordLength
+  | .writeFileRecord subs =>
+      ∀ sb ∈ subs, FileAddressOk m sb.refType sb.fileNumber sb.recordNumber sb.data.length
+  | .readFifoQueue a => a < 65536 ∧ (m.fifoQueues a).isSome
+  | .readDeviceIdentification .specific o => (m.deviceObjects o).isSome
+  | _ => True
+
+/-- The stateful value checks [APP 6.18, 6.21]. Stored application values
+are never rejected merely for being unexpected by the application [APP 7, 03]. -/
+def ValueOk (m : DataModel) : Request → Prop
+  | .readFifoQueue a => ∀ vs, m.fifoQueues a = some vs → vs.length ≤ 31
+  | .readDeviceIdentification .specific _ => m.individual = true
+  | _ => True
+
+/-- Successful writes really store each value [APP 6.5-6.6, 6.11-6.12, 6.17]. -/
+def Written {α : Type} (table : Nat → Option α) (a : Nat) (vs : List α) : Prop :=
+  ∀ i, i < vs.length → table (a + i) = vs[i]?
+
+/-- Size domain for whole identification objects [APP 6.21; APP 4.1]. -/
+def devIdSize (objects : List (Nat × Bytes)) : Nat :=
+  7 + (objects.map (fun o => 2 + o.2.length)).sum
+
+/-- The selected device stream, respecting the configured object order and
+the actual conformity level [APP 6.21]. -/
+def streamObjects (m : DataModel) (code : ReadDevIdCode) (oid : Nat) : List (Nat × Bytes) :=
+  let all := m.objectOrder.filterMap fun i =>
+    if objectCategory i ≤ min code.level m.level then (m.deviceObjects i).map (i, ·) else none
+  if all.any (fun o => o.1 == oid) then all.dropWhile (fun o => o.1 != oid) else all
+
+/-- Exact normal device identification behavior [APP 6.21]. Segmentation
+never splits objects and must exhaust a stream when the remainder fits. -/
+def DevIdExecutes (m : DataModel) (code : ReadDevIdCode) (oid : Nat) (r : DevIdResponse) : Prop :=
+  let conformity := m.level + if m.individual then 128 else 0
+  if code = .specific then
+    ∃ v, m.deviceObjects oid = some v ∧
+      r = ⟨code, conformity, false, 0, [(oid, v)]⟩
+  else
+    let all := streamObjects m code oid
+    ∃ k, 1 ≤ k ∧ k ≤ all.length ∧ devIdSize (all.take k) ≤ 253 ∧
+      (devIdSize all ≤ 253 → k = all.length) ∧
+      r = ⟨code, conformity, decide (k < all.length),
+        if k < all.length then ((all[k]?).map Prod.fst).getD 0 else 0, all.take k⟩
+
+/-- Effects and returned values of every public TCP function [APP 6.1-6.6,
+6.11-6.12, 6.14-6.18, 6.21]. Successful completion updates shared model
+state before the response is queued. Concurrent services observe an execution
+order, not snapshots taken when requests arrived [TCP 4.4.2.3-4]. -/
+def Executes (c : Capabilities) (m : DataModel) (q : Request)
+    (m' : DataModel) (r : NormalResponse) : Prop :=
+  (match q with
+    | .canopenGeneralReference _ | .other _ _ => True
+    | _ => Confined c q m m') ∧
+  match q with
+  | .readCoils a n => ∃ vs, readRange m.coils a n = some vs ∧ r = .readCoils vs
+  | .readDiscreteInputs a n => ∃ vs, readRange m.discreteInputs a n = some vs ∧ r = .readDiscreteInputs vs
+  | .readHoldingRegisters a n => ∃ vs, readRange m.holdingRegisters a n = some vs ∧ r = .readHoldingRegisters vs
+  | .readInputRegisters a n => ∃ vs, readRange m.inputRegisters a n = some vs ∧ r = .readInputRegisters vs
+  | .writeSingleCoil a b => m'.coils a = some b ∧ r = .writeSingleCoil a b
+  | .writeSingleRegister a v => m'.holdingRegisters a = some v ∧ r = .writeSingleRegister a v
+  | .writeMultipleCoils a vs => Written m'.coils a vs ∧ r = .writeMultipleCoils a vs.length
+  | .writeMultipleRegisters a vs => Written m'.holdingRegisters a vs ∧ r = .writeMultipleRegisters a vs.length
+  | .maskWriteRegister a n o =>
+      (∃ v, m.holdingRegisters a = some v ∧
+        m'.holdingRegisters a = some ((v &&& n) ||| (o &&& (65535 - n)))) ∧
+      r = .maskWriteRegister a n o
+  | .readWriteMultipleRegisters a n w vs =>
+      Written m'.holdingRegisters w vs ∧
+      ∃ out, readRange m'.holdingRegisters a n = some out ∧ r = .readWriteMultipleRegisters out
+  | .readFileRecord subs =>
+      ∃ groups, subs.mapM (fun sb => readRange (m.fileRecords sb.fileNumber)
+          sb.recordNumber sb.recordLength) = some groups ∧ r = .readFileRecord groups
+  | .writeFileRecord subs =>
+      (∀ sb ∈ subs, ∀ i, i < sb.data.length →
+        ∃ source ∈ subs, ∃ j, j < source.data.length ∧ source.fileNumber = sb.fileNumber ∧
+          source.recordNumber + j = sb.recordNumber + i ∧
+          m'.fileRecords sb.fileNumber (sb.recordNumber + i) = source.data[j]?) ∧
+      r = .writeFileRecord subs
+  | .readFifoQueue a => ∃ vs, m.fifoQueues a = some vs ∧ r = .readFifoQueue vs
+  | .readDeviceIdentification code oid =>
+      ∃ dr, DevIdExecutes m code oid dr ∧ r = .readDeviceIdentification dr
+  | .canopenGeneralReference _ =>
+      c.extension m q m' r ∧ ∃ d, r = .canopenGeneralReference d
+  | .other fc _ => c.extension m q m' r ∧ ∃ d, r = .other fc d
+
+/-! ## Codec rejections and response correlation [APP 7; TCP 4.4.1.3] -/
+
+/-- TCP subset of protocol `Modbus.RequestError`. Byte/length errors have
+already been detected by the codec [APP 4.1, 6, 7]. -/
+inductive RequestError where
+  | invalidFunctionCode (fc : Nat)
+  | pduTooLong
+  | unassignedFunctionCode | addressOutOfRange
+  | lengthMismatch | quantityOutOfRange | byteCountMismatch | byteCountOutOfRange
+  | illegalCoilValue | reservedMeiType | illegalReadDevIdCode | devIdLengthMismatch
+  | responseTooLong
+  deriving DecidableEq
+
+/-- Complete operands recovered by the codec before a syntax/value error.
+No validity Boolean can be supplied instead of the operands [APP 4.5]. -/
+inductive AddressProbe where
+  | coils (a n : Nat) | discreteInputs (a n : Nat)
+  | holdingRegisters (a n : Nat) | inputRegisters (a n : Nat)
+  | file (ref : Byte) (f a n : Nat)
+  | individualObject (oid : Nat)
+  deriving DecidableEq
+
+/-- Evaluate an address probe against the actual model [APP 4.5, 6, 7]. -/
+def ProbeOk (m : DataModel) : AddressProbe → Prop
+  | .coils a n => RangeExists m.coils a n
+  | .discreteInputs a n => RangeExists m.discreteInputs a n
+  | .holdingRegisters a n => RangeExists m.holdingRegisters a n
+  | .inputRegisters a n => RangeExists m.inputRegisters a n
+  | .file ref f a n => FileAddressOk m ref f a n
+  | .individualObject oid => (m.deviceObjects oid).isSome
+
+/-- The three classes of indication supplied by the codec [APP 4.1, 7].
+`unusable` represents framing/no-function/undefined PDU cases with no specified
+reply. A malformed but answerable PDU is `rejected`, not `unusable`. -/
+inductive Indication where
+  | decoded (q : Request)
+  | rejected (fc : Fin 128) (reason : RequestError) (probes : List AddressProbe)
+  /-- Projection of the protocol's serial-only request constructors
+  [APP 6.7-6.10, 6.13]. No serial service is executed on TCP. -/
+  | serialOnly (fc : Nat)
+  | unusable
+
+/-- Mandatory syntax refusal unless the function is unsupported, which is
+checked first [APP 4.5, figures 11-30; TCP 4.4.2.2]. Generic figure 9 allows
+address-before-value; malformed requests with no failing parsed operand
+cannot get a fabricated address error. -/
+def SyntaxRefusal (m : DataModel) (reason : RequestError)
+    (probes : List AddressProbe) (code : Byte) : Prop :=
+  match reason with
+  | .reservedMeiType | .invalidFunctionCode _ | .unassignedFunctionCode => code = 1
+  | .addressOutOfRange => code = 2 ∧ ∃ p ∈ probes, ¬ProbeOk m p
+  | _ => code = 3 ∨ (code = 2 ∧ ∃ p ∈ probes, ¬ProbeOk m p)
+
+/-- A rejected response, corresponding to any `Modbus.ResponseError`.
+The codec distinguishes the detailed causes; all terminate the matched
+transaction with a negative confirmation [TCP 4.4.1.3]. -/
+inductive ResponseError where
+  | unexpectedFunctionCode | incorrectFormat
+  deriving DecidableEq
+
+/-- Category of error exposed to the application [TCP 4.4.1.1-4]. -/
+inductive Failure where
+  | noTransaction | invalidRequest | connectionClosed | sendFailed | timeout | badProtocolId
+  | unexpectedFunctionCode | incorrectFormat
+  deriving DecidableEq
+
+/-- Correlation of normal semantic replies. Wire validity, including
+identification object format and padding, is the codec's responsibility
+[APP 6; TCP 4.4.1.3]. -/
+def ResponseMatches : Request → NormalResponse → Prop
+  | .readCoils _ n, .readCoils bs | .readDiscreteInputs _ n, .readDiscreteInputs bs => bs.length = n
+  | .readHoldingRegisters _ n, .readHoldingRegisters vs
+  | .readInputRegisters _ n, .readInputRegisters vs
+  | .readWriteMultipleRegisters _ n _ _, .readWriteMultipleRegisters vs =>
+      vs.length = n ∧ ∀ v ∈ vs, v < 65536
+  | .writeSingleCoil a b, .writeSingleCoil a' b' => a = a' ∧ b = b'
+  | .writeSingleRegister a v, .writeSingleRegister a' v' => a = a' ∧ v = v'
+  | .writeMultipleCoils a vs, .writeMultipleCoils a' n => a = a' ∧ n = vs.length
+  | .writeMultipleRegisters a vs, .writeMultipleRegisters a' n => a = a' ∧ n = vs.length
+  | .maskWriteRegister a n o, .maskWriteRegister a' n' o' => a = a' ∧ n = n' ∧ o = o'
+  | .readFileRecord subs, .readFileRecord groups =>
+      groups.length = subs.length ∧
+      (subs.zip groups).all (fun p => p.2.length == p.1.recordLength) = true ∧
+      ∀ g ∈ groups, ∀ v ∈ g, v < 65536
+  | .writeFileRecord subs, .writeFileRecord subs' => subs = subs'
+  | .readFifoQueue _, .readFifoQueue vs => vs.length ≤ 31 ∧ ∀ v ∈ vs, v < 65536
+  | .readDeviceIdentification code oid, .readDeviceIdentification dr =>
+      dr.code = code ∧ (code = .specific →
+        dr.moreFollows = false ∧ dr.nextObjectId = 0 ∧ ∃ v, dr.objects = [(oid, v)])
+  | .canopenGeneralReference _, .canopenGeneralReference _ => True
+  | .other f _, .other f' _ => f = f'
+  | _, _ => False
+
+/-! ## Lower-layer obligations [TCP 4.1-4.3] -/
+
+/-- Connection roles cannot be mixed on one TCP flow [TCP 4.2.1.1 rule 5]. -/
+inductive Role where
+  | client | server
+  deriving DecidableEq
+
+/-- A lower-layer connection handle is the routing identity [TCP 4.4.2.2].
+Remote is an opaque IP endpoint name assigned by TCP management. -/
+structure Connection where
+  id : Nat
+  remote : Nat
+  localPort : Fin 65536
+  remotePort : Fin 65536
+  role : Role
+  isOpen : Bool
+
+/-- Binding contract for the separate TCP/IP management component.
+Socket flags and IP fields are requirements, not tunable engine bypasses.
+The optional automatic manager additionally implements the pools described
+below [TCP 4.1, 4.2.1, 4.3.2-3]. -/
+structure TransportRequirements where
+  listeningPorts : List Nat
+  servicePort : Nat
+  listens : 502 ∈ listeningPorts ∧ servicePort ∈ listeningPorts
+  portRange : 1 ≤ servicePort ∧ servicePort < 65536
+  /-- Parameterizable service port, default 502 [TCP 4.1]. -/
+  defaultPort : Nat := 502
+  defaultCorrect : defaultPort = 502
+  /-- Nagle disabled, address reuse and keepalive enabled on both roles
+  [TCP 4.3.2 recommendations treated as required]. -/
+  noDelay : Bool
+  reuseAddress : Bool
+  keepalive : Bool
+  options : noDelay = true ∧ reuseAddress = true ∧ keepalive = true
+  receiveBuffer : Nat
+  sendBuffer : Nat
+  driverResources : Nat
+  flowControl : receiveBuffer < driverResources ∧ sendBuffer < driverResources
+  /-- IP configuration [TCP 4.3.3]. Addresses are IPv4 integers here;
+  actual IP transport and mask validation belong to the IP layer. -/
+  localAddress : Fin 4294967296
+  subnetMask : Fin 4294967296
+  defaultGateway : Fin 4294967296
+  gatewayNonzero : defaultGateway.val ≠ 0
+  gatewayOnLink : (defaultGateway.val &&& subnetMask.val) = (localAddress.val &&& subnetMask.val) ∨
+    defaultGateway.val = 2130706433 ∨ defaultGateway = localAddress
+  /- The integrator must also implement these behavioral requirements:
+  default automatic management unless explicitly requested otherwise; reuse
+  open connections and minimize connections to each remote; unique local
+  client ports above 1024; accept peer closes; close at communication end;
+  preserve each connection throughout its transactions; enable TCP's stated
+  loss-recovery algorithms and adapt establishment/keepalive timing to the
+  deployment [TCP 4.2.1.1-2, 4.3.2].
+  Automatic mode has configured limits, priority IPs and per-IP maxima.
+  Priority connections are never evicted locally. Authorized marked-device
+  requests within those maxima use the priority pool. Full non-priority
+  pools evict the oldest connection, preferring unused connections. Access
+  control, when enabled, refuses unauthorized peers [TCP 4.2.1.1-2, 4.2.3].
+  This component reports TCP errors (including keepalive/retransmit failures)
+  to `close`; it never turns a TCP retransmit into a new Modbus request. -/
+
+/-! ## State, timers and output queues [TCP 4.4] -/
+
+/-- Module resource limits and client timing policy [TCP 4.4.1.2, 4.4.1.4,
+4.4.2.1]. The expected maximum response includes transport and device time;
+a retry timeout must be larger. Neither document sets a numeric timeout. -/
+structure Config where
+  clientLimit : Nat
+  serverLimit : Nat
+  limits : 1 ≤ clientLimit ∧ clientLimit ≤ 16 ∧ 1 ≤ serverLimit ∧ serverLimit ≤ 16
+  timeoutMs : Nat
+  reasonableResponseMs : Nat
+  timeoutPositive : 0 < timeoutMs
+  retries : Nat
+  retryDelay : 0 < retries → reasonableResponseMs < timeoutMs
+  caps : Capabilities
+  transport : TransportRequirements
+
+/-- A timer is started only after TCP management reports Send OK
+[TCP 4.4.1.1 figure 11]. -/
+inductive ClientPhase where
+  | queued | sending | awaiting (deadline : Nat) | retryReady
+  deriving DecidableEq
+
+/-- A pending request, extending protocol `Modbus.Txn` with its connection,
+application context, send generation and response timer [TCP 4.4.1.2].
+`stream` identifies the multi-transaction identification operation. -/
+structure Pending where
+  key : Nat
+  demand : Nat
+  connection : Nat
+  tid : Fin 65536
+  unit : Byte
+  target : UnitTarget
+  req : Request
+  phase : ClientPhase
+  attempt : Nat
+  retriesLeft : Nat
+  everSent : Bool
+  stream : Option Nat
+
+/-- The stream operation is engine state, not an unenforced application
+side condition [APP 6.21]. Only one page is outstanding per operation. -/
+structure StreamSession where
+  key : Nat
+  demand : Nat
+  connection : Nat
+  unit : Byte
+  target : UnitTarget
+  code : ReadDevIdCode
+  nextObject : Nat
+  objects : List (Nat × Bytes)
+  pending : Bool
+
+/-- An executing service or a response awaiting transport [TCP 4.4.2.1-5]. -/
+inductive SlotPhase where
+  | executing (q : Request)
+  | ready (r : Response)
+
+/-- Server-local keys are distinct from peer transaction identifiers.
+Repeated peer identifiers are not grounds to replay/drop requests
+[TCP 4.4.2.2]. -/
+structure Slot where
+  key : Nat
+  connection : Nat
+  tid : Fin 65536
+  unit : Byte
+  phase : SlotPhase
+
+/-- One queued ADU. Response slot `none` is an unallocated busy reply.
+Request attempt numbers prevent late send results from affecting retries
+[TCP 4.4.1.1, 4.4.2.2-5]. -/
+inductive TcpOutput where
+  | request (key attempt connection remote : Nat) (adu : Envelope Request)
+  | response (slot : Option Nat) (connection : Nat) (adu : Envelope Response)
+
+/-- Queue filtering on completion/closure [TCP 4.4.1.3, 4.2.1.1]. -/
+def TcpOutput.connection : TcpOutput → Nat
+  | .request _ _ c _ _ | .response _ c _ => c
+
+/-- Requests awaiting transport for one demand [TCP 4.4.1.1]. -/
+def TcpOutput.forRequest (key : Nat) : TcpOutput → Bool
+  | .request k _ _ _ _ => k == key
+  | _ => false
+
+/-- Protocol confirmation semantics: exceptions are positive, not local
+failures [TCP 4.4.1.3]. A stream page is delivered as a normal confirmation;
+its key is the application's original demand, and finality is explicit. -/
+inductive Confirmation where
+  /-- Direct-server unit identifiers are discarded. For gateway responses,
+  retain the actual downstream source for the application [TCP 4.4.1.3]. -/
+  | positive (demand : Nat) (sourceUnit : Option Byte) (response : Response)
+  | negative (demand : Nat) (reason : Failure)
+  | streamComplete (demand : Nat) (objects : List (Nat × Bytes))
+  deriving DecidableEq
+
+/-- Backend invocation retains a server-local correlation key and full
+request. It never uses a peer transaction identifier as its local key
+[TCP 4.4.2.3-4]. -/
+structure Invocation where
+  key : Nat
+  connection : Nat
+  req : Request
+
+/-- Shared clock, transactions, data and FIFO output queues [TCP 4.4]. -/
+structure State where
+  now : Nat
+  nextKey : Nat
+  connections : List Connection
+  pending : List Pending
+  streams : List StreamSession
+  slots : List Slot
+  data : DataModel
+  wrongStateFor : Nat → Bool
+  tcp : List TcpOutput
+  backend : List Invocation
+  confirmations : List Confirmation
+
+/-- Fresh module state; connection establishment is an input [TCP 4.2.1]. -/
+def initial (data : DataModel) : State :=
+  ⟨0, 0, [], [], [], [], data, fun _ => false, [], [], []⟩
+
+/-- Role and liveness of an actual registered connection [TCP 4.2.1.1]. -/
+def Open (s : State) (conn : Nat) (role : Role) : Prop :=
+  ∃ c ∈ s.connections, c.id = conn ∧ c.role = role ∧ c.isOpen = true
+
+/-- A client transaction identifier is unique on its TCP connection,
+including queued sends and retry preparation [TCP 4.4.1.2]. -/
+def FreeTid (s : State) (conn : Nat) (tid : Fin 65536) (except : Option Nat := none) : Prop :=
+  ∀ p ∈ s.pending, p.connection = conn → some p.key ≠ except → p.tid ≠ tid
+
+/-- Requests for stream access cannot bypass stream state [APP 6.21]. -/
+def Request.isStream : Request → Bool
+  | .readDeviceIdentification .specific _ => false
+  | .readDeviceIdentification _ _ => true
+  | _ => false
+
+/-- Pass the destination IP endpoint as well as the ADU to TCP management
+[TCP 4.4.1.2]. `Open` and fresh connection handles make this lookup total
+on every reachable send. -/
+def requestOutput (s : State) (p : Pending) : TcpOutput :=
+  let remote := ((s.connections.find? (fun x => x.id == p.connection)).map Connection.remote).getD 0
+  .request p.key p.attempt p.connection remote ⟨p.tid, 0, p.unit, p.req⟩
+
+/-- Instantiation of a client transaction [TCP 4.4.1.2 figure 12]. -/
+def submit (c : Config) (s : State) (d conn : Nat) (tid : Fin 65536)
+    (unit : Byte) (target : UnitTarget) (q : Request) (stream : Option Nat) : State :=
+  let p : Pending := ⟨s.nextKey, d, conn, tid, unit, target, q, .queued, 0, c.retries, false, stream⟩
+  { s with nextKey := s.nextKey + 1, pending := s.pending ++ [p], tcp := s.tcp ++ [requestOutput s p] }
+
+/-- Build a reply from the memorized request context, never from backend
+supplied MBAP metadata [TCP 4.4.2.5]. -/
+def responseOutput (key : Option Nat) (conn : Nat) (tid : Fin 65536)
+    (unit : Byte) (r : Response) : TcpOutput :=
+  .response key conn ⟨tid, 0, unit, r⟩
+
+/-- Allocate a refused transaction until its reply is handed to TCP
+management [TCP 4.4.2.2, 4.4.2.5]. -/
+def refuse (s : State) (conn : Nat) (tid : Fin 65536) (unit : Byte)
+    (fc : Nat) (code : Byte) : State :=
+  let r := Response.exception (fc + 128) code
+  { s with
+    nextKey := s.nextKey + 1
+    slots := s.slots ++ [⟨s.nextKey, conn, tid, unit, .ready r⟩] }
+
+/-- Complete a service, commit its actual data effects, and make its reply ready
+[TCP 4.4.2.3-5]. The slot remains held until `drainTcp`. -/
+def finish (s : State) (slot : Slot) (m : DataModel) (r : Response) : State :=
+  { s with
+    data := m
+    slots := s.slots.map (fun x => if x.key = slot.key then { x with phase := .ready r } else x)
+    backend := s.backend.filter (fun i => i.key != slot.key) }
+
+/-- All complete server replies use their original connection [TCP 4.4.2.5].
+No read or success result can manufacture a new transaction context. -/
+def Waiting (s : State) (slot : Slot) (q : Request) : Prop :=
+  slot ∈ s.slots ∧ slot.phase = .executing q ∧ Open s slot.connection .server
+
+/-- Pending lookup uses connection AND transaction, and only requests that
+have actually been handed to TCP management [TCP 4.4.1.3]. -/
+def Matches (p : Pending) (conn : Nat) (tid : Fin 65536) : Prop :=
+  p.connection = conn ∧ p.tid = tid ∧ p.everSent = true
+
+/-- Completion removes unsent retries as well as the pending transaction
+[TCP 4.4.1.3]. Timer/send results for old generations then have no effect. -/
+def retire (s : State) (p : Pending) : State :=
+  { s with pending := s.pending.filter (fun x => x.key != p.key),     tcp := s.tcp.filter (fun x => !x.forRequest p.key) }
+
+/-- Advance/finish an identification operation only from a positive normal
+page. All exception bytes reach the application unchanged [APP 6.21;
+TCP 4.4.1.3]. No automatic retry of exception 06 occurs. -/
+def acceptResponse (s : State) (p : Pending) (unit : Byte) (r : Response) : State :=
+  let base := retire s p
+  let sourceUnit := match p.target with | .direct => none | .gateway _ => some unit
+  let base := { base with confirmations := base.confirmations ++ [.positive p.demand sourceUnit r] }
+  match p.stream, r with
+  | some key, .normal (.readDeviceIdentification dr) =>
+      match s.streams.find? (fun x => x.key == key) with
+      | none => base
+      | some st =>
+          let objects := st.objects ++ dr.objects
+          if dr.moreFollows then
+            { base with
+              streams := base.streams.map (fun x => if x.key = key then
+                { x with pending := false, nextObject := dr.nextObjectId, objects := objects } else x) }
+          else
+            { base with
+              streams := base.streams.filter (fun x => x.key != key)
+              confirmations := base.confirmations ++ [.streamComplete p.demand objects] }
+  | some key, _ => { base with streams := base.streams.filter (fun x => x.key != key) }
+  | none, _ => base
+
+/-- Terminal local error also terminates its stream operation [TCP 4.4.1.1,
+4.4.1.3]. It never removes other transactions with the same TID elsewhere. -/
+def failPending (s : State) (p : Pending) (why : Failure) : State :=
+  let base := retire s p
+  { base with confirmations := base.confirmations ++ [.negative p.demand why],     streams := base.streams.filter (fun st => some st.key != p.stream) }
+
+/-- Expiration is applied to every running response timer when time advances
+[TCP 4.4.1.1 figure 11]. An unsent request has no response deadline. -/
+def expireOne (now : Nat) (s : State) (p : Pending) : State :=
+  match p.phase with
+  | .awaiting deadline =>
+      if deadline ≤ now then
+        if p.retriesLeft = 0 then failPending s p .timeout
+        else { s with pending := s.pending.map (fun x => if x.key = p.key then
+          { x with phase := .retryReady, retriesLeft := p.retriesLeft - 1 } else x) }
+      else s
+  | _ => s
+
+/-- Milliseconds are elapsed time, not caller-supplied absolute timestamps
+that can go backwards [TCP 4.4.1.4]. -/
+def tick (s : State) (delta : Nat) : State :=
+  s.pending.foldl (expireOne (s.now + delta)) { s with now := s.now + delta }
+
+/-- Closure clears only the named connection's queues/contexts. Already
+committed device effects are retained [TCP 4.2.1.1, 4.4.1.1]. The connection
+record remains as a tombstone so delayed events cannot target a reused handle. -/
+def close (s : State) (conn : Nat) : State :=
+  let active := s.pending.filter (fun p => p.connection == conn)
+  let idleStreams := s.streams.filter (fun st => st.connection == conn && !st.pending)
+  { s with
+    connections := s.connections.map (fun x => if x.id = conn then { x with isOpen := false } else x)
+    pending := s.pending.filter (fun x => x.connection != conn)
+    streams := s.streams.filter (fun x => x.connection != conn)
+    slots := s.slots.filter (fun x => x.connection != conn)
+    tcp := s.tcp.filter (fun x => x.connection != conn)
+    backend := s.backend.filter (fun x => x.connection != conn)
+    confirmations := s.confirmations ++ active.map (fun p => .negative p.demand .connectionClosed) ++
+      idleStreams.map (fun st => .negative st.demand .connectionClosed) }
+
+/-- A successful drain hands exactly one ADU to TCP management. Sending a
+server reply releases its context; a client waits for the send result before
+starting its response timer [TCP 4.4.1.1, 4.4.2.5]. -/
+def drainTcp (s : State) : Option TcpOutput × State :=
+  match s.tcp with
+  | [] => (none, s)
+  | out :: rest =>
+      let base := { s with tcp := rest }
+      let next := match out with
+        | .request key attempt _ _ _ =>
+            { base with pending := base.pending.map (fun p => if p.key = key ∧ p.attempt = attempt then
+              { p with phase := .sending, everSent := true } else p) }
+        | .response (some key) _ _ => { base with slots := base.slots.filter (fun x => x.key != key) }
+        | .response none _ _ => base
+      (some out, next)
+
+/-! ## Transition relation [TCP 4.4.1-4.4.2] -/
+
+/-- Inputs include backend facts, never an arbitrary prevalidated success
+Boolean. A successful backend result must satisfy `Executes` [TCP 4.4.2.3-4]. -/
+inductive Input where
+  | opened (connection remote : Nat) (localPort remotePort : Fin 65536) (role : Role)
+  | close (connection : Nat)
+  | submit (demand connection : Nat) (tid : Fin 65536) (unit : Byte) (target : UnitTarget) (q : Request)
+  | startStream (demand connection : Nat) (tid : Fin 65536)
+      (unit : Byte) (target : UnitTarget) (code : ReadDevIdCode)
+  | continueStream (key : Nat) (tid : Fin 65536)
+  | retry (key : Nat) (tid : Fin 65536)
+  | sendResult (key attempt : Nat) (ok : Bool)
+  | indication (connection : Nat) (adu : Envelope Indication)
+  | response (connection : Nat) (adu : Envelope (Except ResponseError Response))
+  | processError (key : Nat) (code : Byte)
+  | success (key : Nat) (data : DataModel) (response : NormalResponse)
+  | failure (key : Nat) (data : DataModel)
+  | memoryParity (key : Nat)
+  | programming (key : Nat) (code : Byte)
+  | queueResponse (key : Nat)
+  | application (data : DataModel) (wrongStateFor : Nat → Bool)
+  | tick (deltaMs : Nat)
+  | drainTcp | drainBackend | drainConfirmation
+
+/-- Queue drain observations; other inputs have no synchronous output
+[TCP 4.4, sans-I/O interface]. -/
+inductive Observation where
+  | none
+  | tcp (output : Option TcpOutput)
+  | backend (output : Option Invocation)
+  | confirmation (output : Option Confirmation)
+
+/-- Syntax-rejected function support is checked before value/address
+errors [APP 4.5; TCP 4.4.2.2]. -/
+def FunctionAllowed (c : Config) (s : State) (fc : Nat) (reason : RequestError) : Prop :=
+  c.caps.supportsFunction fc = true ∧ fc ∉ [7, 8, 11, 12, 17] ∧
+  s.wrongStateFor fc = false ∧
+  (match reason with
+    | .illegalReadDevIdCode | .devIdLengthMismatch => c.caps.supportsIdentification = true
+    | _ => True)
+
+/-- A fully processed response that can be positively confirmed. Exception
+codes are not restricted to the server's implemented exception set
+[TCP 4.4.1.3]. -/
+def GoodResponse (q : Request) : Response → Prop
+  | .normal r => ResponseMatches q r
+  | .exception fc _ => fc = q.functionCode + 128
+
+/-- An application-defined operation can have application-defined failure
+effects. Public Modbus operations remain confined [APP 5, 6.19-6.20, Annex B]. -/
+def FailureEffect (c : Capabilities) (q : Request) (m m' : DataModel) : Prop :=
+  match q with
+  | .canopenGeneralReference _ | .other _ _ => True
+  | _ => Confined c q m m'
+
+/-- No live executing context for a callback: it is stale after completion
+or connection closure [TCP 4.4.2.3-5]. -/
+def Stale (s : State) (key : Nat) : Prop :=
+  ∀ slot ∈ s.slots, slot.key = key → ∀ q, slot.phase ≠ .executing q
+
+/-- Prepare another send without restarting the timer until Send OK
+[TCP 4.4.1.1]. Late replies still match when the identifier is retained. -/
+def retryPending (s : State) (p : Pending) (tid : Fin 65536) : State :=
+  let p' := { p with
+    tid := tid, phase := .queued, attempt := p.attempt + 1
+    everSent := if tid = p.tid then p.everSent else false }
+  { s with
+    pending := s.pending.map (fun x => if x.key = p.key then p' else x)
+    tcp := s.tcp ++ [requestOutput s p'] }
+
+/-- Complete transition rules. All unchanged fields are retained explicitly
+by record update; no transition can replace the rest of the state arbitrarily.
+[TCP 4.4.1 figures 11-13; 4.4.2 figures 15-17]. -/
+inductive Transition (c : Config) : State → Input → Observation → State → Prop where
+  /-- TCP management establishes separate flows and assigns a fresh handle
+  [TCP 4.2.1.1]. -/
+  | opened (s conn remote lp rp role) (fresh : ∀ x ∈ s.connections, x.id ≠ conn)
+      (ports : match role with
+        | .client => 1024 < lp.val ∧ rp.val = c.transport.servicePort ∧
+            ∀ x ∈ s.connections, x.role = .client → x.isOpen = true → x.localPort ≠ lp
+        | .server => lp.val ∈ c.transport.listeningPorts) :
+      Transition c s (.opened conn remote lp rp role) .none
+        { s with connections := s.connections ++ [⟨conn, remote, lp, rp, role, true⟩] }
+  /-- Local or peer closure, including TCP errors [TCP 4.2.1.1-2]. -/
+  | close (s conn) : Transition c s (.close conn) .none (close s conn)
+  /-- Ordinary requests, including individual identification [TCP 4.4.1.2]. -/
+  | submit (s d conn tid unit target q) (live : Open s conn .client)
+      (valid : q.Valid) (unitOk : UnitIdOk target unit) (ordinary : q.isStream = false)
+      (tcp : q.functionCode ∉ [7, 8, 11, 12, 17])
+      (room : s.pending.length < c.clientLimit) (fresh : FreeTid s conn tid) :
+      Transition c s (.submit d conn tid unit target q) .none
+        (submit c s d conn tid unit target q none)
+  /-- Reject unencodable application demands locally, and require the stream
+  operation for stream access [APP 4.1, 6; TCP 4.4.1.2]. -/
+  | invalid (s d conn tid unit target q) (live : Open s conn .client)
+      (bad : ¬q.Valid ∨ ¬UnitIdOk target unit ∨ q.isStream = true ∨
+        q.functionCode ∈ [7, 8, 11, 12, 17]) :
+      Transition c s (.submit d conn tid unit target q) .none
+        { s with confirmations := s.confirmations ++ [.negative d .invalidRequest] }
+  /-- No resource means a negative confirmation, not silent backpressure
+  [TCP 4.4.1.2 figure 12]. -/
+  | full (s d conn tid unit target q) (live : Open s conn .client)
+      (full : c.clientLimit ≤ s.pending.length) :
+      Transition c s (.submit d conn tid unit target q) .none
+        { s with confirmations := s.confirmations ++ [.negative d .noTransaction] }
+  /-- A demand for a closed or absent client connection fails [TCP 4.4.1.1]. -/
+  | submitClosed (s d conn tid unit target q) (closed : ¬Open s conn .client) :
+      Transition c s (.submit d conn tid unit target q) .none
+        { s with confirmations := s.confirmations ++ [.negative d .connectionClosed] }
+  /-- First stream request must use object zero [APP 6.21]. -/
+  | startStream (s d conn tid unit target code) (live : Open s conn .client)
+      (stream : code ≠ .specific) (unitOk : UnitIdOk target unit)
+      (room : s.pending.length < c.clientLimit) (fresh : FreeTid s conn tid) :
+      Transition c s (.startStream d conn tid unit target code) .none
+        (submit c { s with streams := s.streams ++           [⟨s.nextKey, d, conn, unit, target, code, 0, [], true⟩] }
+          d conn tid unit target (.readDeviceIdentification code 0) (some s.nextKey))
+  | streamFull (s d conn tid unit target code) (live : Open s conn .client)
+      (full : c.clientLimit ≤ s.pending.length) :
+      Transition c s (.startStream d conn tid unit target code) .none
+        { s with confirmations := s.confirmations ++ [.negative d .noTransaction] }
+  | streamClosed (s d conn tid unit target code) (closed : ¬Open s conn .client) :
+      Transition c s (.startStream d conn tid unit target code) .none
+        { s with confirmations := s.confirmations ++ [.negative d .connectionClosed] }
+  | streamInvalid (s d conn tid unit target code) (live : Open s conn .client)
+      (bad : code = .specific ∨ ¬UnitIdOk target unit) :
+      Transition c s (.startStream d conn tid unit target code) .none
+        { s with confirmations := s.confirmations ++ [.negative d .invalidRequest] }
+  /-- Continuation uses exactly the previous response's Next Object Id,
+  retaining the destination and access code [APP 6.21]. -/
+  | continueStream (s st tid) (member : st ∈ s.streams) (idle : st.pending = false)
+      (live : Open s st.connection .client) (room : s.pending.length < c.clientLimit)
+      (fresh : FreeTid s st.connection tid) :
+      Transition c s (.continueStream st.key tid) .none
+        (submit c { s with streams := s.streams.map (fun x =>           if x.key = st.key then { x with pending := true } else x) }
+          st.demand st.connection tid st.unit st.target
+          (.readDeviceIdentification st.code st.nextObject) (some st.key))
+  /-- Retry after timeout is an application-layer send, distinct from TCP
+  retransmission. The identifier is an allowed choice [TCP 4.4.1.1-2]. -/
+  | retry (s p tid) (member : p ∈ s.pending) (ready : p.phase = .retryReady)
+      (live : Open s p.connection .client) (free : FreeTid s p.connection tid (some p.key)) :
+      Transition c s (.retry p.key tid) .none
+        (retryPending s p tid)
+  /-- Response timer starts at Send OK, using the engine clock [TCP 4.4.1.1]. -/
+  | sendOk (s p) (member : p ∈ s.pending) (sending : p.phase = .sending) :
+      Transition c s (.sendResult p.key p.attempt true) .none
+        { s with pending := s.pending.map (fun x => if x.key = p.key then           { x with phase := .awaiting (s.now + c.timeoutMs) } else x) }
+  | sendFailed (s p) (member : p ∈ s.pending) (sending : p.phase = .sending) :
+      Transition c s (.sendResult p.key p.attempt false) .none (failPending s p .sendFailed)
+  /-- Late completion of a canceled or older send is harmless [TCP 4.4.1.1]. -/
+  | staleSendResult (s key attempt ok)
+      (stale : ∀ p ∈ s.pending, p.key = key → p.attempt = attempt → p.phase ≠ .sending) :
+      Transition c s (.sendResult key attempt ok) .none s
+  /-- Time advances for all transactions. It never fails a server service
+  merely for taking a long time [TCP 4.4.1.1, 4.4.1.4]. -/
+  | tick (s delta) : Transition c s (.tick delta) .none (tick s delta)
+  /-- Bad protocol indications are discarded before transaction allocation
+  [TCP 4.4.2.2 figure 16]. -/
+  | wrongProtocol (s conn a) (live : Open s conn .server) (bad : a.protocolId ≠ 0) :
+      Transition c s (.indication conn a) .none s
+  | closedIndication (s conn a) (closed : ¬Open s conn .server) :
+      Transition c s (.indication conn a) .none s
+  /-- Unspecified undefined/framing cases may be discarded or closed;
+  neither is a successful Modbus exchange [APP 4.1; TCP 3.1.2]. -/
+  | unusableDiscard (s conn tid unit) (live : Open s conn .server) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .unusable⟩) .none s
+  | unusableClose (s conn tid unit) (live : Open s conn .server) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .unusable⟩) .none (close s conn)
+  /-- Full server resources always give 06 before PDU service checks,
+  on the original connection and with the original unit [TCP 4.4.2.2]. -/
+  | busyDecoded (s conn tid unit q) (live : Open s conn .server) (valid : q.Valid)
+      (full : c.serverLimit ≤ s.slots.length) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .decoded q⟩) .none
+        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (q.functionCode + 128) 6)] }
+  | busyRejected (s conn tid unit fc reason probes) (live : Open s conn .server)
+      (full : c.serverLimit ≤ s.slots.length) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .rejected fc reason probes⟩) .none
+        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (fc.val + 128) 6)] }
+  | busySerial (s conn tid unit fc) (live : Open s conn .server)
+      (serial : fc ∈ [7, 8, 11, 12, 17]) (full : c.serverLimit ≤ s.slots.length) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .serialOnly fc⟩) .none
+        { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (fc + 128) 6)] }
+  | serialOnly (s conn tid unit fc) (live : Open s conn .server)
+      (serial : fc ∈ [7, 8, 11, 12, 17]) (room : s.slots.length < c.serverLimit) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .serialOnly fc⟩) .none
+        (refuse s conn tid unit fc 1)
+  /-- Unsupported or currently inapplicable functions get 01, not a free
+  backend refusal [APP 4.5, 7; TCP 4.4.2.2]. -/
+  | unsupported (s conn tid unit q) (live : Open s conn .server) (valid : q.Valid)
+      (room : s.slots.length < c.serverLimit)
+      (bad : ¬Supported c.caps q ∨ s.wrongStateFor q.functionCode = true) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .decoded q⟩) .none
+        (refuse s conn tid unit q.functionCode 1)
+  | rejectedUnsupported (s conn tid unit fc reason probes) (live : Open s conn .server)
+      (room : s.slots.length < c.serverLimit) (bad : ¬FunctionAllowed c s fc.val reason) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .rejected fc reason probes⟩) .none
+        (refuse s conn tid unit fc.val 1)
+  | rejected (s conn tid unit fc reason probes code) (live : Open s conn .server)
+      (room : s.slots.length < c.serverLimit) (allowed : FunctionAllowed c s fc.val reason)
+      (refusal : SyntaxRefusal s.data reason probes code) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .rejected fc reason probes⟩) .none
+        (refuse s conn tid unit fc.val code)
+  /-- Every accepted indication creates its own local transaction. A unit of
+  zero is ordinary direct TCP addressing, not a no-reply broadcast
+  [TCP 4.4.1.2, 4.4.2.2]. -/
+  | accept (s conn tid unit q) (live : Open s conn .server) (valid : q.Valid)
+      (room : s.slots.length < c.serverLimit) (supported : Supported c.caps q)
+      (stateOk : s.wrongStateFor q.functionCode = false) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .decoded q⟩) .none
+        { s with
+          nextKey := s.nextKey + 1
+          slots := s.slots ++ [⟨s.nextKey, conn, tid, unit, .executing q⟩]
+          backend := s.backend ++ [⟨s.nextKey, conn, q⟩] }
+  /-- Address and stateful value errors require actual failing checks.
+  When both fail, figure 9 and the per-function diagrams permit either;
+  FIFO and identification figure 30 check addresses first [APP 4.5,
+  6.18, 6.21]. -/
+  | addressError (s slot q) (waiting : Waiting s slot q) (bad : ¬AddressOk s.data q)
+      (stateOk : s.wrongStateFor q.functionCode = false) :
+      Transition c s (.processError slot.key 2) .none
+        (finish s slot s.data (.exception (q.functionCode + 128) 2))
+  /-- Device configuration can become inapplicable while a service waits;
+  01 still requires the real device state [APP 7 code 01]. -/
+  | stateError (s slot q) (waiting : Waiting s slot q)
+      (wrong : s.wrongStateFor q.functionCode = true) :
+      Transition c s (.processError slot.key 1) .none
+        (finish s slot s.data (.exception (q.functionCode + 128) 1))
+  | valueError (s slot q) (waiting : Waiting s slot q) (bad : ¬ValueOk s.data q)
+      (address : AddressOk s.data q) (stateOk : s.wrongStateFor q.functionCode = false) :
+      Transition c s (.processError slot.key 3) .none
+        (finish s slot s.data (.exception (q.functionCode + 128) 3))
+  /-- A normal response is impossible without the specified execution and
+  data effects [APP 6; TCP 4.4.2.3-5]. -/
+  | success (s slot q m r) (waiting : Waiting s slot q)
+      (address : AddressOk s.data q) (value : ValueOk s.data q)
+      (stateOk : s.wrongStateFor q.functionCode = false)
+      (effect : Executes c.caps s.data q m r)
+      (model : m.WellFormed c.caps.supportsIdentification) :
+      Transition c s (.success slot.key m r) .none (finish s slot m (.normal r))
+  /-- An actual unrecoverable execution failure, not a timeout. Partial
+  write effects are allowed, unrelated changes are not [APP 7, code 04]. -/
+  | failure (s slot q m) (waiting : Waiting s slot q)
+      (address : AddressOk s.data q) (value : ValueOk s.data q)
+      (stateOk : s.wrongStateFor q.functionCode = false)
+      (effect : FailureEffect c.caps q s.data m)
+      (model : m.WellFormed c.caps.supportsIdentification) :
+      Transition c s (.failure slot.key m) .none (finish s slot m (.exception (q.functionCode + 128) 4))
+  /-- Extended file consistency failure only [APP 6.14-6.15, 7 code 08]. -/
+  | memoryParity (s slot q) (waiting : Waiting s slot q)
+      (address : AddressOk s.data q) (value : ValueOk s.data q)
+      (stateOk : s.wrongStateFor q.functionCode = false)
+      (file : (∃ subs, q = .readFileRecord subs) ∨ (∃ subs, q = .writeFileRecord subs)) :
+      Transition c s (.memoryParity slot.key) .none
+        (finish s slot s.data (.exception (q.functionCode + 128) 8))
+  /-- Programming acknowledgement/busy is available only for actual
+  device-defined programming commands, not as a substitute for processing
+  ordinary public requests [APP 7 codes 05-06; TCP 4.4.2.5]. -/
+  | programming (s slot q code) (waiting : Waiting s slot q)
+      (extension : (∃ f d, q = .other f d) ∨ (∃ d, q = .canopenGeneralReference d))
+      (program : c.caps.programming q = true) (codeOk : code = 5 ∨ code = 6)
+      (stateOk : s.wrongStateFor q.functionCode = false) :
+      Transition c s (.programming slot.key code) .none
+        (finish s slot s.data (.exception (q.functionCode + 128) code))
+  /-- Late backend callbacks do not revive released transaction contexts
+  [TCP 4.4.2.5]. -/
+  | staleSuccess (s key m r) (stale : Stale s key) :
+      Transition c s (.success key m r) .none s
+  | staleFailure (s key m) (stale : Stale s key) :
+      Transition c s (.failure key m) .none s
+  | staleParity (s key) (stale : Stale s key) :
+      Transition c s (.memoryParity key) .none s
+  | staleProgramming (s key code) (stale : Stale s key) :
+      Transition c s (.programming key code) .none s
+  | staleError (s key code) (stale : Stale s key) :
+      Transition c s (.processError key code) .none s
+  /-- Ready responses can be scheduled in any order, then enter the FIFO
+  transport queue exactly once. Neither request order nor completion order
+  is imposed as response order [TCP 4.2.1.1 rule 4, 4.4.2.5]. -/
+  | queueResponse (s slot r) (member : slot ∈ s.slots) (ready : slot.phase = .ready r)
+      (live : Open s slot.connection .server)
+      (notQueued : ¬∃ conn a, TcpOutput.response (some slot.key) conn a ∈ s.tcp) :
+      Transition c s (.queueResponse slot.key) .none
+        { s with tcp := s.tcp ++ [responseOutput (some slot.key) slot.connection slot.tid slot.unit r] }
+  /-- Explicit device activity can change inputs, mappings and configuration;
+  this input is not part of request execution [APP 4.3-4.4; TCP 4.4.2.4]. -/
+  | application (s m wrong) (model : m.WellFormed c.caps.supportsIdentification) :
+      Transition c s (.application m wrong) .none { s with data := m, wrongStateFor := wrong }
+  /-- No pending sent request on this connection: unconditional discard,
+  even if the same TID is pending on another connection [TCP 4.4.1.3]. -/
+  | unmatched (s conn a) (live : Open s conn .client)
+      (missing : ∀ p ∈ s.pending, ¬Matches p conn a.transactionId) :
+      Transition c s (.response conn a) .none s
+  | closedResponse (s conn a) (closed : ¬Open s conn .client) :
+      Transition c s (.response conn a) .none s
+  | responseProtocol (s conn a p) (live : Open s conn .client)
+      (member : p ∈ s.pending) (matched : Matches p conn a.transactionId) (bad : a.protocolId ≠ 0) :
+      Transition c s (.response conn a) .none (failPending s p .badProtocolId)
+  /-- Valid normal AND exception replies are positive confirmations;
+  exception code bytes are handed up unchanged. A direct unit is ignored;
+  a gateway unit identifies the downstream source. The guide specifies no
+  additional rejection solely for a different gateway unit [TCP 4.4.1.3]. -/
+  | response (s conn tid unit p r) (live : Open s conn .client)
+      (member : p ∈ s.pending) (matched : Matches p conn tid)
+      (good : GoodResponse p.req r) :
+      Transition c s (.response conn ⟨tid, 0, unit, .ok r⟩) .none (acceptResponse s p unit r)
+  | badResponse (s conn tid unit p r) (live : Open s conn .client)
+      (member : p ∈ s.pending) (matched : Matches p conn tid)
+      (bad : ¬GoodResponse p.req r) :
+      Transition c s (.response conn ⟨tid, 0, unit, .ok r⟩) .none (failPending s p .incorrectFormat)
+  | codecResponseError (s conn tid unit p error) (live : Open s conn .client)
+      (member : p ∈ s.pending) (matched : Matches p conn tid) :
+      Transition c s (.response conn ⟨tid, 0, unit, .error error⟩) .none
+        (failPending s p (match error with
+          | .unexpectedFunctionCode => .unexpectedFunctionCode | .incorrectFormat => .incorrectFormat))
+  /-- Queue drains expose only the queue head [TCP 4.4 interfaces]. -/
+  | drainTcp (s) : Transition c s .drainTcp (.tcp (drainTcp s).1) (drainTcp s).2
+  | drainBackend (s) : Transition c s .drainBackend (.backend s.backend.head?)
+      { s with backend := s.backend.tail }
+  | drainConfirmation (s) : Transition c s .drainConfirmation (.confirmation s.confirmations.head?)
+      { s with confirmations := s.confirmations.tail }
+
+/-! ## Whole-run obligations [TCP 4.4.1 figures 11-13; 4.4.2 figures 15-17]
+
+Stuttering or forever neglecting a ready send is not an implementation.
+Backpressure below and backend noncompletion are environmental conditions,
+not reasons to manufacture a failure response. These obligations concern
+actual queued requests/responses and actual services, not an unrelated counter.
+-/
+
+/-- A run consists entirely of the transitions above [TCP 4.4]. -/
+def Run (c : Config) (states : Nat → State) (inputs : Nat → Input)
+    (observations : Nat → Observation) : Prop :=
+  (∃ data, states 0 = initial data ∧ data.WellFormed c.caps.supportsIdentification) ∧
+  ∀ n, Transition c (states n) (inputs n) (observations n) (states (n + 1))
+
+/-- Under a progressing transport consumer, every queued ADU is eventually
+handed to TCP, or canceled by a response/closure [TCP 4.4.1.1, 4.4.2.5].
+Internal retry and stream-continuation work is also eventually scheduled when
+resources are available. This does not require a peer to answer. -/
+def Progress (c : Config) (states : Nat → State) : Prop :=
+  (∀ n p, p ∈ (states n).pending → p.phase = .queued ∨ p.phase = .retryReady →
+    ∃ m, n < m ∧ (¬∃ p' ∈ (states m).pending, p'.key = p.key ∧ p'.phase = p.phase)) ∧
+  (∀ n slot r, slot ∈ (states n).slots → slot.phase = .ready r →
+    ∃ m, n < m ∧ ¬∃ slot' ∈ (states m).slots, slot'.key = slot.key) ∧
+  (∀ n st, st ∈ (states n).streams → st.pending = false →
+    (∃ after, n ≤ after ∧ ∀ m, after ≤ m → (states m).pending.length < c.clientLimit) →
+    ∃ m, n < m ∧ ¬∃ st' ∈ (states m).streams, st'.key = st.key ∧ st'.pending = false) ∧
+  (∀ n slot q, Waiting (states n) slot q →
+    ∃ m, n < m ∧ (¬Waiting (states m) slot q ∨
+      ((states m).wrongStateFor q.functionCode = false ∧
+        AddressOk (states m).data q ∧ ValueOk (states m).data q)))
+
+/-- FIFO queue consumers make progress when they are available. This is a
+lower/upper-layer fairness condition, not a promise to send through permanent
+backpressure. Disappearing queues include canceled sends and closed connections
+[TCP 4.4.1.1, 4.4.2.3-5]. -/
+def ConsumersFair (states : Nat → State) (inputs : Nat → Input) : Prop :=
+  (∀ n, ∃ m, n ≤ m ∧ ((states m).tcp = [] ∨ inputs m = .drainTcp)) ∧
+  (∀ n, ∃ m, n ≤ m ∧ ((states m).backend = [] ∨ inputs m = .drainBackend)) ∧
+  (∀ n, ∃ m, n ≤ m ∧ ((states m).confirmations = [] ∨ inputs m = .drainConfirmation))
+
+/-- Engine conformance includes initialization, transitions and progress
+under a progressing environment. Backend completions are consumed by the
+transition relation; no completion or failure is invented on the backend's
+behalf [TCP 4.4]. -/
+def Conforms (c : Config) (states : Nat → State) (inputs : Nat → Input)
+    (observations : Nat → Observation) : Prop :=
+  Run c states inputs observations ∧ (ConsumersFair states inputs → Progress c states)
+
+/-- Time can be advanced arbitrarily far by millisecond ticks; no absolute
+timestamp is accepted from a send or response [TCP 4.4.1.4]. -/
+def ClockFair (states : Nat → State) : Prop :=
+  ∀ bound n, ∃ m, n ≤ m ∧ bound < (states m).now
+
+/-! ## Source examples as engine checks
+
+TCP 4.4.1.2 supplies the request header and PDU below. Its response value
+is not specified; 42 is fixture data. The trace follows TCP figures 11-13:
+open, submit, hand to transport, Send OK, response, confirmation, then idle.
+Wire examples for every public function are checked in `ModbusProtoSpec`.
+-/
+
+private def exampleData : DataModel :=
+  ⟨fun _ => none, fun _ => none, fun _ => none, fun _ => none,
+   fun _ _ => none, fun _ => none,
+   fun i => if i < 3 then some [] else none, 1, false, [0, 1, 2]⟩
+
+private theorem exampleDataValid (identification : Bool) :
+    exampleData.WellFormed identification := by
+  simp [DataModel.WellFormed, exampleData, objectCategory]
+  intro _
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi; omega
+  · intro i; omega
+  · intro i hi
+    simp [show i ≤ 2 by omega]
+    omega
+
+private def exampleOpened : State :=
+  { initial exampleData with connections := [⟨1, 1, 1025, 502, .client, true⟩] }
+
+private def exampleQueued (c : Config) : State :=
+  submit c exampleOpened 7 1 0x1501 0xFF .direct (.readHoldingRegisters 4 1) none
+
+private def exampleSending (c : Config) : State := (drainTcp (exampleQueued c)).2
+
+private def examplePending (c : Config) : Pending :=
+  ⟨0, 7, 1, 0x1501, 0xFF, .direct, .readHoldingRegisters 4 1,
+   .awaiting c.timeoutMs, 0, c.retries, true, none⟩
+
+private def exampleAwaiting (c : Config) : State :=
+  { exampleSending c with pending := [examplePending c] }
+
+private def exampleConfirmed (c : Config) : State :=
+  acceptResponse (exampleAwaiting c) (examplePending c) 0xFF
+    (.normal (.readHoldingRegisters [42]))
+
+private def exampleFinished (c : Config) : State :=
+  { exampleConfirmed c with confirmations := [] }
+
+private def exampleStates (c : Config) : Nat → State
+  | 0 => initial exampleData
+  | 1 => exampleOpened
+  | 2 => exampleQueued c
+  | 3 => exampleSending c
+  | 4 => exampleAwaiting c
+  | 5 => exampleConfirmed c
+  | _ => exampleFinished c
+
+private def exampleInputs : Nat → Input
+  | 0 => .opened 1 1 1025 502 .client
+  | 1 => .submit 7 1 0x1501 0xFF .direct (.readHoldingRegisters 4 1)
+  | 2 => .drainTcp
+  | 3 => .sendResult 0 0 true
+  | 4 => .response 1 ⟨0x1501, 0, 0xFF, .ok (.normal (.readHoldingRegisters [42]))⟩
+  | 5 => .drainConfirmation
+  | _ => .tick 0
+
+private def exampleObservations (c : Config) : Nat → Observation
+  | 2 => .tcp (drainTcp (exampleQueued c)).1
+  | 5 => .confirmation (some (.positive 7 none (.normal (.readHoldingRegisters [42]))))
+  | _ => .none
+
+-- The named run really submits the published transaction, then confirms it.
+example (c : Config) (port : c.transport.servicePort = 502) :
+    Run c (exampleStates c) exampleInputs (exampleObservations c) := by
+  constructor
+  · exact ⟨exampleData, rfl, exampleDataValid _⟩
+  · intro n
+    match n with
+    | 0 =>
+      dsimp only [exampleStates, exampleInputs, exampleObservations]
+      exact Transition.opened _ _ _ _ _ _ (by simp [initial])
+        ⟨by decide, port.symm, by simp [initial]⟩
+    | 1 =>
+      dsimp only [exampleStates, exampleInputs, exampleObservations]
+      exact Transition.submit _ _ _ _ _ _ _
+        (by simp [Open, exampleOpened, initial])
+        (by unfold Request.Valid Request.FieldsValid Request.staticAddressOk; decide)
+        (by left; rfl) rfl (by decide)
+        (by change 0 < c.clientLimit; have := c.limits.1; omega)
+        (by simp [FreeTid, exampleOpened, initial])
+    | 2 =>
+      dsimp only [exampleStates, exampleInputs, exampleObservations]
+      exact Transition.drainTcp _
+    | 3 =>
+      dsimp only [exampleStates, exampleInputs, exampleObservations]
+      have sent := Transition.sendOk (c := c) (exampleSending c)
+        { examplePending c with phase := .sending }
+        (by simp [exampleSending, drainTcp, exampleQueued, submit, requestOutput, exampleOpened,
+          initial, examplePending]) rfl
+      simpa [exampleAwaiting, exampleSending, drainTcp, exampleQueued, submit,
+        requestOutput, exampleOpened, initial, examplePending] using sent
+    | 4 =>
+      dsimp only [exampleStates, exampleInputs, exampleObservations]
+      exact Transition.response _ _ _ _ (examplePending c) _
+        (by simp [Open, exampleAwaiting, exampleSending, drainTcp, exampleQueued,
+          submit, requestOutput, exampleOpened, initial])
+        (by simp [exampleAwaiting])
+        (by simp [Matches, examplePending])
+        (by simp [GoodResponse, ResponseMatches, examplePending])
+    | 5 =>
+      dsimp only [exampleStates, exampleInputs, exampleObservations]
+      exact Transition.drainConfirmation _
+    | n + 6 =>
+      dsimp only [exampleStates, exampleInputs, exampleObservations]
+      exact Transition.tick _ 0
+
+-- Sending the published ADU keeps the destination and all MBAP metadata.
+example (c : Config) : (exampleQueued c).tcp =
+    [.request 0 0 1 1 ⟨0x1501, 0, 0xFF, .readHoldingRegisters 4 1⟩] := by rfl
+example (c : Config) : (exampleFinished c).pending = [] ∧
+    (exampleFinished c).confirmations = [] := by constructor <;> rfl
+
+-- A named bad run attempts to report a different application value than received.
+private def exampleBadObservations (c : Config) (n : Nat) : Observation :=
+  if n = 5 then
+    .confirmation (some (.positive 7 none (.normal (.readHoldingRegisters [43]))))
+  else exampleObservations c n
+
+example (c : Config) : ¬ Run c (exampleStates c) exampleInputs (exampleBadObservations c) := by
+  intro h
+  have step := h.2 5
+  cases step
+
+-- TCP 4.4.1.3: normal and exception replies are positive; wrong echoes fail.
+example : GoodResponse (.writeSingleRegister 1 3) (.normal (.writeSingleRegister 1 3)) := by
+  exact ⟨rfl, rfl⟩
+example : ¬ GoodResponse (.writeSingleRegister 1 3) (.normal (.writeSingleRegister 1 4)) := by
+  simp [GoodResponse, ResponseMatches]
+example : GoodResponse (.readCoils 0x04A1 1) (.exception 0x81 2) := by rfl
+example : ¬ GoodResponse (.readCoils 0x04A1 1) (.exception 0x82 2) := by
+  simp [GoodResponse, Request.functionCode]
+-- Identifiers are local to a connection and cannot be reused while pending.
+example (c : Config) : ¬ FreeTid (exampleAwaiting c) 1 0x1501 := by
+  simp [FreeTid, exampleAwaiting, examplePending]
+example (c : Config) : FreeTid (exampleAwaiting c) 2 0x1501 := by
+  simp [FreeTid, exampleAwaiting, examplePending]
+-- No client response timer runs before Send OK, even after a long tick.
+example (c : Config) : ((tick (exampleSending c) 1000000).pending.map Pending.phase) =
+    [.sending] := by rfl
+-- APP 6.21: continuation from the example's first page uses object 2.
+example (c : Config) :
+    let st : StreamSession := ⟨0, 7, 1, 0xFF, .direct, .basic, 2, [(0, []), (1, [])], false⟩
+    Transition c { exampleOpened with streams := [st] } (.continueStream 0 0x1501) .none
+      (submit c { exampleOpened with streams := [{ st with pending := true }] }
+        7 1 0x1501 0xFF .direct (.readDeviceIdentification .basic 2) (some 0)) := by
+  dsimp only
+  apply Transition.continueStream (st :=
+    ⟨0, 7, 1, 0xFF, .direct, .basic, 2, [(0, []), (1, [])], false⟩)
+  · simp
+  · rfl
+  · simp [Open, exampleOpened, initial]
+  · change 0 < c.clientLimit; have := c.limits.1; omega
+  · simp [FreeTid, exampleOpened, initial]
+
+end Spec
