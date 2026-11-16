@@ -31,10 +31,14 @@ fn run() -> io::Result<()> {
         return Err(Error::other("expected aeneas; use --help for usage"));
     }
     let mut check = false;
+    let mut chosen = Vec::new();
     for argument in arguments {
         match argument.to_str() {
             Some("--check") if !check => check = true,
             Some("--help" | "-h") => return help(),
+            Some(name) if CRATES.iter().any(|(known, _)| *known == name) => {
+                chosen.push(name.to_owned())
+            }
             _ => return Err(Error::other("unknown option; use --help for usage")),
         }
     }
@@ -52,7 +56,7 @@ fn run() -> io::Result<()> {
     fs::create_dir_all(&target)?;
     let temporary = target.join(format!("aeneas-{}", std::process::id()));
     fs::create_dir(&temporary)?;
-    let result = translate(root, &target, &temporary, check);
+    let result = translate(root, &target, &temporary, check, &chosen);
     let cleanup = fs::remove_dir_all(&temporary);
     result.and(cleanup)
 }
@@ -60,30 +64,43 @@ fn run() -> io::Result<()> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "cargo xtask aeneas [--check]\n\
-        Translate fictionet-core, fictionet-codec, fictionet-protocols and fictionet-engines whole.\n\
+        "cargo xtask aeneas [--check] [core] [codec] [protocols] [engines]\n\
+        Translate fictionet-core, fictionet-codec, fictionet-protocols and fictionet-engines whole,\n\
+        or only the crates named.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
         CHARON defaults to /home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon\n\
         AENEAS defaults to /home/souvik/tools/aeneas (installation directory or executable).\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
-        Every translator runs detached under the shared aeneas.lock and fictionet-build.slice."
+        Every translator runs detached in fictionet-build.slice: core and codec under 8 GB,\n\
+        protocols and engines under 40 GB and the shared aeneas.lock."
     )
 }
 
-fn locked(executable: &Path) -> Command {
+/// Core and codec translate in a few GB, so they run beside other jobs;
+/// protocols and engines need up to 40 GB and take the shared lock.
+fn scoped(executable: &Path, crate_name: &str) -> Command {
     let mut command = Command::new("nohup");
+    if matches!(crate_name, "protocols" | "engines") {
+        command.args([
+            "flock",
+            "/home/souvik/Projects/amlalabs/.fictionet-comp-work/aeneas.lock",
+        ]);
+    }
+    let memory = if matches!(crate_name, "protocols" | "engines") {
+        "MemoryMax=40G"
+    } else {
+        "MemoryMax=8G"
+    };
     command.args([
-        "flock",
-        "/home/souvik/Projects/amlalabs/.fictionet-comp-work/aeneas.lock",
         "systemd-run",
         "--user",
         "--scope",
         "--quiet",
         "--slice=fictionet-build.slice",
         "-p",
-        "MemoryMax=40G",
+        memory,
     ]);
     command.arg(executable).process_group(0);
     command
@@ -138,7 +155,20 @@ fn execute(command: &mut Command, log: &Path) -> io::Result<()> {
     )))
 }
 
-fn translate(root: &Path, target: &Path, temporary: &Path, check: bool) -> io::Result<()> {
+const CRATES: [(&str, &str); 4] = [
+    ("core", "FictionetCore.lean"),
+    ("codec", "FictionetCodec.lean"),
+    ("protocols", "FictionetProtocols.lean"),
+    ("engines", "FictionetEngines.lean"),
+];
+
+fn translate(
+    root: &Path,
+    target: &Path,
+    temporary: &Path,
+    check: bool,
+    chosen: &[String],
+) -> io::Result<()> {
     let charon = env::var_os("CHARON").map_or_else(
         || PathBuf::from("/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon"),
         PathBuf::from,
@@ -151,12 +181,10 @@ fn translate(root: &Path, target: &Path, temporary: &Path, check: bool) -> io::R
         aeneas
     };
     let mut failed = false;
-    for (crate_name, module) in [
-        ("core", "FictionetCore.lean"),
-        ("codec", "FictionetCodec.lean"),
-        ("protocols", "FictionetProtocols.lean"),
-        ("engines", "FictionetEngines.lean"),
-    ] {
+    for (crate_name, module) in CRATES {
+        if !chosen.is_empty() && !chosen.iter().any(|name| name == crate_name) {
+            continue;
+        }
         writeln!(io::stdout().lock(), "Translating fictionet-{crate_name}")?;
         let result = translate_crate(
             root,
@@ -197,7 +225,7 @@ fn translate_crate(
 ) -> io::Result<()> {
     fs::create_dir(output)?;
     let llbc = output.join(format!("fictionet_{crate_name}.llbc"));
-    let mut extract = locked(charon);
+    let mut extract = scoped(charon, crate_name);
     extract
         .current_dir(root.join(crate_name))
         .env("TMPDIR", output)
@@ -232,7 +260,7 @@ fn translate_crate(
         &target.join(format!("{crate_name}-charon.log")),
     )
     .map_err(|error| Error::other(format!("Charon failed: {error}")))?;
-    let mut generate = locked(aeneas);
+    let mut generate = scoped(aeneas, crate_name);
     generate
         .current_dir(root)
         .env("TMPDIR", output)
