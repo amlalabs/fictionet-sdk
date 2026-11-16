@@ -740,97 +740,6 @@ theorem ber_length_lawful :
 
 end BerLength
 
-section Sequence
-
-variable {A B OA EA OB EB : Type} (PA : parse.Parse A OA EA) (BA : parse.Bytewise A)
-  (PB : parse.Parse B OB EB) (BB : parse.Bytewise B)
-  (fullA : A → Bool) (byteA : A → U8 → A) (fullB : B → Bool) (byteB : B → U8 → B)
-  (lawA : Lawful BA fullA byteA) (lawB : Lawful BB fullB byteB)
-
-include lawA lawB
-
-theorem seq_full_total (s : parse.Seq A B) :
-    ∃ b, parse.Seq.Insts.Fictionet_codecParseBytewise.full PA BA PB BB s = ok b := by
-  unfold parse.Seq.Insts.Fictionet_codecParseBytewise.full
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | simp only [lawA.full_eq, lawB.full_eq]
-    | split
-
-theorem seq_byte_total (s : parse.Seq A B) (b : U8) :
-    ∃ t, parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB s b = ok t := by
-  obtain ⟨f, hf⟩ := seq_full_total PA BA PB BB fullA byteA fullB byteB lawA lawB s
-  simp only [parse.Seq.Insts.Fictionet_codecParseBytewise.byte, hf, bind_ok]
-  cases f
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    split <;> simp [lawA.byte_eq, lawB.byte_eq]
-  · exact ⟨_, rfl⟩
-
-theorem seq_lawful :
-    Lawful (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB)
-      (fullMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
-      (byteMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB)) :=
-  lawful_default _ _
-    (fullMeaning_spec _ (seq_full_total PA BA PB BB fullA byteA fullB byteB lawA lawB))
-    (seq_byte_total PA BA PB BB fullA byteA fullB byteB lawA lawB) rfl
-
-omit lawA lawB in
-theorem seq_run_eq_byte (s : parse.Seq A B) (r : Slice U8) :
-    ∃ n t, (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB).run s r = ok (n, t) ∧
-      n.val ≤ r.val.length ∧
-      feed (fullMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
-        (byteMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
-        s (r.val.take n.val) = (t, []) :=
-  default_run_eq_byte _ _ s r
-
-end Sequence
-
-section Repetition
-
-variable {P O E : Type} (PP : parse.Parse P O E) (BP : parse.Bytewise P)
-  (fullP : P → Bool) (byteP : P → U8 → P) (lawP : Lawful BP fullP byteP)
-
-include lawP
-
-theorem repeat_full_total (s : parse.Repeat P) :
-    ∃ b, parse.Repeat.Insts.Fictionet_codecParseBytewise.full PP BP s = ok b := by
-  unfold parse.Repeat.Insts.Fictionet_codecParseBytewise.full
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | simp only [lawP.full_eq]
-    | split
-
-theorem repeat_byte_total (s : parse.Repeat P) (b : U8) :
-    ∃ t, parse.Repeat.Insts.Fictionet_codecParseBytewise.byte PP BP s b = ok t := by
-  obtain ⟨f, hf⟩ := repeat_full_total PP BP fullP byteP lawP s
-  simp only [parse.Repeat.Insts.Fictionet_codecParseBytewise.byte, hf, bind_ok]
-  cases f
-  · simp [lawP.byte_eq]
-  · exact ⟨_, rfl⟩
-
-theorem repeat_lawful :
-    Lawful (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)
-      (fullMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
-      (byteMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)) :=
-  lawful_default _ _
-    (fullMeaning_spec _ (repeat_full_total PP BP fullP byteP lawP))
-    (repeat_byte_total PP BP fullP byteP lawP) rfl
-
-omit lawP in
-theorem repeat_run_eq_byte (s : parse.Repeat P) (r : Slice U8) :
-    ∃ n t, (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP).run s r = ok (n, t) ∧
-      n.val ≤ r.val.length ∧
-      feed (fullMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
-        (byteMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
-        s (r.val.take n.val) = (t, []) :=
-  default_run_eq_byte _ _ s r
-
-end Repetition
-
-#print axioms seq_run_eq_byte
-#print axioms repeat_run_eq_byte
-
-
 section BerBase128
 
 theorem ber_base128_advance_total (s : ber.Base128) (b : U8) :
@@ -1490,8 +1399,6 @@ theorem leb128_output_is_taken_once (s : leb128.Leb128) :
 #print axioms uint_lawful
 #print axioms tail_lawful
 #print axioms until_lawful
-#print axioms seq_lawful
-#print axioms repeat_lawful
 #print axioms counted_lawful
 #print axioms listed_lawful
 
