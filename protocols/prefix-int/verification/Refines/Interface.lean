@@ -3,7 +3,7 @@ module
 public import FictionetProtoPrefixInt
 public import Library
 public import Driver
-public import Spec
+public import PrefixIntProtoSpec
 public import SpecFacts
 public import Refines.Octets
 public import Refines.PrefixSize

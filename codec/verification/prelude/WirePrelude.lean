@@ -150,6 +150,16 @@ theorem leNat_eq_beNat_reverse (l : Bytes) : leNat l = beNat l.reverse := by
     rw [leNat, List.reverse_cons, beNat_append_byte, ih]
     ring
 
+theorem leNat_nil : leNat [] = 0 := rfl
+
+theorem leNat_append_byte (a : Bytes) (b : Byte) :
+    leNat (a ++ [b]) = leNat a + b.val * 256 ^ a.length := by
+  induction a with
+  | nil => simp [leNat]
+  | cons x a ih =>
+    simp only [List.cons_append, leNat, ih, List.length_cons, pow_succ]
+    ring
+
 theorem leNat_lt (l : Bytes) : leNat l < 256 ^ l.length := by
   rw [leNat_eq_beNat_reverse, ← List.length_reverse]
   exact beNat_lt _
@@ -177,6 +187,34 @@ theorem leBytes_leNat (l : Bytes) : leBytes l.length (leNat l) = l := by
     apply UScalar.eq_of_val_eq
     rw [byte_val]
     omega
+
+/-! ## One byte of a number -/
+
+/-- Byte `i` of a number written big-endian in `w` bytes holds the digit of
+`256 ^ (w - 1 - i)`. -/
+theorem beBytes_getElem? (w n i : Nat) (h : i < w) :
+    (beBytes w n)[i]? = some (byte (n / 256 ^ (w - 1 - i))) := by
+  induction w generalizing i with
+  | zero => omega
+  | succ w ih =>
+    cases i with
+    | zero => simp [beBytes]
+    | succ j =>
+      rw [beBytes, List.getElem?_cons_succ, ih j (by omega),
+        show w + 1 - 1 - (j + 1) = w - 1 - j by omega]
+
+/-- Byte `i` of a number written little-endian holds the digit of
+`256 ^ i`. -/
+theorem leBytes_getElem? (w n i : Nat) (h : i < w) :
+    (leBytes w n)[i]? = some (byte (n / 256 ^ i)) := by
+  induction w generalizing n i with
+  | zero => omega
+  | succ w ih =>
+    cases i with
+    | zero => simp [leBytes]
+    | succ j =>
+      rw [leBytes, List.getElem?_cons_succ, ih (n / 256) j (by omega), Nat.div_div_eq_div_mul,
+        pow_succ', Nat.mul_comm]
 
 /-! ## Spans -/
 

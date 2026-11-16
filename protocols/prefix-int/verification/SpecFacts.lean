@@ -1,10 +1,10 @@
 module
 
-public import Spec
+public import PrefixIntProtoSpec
 
 /-! # Facts about the spec alone
 
-Lemmas about the definitions in `spec/Spec.lean` (RFC 7541 Section 5.1) that
+Lemmas about the definitions in `spec/PrefixIntProtoSpec.lean` (RFC 7541 Section 5.1) that
 the refinement proofs in `Refines/` use. This file imports the spec and
 nothing from the translation, so it is checked once and never again when the
 Rust changes.
