@@ -1454,4 +1454,110 @@ theorem send_result_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           refine ⟨.Err .TooLong, ?_, by simp [sendRes, hfv, sendError]⟩
           simp [hc', core.result.Result.Insts.CoreOpsTry.branch, hft, hfv]
 
+/-! ## The memory bound -/
+
+/-- What the engine holds is bounded by its settings: `N` rows, and in each
+bound endpoint's row at most `receive_buffer / 8` unread deliveries
+charged at most `receive_buffer` octets, which fits the row's `M` slots.
+Nothing in the state grows: the table and the queues are fixed arrays. -/
+theorem memory_bound (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.State)
+    (h : Rel bytes s a) :
+    s.bindings.rows.val.length = N.val ∧
+    ∀ k v, some (k, v) ∈ s.bindings.rows.val →
+      v.used.val ≤ s.config.receive_buffer.val ∧
+      v.deliveries.len.val ≤ s.config.receive_buffer.val / 8 ∧
+      s.config.receive_buffer.val / 8 ≤ M.val := by
+  refine ⟨TableProofs.rows_length _, fun k v hm => ?_⟩
+  obtain ⟨xs, hq, hmap, huv, _⟩ := h.rows _ hm
+  obtain ⟨i, hi, hiv⟩ := List.getElem_of_mem hm
+  have hkb : binding k ∈ a.bound := (h.bound.1 k).mp ⟨i, hi, by rw [hiv]; rfl⟩
+  have hw := h.within _ hkb
+  have hc := UdpSpec.used_bounds_deliveries a (binding k)
+  have hlen : xs.length = (a.inbox (binding k)).length := by rw [← hmap, List.length_map]
+  rw [← h.buffer]
+  refine ⟨by rw [huv]; exact hw, ?_, h.fits⟩
+  rw [hq.1, hlen]
+  omega
+
+/-! ## Isolation between endpoints
+
+What an endpoint will read is the list of deliveries its row holds. Under
+`Rel` that list is the spec's `inbox` for the endpoint, whatever row the
+endpoint sits in. An input the engine routes to one endpoint, or a read of
+one endpoint, leaves every other endpoint's list as it was. What endpoints
+share is declared by the spec state's other fields: the bound endpoints, the
+drop counts, the waiting answer, request and report. -/
+
+/-- The deliveries the engine holds for endpoint `c`, as the spec's: `xs`
+when `c` is bound with a row holding them, and nothing when it is not. -/
+def Holding (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (c : Binding)
+    (xs : List UdpSpec.Delivery) : Prop :=
+  (∀ v, some (c, v) ∈ s.bindings.rows.val →
+    ∀ ys, QueueProofs.Holds v.deliveries ys → ys.map (delivery bytes) = xs) ∧
+  ((∀ v, some (c, v) ∉ s.bindings.rows.val) → xs = [])
+
+theorem holding_of_rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.State)
+    (h : Rel bytes s a) (c : Binding) : Holding bytes s c (a.inbox (binding c)) := by
+  refine ⟨fun v hm ys hys => ?_, fun hno => ?_⟩
+  · obtain ⟨xs, hq, hmap, _, _⟩ := h.rows _ hm
+    rw [QueueProofs.holds_unique _ _ _ hys hq, hmap]
+  · apply h.unbound
+    intro hb
+    obtain ⟨i, hi, hk⟩ := (h.bound.1 c).mpr hb
+    cases hrow : s.bindings.rows.val[i] with
+    | none => rw [hrow] at hk; cases hk
+    | some kv =>
+      rcases kv with ⟨k, v⟩
+      rw [hrow] at hk
+      simp only [TableProofs.keyOf, Option.some.injEq] at hk
+      subst hk
+      exact hno v (hrow ▸ List.getElem_mem hi)
+
+/-- An ICMP error is routed to at most one endpoint, the one the spec's
+`lookup` names for its quoted port; every other endpoint's deliveries are
+unchanged. -/
+theorem receive_icmp_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (e : IcmpError B) (c : Binding)
+    (hc : ∀ x0 x1 rest, (icmpError bytes e).quoted = x0 :: x1 :: rest →
+      UdpSpec.lookup a (addr e.local_address) (UdpSpec.word x0 x1) ≠ some (binding c)) :
+    ∃ s', Udp.receive_icmp ipI asRef s e = ok s' ∧
+      Holding bytes s' c (a.inbox (binding c)) := by
+  obtain ⟨s', hs', hrel⟩ := receive_icmp_refines bytes ipI asRef hasRef s a h e
+  refine ⟨s', hs', ?_⟩
+  have := holding_of_rel bytes s' _ hrel c
+  suffices he : (UdpSpec.receiveIcmp a (icmpError bytes e)).inbox (binding c) = a.inbox (binding c) by
+    rwa [he] at this
+  unfold UdpSpec.receiveIcmp
+  split
+  · rename_i x0 x1 x2 x3 rest hq
+    have hl := hc x0 x1 (x2 :: x3 :: rest) hq
+    simp only
+    split
+    · rename_i k hk
+      split
+      · rfl
+      · simp only [UdpSpec.enqueue]
+        have : binding c ≠ k := fun e' => hl (by
+          have hk' : UdpSpec.lookup a (addr e.local_address) (UdpSpec.word x0 x1) = some k := hk
+          rw [hk', e'])
+        simp [this]
+    · rfl
+  · rfl
+
+/-- Reading endpoint `b` leaves every other endpoint's deliveries as they
+were. -/
+theorem read_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) (a : UdpSpec.State)
+    (h : Rel bytes s a) (b c : Binding) (hbc : c ≠ b) :
+    ∃ o s', Udp.read ipI asRef s b = ok (o, s') ∧ Holding bytes s' c (a.inbox (binding c)) := by
+  obtain ⟨o, s', hs', _, hrel⟩ := read_refines bytes ipI asRef s a h b
+  refine ⟨o, s', hs', ?_⟩
+  have := holding_of_rel bytes s' _ hrel c
+  suffices he : (UdpSpec.userOutput a (binding b)).2.inbox (binding c) = a.inbox (binding c) by
+    rwa [he] at this
+  have hne : binding c ≠ binding b := fun e => hbc (binding_inj e)
+  unfold UdpSpec.userOutput
+  split <;> simp [hne]
+
 end UdpEngine
