@@ -1781,6 +1781,70 @@ theorem at_place (a : Usize) (x : Isize) (n : Nat) (hx : x.val = n) (hn : n < 2 
   rw [Int.emod_eq_of_lt (by omega) hb]
   simp
 
+/-! The same facts, chained: a struct's place `i` is reached by `i` steps
+`there` and one `here`, so `repeat' first | apply …_here | apply …_there`
+discharges `full_at`, `byte_at` and `run_at` at every place. -/
+
+theorem full_at_here (pt : A × B) (X : Result Bool) (h : BP.full pt.1 = X) :
+    ∀ a : Usize, a.val = 0 → Pair.Insts.Fictionet_codecLayoutParts.full_at PP BP PI pt a = X :=
+  fun a ha => (pair_full_at_zero PP BP PI pt a ha).trans h
+
+theorem full_at_there (pt : A × B) (k : Nat) (X : Result Bool)
+    (h : ∀ b : Usize, b.val = k → PI.full_at pt.2 b = X) :
+    ∀ a : Usize, a.val = k + 1 → Pair.Insts.Fictionet_codecLayoutParts.full_at PP BP PI pt a = X := by
+  intro a ha
+  obtain ⟨b, hb, h1⟩ := pair_full_at_succ PP BP PI pt a k ha
+  rw [h1, h b hb]
+
+theorem byte_at_here (pt : A × B) (x : U8) (put : A → A × B)
+    (hp : ∀ p, put p = (p, pt.2)) :
+    ∀ a : Usize, a.val = 0 → Pair.Insts.Fictionet_codecLayoutParts.byte_at PP BP PI pt a x =
+      Std.bind (BP.byte pt.1 x) (fun p => ok (put p)) := by
+  intro a ha
+  rw [pair_byte_at_zero PP BP PI pt a x ha]
+  simp [hp]
+
+theorem byte_at_there {P : Type} (pt : A × B) (k : Nat) (x : U8) (m : Result P)
+    (put : P → A × B) (put' : P → B) (hp : ∀ p, put p = (pt.1, put' p))
+    (h : ∀ b : Usize, b.val = k → PI.byte_at pt.2 b x = Std.bind m (fun p => ok (put' p))) :
+    ∀ a : Usize, a.val = k + 1 → Pair.Insts.Fictionet_codecLayoutParts.byte_at PP BP PI pt a x =
+      Std.bind m (fun p => ok (put p)) := by
+  intro a ha
+  obtain ⟨b, hb, h1⟩ := pair_byte_at_succ PP BP PI pt a x k ha
+  rw [h1, h b hb]
+  simp [hp]
+/-- `layout!` rules match on literal patterns, `v#uscalar`. -/
+theorem uscalar_mk_val {ty : UScalarTy} (b : BitVec ty.numBits) : (UScalar.mk b : UScalar ty).val = b.toNat :=
+  rfl
+
+
+/-- `run_at`'s result at a place: the count, and the parts with the place's
+part put back. A name of its own, so chaining keeps it folded. -/
+def runOk {P Q : Type} (put : P → Q) (np : Usize × P) : Result (Usize × Q) := ok (np.1, put np.2)
+
+theorem run_at_here (pt : A × B) (bytes : Slice U8) (used limit : Usize) (put : A → A × B)
+    (hp : ∀ p, put p = (p, pt.2)) :
+    ∀ a : Usize, a.val = 0 → Pair.Insts.Fictionet_codecLayoutParts.run_at PP BP PI pt a bytes used
+      limit = Std.bind (layout.run_part BP pt.1 bytes used limit) (runOk put) := by
+  intro a ha
+  rw [pair_run_at_zero PP BP PI pt a bytes used limit ha]
+  congr 1
+  funext np
+  simp [runOk, hp]
+
+theorem run_at_there {P : Type} (pt : A × B) (k : Nat) (bytes : Slice U8) (used limit : Usize)
+    (m : Result (Usize × P)) (put : P → A × B) (put' : P → B) (hp : ∀ p, put p = (pt.1, put' p))
+    (h : ∀ b : Usize, b.val = k → PI.run_at pt.2 b bytes used limit = Std.bind m (runOk put')) :
+    ∀ a : Usize, a.val = k + 1 → Pair.Insts.Fictionet_codecLayoutParts.run_at PP BP PI pt a bytes
+      used limit = Std.bind m (runOk put) := by
+  intro a ha
+  obtain ⟨b, hb, h1⟩ := pair_run_at_succ PP BP PI pt a bytes used limit k ha
+  rw [h1, h b hb]
+  simp only [Std.bind_assoc, runOk, bind_ok]
+  congr 1
+  funext np
+  simp [runOk, hp]
+
 end Places
 
 end CodecMeaning
