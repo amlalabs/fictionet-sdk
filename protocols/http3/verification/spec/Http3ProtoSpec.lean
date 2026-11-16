@@ -1,3 +1,6 @@
+import QpackProtoSpec
+import WirePrelude
+
 /-!
 # HTTP/3: stream types, frames, settings and error codes (RFC 9114)
 
@@ -204,7 +207,7 @@ def varintMax : Nat := 2 ^ 62 - 1
 
 /-- The big-endian (network byte order) value of a byte string (RFC 9000 §16,
 "network byte order"). -/
-def beValue (bs : Bytes) : Nat := bs.foldl (fun acc b => acc * 256 + b.toNat) 0
+def beValue (bs : Bytes) : Nat := Wire.beNat (bs.map fun b => ⟨b.toBitVec⟩)
 
 /-- The encoding length in bytes that the two most significant bits of the first byte
 select: 00 -> 1, 01 -> 2, 10 -> 4, 11 -> 8 (RFC 9000 §16, Table 4). -/
@@ -819,7 +822,7 @@ visible in the field list or the frames received, so a receiver always detects i
 and the error is required; where the RFC leaves a choice the error is permitted. -/
 
 /-- The bytes of an ASCII string for field syntax (§4.2, §4.3; literals are ASCII). -/
-def lit (s : String) : Bytes := s.toList.map (fun c => c.toNat.toUInt8)
+abbrev lit := Qpack.ascii
 
 /-- DIGIT (RFC 5234 Appendix B.1). -/
 def isDigit (b : UInt8) : Bool := 0x30 ≤ b && b ≤ 0x39
@@ -852,15 +855,15 @@ def isTchar (b : UInt8) : Bool := isDigit b || isAlpha b || (lit "!#$%&'*+-.^_`|
 def isToken (bs : Bytes) : Bool := !bs.isEmpty && bs.all isTchar
 
 /-- A pseudo-header field name begins with ":" (§4.3). -/
-def isPseudo (name : Bytes) : Bool := name.head? == some 0x3a
+def isPseudo («name» : Bytes) : Bool := «name».head? == some 0x3a
 
 /-- Valid characters in a field name: a field name is a token (RFC 9110 §5.1), and a
 pseudo-header field name is ":" followed by one (§4.3). Uppercase letters are tchars;
 their ban is the separate rule of §4.2. -/
-def validFieldName (name : Bytes) : Bool :=
-  match name with
+def validFieldName («name» : Bytes) : Bool :=
+  match «name» with
   | [] => false
-  | c :: rest => if c == 0x3a then isToken rest else isToken name
+  | c :: rest => if c == 0x3a then isToken rest else isToken «name»
 
 /-- field-vchar = VCHAR / obs-text (RFC 9110 §5.5). -/
 def isFieldVchar (b : UInt8) : Bool := (0x21 ≤ b && b ≤ 0x7e) || 0x80 ≤ b
@@ -909,9 +912,9 @@ is handled by `teBad`). "any message containing connection-specific fields MUST 
 treated as malformed" (§4.2); "the Transfer-Encoding header field MUST NOT be used"
 (§4.1); the Upgrade mechanism is not supported (§4.5). Names are compared in
 lowercase, the only form a well-formed message carries (§4.2). -/
-def isConnectionSpecific (name : Bytes) : Bool :=
-  name == lit "connection" || name == lit "proxy-connection" || name == lit "keep-alive" ||
-  name == lit "transfer-encoding" || name == lit "upgrade"
+def isConnectionSpecific («name» : Bytes) : Bool :=
+  «name» == lit "connection" || «name» == lit "proxy-connection" || «name» == lit "keep-alive" ||
+  «name» == lit "transfer-encoding" || «name» == lit "upgrade"
 
 /-- TE: "The only exception to this is the TE header field, which MAY be present in an
 HTTP/3 request header; when it is, it MUST NOT contain any value other than
@@ -922,8 +925,8 @@ def teBad (inRequestHeader : Bool) (f : Bytes × Bytes) : Bool :=
 
 /-- The evaluated values (`fieldValue`) of every field line with this (lowercase) name,
 in order (§4.2, §4.3; RFC 9110 §5.5). -/
-def valuesOf (fs : FieldList) (name : String) : List Bytes :=
-  fs.filterMap (fun f => if f.1 == lit name then some (fieldValue f) else none)
+def valuesOf (fs : FieldList) («name» : String) : List Bytes :=
+  fs.filterMap (fun f => if f.1 == lit «name» then some (fieldValue f) else none)
 
 /-! URI components (RFC 3986), for the values of :scheme, :authority and :path. -/
 
