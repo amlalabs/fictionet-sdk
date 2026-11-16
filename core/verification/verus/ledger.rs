@@ -22,7 +22,7 @@
 //! bytes buffers refer to are never more than the root is charged, which
 //! is never more than its limit.
 //!
-//! Run with `verus verification/verus/core/ledger.rs`.
+//! Run with `verus core/verification/verus/ledger.rs`.
 
 use vstd::prelude::*;
 
