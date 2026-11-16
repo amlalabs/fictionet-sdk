@@ -598,15 +598,6 @@ structure Section where
   lines : List Rep
   deriving DecidableEq, Repr
 
-/-- RFC 9204 sections 2.1.1 and 4.4: outstanding sections retain acknowledgement
-bookkeeping even after their references were released by cancellation. -/
-structure Outstanding where
-  stream : Nat
-  required : Nat
-  references : List Nat
-  cancelled : Bool := false
-  deriving DecidableEq, Repr
-
 /-- RFC 9204 sections 2.1 and 2.2: independent encoder and decoder histories. -/
 structure QpackState where
   encoding : Table := {}
