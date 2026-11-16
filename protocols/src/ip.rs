@@ -937,6 +937,30 @@ impl Emit for PutExtension<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checksums_are_independent_of_cuts_and_agree_with_an_independent_sum()
+    -> Result<(), super::Error> {
+        use fictionet_codec::checksum::{Internet, internet};
+        use fictionet_core::{Piece, SM, Time};
+
+        for length in [1, 2, 7, 4095, 4096, 65535] {
+            let bytes: std::vec::Vec<u8> = (0..length)
+                .map(|n: usize| n.wrapping_mul(37) as u8)
+                .collect();
+            let whole = internet(&bytes);
+            assert!(whole == pnet_packet::util::checksum(&bytes, usize::MAX));
+            for cut in [0, 1, length / 2, length] {
+                let (first, last) = bytes.split_at_checked(cut).ok_or(super::Error::Length)?;
+                let mut sum = Internet::new();
+                sum.step(Time(0), &mut Piece::new(first));
+                sum.step(Time(0), &mut Piece::new(&[]));
+                sum.step(Time(0), &mut Piece::new(last));
+                assert!(sum.value() == whole);
+            }
+        }
+        Ok(())
+    }
+
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
     use fictionet_codec::layout::Layout;

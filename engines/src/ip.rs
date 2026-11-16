@@ -458,7 +458,11 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                 failure = Some(Error::Header);
             } else {
                 let position = coverage.count;
-                match coverage.insert(offset, bytes.len(), more) {
+                coverage.step(
+                    now,
+                    &mut fictionet_core::FromIter(core::iter::once((offset, bytes.len(), more))),
+                );
+                match coverage.next().ok_or(Error::Capacity)? {
                     Ok(done) => {
                         if let Some(slot) = datagram.fragments.get_mut(position) {
                             *slot = Fragment::Held { offset, bytes };
