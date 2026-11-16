@@ -1,7 +1,24 @@
 import Std.Tactic
 
 /-!
-Connection obligations from RFC 9000, RFC 9001 and RFC 9002.
+Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
+
+Version negotiation obligations:
+| RFC section | Obligation | Definition |
+| --- | --- | --- |
+| 9368 2.1, 2.4, 4 | ignore, abort or restart after Version Negotiation | VersionIgnored, Step.versionAbandon, Restart |
+| 9368 2.2, 2.3 | supported, advertised, explicitly compatible selection | CompatibleSelection |
+| 9368 2.3 | convert the actual first flight or abort; validate its entirety | CompatibleFirstFlight, Step.convert, Step.conversionFailed |
+| 9368 3, 4, 8; 9369 4 | authenticated emission, downgrade checks and legacy fallback | LocalVersionInformation, PeerVersionError, Step.parameters |
+| 9368 6; 9369 7 | compatible ALPN, fresh ALPN on restart | LocalValid, Restart |
+| 9369 4.1 | learn and lock version, retain Initial keys, Retry continuity | PacketVersionAllowed, recordReceive, Step.send, Step.retry |
+
+Wire encodings and malformed version-information bytes belong to the protocol
+spec. Parameters below carry that decoder's result, including parsing failure;
+they do not define a second codec. The version-one and version-two conversion
+preserves the CRYPTO stream, frame meanings, packet numbers, connection IDs and
+TLS transcript. Only the version-specific packet representation and protection
+change (RFC 9369 sections 3 and 4.1). It is performed within one Machine.
 
 INTERFACE
 Inputs: decoded QUIC packets and complete attributed UDP datagrams; TLS read
@@ -12,7 +29,9 @@ queues of packets and UDP datagrams, TLS byte deliveries, stream frames,
 application notifications, endpoint token requests and recovery notifications.
 `Step` appends its effect list to the output queue; consuming that queue does
 not change protocol state. `Run` together with `EngineDuties`,
-`RecoveryContract` and `BoundaryContract` defines a conforming execution.
+`RecoveryContract` and `BoundaryContract` defines a conforming connection.
+`VersionNegotiatedExecution` also requires every requested incompatible restart
+to start a fresh connection and TLS/ALPN negotiation.
 
 Protocol correspondence: Frame constructors correspond to QuicSpec.Frame in
 protocols/quic/verification/spec/Spec.lean; ACK fields retain the same shape; recovery receives their expanded
@@ -56,7 +75,7 @@ Stream frames are delivered to the stream machine without interpreting them.
 Times and durations are milliseconds. ACK Delay alone is a wire quantity in
 microseconds scaled by ack_delay_exponent, converted on delivery to recovery.
 
-Scope. The parts of RFC 9000, RFC 9001 and RFC 9002 that a stock QUIC version 1
+Scope. The parts of RFC 9000, RFC 9001 and RFC 9002 that a stock QUIC version 1 or 2
 client or server connection uses: the handshake over Initial and Handshake
 packets, separate TLS read and write levels, CRYPTO buffering, transport
 parameters, ALPN outcome, connection IDs (NEW_CONNECTION_ID,
@@ -100,8 +119,8 @@ Left out, with reasons:
 * Sending ECT markings and validating ECN paths (RFC 9000 section 13.4.2)
   are optional and disabled. Required receiver feedback (section 13.4.1) is
   included whenever IP supplies ECN metadata; peer counts reach recovery.
-* QUIC version 2 (RFC 9369) and extensions (DATAGRAM, ACK frequency): other
-  documents.
+* Extension frames (DATAGRAM, ACK frequency) are defined by other documents.
+  Versions one and two and RFC 9368 negotiation are included.
 * Stream, flow-control and stream-limit frames: the stream machine.
 
 MUST and MUST NOT are premises or fixed results; SHOULD is required here.
@@ -163,6 +182,7 @@ inductive Error where
   | noError | internal | connectionRefused | flowControl | streamLimit | streamState
   | finalSize | frameEncoding | transportParameter | connectionIdLimit | protocolViolation
   | invalidToken | applicationError | cryptoBuffer | keyUpdate | aeadLimit | noViablePath
+  | versionNegotiation
   | crypto (alert : Nat) | other (code : Nat) | application (code : Nat)
   deriving DecidableEq
 
@@ -185,6 +205,7 @@ def Error.code : Error → Nat
   | .keyUpdate => 0x0e
   | .aeadLimit => 0x0f
   | .noViablePath => 0x10
+  | .versionNegotiation => 0x11
   | .crypto alert => 0x100 + alert
   | .other code => code
   | .application code => code
@@ -238,6 +259,13 @@ def ExceedsIntegrity (small : Bool) : Aead → Nat → Prop
   | .chacha20Poly1305, n => 2^36 < n
   | .aes128Ccm, n => if small then 2^53 < n * n else 2^43 < n * n
 
+/-- RFC 9368 sections 3 and 4: the protocol decoder's result. This is
+metadata, not a second encoding or parsing relation. -/
+inductive VersionParameter where
+  | malformed
+  | parsed (chosen : Nat) (available : List Nat)
+  deriving DecidableEq
+
 /-- RFC 9000 sections 7.3, 7.4 and 18.2: decoded peer values, with defaults
 for absent parameters. Unknown parameters are ignored after the identifier
 list is checked. The preferred address is its connection ID and reset token. -/
@@ -261,6 +289,9 @@ structure Parameters where
   initialMaxStreamDataBidiLocal : Nat
   initialMaxStreamDataBidiRemote : Nat
   initialMaxStreamDataUni : Nat
+  /-- RFC 9368 sections 3 and 4: absent, malformed, or the authenticated
+  protocol decoder's chosen version and ordered available versions. -/
+  versionInformation : Option VersionParameter := none
   deriving DecidableEq
 
 /-- RFC 9000 sections 7.3, 7.4.1 and 18.2: values whose violation MUST be a
@@ -273,6 +304,7 @@ def ParameterValues (receiver : Role) (p : Parameters) : Prop :=
   (15 ∈ p.identifiers ↔ p.sourceId.isSome = true) ∧
   (0 ∈ p.identifiers ↔ p.originalId.isSome = true) ∧
   (16 ∈ p.identifiers ↔ p.retryId.isSome = true) ∧
+  (17 ∈ p.identifiers ↔ p.versionInformation.isSome = true) ∧
   (2 ∈ p.identifiers ↔ p.resetToken.isSome = true) ∧
   (13 ∈ p.identifiers ↔ p.preferredAddress.isSome = true) ∧
   (1 ∉ p.identifiers → p.maxIdleTimeout = 0) ∧
@@ -339,6 +371,30 @@ structure Local where
   maxIssuedIds : Nat := 2^62
   maxUdpPayload : Nat := 65527
   idEntropy : Nat := 0
+  /-- RFC 9368 sections 2.1 and 4: actual preference order, retained across
+  attempts and used again for the authenticated downgrade check. -/
+  versions : List Nat := [1]
+  parseVersions : List Nat := [1]
+  offeredVersions : List Nat := [1]
+  startVersion : Nat := 1
+  originalVersion : Nat := 1
+  actedOnVn : Option (List Nat) := none
+  /-- RFC 9368 section 3: the client's ordered compatible offer. The
+  singleton disables conversion. All configured ALPNs work over both
+  versions (RFC 9369 section 7); no unknown version is presumed compatible. -/
+  compatibleVersions : List Nat := [1]
+  fullyDeployed : List Nat := [1]
+
+/-- RFC 9368 sections 2.2 and 2.3; RFC 9369 section 4: compatibility is
+explicitly specified in both directions only for these two versions. -/
+def KnownVersion (v : Nat) : Prop := v = 1 ∨ v = 0x6b3343cf
+
+/-- RFC 9368 sections 2.1 and 4: the actual client selection policy.
+An offer containing Original is ignored, including in the later downgrade
+counterfactual. Otherwise the first mutually supported preference is used. -/
+def SelectVersion (config : Local) (offered : List Nat) : Option Nat :=
+  if config.originalVersion ∈ offered then some config.originalVersion
+  else config.versions.find? (fun v => offered.contains v)
 
 /-- RFC 9000 sections 7.4 and 18.2: a locally supplied configuration must
 be encodable and valid before a connection is created. -/
@@ -346,7 +402,18 @@ def LocalValid (config : Local) : Prop :=
   config.maxIdleTimeout < 2^62 ∧ config.maxAckDelay < 2^14 ∧
   2 ≤ config.activeIdLimit ∧ config.activeIdLimit < 2^62 ∧
   config.ackDelayExponent ≤ 20 ∧ 0 < config.closeResponseInterval ∧ 2 ≤ config.maxIssuedIds ∧
-  1200 ≤ config.maxUdpPayload ∧ config.maxUdpPayload < 2^62
+  1200 ≤ config.maxUdpPayload ∧ config.maxUdpPayload < 2^62 ∧
+  config.versions.Nodup ∧ config.startVersion ∈ config.parseVersions ∧
+  (∀ v ∈ config.parseVersions, KnownVersion v) ∧
+  (∀ v ∈ config.versions, v ∈ config.parseVersions) ∧
+  (∀ v ∈ config.offeredVersions, v ∈ config.versions) ∧
+  config.startVersion ∈ config.compatibleVersions ∧
+  (∀ v ∈ config.compatibleVersions, v ∈ config.parseVersions) ∧
+  (∀ v ∈ config.fullyDeployed, v ∈ config.versions) ∧
+  (match config.actedOnVn with
+   | none => config.startVersion = config.originalVersion
+   | some offered => config.originalVersion ∉ offered ∧
+       SelectVersion config offered = some config.startVersion)
 
 /-- RFC 9000 sections 12.3 and 17.1: a reservation takes any unused number at
 or above the counter, below 2^62-1, and consumes it even if sealing fails. -/
@@ -603,6 +670,9 @@ structure Header where
   bits : Nat
   truncated : Nat
   keyPhase : Bool
+  /-- RFC 9369 section 4.1: also selects protection for short headers,
+  where the version has no wire field. -/
+  version : Nat := 1
   deriving DecidableEq
 
 /-- RFC 9000 sections 12.3, 13.3 and 9.4; RFC 9002 section 2: retained send
@@ -646,6 +716,13 @@ structure Machine where
   role : Role
   phase : State
   version : Nat
+  /-- RFC 9369 section 4.1: false until the server converts the first
+  flight or the client learns the version from an authenticated packet. -/
+  versionKnown : Bool := false
+  firstFlight : List Packet := []
+  handshakePeer : Address
+  initialSealed : Nat → Nat := fun _ => 0
+  initialFailures : Nat → Nat := fun _ => 0
   aead : Aead
   config : Local
   localId : List UInt8
@@ -748,6 +825,107 @@ structure Machine where
   datagram : List Outgoing
   datagramProbe : Bool
 
+/-- RFC 9368 sections 4 and 8: the legacy substitution is only for an
+absent server parameter after a restart into version one. -/
+def PeerVersionInformation (s : Machine) (p : Parameters) : Option (Nat × List Nat) :=
+  match p.versionInformation with
+  | some (.parsed chosen available) =>
+      if chosen = 0 ∨ 2^32 ≤ chosen ∨
+          available.any (fun v => v == 0 || decide (2^32 ≤ v)) = true ∨
+          (s.role = .server ∧ chosen ∉ available)
+      then none else some (chosen, available)
+  | none => if s.role = .client ∧ s.config.actedOnVn.isSome ∧ s.config.startVersion = 1
+      then some (1, [1]) else none
+  | some .malformed => none
+
+/-- RFC 9368 sections 3 and 4; RFC 9369 section 4: sender duties at the
+TLS boundary. The client's first-flight offer remains unchanged even after
+the server selects a different version. Server order has no semantics. -/
+def LocalVersionInformation (s : Machine) (p : Parameters) : Prop :=
+  (0x6b3343cf ∈ s.config.versions → p.versionInformation.isSome = true) ∧
+  match p.versionInformation with
+  | none => True
+  | some .malformed => False
+  | some (.parsed chosen available) =>
+      chosen = (if s.role = .client then s.config.startVersion else s.version) ∧
+      (s.role = .client → available = s.config.compatibleVersions) ∧
+      (s.role = .server → ∀ v, v ∈ available ↔ v ∈ s.config.fullyDeployed)
+
+/-- RFC 9368 sections 4 and 8: these are errors computed from actual
+authenticated peer parameters and the retained client policy and offer. -/
+inductive PeerVersionError (s : Machine) (p : Parameters) : Error → Prop where
+  | malformed : p.versionInformation = some .malformed → PeerVersionError s p .transportParameter
+  | invalid {chosen available} : p.versionInformation = some (.parsed chosen available) →
+      (chosen = 0 ∨ 2^32 ≤ chosen ∨
+        (∃ v ∈ available, v = 0 ∨ 2^32 ≤ v) ∨
+        (s.role = .server ∧ chosen ∉ available)) → PeerVersionError s p .transportParameter
+  | serverChosen {chosen available} : s.role = .server →
+      PeerVersionInformation s p = some (chosen, available) → chosen ≠ s.config.startVersion →
+      PeerVersionError s p .versionNegotiation
+  | clientChosen {chosen available} : s.role = .client →
+      PeerVersionInformation s p = some (chosen, available) → chosen ≠ s.version →
+      PeerVersionError s p .versionNegotiation
+  | notOffered {chosen available ownParameters} : s.role = .client →
+      PeerVersionInformation s p = some (chosen, available) → s.localParameters = some ownParameters →
+      (∃ own offer, ownParameters.versionInformation = some (.parsed own offer) ∧ chosen ∉ offer) →
+      PeerVersionError s p .versionNegotiation
+  | downgrade {chosen available} : s.role = .client → s.config.actedOnVn.isSome = true →
+      PeerVersionInformation s p = some (chosen, available) →
+      (available = [] ∨ SelectVersion s.config (available ++ [s.version]) ≠ some s.config.startVersion) →
+      PeerVersionError s p .versionNegotiation
+  | missing : s.role = .client → s.config.actedOnVn.isSome = true →
+      p.versionInformation = none → s.config.startVersion ≠ 1 →
+      PeerVersionError s p .versionNegotiation
+
+/-- RFC 9368 sections 2.2 and 2.3: a server may choose its own preference,
+but only from supported versions that this concrete client flight offers.
+Without the parameter only identity conversion is available. -/
+def CompatibleSelection (s : Machine) (v : Nat) : Prop :=
+  v ∈ s.config.versions ∧ KnownVersion s.config.startVersion ∧ KnownVersion v ∧
+  ∃ p, s.parameters = some p ∧
+    (match p.versionInformation with
+     | some (.parsed _ available) => v ∈ available
+     | none => v = s.config.startVersion
+     | some .malformed => False)
+
+/-- RFC 9368 section 2.3; RFC 9369 sections 3 and 4.1: conversion on the
+decoded packet projection. Header bits and protection are re-encoded using
+the selected version by the protocol layer. No TLS bytes are regenerated. -/
+def ConvertFirstFlight (version : Nat) (packets : List Packet) : List Packet :=
+  packets.map (fun p => { p with version := version })
+
+/-- RFC 9368 section 2.3 and RFC 9369 sections 3 and 4.1: conversion of
+the actual retained first flight preserves its frame contents, CRYPTO offsets,
+packet numbers and TLS transcript. Version one and two have identical frame
+semantics; their header type mapping, salt and labels are the protocol
+encoder's responsibility. Revalidate every retained packet under the selected
+version, including the handshake address (the local socket never changes).
+No caller-supplied conversion-success flag can waive these checks. -/
+def CompatibleFirstFlight (s : Machine) (v : Nat) : Prop :=
+  KnownVersion v ∧ (∀ p ∈ s.firstFlight, p.version = s.config.startVersion) ∧
+  ∀ p ∈ ConvertFirstFlight v s.firstFlight,
+    p.version = v ∧ p.space = .initial ∧
+    (p.source = s.handshakePeer ∨ s.validated p.source = true ∨ s.validating p.source = true) ∧
+    p.authenticated = true ∧ p.reservedZero = true ∧
+    (∀ f ∈ p.frames, FrameAllowed .client .initial f ∧ WellFormedFrame f)
+
+/-- RFC 9369 section 4.1: the first differing authenticated long header
+learns the negotiated version; CRYPTO in the starting version locks it too.
+Old-version Initials remain decryptable until Initial keys are discarded.
+Handshake packets in any other version are always dropped after learning. -/
+def PacketVersionAllowed (s : Machine) (p : Packet) : Prop :=
+  p.space = .application ∨
+  (p.version = s.version ∨
+    (p.space = .initial ∧ p.version = s.config.startVersion) ∨
+    (s.role = .client ∧ s.versionKnown = false ∧
+      p.version ∈ s.config.compatibleVersions))
+
+/-- RFC 9368 sections 2.1 and 4; RFC 9000 section 6.2. This event has
+already passed both echoed connection-ID checks in the protocol layer. -/
+def VersionIgnored (s : Machine) (versions : List Nat) : Prop :=
+  ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.authenticated = false ∧
+    s.retryId = none ∧ s.config.actedOnVn = none ∧ s.config.originalVersion ∉ versions)
+
 /-- RFC 9000 section 5.1: the peer connection ID with a sequence number. -/
 def PeerCid (s : Machine) (seq : Nat) : Option (List UInt8) :=
   if seq = 0 then some s.peerId else (s.peerIds seq).map Prod.fst
@@ -843,7 +1021,15 @@ def Expected (s : Machine) (space : Space) : Nat :=
 the confidentiality limit of the space's AEAD, so these keys can protect no
 more packets. -/
 def KeysSpent (s : Machine) (space : Space) : Prop :=
-  ExceedsConfidentiality s.config.largeConfidentiality (SpaceAead s.aead space) (s.sealed space + 1)
+  ExceedsConfidentiality s.config.largeConfidentiality (SpaceAead s.aead space)
+    ((if space = .initial then s.initialSealed s.version else s.sealed space) + 1)
+
+/-- RFC 9001 section 6.6; RFC 9369 section 3.3: Initial authentication
+attempts use independent version-specific AES keys, irrespective of the TLS
+cipher suite. The protocol protection layer reports the actual attempted key. -/
+def AuthenticationLimit (s : Machine) (p : Packet) : Prop :=
+  ExceedsIntegrity s.config.smallPackets (SpaceAead s.aead p.space)
+    ((if p.space = .initial then s.initialFailures p.version else s.authFailures) + 1)
 
 /-- RFC 9001 sections 6.1 and 6.6: a key update is possible once confirmed and,
 after an earlier update, once a packet sent in the current phase is acknowledged. -/
@@ -915,6 +1101,8 @@ inductive Effect where
   | tlsParameters (parameters : Parameters)
   | streamParameters (parameters : Parameters)
   | replayClose (bytes : Nat) (address : Address)
+  | restartVersion (version : Nat) (offered : List Nat)
+  | incompatibleVersion (offered : List Nat)
   | feedback (space : Space) (number : Nat) (acknowledged : Bool)
   deriving DecidableEq
 
@@ -934,6 +1122,8 @@ inductive Event where
   | packet (packet : Packet)
   | reset (tail : List UInt8) (source : Address)
   | versionNegotiation (versions : List Nat)
+  | convert (version : Nat)
+  | incompatible
   | readSecret (space : Space)
   | writeSecret (space : Space)
   | parameters (parameters : Parameters)
@@ -974,6 +1164,12 @@ inductive Event where
 /-- RFC 9000 section 12.3: updating one number space leaves others independent. -/
 def setAt [DecidableEq ι] (f : ι → α) (key : ι) (value : α) : ι → α :=
   fun i => if i = key then value else f i
+
+/-- RFC 9001 section 6.6: count against the key actually attempted. -/
+def recordFailure (s : Machine) (p : Packet) : Machine :=
+  { s with authFailures := if p.space = .initial then s.authFailures else s.authFailures + 1,
+           initialFailures := if p.space = .initial then
+             setAt s.initialFailures p.version (s.initialFailures p.version + 1) else s.initialFailures }
 
 /-- RFC 9001 section 4.9; RFC 9002 section 6.4: remove keys and pending
 retransmissions without resetting the space's packet number counter. -/
@@ -1024,7 +1220,7 @@ only known server address is `peerAddress`. An endpoint that chose
 def Routable (s : Machine) (p : Packet) : Prop :=
   (s.role = .client → p.source = s.peerAddress ∨ s.preferredTarget = some p.source) ∧
   (s.config.smallPackets = true → p.bytes ≤ 2^11) ∧
-  (p.space = .application ∨ p.version = s.version) ∧
+  PacketVersionAllowed s p ∧
   AcceptsDestination s p.destinationId ∧
   p.destinationId = p.leadId ∧
   (p.space = .application ∨ p.sourceId = some s.peerId ∨
@@ -1266,6 +1462,13 @@ source address when the step chooses to (`validates`, see `MayValidate`). -/
 def recordReceive (s : Machine) (p : Packet) (validates : Bool) : Machine :=
   let eliciting := p.frames.any Eliciting
   { s with authenticated := true,
+           version := if s.role = .client ∧ s.versionKnown = false ∧ p.space ≠ .application
+             then p.version else s.version,
+           versionKnown := s.versionKnown || decide (s.role = .client ∧ p.space ≠ .application ∧
+             (p.version ≠ s.config.startVersion ∨ p.frames.any (fun f => match f with
+               | .crypto .. => true | _ => false))),
+           firstFlight := if s.role = .server ∧ s.versionKnown = false
+             then s.firstFlight ++ [p] else s.firstFlight,
            peerId := if s.role = .client ∧ p.space = .initial then p.sourceId.getD s.peerId else s.peerId,
            received := setAt s.received p.space (setAt (s.received p.space) p.number true),
            ecnCounts := setAt s.ecnCounts p.space (countEcn (s.ecnCounts p.space) p.ecn),
@@ -1340,6 +1543,8 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
   let target := { base with
     next := setAt s.next space (number + 1),
     sealed := setAt s.sealed space (s.sealed space + 1),
+    initialSealed := if space = .initial then
+      setAt s.initialSealed header.version (s.initialSealed header.version + 1) else s.initialSealed,
     sentBytes := setAt s.sentBytes header.address (s.sentBytes header.address + bytes),
     sentPaths := (header.destinationId, header.address) :: s.sentPaths,
     sent := setAt s.sent space (setAt (s.sent space) number
@@ -1432,7 +1637,7 @@ validate the client address without an additional round trip" (section 8.1.3).
 The current PTO starts at approximately one second (RFC 9002 section 6.2.2). -/
 def initial (role : Role) (aead : Aead) (config : Local) (localId original peer token : List UInt8)
     (address : Address) (validatedToken : Bool) : Machine :=
-  { role, phase := .handshaking, version := 1, aead,
+  { role, phase := .handshaking, version := config.startVersion, handshakePeer := address, aead,
     config,
     localId, initialId := original, originalId := original, peerId := peer, retryId := none,
     token := if role = .client then token else [], authenticated := false,
@@ -1839,6 +2044,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       Step s (.alert alert) [.closed (.crypto sent), .streamClosed] (closing s (.crypto sent) [] period)
   | parameters (live : Live s.phase) (once : s.parameters = none)
       (values : ParameterValues s.role p)
+      (versions : ∀ error, ¬ PeerVersionError s p error)
       (ids : IdsMatch s.role s.originalId s.peerId s.retryId p) :
       Step s (.parameters p)
         ([.streamParameters p] ++ if s.localId ≠ [] ∧ ActiveLocalCount s < p.activeIdLimit
@@ -1862,9 +2068,31 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           error = .transportParameter ∨
         p.sourceId.isSome = true ∧ (s.role = .client → p.originalId.isSome = true) ∧
           ¬ IdsMatch s.role s.originalId s.peerId s.retryId p ∧
-          (error = .transportParameter ∨ error = .protocolViolation))
+          (error = .transportParameter ∨ error = .protocolViolation) ∨
+        PeerVersionError s p error)
       (lasting : 3 * s.pto ≤ period) :
       Step s (.parameters p) [.closed error, .streamClosed] (closing s error [] period)
+  -- RFC 9368 sections 2.2 to 2.4: one connection, one conversion, no
+  -- packet-number, CRYPTO, TLS or recovery reset. Selection can happen only
+  -- after the authenticated client offer has been parsed. Before it, only
+  -- Initial acknowledgments in the starting version can be sent.
+  | convert (server : s.role = .server) (phase : s.phase = .handshaking)
+      (once : s.versionKnown = false) (empty : s.datagram = [])
+      (selection : CompatibleSelection s version)
+      (conversion : CompatibleFirstFlight s version) :
+      Step s (.convert version) [] { s with version := version, versionKnown := true }
+  | conversionFailed (server : s.role = .server) (phase : s.phase = .handshaking)
+      (once : s.versionKnown = false) (selection : CompatibleSelection s version)
+      (failed : ¬ CompatibleFirstFlight s version) (lasting : 3 * s.pto ≤ period) :
+      Step s (.convert version) [.closed .protocolViolation, .streamClosed]
+        (closing s .protocolViolation [] period)
+  -- RFC 9368 section 2.3: parsing a version need not imply support for it.
+  -- If no compatible supported candidate exists, the endpoint emits the
+  -- Version Negotiation packet containing every Offered Version.
+  | incompatible (server : s.role = .server) (phase : s.phase = .handshaking)
+      (once : s.versionKnown = false) (parameters : s.parameters.isSome = true)
+      (none : ¬ ∃ version, CompatibleSelection s version) :
+      Step s .incompatible [.incompatibleVersion s.config.offeredVersions] (silence s)
   -- RFC 9001 sections 4.1.3 and 4.1.4: the receiving level moves to Handshake
   -- with Handshake read keys and to 1-RTT at completion; 1-RTT read keys may
   -- come earlier (section 5.7) without moving TLS's receiving level.
@@ -1896,6 +2124,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9001 section 8.1: completion needs a negotiated application protocol
   -- this endpoint offered (client) or accepts (server).
   | completeClient (client : s.role = .client) (phase : s.phase = .handshaking)
+      (version : s.versionKnown = true)
       (parameters : ∃ p, s.parameters = some p)
       (alpn : ∃ name, protocol = some name ∧ name ∈ s.config.protocols)
       (keys : s.writeKeys .handshake = true ∧ s.writeKeys .application = true ∧
@@ -1906,6 +2135,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- MUST send HANDSHAKE_DONE and discards its Handshake keys. RFC 9000
   -- section 8.1: the handshake address is validated once the handshake completes.
   | completeServer (server : s.role = .server) (phase : s.phase = .handshaking)
+      (version : s.versionKnown = true)
       (parameters : ∃ p, s.parameters = some p)
       (alpn : ∃ name, protocol = some name ∧ name ∈ s.config.protocols)
       (keys : s.writeKeys .handshake = true ∧ s.writeKeys .application = true ∧
@@ -1936,6 +2166,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       { s with readCredit := setAt s.readCredit space (s.readCredit space + more) }
   -- RFC 9001 section 4.1.3: TLS bytes join the current sending level.
   | write (live : Live s.phase) (level : space = s.tlsWriteLevel) (keys : s.writeKeys space = true)
+      (negotiated : s.role = .server → s.versionKnown = true)
       (bound : s.sendOffset space + data.length < 2^62) :
       Step s (.write space data) []
         { s with
@@ -1955,13 +2186,13 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- immediately close the connection with a connection error of type
   -- AEAD_LIMIT_REACHED and not process any more packets".
   | forged (live : Live s.phase) (routable : Routable s p) (failed : p.authenticated = false)
-      (within : ¬ ExceedsIntegrity s.config.smallPackets s.aead (s.authFailures + 1)) :
-      Step s (.packet p) [] { s with authFailures := s.authFailures + 1 }
+      (within : ¬ AuthenticationLimit s p) :
+      Step s (.packet p) [] (recordFailure s p)
   | integrityLimit (live : Live s.phase) (routable : Routable s p) (failed : p.authenticated = false)
-      (exceeded : ExceedsIntegrity s.config.smallPackets s.aead (s.authFailures + 1))
+      (exceeded : AuthenticationLimit s p)
       (lasting : 3 * s.pto ≤ period) :
       Step s (.packet p) [.closed .aeadLimit, .streamClosed]
-        (closing { s with authFailures := s.authFailures + 1 } .aeadLimit [] period)
+        (closing (recordFailure s p) .aeadLimit [] period)
   | duplicate (live : Live s.phase) (routable : Routable s p) (authentic : p.authenticated = true)
       (reserved : p.reservedZero = true) (ordered : ¬ OldKeysAfterNew s p)
       (old : ¬ Fresh s p) : Step s (.packet p) [] s
@@ -2024,18 +2255,24 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- client". Version Negotiation packets are sent only by servers (section
   -- 17.2.1), so a server discards any it receives. The attempt ends without
   -- CONNECTION_CLOSE.
-  | versionAbandon (client : s.role = .client) (phase : s.phase = .handshaking)
-      (first : s.authenticated = false ∧ s.retryId = none) (unlisted : s.version ∉ versions) :
-      Step s (.versionNegotiation versions) [.silent .version, .streamClosed] (silence s)
+  | versionAbandon (first : ¬ VersionIgnored s versions) :
+      Step s (.versionNegotiation versions)
+        ([.silent .version, .streamClosed] ++
+          match SelectVersion s.config versions with
+          | none => []
+          | some v => [.restartVersion v versions]) (silence s)
   | versionDiscard (retained : s.phase ≠ .closed)
-      (ignored : ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.authenticated = false ∧
-        s.retryId = none ∧ s.version ∉ versions)) :
+      (ignored : VersionIgnored s versions) :
       Step s (.versionNegotiation versions) [] s
   | send (sending : Live s.phase ∨ Retiring s.phase ∧ s.closePending = true)
       (keys : s.writeKeys space = true) (reserve : Reserve (s.next space) number after)
       (applicationReady : space = .application → s.phase ≠ .handshaking ∨ s.role = .server)
       (fresh : ¬ KeysSpent s space) (usable : ¬ Unusable s)
       (nonempty : frames ≠ [])
+      (version : header.version = s.version)
+      (negotiated : (space ≠ .initial → s.versionKnown = true) ∧
+        (s.role = .server → (∃ offset data, Frame.crypto offset data ∈ frames) →
+          s.versionKnown = true))
       (framesValid : ∀ f ∈ frames, SendFrame s space header.address f)
       (encoded : ∀ f ∈ frames, WellFormedFrame f)
       (oldLevel : ∀ f ∈ frames, OldLevelFrame s space f)
@@ -2179,6 +2416,8 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           peerId := peer, initialId := peer, retryId := some peer, token := token,
           readKeys := setAt s.readKeys .initial true, writeKeys := setAt s.writeKeys .initial true,
           sealed := setAt s.sealed .initial 0, sent := setAt s.sent .initial (fun _ => none),
+          initialSealed := setAt s.initialSealed s.config.startVersion 0,
+          initialFailures := setAt s.initialFailures s.config.startVersion 0,
           inFlight := s.inFlight - SpaceFlight s .initial, recoveryDeadline := none }
   -- RFC 9000 section 17.2.5.2: a Retry that fails any of these conditions is
   -- discarded.
@@ -2298,6 +2537,8 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- 8.2: supply the exact locally advertised values to TLS before its first
   -- handshake byte. This endpoint does not advertise a preferred address.
   | configure (phase : s.phase = .handshaking) (once : s.localParameters = none)
+      (version : LocalVersionInformation s p)
+      (selected : s.role = .server → s.versionKnown = true)
       (valid : ParameterValues s.role.peer p) (source : p.sourceId = some s.localId)
       (ids : s.role = .server → p.originalId = some s.originalId ∧ p.retryId = s.retryId)
       (values : p.maxIdleTimeout = s.config.maxIdleTimeout ∧ p.maxAckDelay = s.config.maxAckDelay ∧
@@ -2548,7 +2789,7 @@ theorem step_numbers (h : Step s event out t) (space : Space) : s.next space ≤
 
 /-- RFC 9000 section 10.2: discarded connection state has no transitions. -/
 theorem closed_no_step (h : Step s event out t) (closed : s.phase = .closed) : False := by
-  cases h <;> simp_all [Live, Retiring, IdleDue]
+  cases h <;> simp_all [Live, Retiring, IdleDue, VersionIgnored]
 
 /-- RFC 9000 section 10.2: all retained states can consume a buffer event;
 therefore the only stuck state is the RFC's discarded state. -/
@@ -2637,10 +2878,200 @@ structure Run where
   event : Nat → Event
   output : Nat → List Effect
   start : ∃ role aead config localId original peer token address validatedToken,
-    (InitialChoice role localId original peer ∧ LocalValid config) ∧
+    (InitialChoice role localId original peer ∧ LocalValid config ∧
+      (role = .client → config.originalVersion ∈ config.versions ∧
+        config.compatibleVersions.Sublist config.versions)) ∧
     state 0 = initial role aead config localId original peer token address validatedToken
   valid : ∀ n, Step (state n) (event n) (output n) (state (n + 1)) ∨
     ((state n).phase = .closed ∧ state (n + 1) = state n ∧ output n = [])
+
+/-- RFC 9368 sections 2.1, 2.4 and 6: an incompatible restart is a new
+connection. Original, the actual preference policy, endpoint addresses and
+application protocol configuration survive; all packet-number spaces, Retry,
+CRYPTO, TLS secrets, Finished state, recovery, ACKs and peer parameters start
+fresh. TLS MUST start a new handshake and ALPN negotiation using this fresh
+configuration, without conditioning it on Original. The version-one and
+version-two ALPN sets are identical (RFC 9369 section 7). No old token or
+session ticket can cross the version boundary (RFC 9369 section 5).
+Connection IDs are chosen afresh subject to InitialChoice; the RFC does not
+require their byte values to differ from those of the prior attempt. -/
+def Restart (before after : Machine) (version : Nat) (offered : List Nat) : Prop :=
+  before.role = .client ∧ ¬ VersionIgnored before offered ∧
+  SelectVersion before.config offered = some version ∧
+  ∃ localId original,
+    InitialChoice .client localId original original ∧
+    after = initial .client before.aead
+      { before.config with
+        startVersion := version
+        actedOnVn := some offered
+        compatibleVersions := before.config.versions }
+      localId original original [] before.handshakePeer false
+
+/-- RFC 9368 section 2.3: a server must act on a parsed client offer rather
+than waiting indefinitely with a pending selection. Selection failure invokes
+incompatible negotiation; conversion failure aborts the handshake. -/
+def NegotiationDuty (run : Run) : Prop :=
+  ∀ n, (run.state n).role = .server → (run.state n).phase = .handshaking →
+    (run.state n).parameters.isSome = true → (run.state n).versionKnown = false →
+    ∃ m, n ≤ m ∧ ((∃ version, run.event m = .convert version) ∨
+      run.event m = .incompatible ∨ ¬ Live (run.state m).phase)
+
+/-- RFC 9368 sections 2.1 and 2.4: restarting resets packet numbers only
+across connections, never during compatible conversion or Retry. -/
+theorem restart_numbers (restart : Restart before after version offered) :
+    (∀ space, after.next space = 0) ∧ after.parameters = none ∧
+    after.retryId = none ∧ after.config.originalVersion = before.config.originalVersion ∧
+    after.config.protocols = before.config.protocols := by
+  obtain ⟨_, _, _, _, _, _, rfl⟩ := restart
+  exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl⟩
+
+/-- RFC 9368 section 2.3: conversion retains all three packet-number
+spaces and the entire TLS byte history. -/
+theorem conversion_preserves (step : Step s (.convert version) out t) :
+    t.next = s.next ∧ t.crypto = s.crypto ∧ t.sendData = s.sendData ∧
+    t.originalId = s.originalId ∧ t.retryId = s.retryId ∧
+    (t.phase = .closing ∨ t.version = version ∧ t.versionKnown = true) := by
+  cases step
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, .inr ⟨rfl, rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, .inl rfl⟩
+
+/-! RFC 9368 sections 2 to 4 and 8; RFC 9369 section 4.1: concrete
+conversion, restart, version-learning and downgrade checks. -/
+
+private def versionExampleConfig : Local :=
+  { maxIdleTimeout := 10000, maxAckDelay := 25, activeIdLimit := 2,
+    protocols := [[104, 51]], largeConfidentiality := false, smallPackets := false,
+    versions := [0x6b3343cf, 1], parseVersions := [1, 0x6b3343cf],
+    offeredVersions := [1, 0x6b3343cf], compatibleVersions := [0x6b3343cf, 1],
+    fullyDeployed := [1, 0x6b3343cf] }
+
+private def versionExampleAddress : Address := ⟨[127, 0, 0, 1], 443⟩
+
+private def versionExampleStart (role : Role) : Machine :=
+  initial role .aes128Gcm versionExampleConfig [] (List.replicate 8 0)
+    (List.replicate 8 0) [] versionExampleAddress false
+
+private def versionExamplePacket : Packet :=
+  { source := versionExampleAddress, space := .initial, number := 0, bits := 8,
+    truncated := 0, bytes := 1200, datagramBytes := 1200, version := 1,
+    destinationId := List.replicate 8 0, leadId := List.replicate 8 0,
+    sourceId := some [], token := [], generation := 0, fixedBit := true,
+    reservedZero := true, authenticated := true, frames := [.crypto 0 [1, 0, 0, 0]] }
+
+private def versionExampleParameters : Parameters :=
+  { identifiers := [15, 17], sourceId := some [], originalId := none,
+    retryId := none, resetToken := none, preferredAddress := none,
+    preferredAddresses := [], disableActiveMigration := false, maxIdleTimeout := 0,
+    maxUdpPayload := 65527, ackDelayExponent := 3, maxAckDelay := 25,
+    activeIdLimit := 2, bidiStreams := 0, uniStreams := 0, initialMaxData := 0,
+    initialMaxStreamDataBidiLocal := 0, initialMaxStreamDataBidiRemote := 0,
+    initialMaxStreamDataUni := 0,
+    versionInformation := some (.parsed 1 [1, 0x6b3343cf]) }
+
+private def versionExampleServer : Machine :=
+  { versionExampleStart .server with
+    parameters := some versionExampleParameters
+    firstFlight := [versionExamplePacket] }
+
+example : LocalValid versionExampleConfig := by
+  simp [LocalValid, KnownVersion, versionExampleConfig]
+
+example : Step versionExampleServer (.convert 0x6b3343cf) []
+    { versionExampleServer with version := 0x6b3343cf, versionKnown := true } := by
+  apply Step.convert rfl rfl rfl rfl
+  · simp [CompatibleSelection, KnownVersion, versionExampleServer, versionExampleStart,
+      initial, versionExampleConfig, versionExampleParameters]
+  · simp [CompatibleFirstFlight, ConvertFirstFlight, KnownVersion, versionExampleServer,
+      versionExampleStart, initial, versionExampleConfig, versionExamplePacket,
+      FrameAllowed, WellFormedFrame]
+
+example : ¬ CompatibleSelection
+    { versionExampleServer with
+      parameters := some { versionExampleParameters with versionInformation := some (.parsed 1 [1]) } }
+    0x6b3343cf := by
+  simp [CompatibleSelection, KnownVersion, versionExampleServer, versionExampleStart,
+    initial, versionExampleConfig]
+
+example : ¬ ∃ version, CompatibleSelection
+    { versionExampleServer with
+      config := { versionExampleConfig with versions := [0x6b3343cf] }
+      parameters := some { versionExampleParameters with versionInformation := some (.parsed 1 [1]) } }
+    version := by
+  simp [CompatibleSelection, KnownVersion, versionExampleConfig]
+
+example : ¬ CompatibleFirstFlight
+    { versionExampleServer with firstFlight :=
+      [{ versionExamplePacket with frames := [.stream 0 0 [1] false] }] } 0x6b3343cf := by
+  simp [CompatibleFirstFlight, ConvertFirstFlight, KnownVersion, versionExampleServer,
+    versionExampleStart, initial, versionExampleConfig, versionExamplePacket, FrameAllowed]
+
+example :
+    let packet := { versionExamplePacket with
+      version := 0x6b3343cf
+      frames := [.ack 0 0 0 [] none] }
+    let learned := recordReceive (versionExampleStart .client) packet false
+    learned.version = 0x6b3343cf ∧ learned.versionKnown = true ∧
+    ¬ PacketVersionAllowed learned { packet with space := .handshake, version := 1 } := by
+  simp [recordReceive, PacketVersionAllowed, versionExampleStart, initial, versionExamplePacket,
+    versionExampleConfig]
+
+example :
+    let learned := recordReceive (versionExampleStart .client) versionExamplePacket false
+    learned.version = 1 ∧ learned.versionKnown = true ∧
+    ¬ PacketVersionAllowed learned { versionExamplePacket with
+      space := .handshake, version := 0x6b3343cf } := by
+  simp [recordReceive, PacketVersionAllowed, versionExampleStart, initial, versionExamplePacket,
+    versionExampleConfig]
+
+example : Step (versionExampleStart .client) (.versionNegotiation [0x6b3343cf])
+    [.silent .version, .streamClosed, .restartVersion 0x6b3343cf [0x6b3343cf]]
+    (silence (versionExampleStart .client)) := by
+  exact .versionAbandon (by simp [VersionIgnored, versionExampleStart, initial, versionExampleConfig])
+
+example :
+    let next := initial .client .aes128Gcm
+      { versionExampleConfig with
+        startVersion := 0x6b3343cf
+        actedOnVn := some [0x6b3343cf]
+        compatibleVersions := versionExampleConfig.versions }
+      [] (List.replicate 8 0) (List.replicate 8 0) [] versionExampleAddress false
+    Restart (versionExampleStart .client) next 0x6b3343cf [0x6b3343cf] ∧
+    VersionIgnored next [1] := by
+  constructor
+  · refine ⟨rfl, ?_, ?_, [], List.replicate 8 0, ?_, rfl⟩
+    · simp [VersionIgnored, versionExampleStart, initial, versionExampleConfig]
+    · simp [SelectVersion, versionExampleStart, initial, versionExampleConfig]
+    · simp [InitialChoice]
+  · simp [VersionIgnored, initial]
+
+example :
+    let client := { versionExampleStart .client with
+      version := 0x6b3343cf
+      config := { versionExampleConfig with
+        startVersion := 0x6b3343cf
+        actedOnVn := some [0x6b3343cf] } }
+    PeerVersionError client
+      { versionExampleParameters with versionInformation := some (.parsed 0x6b3343cf [1]) }
+      .versionNegotiation := by
+  exact .downgrade rfl rfl rfl (.inr (by simp [SelectVersion, versionExampleConfig]))
+
+example :
+    let client := { versionExampleStart .client with config :=
+      { versionExampleConfig with originalVersion := 0x6b3343cf, actedOnVn := some [1] } }
+    PeerVersionInformation client
+      { versionExampleParameters with versionInformation := none } = some (1, [1]) ∧
+    PeerVersionInformation client
+      { versionExampleParameters with versionInformation := some .malformed } = none := by
+  simp [PeerVersionInformation, versionExampleStart, initial, versionExampleConfig]
+
+example : PeerVersionError (versionExampleStart .server)
+    { versionExampleParameters with versionInformation := some (.parsed 0 [1]) }
+    .transportParameter := by
+  exact .invalid rfl (.inl rfl)
+
+example : PeerVersionInformation (versionExampleStart .server)
+    { versionExampleParameters with versionInformation := some (.parsed 0 [1]) } = none := by
+  simp [PeerVersionInformation]
 
 /-- RFC 9000 section 10.2: time fairness means that on a suffix which never
 discards the connection, clock events with arbitrarily large times are supplied.
@@ -3046,6 +3477,7 @@ def CloseDuty (run : Run) : Prop :=
 RFC 9002 section 6.2.4: the send obligations an engine must meet in every run,
 beyond the safety of each step. -/
 structure EngineDuties (run : Run) : Prop where
+  negotiation : NegotiationDuty run
   crypto : CryptoDuty run
   done : DoneDuty run
   acks : AckDuty run
@@ -3076,14 +3508,16 @@ structure BoundaryContract (run : Run) : Prop where
   flushed : ∀ n, (run.state n).datagram ≠ [] →
     ∃ m bytes, n ≤ m ∧ run.event m = .flush bytes
   /- TLS receives this connection's local transport parameters before it
-  -- generates CRYPTO bytes or secrets. -/
+  -- generates CRYPTO bytes or secrets. A server first parses the client's
+  -- parameters and selects the version, then supplies its chosen version
+  -- to TLS before generating its response (RFC 9369 section 4.1). -/
   configured : ∀ n space data, run.event n = .write space data →
     (run.state n).localParameters.isSome = true
   configuredSecrets : ∀ n space,
     (run.event n = .readSecret space ∨ run.event n = .writeSecret space) →
     (run.state n).localParameters.isSome = true
   configuredDelivery : ∀ n space data, run.event n = .deliver space data →
-    (run.state n).localParameters.isSome = true
+    ((run.state n).role = .client → (run.state n).localParameters.isSome = true)
   /- Enqueueing stream data and validating stream state is synchronous with
   -- packet processing from the ACK scheduler's perspective. -/
   streams : ∀ n space number, (space, number) ∈ (run.state n).pendingStreamPackets →
@@ -3400,7 +3834,7 @@ theorem challenge_queues (h : FrameStep s p (.pathChallenge data) out t) :
 always ends processing with AEAD_LIMIT_REACHED. -/
 theorem integrity_closes (h : Step s (.packet p) out t) (live : Live s.phase)
     (routable : Routable s p) (failed : p.authenticated = false)
-    (exceeded : ExceedsIntegrity s.config.smallPackets s.aead (s.authFailures + 1)) :
+    (exceeded : AuthenticationLimit s p) :
     t.phase = .closing ∧ t.closeError = .aeadLimit := by
   cases h <;> simp_all [closing, Live]
 
@@ -3817,6 +4251,33 @@ structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
   /- RFC 9000 section 9.4: on a congestion reset the RTT estimator returns to
   its initial values (RFC 9002 Appendix A.3). -/
   reset : ∀ n, Effect.recoveryReset ∈ run.output n → estimates (n + 1) = initialRtt
+
+/-- RFC 9368 sections 2 to 4, 6 and 8; RFC 9369 section 4: complete
+connection-attempt execution. Every attempt obeys the existing connection,
+send, scheduler, boundary and recovery rules. A restart request cannot be
+dropped, and no extra attempt can appear without one. The next attempt sends
+a new first flight; it cannot merely construct fresh state and do nothing.
+TLS events in each attempt are produced by a fresh TLS handshake on Restart;
+compatible conversion continues the existing TLS transcript. This is the
+version-negotiating engine's conformance entry point, in addition to the
+protocol spec's complete wire and authenticated parameter relations. -/
+structure VersionNegotiatedExecution where
+  attempts : List Run
+  nonempty : attempts ≠ []
+  original : ∀ run, attempts[0]? = some run → (run.state 0).config.actedOnVn = none
+  duties : ∀ run ∈ attempts, EngineDuties run
+  boundary : ∀ run ∈ attempts, BoundaryContract run
+  recovery : ∀ run ∈ attempts, ∃ estimates, RecoveryContract run estimates
+  linked : ∀ i previous next, attempts[i]? = some previous → attempts[i + 1]? = some next →
+    ∃ n version offered, Effect.restartVersion version offered ∈ previous.output n ∧
+      Restart (previous.state n) (next.state 0) version offered
+  restarted : ∀ i previous n version offered, attempts[i]? = some previous →
+    Effect.restartVersion version offered ∈ previous.output n →
+    ∃ next, attempts[i + 1]? = some next ∧
+      Restart (previous.state n) (next.state 0) version offered ∧
+      ∃ m bytes header frames,
+        next.event m = .send .initial 0 bytes header frames ∧
+        Effect.transmit .initial 0 bytes header frames ∈ next.output m
 
 /-- RFC 9002 section 6.1.2: the loss time threshold cannot undercut the
 timer's granularity, independently of the measured RTT. -/
