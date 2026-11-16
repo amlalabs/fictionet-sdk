@@ -92,10 +92,12 @@ fn answer(kind: u16, bytes: &[u8]) -> Option<Address> {
     }
 }
 
-pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Failure> {
+pub(crate) fn parse<B: AsRef<[u8]>>(piece: Piece<B>) -> Result<Message, Failure> {
     if piece.start() != 0 || piece.len() > 512 {
         return Err(Failure::Message);
     }
+    let bytes = piece.buffer().as_ref();
+    let mut input = Piece::new(bytes.get(..piece.len()).ok_or(Failure::Message)?);
     let mut parser = wire::Message::parser();
     let mut header = None;
     let mut question = None;
@@ -104,11 +106,10 @@ pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Fail
     let mut valid = true;
     let mut running = true;
     while running {
-        parser.step(Time(0), &mut piece);
+        parser.step(Time(0), &mut input);
         match parser.next() {
             Some(Ok(event)) => {
                 complete = event.is_last();
-                let bytes = piece.buffer().as_ref();
                 match event.found() {
                     WireEvent::Header(value) => {
                         valid = value.questions == 1 && value.flags & 0x7800 == 0;
@@ -142,7 +143,7 @@ pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Fail
             }
         }
     }
-    if !valid || !complete || !piece.is_empty() || parser.end().is_err() {
+    if !valid || !complete || !input.is_empty() || parser.end().is_err() {
         return Err(Failure::Message);
     }
     match (header, question) {
