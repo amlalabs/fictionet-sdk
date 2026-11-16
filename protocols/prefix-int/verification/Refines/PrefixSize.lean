@@ -1,7 +1,7 @@
 module
 
 public import FictionetProtoPrefixInt
-public import Spec
+public import PrefixIntProtoSpec
 public import SpecFacts
 
 @[expose] public section
