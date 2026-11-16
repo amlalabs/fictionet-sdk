@@ -28,6 +28,7 @@ import HttpSemantics.Examples
 | 9112 6.1; 9110 9.3.6 | No Transfer-Encoding in 1xx/204/successful CONNECT responses | `SendTransferEncoding` |
 | 9110 8.6 | Exact decimal lengths without overflow or loss of precision; explicit capacity refusal | `decimal`, `contentLength`, `ParseLength` |
 | 9110 8.6 | Do not forward known incorrect or invalid lengths; duplicate recovery replaces by one value | `ForwardLength`, `ReceiveLength` |
+| 9110 9.1, 15 | Generate token methods and valid status codes on the actual complete message | `method`, `statusValid`, `SentMessageValid` |
 | 9110 9.1 | General-purpose servers support GET and HEAD | `GeneralPurposeServer`, `ServerMethods` |
 | 9110 9.2.1 | Disable URI-selected unsafe actions when accessed using safe methods | `ResourceAction` |
 | 9110 9.2.2 | Proxies do not automatically retry non-idempotent requests | `ProxyRetry` |

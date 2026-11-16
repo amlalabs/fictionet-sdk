@@ -38,7 +38,7 @@ structure SendContext where
   sensitive : Field → Bool
   target : TargetControl
 
-/-- RFC 9110 sections 6.5.1, 8.6 and 9; RFC 9113 sections 8.2 and 8.3;
+/-- RFC 9110 sections 6.5.1, 8.6, 9 and 15; RFC 9113 sections 8.2 and 8.3;
 RFC 9114 sections 4.2 and 4.3: all duties constrain this one complete output.
 Refusing an independent helper operation cannot authorize an invalid send. -/
 def SentMessageValid (v : Version) (ctx : SendContext) (kind : MessageKind)
@@ -59,9 +59,10 @@ def SentMessageValid (v : Version) (ctx : SendContext) (kind : MessageKind)
     | .response _ s => ∃ raw, evaluatedValues out.headers (ascii ":status") = [raw] ∧
         parseStatus raw = some s)) ∧
   (match kind with
-  | .request m => MethodSend m out.content (ctx.contentTypeValid out.headers)
-      ((out.headers ++ out.trailers).any ctx.sensitive)
-  | .response _ _ => True)
+  | .request m => method m = true ∧
+      MethodSend m out.content (ctx.contentTypeValid out.headers)
+        ((out.headers ++ out.trailers).any ctx.sensitive)
+  | .response _ s => statusValid s = true)
 
 /-- RFC 9110 section 5.5: when forwarding is chosen, replace every dangerous
 octet with SP and exclude surrounding whitespace before field interpretation. -/

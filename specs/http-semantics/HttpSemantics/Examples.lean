@@ -634,7 +634,7 @@ theorem complete_options_type_rejected (ctx : SendContext) :
       (.request (ascii "OPTIONS")) none
       ⟨[⟨ascii "content-length", ascii "1"⟩], ascii "x", []⟩ := by
   intro h
-  have required := h.2.2.2.2.2.2.1 rfl (by decide +kernel)
+  have required := h.2.2.2.2.2.2.2.1 rfl (by decide +kernel)
   contradiction
 
 /-- RFC 9110 section 6.5.1: complete messages enforce the field definition's
@@ -735,7 +735,7 @@ the full sender relation, with no connection extensions or trailer permission. -
 theorem complete_response_sent (ctx : SendContext) :
     SentMessageValid .http2 {ctx with extraConnection := fun _ => false}
       (.response (ascii "GET") 200) none ⟨[⟨ascii ":status", ascii "200"⟩], [], []⟩ := by
-  refine ⟨?_, ?_, ?_, by decide +kernel, ?_, ?_, trivial⟩
+  refine ⟨?_, ?_, ?_, by decide +kernel, ?_, ?_, ?_⟩
   · have absent : contentLength .http3 [⟨ascii ":status", ascii "200"⟩] = .absent := by decide +kernel
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · unfold SendContent
@@ -772,6 +772,7 @@ theorem complete_response_sent (ctx : SendContext) :
       rfl
     · decide +kernel
     · exact ⟨ascii "200", by decide +kernel, by decide +kernel⟩
+  · exact (by decide +kernel : statusValid 200 = true)
 
 /-- RFC 9113 section 8.3.1: the method in the actual request must agree
 with the original target context, regardless of independent helper results. -/
@@ -782,6 +783,18 @@ theorem complete_request_context_rejected (ctx : SendContext) :
   have eqMethod := (h.2.2.2.2.2.1 (by decide)).2.2.2.1
   exact (by decide +kernel : ascii "POST" = ascii "GET" → False) eqMethod
 
+/-- RFC 9110 sections 9.1 and 15: complete HTTP/1 sends also obey method
+and status syntax even though they do not carry multiplexed pseudo-headers. -/
+theorem complete_http1_control_syntax (ctx : SendContext) :
+    ¬ SentMessageValid .http1 ctx (.request (ascii "BAD METHOD")) none ⟨[], [], []⟩ ∧
+    ¬ SentMessageValid .http1 ctx (.response (ascii "GET") 700) none ⟨[], [], []⟩ := by
+  constructor
+  · intro h
+    exact (by decide +kernel : method (ascii "BAD METHOD") = true → False) h.2.2.2.2.2.2.1
+  · intro h
+    exact (by decide +kernel : statusValid 700 = true → False) h.2.2.2.2.2.2
+
+#print axioms complete_http1_control_syntax
 #print axioms complete_request_context_rejected
 #print axioms complete_response_sent
 #print axioms same_fields_self
