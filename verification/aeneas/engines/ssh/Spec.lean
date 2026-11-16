@@ -186,6 +186,41 @@ inductive Exit where
   | signal (name : String) (coreDumped : Bool) (message language : List UInt8)
   deriving DecidableEq
 
+/- RFC 4254 section 6.10: the signal names, without the "SIG" prefix. -/
+def signalNames : List String :=
+  ["ABRT", "ALRM", "FPE", "HUP", "ILL", "INT", "KILL", "PIPE", "QUIT", "SEGV", "TERM",
+    "USR1", "USR2"]
+
+/- RFC 4251 section 6 and RFC 4254 section 6.10: a listed signal name, or a
+   local name@domain extension with one at-sign and a domain. Every name is
+   printable US-ASCII without commas, at most 64 characters. -/
+def SignalName (name : String) : Prop :=
+  name.length ≤ 64 ∧ (∀ c ∈ name.toList, 0x21 ≤ c.toNat ∧ c.toNat ≤ 0x7e ∧ c ≠ ',') ∧
+  (name ∈ signalNames ∨ ∃ pre domain : List Char,
+    name.toList = pre ++ '@' :: domain ∧ '@' ∉ pre ∧ '@' ∉ domain ∧ domain ≠ [])
+
+def isAlpha (b : UInt8) : Bool := (65 ≤ b && b ≤ 90) || (97 ≤ b && b ≤ 122)
+
+def isDigit (b : UInt8) : Bool := 48 ≤ b && b ≤ 57
+
+/- RFC 3066 section 2.1, as RFC 4254 section 6.10 uses it: empty, or a
+   primary subtag of 1 to 8 letters followed by subtags of 1 to 8 letters
+   or digits, each after a hyphen. -/
+def LanguageTag (tag : List UInt8) : Prop :=
+  tag = [] ∨ ∃ (primary : List UInt8) (subtags : List (List UInt8)),
+    tag = primary ++ (subtags.map (fun t => 45 :: t)).flatten ∧
+    primary ≠ [] ∧ primary.length ≤ 8 ∧ primary.all isAlpha ∧
+    ∀ t ∈ subtags, t ≠ [] ∧ t.length ≤ 8 ∧ t.all (fun b => isAlpha b || isDigit b)
+
+/- RFC 3629: the bytes are UTF-8. -/
+def Utf8 (bytes : List UInt8) : Prop := (String.fromUTF8? (ByteArray.mk bytes.toArray)).isSome
+
+/- RFC 4254 section 6.10: what an exit notice may carry. The status is a
+   uint32; a signal has a valid name, a UTF-8 message, and a language tag. -/
+def Exit.Valid : Exit → Prop
+  | .status code => code < modulus
+  | .signal name _ message language => SignalName name ∧ Utf8 message ∧ LanguageTag language
+
 /- RFC 4253 sections 4.2, 7.1, 7.3, 10, 11.4; RFC 4254 sections 4 and 5.
    Channel recipients are peer numbers on output, local numbers on input.
    Pending names are local observations, never identifiers added to the wire. -/
@@ -543,7 +578,8 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         adjust := 0,
         exit := none }
         (if c.sentClose then [] else [.close c.peer]) [.closed c.localId]
-  | exit (c e) (hs : c.session = true) (hc : c.sentClose = false) (hx : c.exited = false) :
+  | exit (c e) (hs : c.session = true) (hc : c.sentClose = false) (hx : c.exited = false)
+      (hv : e.Valid) :
       ChannelStep c (.exit e) { c with exit := some e, exited := true, credit := 0 } [] []
   | sendExit (c e) (he : c.exit = some e) (hq : c.queued = 0)
       (hconfirm : c.confirmed = true) (hc : c.sentClose = false) (hr : c.reset = false) :
@@ -1150,6 +1186,15 @@ inductive Step : State → Input → State → List Emission → List Delivery �
       (hclose : c.sentClose = false) (hbad : c.credit < bytes ∨ c.sentEof = true ∨ c.exited = true)
       (hr : ChannelStep c .reset d outputs deliveries) :
       Step s (.channel c.localId (.send bytes)) { s with
+        transport := account s.transport s.transport false outputs,
+        channels := replaceChannel s.channels d,
+        pending := s.pending.filter (fun q => q.owner ≠ .channel c.localId) }
+        (emissions s.transport outputs) deliveries
+  | badExit (s c e d outputs deliveries)
+      (hp : s.transport.phase = .connection) (hc : c ∈ s.channels) (hs : c.session = true)
+      (hclose : c.sentClose = false) (hx : c.exited = false) (hbad : ¬e.Valid)
+      (hr : ChannelStep c .reset d outputs deliveries) :
+      Step s (.channel c.localId (.exit e)) { s with
         transport := account s.transport s.transport false outputs,
         channels := replaceChannel s.channels d,
         pending := s.pending.filter (fun q => q.owner ≠ .channel c.localId) }
@@ -1882,5 +1927,41 @@ theorem notice_changes_no_channel (r : Request) (hn : r.notice = true) :
 theorem windowChange_signal_are_notices (columns rows width height : Nat) (name : String) :
     (Request.windowChange columns rows width height).notice = true ∧
       (Request.signal name).notice = true := ⟨rfl, rfl⟩
+
+/- RFC 4254 section 6.10: an exit-signal leaves only with a valid signal
+   name, a UTF-8 message, and a language tag. -/
+theorem exit_signal_valid (c d : Channel) (name : String) (coreDumped : Bool)
+    (message language : List UInt8) (o a)
+    (h : ChannelStep c (.exit (.signal name coreDumped message language)) d o a) :
+    SignalName name ∧ Utf8 message ∧ LanguageTag language := by
+  cases h
+  rename_i hv
+  exact hv
+
+/- RFC 4254 section 6.10: the name goes without the "SIG" prefix, so
+   "SIGTERM" is not a signal name. -/
+theorem sigterm_not_a_name : ¬SignalName "SIGTERM" := by
+  rintro ⟨-, -, h | ⟨pre, domain, heq, -, -, -⟩⟩
+  · simp [signalNames] at h
+  · have hat : '@' ∈ "SIGTERM".toList := by
+      rw [heq]
+      simp
+    revert hat
+    decide
+
+/- RFC 4254 section 6.10: an exit whose fields the RFC does not allow
+   closes only its channel. -/
+theorem invalid_exit_closes_channel (s t : State) (localId : Nat) (e : Exit) (o a)
+    (h : Step s (.channel localId (.exit e)) t o a) (hbad : ¬e.Valid) :
+    ∃ c ∈ s.channels, c.localId = localId ∧ ∃ d, d.sentClose = true ∧
+      t.channels = replaceChannel s.channels d := by
+  cases h with
+  | channel c d m outputs deliveries received hp hc hstep =>
+    cases hstep
+    contradiction
+  | badExit c e d outputs deliveries hp hc hs hclose hx hb hr =>
+    refine ⟨c, hc, rfl, d, ?_, rfl⟩
+    cases hr
+    rfl
 
 end SshSpec

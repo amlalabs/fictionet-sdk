@@ -1309,12 +1309,12 @@ where
         let buffer = self.exits.get_mut(index).ok_or(Error::Channel)?;
         let at = put(buffer, 0, signal)?;
         let after = put(buffer, at, message)?;
-        let end = put(buffer, after, language)?;
+        put(buffer, after, language)?;
         let value = exit_signal(core_dumped, signal.len(), message.len(), language.len())?;
-        let mut scratch = [0; EXIT + 16];
-        let valid =
-            end <= EXIT && emit::<channel::ExitSignal>(&mut scratch, &value, buffer).is_ok();
-        if !valid {
+        // The codec checks the fields before writing anything: a signal
+        // name the RFC lists or name@domain, a UTF-8 message, and a
+        // language tag.
+        if <channel::ExitSignal as Layout>::emitter(&value, buffer).is_err() {
             return self.reset(index);
         }
         self.channel_signal(
