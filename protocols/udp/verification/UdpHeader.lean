@@ -175,7 +175,7 @@ theorem settle_source (R : layout.Record udp.Header udp.Error Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> simp [moved]
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_destination (R : layout.Record udp.Header udp.Error Seen Parts)
@@ -189,7 +189,7 @@ theorem settle_destination (R : layout.Record udp.Header udp.Error Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> simp [moved]
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_length (R : layout.Record udp.Header udp.Error Seen Parts)
@@ -206,7 +206,7 @@ theorem settle_length (R : layout.Record udp.Header udp.Error Seen Parts)
   | Ok o =>
     cases o with
     | none => rfl
-    | some v => by_cases h1 : 8 ≤ v.val <;> simp [h1, moved]
+    | some v => by_cases h1 : 8 ≤ v.val <;> simp [h1, moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_checksum (R : layout.Record udp.Header udp.Error Seen Parts)
@@ -220,7 +220,7 @@ theorem settle_checksum (R : layout.Record udp.Header udp.Error Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> simp [moved]
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem full_at_eq (i : Nat) (f : Field udp.Error Seen Parts) (hf : fields[i]? = some f)

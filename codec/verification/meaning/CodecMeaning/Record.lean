@@ -341,7 +341,7 @@ structure Shape (W : layout.Writes F Wi E S PT V) (fs : List (Field E S PT))
 
 /-! ## Numbers -/
 
-@[simp] theorem uintOf_self (x : Usize) : uintOf .Usize x.val = x := by
+theorem uintOf_self (x : Usize) : uintOf .Usize x.val = x := by
   apply UScalar.eq_of_val_eq
   rw [usize_of_val _ (by scalar_tac)]
 

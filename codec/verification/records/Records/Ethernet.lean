@@ -199,7 +199,7 @@ theorem settle_destination (R : layout.Record ethernet.Header error.Flaw Seen Pa
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> simp [moved]
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_source (R : layout.Record ethernet.Header error.Flaw Seen Parts)
@@ -222,7 +222,7 @@ theorem settle_source (R : layout.Record ethernet.Header error.Flaw Seen Parts)
         obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (Array.index_usize_spec v 0#usize (by simp))
         rw [hx, hxv]
         rfl
-      by_cases hc : v.val[0]'(by simp) &&& 1#u8 = 0#u8 <;> simp [hc, hidx, moved]
+      by_cases hc : v.val[0]'(by simp) &&& 1#u8 = 0#u8 <;> simp [hc, hidx, moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_lengthType (R : layout.Record ethernet.Header error.Flaw Seen Parts)
@@ -241,7 +241,7 @@ theorem settle_lengthType (R : layout.Record ethernet.Header error.Flaw Seen Par
     cases o with
     | none => rfl
     | some v =>
-      by_cases h1 : v.val ≤ 1500 <;> by_cases h2 : 1536 ≤ v.val <;> simp [h1, h2, moved]
+      by_cases h1 : v.val ≤ 1500 <;> by_cases h2 : 1536 ≤ v.val <;> simp [h1, h2, moved, uintOf_self]
   | Err e => rfl
 
 
