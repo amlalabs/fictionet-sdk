@@ -4,6 +4,83 @@
 Written from the standards' text alone, with no reference to any
 implementation.
 
+## Mandatory requirements
+
+Names below are relative to `Link`. Each row names the existing rule,
+including mandatory field and format rules in standards predating RFC 2119.
+Send and receive obligations are separate where their treatment differs.
+Stateful host duties are indexed in `LinkEngineSpec`; router timers, router
+configuration management, proxy membership and future option design are
+outside this wire specification, as described under Scope below.
+
+| Standard section | MUST or MUST NOT obligation | Definition |
+| --- | --- | --- |
+| IEEE 802.3 3.2.3, 3.2.6 | Address order; big-endian Length/Type; distinguish length from type | `Eth.macAt`, `Eth.header`, `Eth.decodeFor` |
+| IEEE 802.3 3.2.3 | Transmit an individual source MAC address | `Eth.isGroup`, `Eth.Encodes` |
+| IEEE 802.3 3.2.7, 3.2.8, 4.2.4.2.2 | Enforce minimum size and length consistency; allow only the specified padding | `Eth.decodeFor`, `Eth.padAllowed`, `Eth.padLengthOk`, `Eth.Encodes` |
+| IEEE 802.3 3.2.7, 4.2.7.1 | Sending frame sizes fit the envelope capacity | `Eth.FrameLimit.withoutFcs`, `Eth.Encodes` |
+| IEEE 802.3 3.2.9, 4.2.4 | Generate and check the frame check sequence | `Eth.fcsOctets`, `Eth.decodeWithFcsFor`, `Eth.EncodesWithFcs` |
+| IEEE 802.1Q 9.2 to 9.6 | C-tag TPID, PCP, DEI, VID and octet order | `Eth.tciOf`, `Eth.tciBytes`, `Eth.header` |
+| IEEE 802.1Q 6.9.1, 9.3, table 9-2 | Reject and never transmit VID 4095; admit priority VID zero | `Eth.decodeFor`, `Eth.Encodes` |
+| IEEE 802.1Q 6.9.3 | Send DEI zero and ignore received DEI when disabled; use drop eligibility when enabled | `Eth.EncodesAtPort`, `Eth.Tci.dropEligible` |
+| IEEE 802.1Q G.2.1 | Admit both tagged end-station padding conventions | `Eth.padAllowed`, `Eth.padLengthOk` |
+| RFC 894, Frame Format | IPv4 EtherType and minimum-frame padding; the IPv4 MTU belongs to IP | `Eth.etherTypeIPv4`, `Eth.Encodes` |
+| RFC 826, Packet format, Generalization | ARP EtherType; fields and addresses in order, with high octets first and no inter-address padding | `Arp.bytes`, `Arp.decode`, `Arp.WellFormed`, `Arp.EthFrameFor` |
+| RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.Resolves`, `Arp.IsRequest`, `Arp.EthRequestEncodes` |
+| RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
+| RFC 2464 2 | Ignore MTU values above Ethernet's maximum or a smaller configured MTU | `Nd.mustIgnore`, `Nd.Receives` |
+| RFC 2464 3 | IPv6 uses EtherType 0x86DD, allowing Ethernet padding | `Nd.EthFrameOk`, `Nd.EncodesInEthernet`, `Nd.ReceivesInEthernet` |
+| RFC 2464 6 | Link address options have length one and carry the current six-octet Ethernet address | `Nd.optionSenderOk`, `Nd.linkAddrOk`, `Nd.ethLinkAddr` |
+| RFC 2464 7 | Map multicast to 33-33 followed by the final four IPv6 octets | `Nd.multicastMac`, `Nd.EthFrameOk` |
+| RFC 4861 4.1 to 4.5 | Send reserved fields zero; receive without interpreting them | `Nd.fixedReservedZero`, `Nd.bodyOf`, `Nd.commonBroken` |
+| RFC 4861 4.1 to 4.5 | Unknown options never prevent continued processing | `Nd.interpret`, `Nd.usedOptions`, `Nd.Receives` |
+| RFC 4861 4.1 | Unspecified-source RS omits the source link address option | `Nd.Encodes`, `Nd.commonBroken` |
+| RFC 4861 4.2 | RA source is the assigned link-local address | `Nd.Encodes`, `Nd.commonBroken` |
+| RFC 4861 4.3 | NS target is not multicast; unspecified source omits SLLA; multicast resolution includes SLLA | `Nd.Encodes`, `Nd.commonBroken` |
+| RFC 4861 4.4 | NA target is not multicast; multicast or unsolicited NA clears Solicited | `Nd.Encodes`, `Nd.commonBroken` |
+| RFC 4861 4.4 | Responses to multicast NS include the target link address | `Nd.Encodes` |
+| RFC 4861 4.5 | Redirect source is assigned link-local; target is the destination or a better router's link-local address | `Nd.Encodes`, `Nd.commonBroken` |
+| RFC 4861 4.6 | Discard the whole ND message for a zero-length option | `Nd.scanOptions`, `Nd.commonBroken`, `Nd.Rejects` |
+| RFC 4861 4.6.1 | Ignore source and target link address options in message kinds that do not use them | `Nd.Kind.uses`, `Nd.usedOptions` |
+| RFC 4861 4.6.2 | Send both reserved fields zero and ignore them on receipt | `Nd.optionSenderOk`, `Nd.interpret` |
+| RFC 4861 4.6.2 | Preferred lifetime never exceeds valid lifetime on send | `Nd.optionSenderOk` |
+| RFC 4861 4.6.2 | Send zero prefix bits after the prefix length; receive without interpreting those bits | `Nd.optionSenderOk`, `Nd.maskPrefix`, `Nd.interpret` |
+| RFC 4861 4.6.2 | L clear conveys no off-link conclusion and preserves prior on-link status; ignore PIO outside RA | `Nd.PrefixInfo.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink`, `Nd.Kind.uses`, `Nd.usedOptions` |
+| RFC 4861 4.6.3 | Send Redirected Header reserved fields zero; ignore them on receipt and ignore this option outside Redirect | `Nd.optionSenderOk`, `Nd.interpret`, `Nd.Kind.uses` |
+| RFC 4861 4.6.4 | Send MTU reserved fields zero; ignore them on receipt and ignore this option outside RA | `Nd.optionSenderOk`, `Nd.interpret`, `Nd.Kind.uses` |
+| RFC 4861 6.1.1 | Hosts discard RS; routers discard RS failing hop limit, checksum, code, minimum length, nonzero option lengths or unspecified-source SLLA exclusion | `Nd.broken`, `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
+| RFC 4861 6.1.2 | Discard RA failing link-local source, hop limit, checksum, code, minimum length or nonzero option lengths | `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
+| RFC 4861 6.1.1, 6.1.2 | Ignore reserved, unknown and unused defined options while processing the message | `Nd.bodyOf`, `Nd.interpret`, `Nd.usedOptions`, `Nd.Receives` |
+| RFC 4861 6.2.1 | Advertisements default disabled; MaxRtrAdvInterval ranges from 4 to 1800 seconds | `Nd.Sender.advertisements`, `Nd.Encodes` |
+| RFC 4861 6.2.1 | RA ReachableTime is at most 3600000 milliseconds; RouterLifetime is zero or MaxRtrAdvInterval through 9000 seconds | `Nd.Encodes` |
+| RFC 4861 6.2.1 | Advertised preferred prefix lifetime does not exceed valid lifetime | `Nd.optionSenderOk` |
+| RFC 4861 6.2.2, 6.2.4, 6.2.5 | Only advertising interfaces send RA; hosts cannot, except final/former-router advertisements with lifetime zero | `Nd.AdvertisementState`, `Nd.Encodes` |
+| RFC 4861 6.3.4 | L clear and omitted prefix options preserve prior on-link information | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
+| RFC 4861 7.1.1 | Discard NS failing hop limit, checksum, code, minimum length, target, option lengths or unspecified-source destination/SLLA checks | `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
+| RFC 4861 7.1.2 | Discard NA failing hop limit, checksum, code, minimum length, nonmulticast target, multicast Solicited exclusion or option lengths | `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
+| RFC 4861 7.1.1, 7.1.2 | Ignore reserved, unknown and unused defined options | `Nd.bodyOf`, `Nd.interpret`, `Nd.usedOptions`, `Nd.Receives` |
+| RFC 4861 7.2.2 | Multicast address-resolution NS includes SLLA | `Nd.Encodes` |
+| RFC 4861 7.2.3 | Discard NS for targets neither assigned, proxied nor tentative | `Nd.broken`, `Nd.Receiver`, `Nd.Rejects` |
+| RFC 4861 7.2.4 | NA Router flag matches role; multicast NS responses include TLLA | `Nd.Encodes` |
+| RFC 4861 7.2.4 | Unspecified-source NS receives all-nodes NA with Solicited clear; otherwise unicast to source with Solicited set | `Nd.Cause.answers`, `Nd.Encodes` |
+| RFC 4861 7.2.6 | Unsolicited NA clears Solicited and sets Router according to role | `Nd.Encodes` |
+| RFC 4861 7.2.8 | Solicited proxy NA clears Override | `Nd.Encodes` |
+| RFC 4861 8.1 | Host discards Redirect failing source, hop limit, checksum, code, minimum length, current first hop, destination, target or option-length checks | `Nd.broken`, `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
+| RFC 4861 8.1 | Ignore reserved, unknown and unused defined options; target need not match an advertised prefix | `Nd.bodyOf`, `Nd.usedOptions`, `Nd.broken` |
+| RFC 4861 8.2 | Redirect target is destination or better router's link-local address; routers preserve routing tables on receipt | `Nd.Encodes`, `Nd.ReceivesWithRoutes` |
+| RFC 4861 8.3 | Hosts never transmit Redirect | `Nd.Encodes` |
+| RFC 4861 9 | Recognize all five defined options, ignore unknown options, retain valid options alongside unknown ones, and process arbitrary order and repetition | `Nd.interpret`, `Nd.Kind.uses`, `Nd.usedOptions`, `Nd.Receives` |
+| RFC 4861 9 | Absence of an option causes no update | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
+| RFC 4861 4.6.3, 8.2, 9 | Bound Redirect to IPv6 minimum MTU and quote as much of the triggering packet as fits | `Nd.RedirectQuote`, `Nd.Encodes`, `Nd.ProtectedRedirectMaximal` |
+| RFC 4861 9 | Adding options never exceeds link MTU, including IP and encapsulation overhead | `Nd.Encodes`, `Nd.Ipv6PacketMatches`, `Nd.EncodesInEthernet` |
+| RFC 4861 11.2 | Authenticate AH/ESP ND; silently discard authentication failures | `Nd.Ipv6Layer`, `Nd.ExtensionChain`, `Nd.ReceivesInEthernet` |
+| RFC 4443 2.3; RFC 8200 8.1 | Compute and verify ICMPv6 checksum with the IPv6 pseudo-header and actual final destination | `Nd.pseudoHeader`, `Nd.checksumValid`, `Nd.checksumFor`, `Nd.Ipv6PacketMatches` |
+| RFC 6980 5 | Do not send fragmented ND; discard ND with any Fragment header, including atomic fragments | `Nd.ExtensionChain`, `Nd.EncodesInEthernet`, `Nd.ReceivesInEthernet` |
+| RFC 5095 3 | Routing Type zero cannot be processed as a recognized routing header | `Nd.ExtensionChain.routing` |
+| RFC 8200 4.1 | Hop-by-Hop header appears only immediately after the base header | `Nd.ExtensionChain.options` |
+| RFC 4302 2; RFC 4303 2, 3 | Bind AH/ESP lengths and authenticated contents to the supplied security provider | `Nd.ExtensionChain.authentication`, `Nd.ExtensionChain.esp`, `Nd.Ipv6Layer` |
+| RFC 4291 2.5.2, 2.7 | Assigned/proxied/DAD addresses are neither unspecified nor multicast; forwarded Redirect triggers have valid unicast sources | `Nd.Sender.WellFormed`, `Nd.Receiver.WellFormed`, `Nd.Encodes` |
+
 Sources:
 * IEEE 802.3 clause 3 (MAC frame and packet format: addresses, Length/Type,
   MAC client data, pad, frame check sequence, frame size limits) and clause 4
@@ -2056,5 +2133,150 @@ def ReceivesInEthernet (rx : Receiver) (wire : Bytes) (out : Outcome)
         ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
 
 end Nd
+
+/-! ## Standard examples and rejected inputs
+
+RFC 826's An Example uses symbolic X and Y. These locally administered MACs
+and documentation IPv4 addresses instantiate those symbols; the request's
+target hardware bytes are one permitted choice. ND has no hexadecimal packet
+test vectors in RFC 4861: the checks below instantiate its message formats
+and validity lists. Existing checks above cover C-tag padding and security
+encapsulation rejection as well.
+-/
+
+namespace Examples
+
+def xMac : Eth.Mac := #v[2, 0, 0, 0, 0, 1]
+def yMac : Eth.Mac := #v[2, 0, 0, 0, 0, 2]
+def xIp : Bytes := [192, 0, 2, 1]
+def yIp : Bytes := [192, 0, 2, 2]
+def xStation : Arp.Station := ⟨1, xMac.toList, [(0x0800, xIp)]⟩
+def yStation : Arp.Station := ⟨1, yMac.toList, [(0x0800, yIp)]⟩
+def arpRequest : Arp.Packet :=
+  ⟨1, 0x0800, 1, xMac.toList, xIp, List.replicate 6 0, yIp⟩
+def arpReply : Arp.Packet :=
+  ⟨1, 0x0800, 2, yMac.toList, yIp, xMac.toList, xIp⟩
+def requestWire : Bytes :=
+  [0, 1, 8, 0, 6, 4, 0, 1, 2, 0, 0, 0, 0, 1, 192, 0, 2, 1,
+   0, 0, 0, 0, 0, 0, 192, 0, 2, 2]
+def replyWire : Bytes :=
+  [0, 1, 8, 0, 6, 4, 0, 2, 2, 0, 0, 0, 0, 2, 192, 0, 2, 2,
+   2, 0, 0, 0, 0, 1, 192, 0, 2, 1]
+
+example : Arp.Encodes arpRequest requestWire :=
+  ⟨by unfold Arp.WellFormed; decide, by decide⟩
+example : Arp.decode requestWire = .ok arpRequest := by rfl
+example : Arp.decode (requestWire ++ List.replicate 18 0) = .ok arpRequest := by rfl
+example : Arp.Encodes arpReply replyWire :=
+  ⟨by unfold Arp.WellFormed; decide, by decide⟩
+example : Arp.decode replyWire = .ok arpReply := by rfl
+
+example : Arp.Resolves xStation [] 0x0800 yIp (.inr arpRequest) := by
+  refine ⟨by decide, ⟨xIp, by decide⟩, ?_⟩
+  unfold Arp.WellFormed
+  decide
+
+example : Arp.receive yStation ⟨true, true⟩ [] arpRequest =
+    ([⟨0x0800, xIp, xMac.toList⟩], some ⟨xMac.toList, arpReply⟩) := by decide
+
+example : Arp.receive xStation ⟨true, true⟩ [] arpReply =
+    ([⟨0x0800, yIp, yMac.toList⟩], none) := by decide
+
+example : Arp.Resolves xStation [⟨0x0800, yIp, yMac.toList⟩]
+    0x0800 yIp (.inl yMac.toList) := by
+  exact ⟨⟨0x0800, yIp, yMac.toList⟩, by decide, rfl, rfl, rfl⟩
+
+example : Arp.Resolves yStation [⟨0x0800, xIp, xMac.toList⟩]
+    0x0800 xIp (.inl xMac.toList) := by
+  exact ⟨⟨0x0800, xIp, xMac.toList⟩, by decide, rfl, rfl, rfl⟩
+
+/-- RFC 826 Packet Reception merges an existing sender before checking opcode. -/
+example : Arp.receive yStation ⟨true, true⟩ [⟨0x0800, xIp, yMac.toList⟩]
+    { arpRequest with op := 99, tpa := [192, 0, 2, 3] } =
+    ([⟨0x0800, xIp, xMac.toList⟩], none) := by decide
+
+example : Arp.decode (requestWire.take 27) = .error .truncated := by rfl
+example : Arp.receive yStation ⟨true, true⟩ []
+    { arpRequest with pro := 0x86DD } = ([], none) := by decide
+example : Arp.receive yStation ⟨true, true⟩ []
+    { arpRequest with sha := [2] } = ([], none) := by decide
+
+/-- RFC 826 broadcasts ARP requests; RFC 894/2464 preserve the type field. -/
+example : Eth.header ⟨Eth.broadcast, xMac, none, .typed Eth.etherTypeArp requestWire⟩ =
+    [255, 255, 255, 255, 255, 255, 2, 0, 0, 0, 0, 1, 8, 6] := by decide
+example : Eth.decode (List.replicate 59 0) = .error .tooShort := by rfl
+set_option maxRecDepth 2048 in
+example : Eth.decode (xMac.toList ++ yMac.toList ++ [5, 221] ++ List.replicate 46 0) =
+    .error .undefinedLengthType := by rfl
+example : Eth.decode (xMac.toList ++ yMac.toList ++ [0x81, 0, 0x0F, 0xFF, 8, 0]
+    ++ List.replicate 42 0) = .error .reservedVid := by rfl
+
+/-- RFC 2464 sections 6 and 7, and RFC 4861 sections 4.1 and 6.1.1. -/
+def allRouters : Nd.Ip6 := #v[255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+def rsIp : Nd.IpFields := ⟨Vector.replicate 16 0, allRouters, 255, [], 0, none⟩
+def router : Nd.Receiver := ⟨.router, fun _ => none, fun _ => false,
+  fun _ => false, fun _ => false, none⟩
+def host : Nd.Receiver := { router with role := .host }
+def rsWire : Bytes := [133, 0, 0x7B, 0xB8, 0, 0, 0, 0]
+
+example : Nd.multicastMac allRouters = #v[0x33, 0x33, 0, 0, 0, 2] := by decide
+example : Nd.parseOptions [1, 1, 2, 0, 0, 0, 0, 1] =
+    .ok [⟨1, 1, xMac.toList⟩] := by
+  simp [Nd.parseOptions, Nd.scanOptions, xMac]
+example : Nd.interpret ⟨1, 1, xMac.toList⟩ = .sourceLinkAddr xMac.toList := by decide
+example : Nd.checksumFor rsIp rsWire = 0x7BB8 ∧
+    Nd.checksumValid rsIp rsWire = true := by decide +kernel
+example : Nd.commonBroken .routerSolicitation rsIp rsWire = [] := by decide +kernel
+example : Nd.Valid router rsIp rsWire ⟨.rs, []⟩ := by
+  refine ⟨?_, .routerSolicitation, rfl, ?_, ?_, ?_⟩
+  · simp [Nd.Receiver.WellFormed, router]
+  · decide +kernel
+  · simp
+  · simp [Nd.decodeFields, Nd.Kind.fixedLen, rsWire, Nd.parseOptions,
+      Nd.scanOptions, Nd.bodyOf]
+example : Nd.broken host .routerSolicitation rsIp rsWire = [.hostReceivedRs] := by decide
+example : Nd.Error.hopLimit ∈
+    Nd.commonBroken .routerSolicitation { rsIp with hopLimit := 254 } rsWire := by decide
+example : Nd.Error.checksum ∈
+    Nd.commonBroken .routerSolicitation rsIp [133, 0, 0, 0, 0, 0, 0, 0] := by decide +kernel
+example : Nd.Error.code ∈
+    Nd.commonBroken .routerSolicitation rsIp [133, 1, 0, 0, 0, 0, 0, 0] := by decide +kernel
+example : Nd.parseOptions [1, 0] = .error .zeroLength := by
+  simp [Nd.parseOptions, Nd.scanOptions]
+example : Nd.parseOptions [1, 1, 2] = .error .truncated := by
+  simp [Nd.parseOptions, Nd.scanOptions]
+example : Nd.Error.unspecifiedSourceWithSlla ∈
+    Nd.commonBroken .routerSolicitation rsIp
+      (rsWire ++ [1, 1, 2, 0, 0, 0, 0, 1]) := by decide +kernel
+
+/-- RFC 4861 section 9 retains known options alongside unknown and repeated ones. -/
+example : Nd.usedOptions ⟨.ra none false false 0 none none,
+    [.mtu 1500, .unrecognized 250 [0, 0, 0, 0, 0, 0],
+     .sourceLinkAddr xMac.toList, .mtu 1280, .targetLinkAddr yMac.toList]⟩ =
+    [.mtu 1500, .sourceLinkAddr xMac.toList, .mtu 1280] := by decide
+example : Nd.mustIgnore host (.mtu 1501) = true ∧
+    Nd.mustIgnore { host with configuredMtu := some 1400 } (.mtu 1401) = true ∧
+    Nd.mustIgnore host (.mtu 1280) = false := by decide
+
+/-- RFC 4861 sections 6.1.2, 7.1.1, 7.1.2 and 8.1 supply the
+message-specific rejection cases in addition to the common checks. -/
+def multicastTargetNs : Bytes := [135, 0, 0, 0, 0, 0, 0, 0] ++ Nd.allNodes.toList
+def solicitedMulticastNa : Bytes :=
+  [136, 0, 0, 0, 0x40, 0, 0, 0] ++ (Vector.replicate 16 0).toList
+def redirectWire : Bytes := [137, 0, 0, 0, 0, 0, 0, 0] ++ List.replicate 32 0
+
+example : Nd.Rejects host rsIp multicastTargetNs .targetMulticast := by
+  refine ⟨?_, .neighborSolicitation, rfl, ?_⟩
+  · simp [Nd.Receiver.WellFormed, host, router]
+  · decide +kernel
+example : Nd.Error.sourceNotLinkLocal ∈ Nd.commonBroken .routerAdvertisement rsIp
+    ([134, 0, 0, 0] ++ List.replicate 12 0) := by decide +kernel
+example : Nd.Error.solicitedToMulticast ∈
+    Nd.commonBroken .neighborAdvertisement rsIp solicitedMulticastNa := by decide +kernel
+example : Nd.Error.notFirstHop ∈ Nd.broken host .redirect rsIp redirectWire := by decide +kernel
+example : Nd.Error.tooShort ∈
+    Nd.commonBroken .neighborAdvertisement rsIp [136, 0, 0, 0] := by decide +kernel
+
+end Examples
 
 end Link
