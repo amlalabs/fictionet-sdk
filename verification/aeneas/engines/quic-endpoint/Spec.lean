@@ -113,12 +113,13 @@ def Kind (p : Packet) : Nat := p.first / 16 % 4
 
 /- RFC 9000 sections 17.2 and 17.3: header invariants for supported versions.
 Version negotiation is deliberately outside the twenty byte ID restriction.
-The UDP length bound is the engine's admitted datagram domain. -/
+Eight bytes is the local routing ID length, not a restriction on a peer's ID
+in outbound short headers. The UDP bound is the admitted datagram domain. -/
 def Header (p : Packet) : Prop :=
   Wire p.bytes ∧ Wire p.destination ∧ Wire p.source ∧ p.first < 256 ∧
   p.first / 64 % 2 = 1 ∧ p.bytes ≠ [] ∧ p.bytes.length ≤ 65527 ∧
   p.destination.length ≤ 20 ∧ p.source.length ≤ 20 ∧
-  (¬ Long p → p.destination.length = 8 ∧ 21 ≤ p.bytes.length)
+  (¬ Long p → 21 ≤ p.bytes.length)
 
 /- RFC 9000 sections 5.2.2, 17.2.2 and 14.1; RFC 9369 section 3.2.
 The eight byte minimum is for a new client selected destination, not every
@@ -480,7 +481,7 @@ inductive Operation (crypto : Crypto) : State → Action → Observation → Sta
   peer ID's token; none removes it on retirement. Different IDs cannot share
   a reset token. Multiple simultaneous peer tokens are not implemented. -/
   | token (s b peer token) (present : b ∈ s.connections) (active : b.phase = .active)
-      (size : ∀ bytes, token = some bytes → bytes.length = 16)
+      (size : ∀ bytes, token = some bytes → bytes.length = 16 ∧ Wire bytes)
       (unique : ∀ other ∈ s.connections, other.conn ≠ b.conn →
         ∀ bytes, token = some bytes → ∀ remote, other.resetToken ≠ some (remote, bytes)) :
       Operation crypto s (.resetToken b.conn peer token) .consumed
@@ -669,5 +670,433 @@ theorem control_consumed (edge : Operation crypto s .controlPull observation aft
   cases edge <;>
     simp only [List.length_erase_of_mem ‹_ ∈ s.controls›] <;>
     have positive := List.length_pos_of_mem ‹_ ∈ s.controls› <;> omega
+
+/- RFC 9000 sections 5.1 and 10.3.2: every live local ID is in the durable
+issuance history, so history uniqueness implies local routing uniqueness. -/
+def Registered (s : State) : Prop :=
+  ∀ b ∈ s.connections, (b.id, b.conn) ∈ s.issued
+
+/- RFC 9000 section 5.1: empty endpoints have no unregistered local IDs. -/
+theorem initially_registered (capacity : Nat) : Registered (initialState capacity) := by
+  simp [Registered, initialState]
+
+/- RFC 9000 sections 5.1 and 10.3.2: allocation registers its new ID. -/
+theorem registration_append (registered : Registered s) :
+    Registered { s with
+      connections := s.connections ++ [b]
+      issued := s.issued ++ [(b.id, b.conn)] } := by
+  intro row member
+  rcases List.mem_append.mp member with old | new
+  · exact List.mem_append_left _ (registered row old)
+  · have same : row = b := List.mem_singleton.mp new
+    subst row
+    exact List.mem_append_right _ (List.mem_singleton.mpr rfl)
+
+/- RFC 9000 section 5.1: a metadata update preserves registration when the
+local ID and connection key are unchanged. -/
+theorem registration_replace (registered : Registered s) (present : b ∈ s.connections)
+    (same : after.id = b.id ∧ after.conn = b.conn) : Registered (replace b after s) := by
+  intro row member
+  obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
+  by_cases key : old.conn = b.conn
+  · simp only [ite_eq_left key]
+    rw [same.1, same.2]
+    exact registered b present
+  · simpa only [replace, ite_eq_right key] using registered old oldMember
+
+/- RFC 9000 sections 5.1 and 10.3.2: every enabled operation retains
+registration, including control restarts that change peer IDs only. -/
+theorem operation_registered (edge : Operation crypto s action observation after)
+    (registered : Registered s) : Registered after := by
+  cases edge <;> first
+    | exact registration_append registered
+    | exact registration_replace registered ‹_ ∈ s.connections› ⟨rfl, rfl⟩
+    | exact registration_replace registered (‹Routes _ _ _›.1) ⟨rfl, rfl⟩
+    | exact registered
+    | intro row member
+      exact registered row (List.mem_filter.mp member).1
+
+/- RFC 9000 section 5.1: ignored inputs preserve registration. -/
+theorem machine_registered (edge : MachineStep crypto s action observation after)
+    (registered : Registered s) : Registered after := by
+  cases edge with
+  | perform edge => exact operation_registered edge registered
+  | ignored _ => exact registered
+
+/- RFC 9000 section 5.2: a local destination ID never selects two owners. -/
+theorem local_route_unique (registered : Registered s) (owners : UniqueOwner s.issued)
+    (ha : a ∈ s.connections) (hb : b ∈ s.connections) (same : a.id = b.id) :
+    a.conn = b.conn := by
+  apply owners a.id a.conn b.conn (registered a ha)
+  rw [same]
+  exact registered b hb
+
+/- RFC 9000 sections 5.2.2 and 10.2.2: time does not move backward. -/
+theorem clock_monotone (edge : MachineStep crypto s action observation after) :
+    s.now ≤ after.now := by
+  cases edge with
+  | ignored _ => exact Nat.le_refl _
+  | perform edge =>
+    cases edge <;> first | exact Nat.le_refl _ | exact Nat.le_max_left _ _
+
+/- RFC 9000 sections 17.2.5.1 and 8.1.2: every emitted Retry changes the
+original destination ID and echoes the client's source ID. -/
+theorem retry_identifiers
+    (edge : Operation crypto s (.networkPull conn) (.retry conn p) after) :
+    ∃ b ∈ s.connections, p.source = b.id ∧ p.destination = b.remoteId ∧
+      p.source ≠ b.original := by
+  cases edge with
+  | challenge b _ present _ retry ids _ _ _ =>
+    exact ⟨b, present, ids.2, ids.1, retry.2.2.2.2.1⟩
+
+/- RFC 9000 section 17.2.5.2: clearing the pending restart notification
+cannot enable a second Retry once one has already been accepted. -/
+theorem second_retry_forbidden (b : Binding) :
+    ¬ CanRestart { b with retried := true, restart := none } := by
+  simp [CanRestart]
+
+/- RFC 9000 sections 6.2 and 17.2.5.2: authentication permanently blocks
+both Retry and unauthenticated version negotiation. -/
+theorem authenticated_restart_forbidden (b : Binding) :
+    ¬ CanRestart { b with authenticated := true } := by
+  simp [CanRestart]
+
+/- RFC 9000 section 10.3.3: every stateless reset shortens its trigger;
+this is stronger than the threefold amplification bound in section 10.3. -/
+theorem reset_decreases
+    (edge : Operation crypto s .controlPull (.statelessReset peer bytes) after) :
+    ∃ p, (p, .reset) ∈ s.controls ∧ 21 ≤ bytes.length ∧
+      bytes.length < p.bytes.length ∧ bytes.length < 3 * p.bytes.length := by
+  cases edge with
+  | statelessReset p _ _ held _ _ size shrinks _ _ _ =>
+    exact ⟨p, held, size, shrinks, by omega⟩
+
+/- RFC 9000 section 10.3.3: no infinite chain of reset responses can keep
+strictly decreasing the datagram length. No network fairness is needed. -/
+theorem no_infinite_reset_loop (size : Nat → Nat)
+    (shrinks : ∀ n, size (n + 1) < size n) : False := by
+  have bound : ∀ n, n + size n ≤ size 0 := by
+    intro n
+    induction n with
+    | zero => omega
+    | succ n ih => have decrease := shrinks n; omega
+  have impossible := bound (size 0 + 1)
+  omega
+
+/- RFC 9000 sections 5.2, 6 and 10.3: a run is an infinite sequence of
+actual endpoint transitions, with the input and observation at each edge. -/
+structure Run (crypto : Crypto) where
+  state : Nat → State
+  action : Nat → Action
+  observation : Nat → Observation
+  step : ∀ n, MachineStep crypto (state n) (action n) (observation n) (state (n + 1))
+
+/- RFC 9000 sections 5.2.2 and 21.2: capacity holds throughout any run. -/
+theorem run_bounded (run : Run crypto) (initial : Bound (run.state 0)) :
+    ∀ n, Bound (run.state n) := by
+  intro n
+  induction n with
+  | zero => exact initial
+  | succ n ih => exact machine_bounded (run.step n) ih
+
+/- RFC 9000 sections 5.1 and 10.3.2: unique ownership holds throughout a run. -/
+theorem run_owners (run : Run crypto) (initial : UniqueOwner (run.state 0).issued) :
+    ∀ n, UniqueOwner (run.state n).issued := by
+  intro n
+  induction n with
+  | zero => exact initial
+  | succ n ih => exact machine_owners (run.step n) ih
+
+/- RFC 9000 sections 5.1 and 10.3.2: earlier ID assignments remain recorded
+at every later point, even after their live connection is closed. -/
+theorem run_history (run : Run crypto) (order : n ≤ m)
+    (member : item ∈ (run.state n).issued) : item ∈ (run.state m).issued := by
+  have forward : ∀ k, item ∈ (run.state (n + k)).issued := by
+    intro k
+    induction k with
+    | zero => simpa using member
+    | succ k ih => exact history_retained (run.step (n + k)) item ih
+  have equal : n + (m - n) = m := by omega
+  simpa only [equal] using forward (m - n)
+
+/- RFC 9000 sections 5.1 and 10.3.2: an ID has the same owner at any two
+times, not only within a single snapshot of the live table. -/
+theorem never_rebinds (run : Run crypto) (initial : UniqueOwner (run.state 0).issued)
+    (identifier : Bytes)
+    (ha : (identifier, a) ∈ (run.state n).issued) (hb : (identifier, b) ∈ (run.state m).issued) :
+    a = b := by
+  by_cases order : n ≤ m
+  · exact run_owners run initial m identifier a b (run_history run order ha) hb
+  · have reverse : m ≤ n := by omega
+    exact run_owners run initial n identifier a b ha (run_history run reverse hb)
+
+/- RFC 9000 section 5.2: enabled operations cannot be silently ignored. -/
+theorem enabled_performed (enabled : Enabled crypto s action)
+    (edge : MachineStep crypto s action observation after) :
+    Operation crypto s action observation after := by
+  cases edge with
+  | perform operation => exact operation
+  | ignored disabled => exact False.elim (disabled enabled)
+
+/- RFC 9000 sections 5.3, 6.1, 8.1.2 and 10.3: observable results of a
+successful pull. These are endpoint responses, not remote acknowledgments. -/
+def ServiceOutput : Action → Observation → Prop
+  | .offer conn, .request b | .offer conn, .opened b => b.conn = conn
+  | .networkPull conn, .network key _ | .networkPull conn, .retry key _ => key = conn
+  | .deliver conn, .data key _ | .deliver conn, .restart key _ _ _
+  | .deliver conn, .peerReset key => key = conn
+  | .controlPull, .versions _ | .controlPull, .statelessReset _ _ => True
+  | .offer _, _ | .networkPull _, _ | .deliver _, _ | .controlPull, _ => False
+  | _, _ => True
+
+/- RFC 9000 sections 5.3, 6.1, 8.1.2 and 10.3: every enabled pull has the
+output appropriate to its port; it cannot consume an item without a response. -/
+theorem operation_service (edge : Operation crypto s action observation after) :
+    ServiceOutput action observation := by
+  cases edge <;> simp [ServiceOutput]
+
+/- RFC 9000 sections 5.3 and 6.1: weak service fairness is a world/scheduler
+assumption. If a particular pull remains continuously enabled from any point,
+the world eventually invokes it. It assumes neither reliable UDP nor a peer
+response, and does not assume that a disabled pull becomes enabled. -/
+def FairService (run : Run crypto) (action : Action) : Prop :=
+  ∀ n, (∀ m, n ≤ m → Enabled crypto (run.state m) action) →
+    ∃ m, n ≤ m ∧ run.action m = action
+
+/- RFC 9000 sections 5.3, 6.1 and 10.3: fair polling eventually services a
+continuously available item, or it ceases to be available (decision, timeout,
+reset, close, or an intervening service). Cancellation is observable in state.
+For Retry/reset this also requires the cryptographic neighbor to make the
+operation enabled; fairness does not assert cryptographic success. -/
+theorem fair_service_progress (run : Run crypto) (fair : FairService run action) (n : Nat) :
+    ∃ m, n ≤ m ∧ (ServiceOutput action (run.observation m) ∨
+      ¬ Enabled crypto (run.state m) action) := by
+  classical
+  by_cases done : ∃ m, n ≤ m ∧ (ServiceOutput action (run.observation m) ∨
+      ¬ Enabled crypto (run.state m) action)
+  · exact done
+  · exfalso
+    have enabled : ∀ m, n ≤ m → Enabled crypto (run.state m) action := by
+      intro m order
+      by_cases available : Enabled crypto (run.state m) action
+      · exact available
+      · exact False.elim (done ⟨m, order, Or.inr available⟩)
+    obtain ⟨m, order, actionAt⟩ := fair n enabled
+    have edge := run.step m
+    rw [actionAt] at edge
+    exact done ⟨m, order, Or.inl (operation_service (enabled_performed (enabled m order) edge))⟩
+
+/- RFC 9000 section 5.3: a pending, unreported request really is serviceable;
+the fairness assumption in request_progress therefore has a concrete premise. -/
+theorem request_enabled (present : b ∈ s.connections) (pending : b.phase = .pending)
+    (unreported : b.offered = false) : Enabled crypto s (.offer b.conn) :=
+  ⟨_, _, .offer s b present pending unreported⟩
+
+/- RFC 9000 section 5.3: fair application polling yields a request/opened
+notification or cancellation of that outstanding notification. -/
+theorem request_progress (run : Run crypto) (fair : FairService run (.offer conn)) (n : Nat) :
+    ∃ m, n ≤ m ∧ ((∃ b, b.conn = conn ∧
+      (run.observation m = .request b ∨ run.observation m = .opened b)) ∨
+      ¬ Enabled crypto (run.state m) (.offer conn)) := by
+  obtain ⟨m, order, output | cancelled⟩ := fair_service_progress run fair n
+  · refine ⟨m, order, Or.inl ?_⟩
+    cases observationAt : run.observation m <;>
+      simp [observationAt, ServiceOutput] at output
+    · exact ⟨_, output, Or.inr rfl⟩
+    · exact ⟨_, output, Or.inl rfl⟩
+  · exact ⟨m, order, Or.inr cancelled⟩
+
+/- RFC 9000 section 5.3: a queued active datagram is serviceable immediately;
+remote delivery or acknowledgment is not needed for this endpoint pull. -/
+theorem transmission_enabled (present : b ∈ s.connections) (active : b.phase = .active)
+    (held : b.sending = some p) : Enabled crypto s (.networkPull b.conn) :=
+  ⟨_, _, .sent s b p present active held⟩
+
+/- RFC 9000 sections 5.3 and 8.1.2: fair network pulls send a datagram/Retry
+or the outstanding send is no longer enabled (including reset and close). -/
+theorem transmission_progress (run : Run crypto)
+    (fair : FairService run (.networkPull conn)) (n : Nat) :
+    ∃ m, n ≤ m ∧ ((∃ p, run.observation m = .network conn p ∨
+      run.observation m = .retry conn p) ∨
+      ¬ Enabled crypto (run.state m) (.networkPull conn)) := by
+  obtain ⟨m, order, output | cancelled⟩ := fair_service_progress run fair n
+  · refine ⟨m, order, Or.inl ?_⟩
+    cases observationAt : run.observation m <;>
+      simp [observationAt, ServiceOutput] at output
+    · subst conn
+      exact ⟨_, Or.inl rfl⟩
+    · subst conn
+      exact ⟨_, Or.inr rfl⟩
+  · exact ⟨m, order, Or.inr cancelled⟩
+
+/- RFC 9000 sections 5.2.2 and 5.3: accepting and rejecting have the same
+admission precondition; the application is free to choose either. -/
+theorem rejection_enabled (enabled : Enabled crypto s (.accept conn)) :
+    Enabled crypto s (.reject conn) := by
+  obtain ⟨_, _, operation⟩ := enabled
+  cases operation with
+  | accept b present pending offered =>
+    exact ⟨_, _, .reject s b present pending offered⟩
+
+/- RFC 9000 sections 5.2.2 and 5.3: either decision removes the pending
+state for that key. This holds even without a distinct-key premise. -/
+theorem decision_clears_pending (edge : Operation crypto s action observation after)
+    (decision : action = .accept conn ∨ action = .reject conn) :
+    ∀ b ∈ after.connections, b.conn = conn → b.phase ≠ .pending := by
+  rcases decision with rfl | rfl
+  · cases edge with
+    | accept before _ _ _ =>
+      intro row member key
+      have same := replacement_lookup member key
+      rw [same]
+      simp
+  · cases edge with
+    | reject before _ _ _ =>
+      intro row member key
+      have retained := (List.mem_filter.mp member).2
+      simp [key] at retained
+
+/- RFC 9000 section 5.3: a completed application decision cannot be accepted
+again, and cannot silently remain pending. -/
+theorem decision_disables (edge : Operation crypto s action observation after)
+    (decision : action = .accept conn ∨ action = .reject conn) :
+    ¬ Enabled crypto after (.accept conn) := by
+  intro enabled
+  obtain ⟨_, _, operation⟩ := enabled
+  have cleared := decision_clears_pending edge decision
+  cases operation with
+  | accept row member pending _ => exact cleared row member rfl pending
+
+/- RFC 9000 sections 5.2.2 and 5.3: application decision fairness does not
+force acceptance. If an offered decision remains enabled, the application
+eventually chooses accept or reject. A timer or peer can cancel it earlier. -/
+def FairDecision (run : Run crypto) (conn : Nat) : Prop :=
+  ∀ n, (∀ m, n ≤ m → Enabled crypto (run.state m) (.accept conn)) →
+    ∃ m, n ≤ m ∧ (run.action m = .accept conn ∨ run.action m = .reject conn)
+
+/- RFC 9000 sections 5.2.2 and 5.3: an offered decision eventually ceases to
+be outstanding under fair application decisions, whether by accept, reject,
+timeout, or another cancellation. No reliable-network assumption is needed. -/
+theorem decision_progress (run : Run crypto) (fair : FairDecision run conn) (n : Nat) :
+    ∃ m, n ≤ m ∧ ¬ Enabled crypto (run.state m) (.accept conn) := by
+  classical
+  by_cases done : ∃ m, n ≤ m ∧ ¬ Enabled crypto (run.state m) (.accept conn)
+  · exact done
+  · exfalso
+    have enabled : ∀ m, n ≤ m → Enabled crypto (run.state m) (.accept conn) := by
+      intro m order
+      by_cases available : Enabled crypto (run.state m) (.accept conn)
+      · exact available
+      · exact False.elim (done ⟨m, order, available⟩)
+    obtain ⟨m, order, decision⟩ := fair n enabled
+    have step := run.step m
+    have available : Enabled crypto (run.state m) (run.action m) := by
+      rcases decision with accept | reject
+      · rw [accept]; exact enabled m order
+      · rw [reject]; exact rejection_enabled (enabled m order)
+    have disabled := decision_disables (enabled_performed available step) decision
+    exact done ⟨m + 1, by omega, disabled⟩
+
+/- RFC 9000 sections 5.2.2 and 10.2.2: timer fairness is a world assumption.
+Clock inputs eventually exceed every fixed deadline, after every prefix. -/
+def FairClock (run : Run crypto) : Prop :=
+  ∀ deadline n, ∃ m now, n ≤ m ∧ deadline ≤ now ∧ run.action m = .tick now
+
+/- RFC 9000 sections 5.2.2 and 10.2.2: a tick processes all due admission
+and draining rows; active connections have no endpoint admission timer. -/
+theorem tick_cleans (edge : MachineStep crypto s (.tick now) observation after)
+    (member : b ∈ after.connections)
+    (timed : b.phase ∈ [Phase.retry, .retrying, .pending, .draining]) :
+    now < b.deadline := by
+  have enabled : Enabled crypto s (.tick now) := ⟨_, _, .tick s now⟩
+  have operation := enabled_performed enabled edge
+  cases operation
+  have retained := (List.mem_filter.mp member).2
+  simp only [Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not] at retained
+  rcases retained with notTimed | notDue
+  · exact False.elim (notTimed timed)
+  · omega
+
+/- RFC 9000 sections 5.2.2 and 10.2.2: under an unbounded serviced clock,
+every fixed deadline is eventually swept; no admission or draining row with
+that deadline or an earlier one survives that sweep. No peer fairness needed. -/
+theorem deadline_progress (run : Run crypto) (fair : FairClock run) (deadline n : Nat) :
+    ∃ m, n ≤ m ∧ ∀ b ∈ (run.state (m + 1)).connections,
+      b.phase ∈ [Phase.retry, .retrying, .pending, .draining] → deadline < b.deadline := by
+  obtain ⟨m, now, order, due, actionAt⟩ := fair deadline n
+  refine ⟨m, order, ?_⟩
+  intro b member timed
+  have edge := run.step m
+  rw [actionAt] at edge
+  have later := tick_cleans edge member timed
+  omega
+
+/- RFC 9000 section 5.3: the non-ignored part of the relation is inhabited.
+Every supported version and valid pair of IDs can open at a nonempty endpoint,
+independently of cryptographic assumptions. This witnesses useful consistency
+in addition to the totality of input consumption. -/
+theorem open_from_empty (crypto : Crypto) (peer : Peer) (version : Version)
+    (initialId localId : Bytes) (initial : 8 ≤ initialId.length ∧
+      initialId.length ≤ 20 ∧ Wire initialId)
+    (localValid : localId.length = 8 ∧ Wire localId) (room : 0 < capacity) :
+    Enabled crypto (initialState capacity) (.open peer version initialId) := by
+  let b : Binding := {
+    conn := 1, id := localId, original := initialId, initial := initialId
+    remoteId := initialId, peer := peer, version := version, phase := .active
+    client := true, authenticated := false, negotiated := false, retried := false
+    offered := false, deadline := 0, token := [], received := none, sending := none
+    restart := none, resetToken := none, resetOffered := false }
+  refine ⟨_, _, .open (initialState capacity) b ?_ ?_ rfl rfl initial
+    ⟨rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl⟩⟩
+  · exact ⟨by simp [initialState], localValid.1, localValid.2⟩
+  · simpa [initialState] using room
+
+/- RFC 9000 sections 5, 6, 8, 9, 10.3, 17 and 21: audit every theorem
+about this specification when the standalone library is built. -/
+#print axioms lifecycle_total
+#print axioms machine_total
+#print axioms initially_bounded
+#print axioms initially_unique
+#print axioms operation_bounded
+#print axioms machine_bounded
+#print axioms fresh_preserves_owner
+#print axioms operation_owners
+#print axioms machine_owners
+#print axioms history_retained
+#print axioms replacement_lookup
+#print axioms draining_lifecycle
+#print axioms validated_not_retry
+#print axioms draining_silent
+#print axioms control_consumed
+#print axioms initially_registered
+#print axioms registration_append
+#print axioms registration_replace
+#print axioms operation_registered
+#print axioms machine_registered
+#print axioms local_route_unique
+#print axioms clock_monotone
+#print axioms retry_identifiers
+#print axioms second_retry_forbidden
+#print axioms authenticated_restart_forbidden
+#print axioms reset_decreases
+#print axioms no_infinite_reset_loop
+#print axioms run_bounded
+#print axioms run_owners
+#print axioms run_history
+#print axioms never_rebinds
+#print axioms enabled_performed
+#print axioms operation_service
+#print axioms fair_service_progress
+#print axioms request_enabled
+#print axioms request_progress
+#print axioms transmission_enabled
+#print axioms transmission_progress
+#print axioms rejection_enabled
+#print axioms decision_clears_pending
+#print axioms decision_disables
+#print axioms decision_progress
+#print axioms tick_cleans
+#print axioms deadline_progress
+#print axioms open_from_empty
 
 end QuicEndpointSpec
