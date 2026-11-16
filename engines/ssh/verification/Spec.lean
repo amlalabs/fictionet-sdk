@@ -34,11 +34,14 @@ namespace SshSpec
    the peer answers CLOSE (`CloseFair`) and finishes key exchanges it starts
    (`PeerFinishesExchange`), the application grants read credit
    (`ReadSupply`), and the clock passes deadlines (`Clock`). Under these,
-   every channel request is answered or the connection closes
-   (`request_answered`), and no reply is ever dropped
-   (`reply_never_dropped`). Queued data is sent (`queued_prefix_progress`),
-   received data is delivered (`received_prefix_progress`), an exit notice
-   is followed by CLOSE (`exit_then_close`), and opens are confirmed
+   every channel request, global request and direct-tcpip open is answered
+   or the connection closes (`pending_answered`), every password request
+   is answered or the connection closes (`password_answered`), and no
+   reply is ever dropped (`reply_never_dropped`, `answer_sent`,
+   `password_reply_sent`). Queued data is sent (`queued_prefix_progress`),
+   received data is delivered (`received_prefix_progress`), delivered data
+   reopens the window with WINDOW_ADJUST (`window_reopened`), an exit
+   notice is followed by CLOSE (`exit_then_close`), and opens are confirmed
    (`open_progress`).
 
    The transport negotiates one suite: curve25519-sha256 key exchange
@@ -72,7 +75,15 @@ namespace SshSpec
      "none" is not offered.
    - Integrity keys E and F of RFC 4253 section 7.2: the AEAD cipher uses none.
    - Server-initiated re-exchange (RFC 4253 section 9 lets either side
-     start one): the client starts it; stock clients rekey by volume and time.
+     start one, and RECOMMENDS new keys "after each gigabyte of
+     transmitted data or after each hour of connection time"): this engine
+     never sends the first KEXINIT. A KEXINIT from this side would cross
+     higher layer packets the client sends before it reads ours, and this
+     machine stops the connection service only from the client's KEXINIT
+     to the NEWKEYS. The recommended re-exchange is therefore left to the
+     client. The OpenSSH client's default RekeyLimit rekeys after an amount
+     of data that depends on the cipher and sets no time limit, so a long,
+     quiet connection keeps its keys past the hour.
    - Randomness of the cookie, padding bytes, and ephemeral scalar: a
      specification of outputs cannot state randomness.
    - Sending xon-xoff (RFC 4254 section 6.8, a MAY) and the client-side
@@ -85,7 +96,18 @@ namespace SshSpec
      SSH_MSG_USERAUTH_BANNER (section 5.4, a MAY): the engine authenticates
      by password only. A "none", publickey or other request is answered
      with USERAUTH_FAILURE listing "password", and a stock client then
-     falls back to password. -/
+     falls back to password.
+   - SSH_MSG_USERAUTH_PASSWD_CHANGEREQ and password change (RFC 4252
+     section 8: "if the password has expired, the server SHOULD indicate
+     this by responding with SSH_MSG_USERAUTH_PASSWD_CHANGEREQ"): whether a
+     password is valid is the application's decision, which is accept or
+     refuse; the engine keeps no password state and so never learns that
+     one has expired. It never sends CHANGEREQ. An application that has an
+     expired password refuses it, which keeps "the server MUST NOT allow an
+     expired password to be used for authentication". A change request
+     (boolean TRUE) is answered with USERAUTH_FAILURE without partial
+     success, which section 8 defines as "password changing was not
+     supported". -/
 
 /- RFC 4253 sections 6.4 and 7.1; RFC 4254 section 5.2. -/
 def modulus : Nat := 2 ^ 32
@@ -926,6 +948,13 @@ theorem close_handshake (c d : Channel) (o a)
   cases h
   simp [Channel.Terminal]
 
+/- RFC 4254 section 5.3: once CLOSE has gone both ways the peer "may then
+   reuse the channel number", so a closed channel sends nothing more to it. -/
+theorem terminal_silent (c d : Channel) (m o a) (h : ChannelStep c m d o a)
+    (ht : c.Terminal) : o = [] := by
+  obtain ⟨hs, hr⟩ := ht
+  cases h <;> simp_all
+
 /- RFC 4254 section 5.3: EOF does not spend window or close either direction. -/
 theorem eof_preserves_window (c d : Channel) (o a) (h : ChannelStep c .eof d o a) :
     d.send = c.send ∧ d.receive = c.receive ∧ d.sentClose = c.sentClose ∧
@@ -1004,7 +1033,9 @@ def Question.decision : Question → Decision
    deadlines are engine policy. Reply order is per owner, not global across
    channels. Bound is the port an accepted port-0 forward reports. Before
    counts the refusals owed to global requests that arrived ahead of this
-   reply-wanted one without a decision; they leave before its reply. -/
+   reply-wanted one without a decision; they leave before its reply. For a
+   password request it counts the USERAUTH_FAILUREs owed to the requests
+   ahead of it that found no room (RFC 4252 section 5). -/
 structure Pending where
   id : Nat
   question : Question
@@ -1035,7 +1066,11 @@ def Pending.repliedRequest (localId : Nat) (q : Pending) : Bool :=
    SSH_MSG_CHANNEL_SUCCESS, SSH_MSG_CHANNEL_FAILURE, or request-specific
    continuation messages." Before this side's CLOSE leaves, every
    reply-wanted request still pending on the channel gets FAILURE, in
-   request order (section 5.3 forbids only further data after CLOSE). -/
+   request order. A reply cannot follow the CLOSE: messages arrive in
+   order, the peer answers our CLOSE with its own, and section 5.3 says
+   "The channel is considered closed for a party when it has both sent and
+   received SSH_MSG_CHANNEL_CLOSE, and the party may then reuse the channel
+   number", so a reply sent after CLOSE could reach another channel. -/
 def flushReplies (pending : List Pending) (c : Channel) : List Output :=
   (pending.filter (Pending.repliedRequest c.localId)).map (fun _ => .requestReply c.peer false)
 
@@ -1728,7 +1763,11 @@ theorem kexinit_is_ours (c : Config) (t u : Transport) (m o) (h : TransportStep 
    engine subset, not universal SSH restrictions. Listeners are the
    (address, port) pairs the peer bound with tcpip-forward. Refusals are
    the REQUEST_FAILUREs owed after every pending reply-wanted global
-   request: to unknown requests and to requests that found no room. -/
+   request: to unknown requests and to requests that found no room.
+   AuthRefusals are the USERAUTH_FAILUREs owed after every pending password
+   request, to password requests that found no room (RFC 4252 section 5:
+   "If the server rejects the authentication request, it MUST respond with
+   SSH_MSG_USERAUTH_FAILURE"). -/
 structure State where
   config : Config
   transport : Transport
@@ -1737,6 +1776,7 @@ structure State where
   asking : List Asking := []
   listeners : List (List UInt8 × Nat) := []
   refusals : Nat := 0
+  authRefusals : Nat := 0
   pending : List Pending
   capacity : Nat
   nextChannel : Nat
@@ -1788,7 +1828,8 @@ def Invariant (s : State) : Prop :=
   s.channels.length + s.proposed.length + s.asking.length ≤ s.capacity ∧
   s.pending.length ≤ s.capacity ∧ s.listeners.length ≤ s.capacity ∧
   pendingBytes s.pending ≤ 35016 ∧
-  s.channels.Pairwise (fun a b => a.localId ≠ b.localId ∧ a.peer ≠ b.peer) ∧
+  s.channels.Pairwise (fun a b => a.localId ≠ b.localId ∧
+    (a.Terminal ∨ b.Terminal ∨ a.peer ≠ b.peer)) ∧
   s.pending.Pairwise (fun a b => a.id < b.id) ∧
   (∀ c ∈ s.channels, c.Valid ∧ c.localId < s.nextChannel) ∧
   (∀ q ∈ s.pending, q.id < s.nextPending) ∧
@@ -1827,6 +1868,7 @@ def terminated (s : State) : State :=
     proposed := [],
     asking := [],
     refusals := 0,
+    authRefusals := 0,
     pending := [] }
 
 /- RFC 4254 section 5.4: an unanswered decision past its deadline. -/
@@ -1887,9 +1929,29 @@ def openedChannel (s : State) (peer window packet : Nat) : Channel :=
    from the open until the close handshake, whichever side opened it. -/
 def State.used (s : State) : Nat := s.channels.length + s.proposed.length + s.asking.length
 
-/- RFC 4254 section 5.1: a peer number names one channel at a time. -/
+/- RFC 4254 section 5.1: a peer number names one channel at a time.
+   Section 5.3: "The channel is considered closed for a party when it has
+   both sent and received SSH_MSG_CHANNEL_CLOSE, and the party may then
+   reuse the channel number." A channel whose CLOSE has gone both ways
+   (`Channel.Terminal`, which a refused open also reaches) no longer holds
+   the peer's number, even while this side still holds the channel to
+   hand the application its last data. Such a channel sends nothing more. -/
 def State.peerFree (s : State) (peer : Nat) : Prop :=
-  (∀ c ∈ s.channels, c.peer ≠ peer) ∧ ∀ p ∈ s.proposed, p.peer ≠ peer
+  (∀ c ∈ s.channels, ¬c.Terminal → c.peer ≠ peer) ∧ ∀ p ∈ s.proposed, p.peer ≠ peer
+
+/- RFC 4254 sections 4, 5.1 and 5.4; RFC 4252 section 5. Engine policy: a
+   request that needs the application's decision finds no room when the
+   pending table or the 35016-byte payload arena is full, when the payload
+   is larger than the 32768 bytes RFC 4253 section 6.1 obliges a receiver
+   to take, when names or deadlines would leave 64 bits, or when decisions
+   are configured with no time (timeout zero). Such a request is refused
+   with the reply its RFC section names, never dropped: the accepting rules
+   (`Step.password`, `Step.request`, `Step.globalRequest`,
+   `Step.openRequest`) require exactly the negation. -/
+def State.noRoom (s : State) (bytes : Nat) : Prop :=
+  s.capacity ≤ s.pending.length ∨ s.timeout = 0 ∨ 32768 < bytes ∨
+    35016 < pendingBytes s.pending + bytes ∨ 2 ^ 64 ≤ s.nextPending + 1 ∨
+    2 ^ 64 ≤ s.now + s.timeout
 
 /- RFC 4254 sections 5.1 and 7.2: the peer may open sessions and
    direct-tcpip channels. Other known types are refused as prohibited;
@@ -2036,14 +2098,29 @@ inductive Step : State → Input → State → List Emission → List Delivery �
       Step s (.password bytes supported) { s with
         transport := account s.transport s.transport true [],
         nextPending := s.nextPending + 1,
+        authRefusals := 0,
         pending := s.pending ++ [{
           id := s.nextPending,
           question := .password,
           wantReply := true,
           reported := !supported,
           answer := if supported then none else some false,
+          before := s.authRefusals,
           deadline := s.now + s.timeout,
           bytes }] } [] []
+  /- RFC 4252 section 5: the client "MAY send several authentication
+     requests without waiting for responses from previous requests", and
+     "If the server rejects the authentication request, it MUST respond
+     with SSH_MSG_USERAUTH_FAILURE". Engine policy: a request that finds no
+     room for a decision (the pending table or the payload arena is full,
+     or decisions are configured with no time at all) is rejected. Its
+     USERAUTH_FAILURE is owed after the replies to the password requests
+     ahead of it (`authRefusals`, `Step.refuseAuthFirst`). -/
+  | passwordRefused (s bytes supported) (hp : s.transport.phase = .authentication)
+      (hfull : s.noRoom bytes) :
+      Step s (.password bytes supported) { s with
+        transport := account s.transport s.transport true [],
+        authRefusals := s.authRefusals + 1 } [] []
   | reported (s q) (hp : s.transport.phase ≠ .closed) (hq : q ∈ s.pending)
       (hr : q.reported = false) :
       Step s (.reported q.id) { s with pending := s.pending.map (fun old => if old.id = q.id then { old with reported := true } else old) } []
@@ -2064,14 +2141,17 @@ inductive Step : State → Input → State → List Emission → List Delivery �
      without waiting for responses", and the server processes them in
      order. Section 5.1: "When SSH_MSG_USERAUTH_SUCCESS has been sent, any
      further authentication requests received after that SHOULD be
-     silently ignored", so a success drops every other pending password. -/
+     silently ignored", so a success drops every other pending password and
+     every owed refusal. The refusals owed ahead of this request leave
+     first (hb). -/
   | passwordAnswer (s q accepted) (hp : s.transport.phase = .authentication)
       (hq : FirstPending q s.pending) (ho : q.question = .password)
-      (hr : q.reported = true) (ha : q.answer = some accepted)
+      (hr : q.reported = true) (ha : q.answer = some accepted) (hb : q.before = 0)
       (hl : accepted = true ∨ s.failures < s.maxFailures) :
       Step s (.answer q.id) { s with
         transport := account s.transport { s.transport with phase := if accepted then .connection else .authentication } false [.authentication accepted],
         failures := if accepted then s.failures else s.failures + 1,
+        authRefusals := if accepted then 0 else s.authRefusals,
         pending := s.pending.filter (fun old =>
           old.id ≠ q.id && !(accepted && old.question == .password)) }
         [emit s.transport (.authentication accepted)] []
@@ -2082,9 +2162,40 @@ inductive Step : State → Input → State → List Emission → List Delivery �
      section 11.1 names the reason NO_MORE_AUTH_METHODS_AVAILABLE. -/
   | passwordLimit (s q outputs) (hp : s.transport.phase = .authentication)
       (hq : FirstPending q s.pending) (ho : q.question = .password)
-      (hr : q.reported = true) (ha : q.answer = some false)
+      (hr : q.reported = true) (ha : q.answer = some false) (hb : q.before = 0)
       (hl : s.maxFailures ≤ s.failures) (hf : Farewell .noMoreAuthMethodsAvailable outputs) :
       Step s (.answer q.id)
+        (terminated { s with transport := account s.transport s.transport false outputs })
+        (emissions s.transport outputs) [.failed .noMoreAuthMethodsAvailable]
+  /- RFC 4252 section 5: a USERAUTH_FAILURE owed to a rejected request
+     ahead of the first pending password request, in arrival order; it
+     counts against the attempt limit (section 4). -/
+  | refuseAuthFirst (s q) (hp : s.transport.phase = .authentication)
+      (hq : FirstPending q s.pending) (ho : q.question = .password) (hb : 0 < q.before)
+      (hl : s.failures < s.maxFailures) :
+      Step s .refuse { s with
+        transport := account s.transport s.transport false [.authentication false],
+        failures := s.failures + 1,
+        pending := s.pending.map (fun old =>
+          if old.id = q.id then { old with before := old.before - 1 } else old) }
+        [emit s.transport (.authentication false)] []
+  /- RFC 4252 section 5: a USERAUTH_FAILURE owed after every pending
+     password request. -/
+  | refuseAuthTrailing (s) (hp : s.transport.phase = .authentication)
+      (hnone : ∀ q ∈ s.pending, q.question ≠ .password) (hr : 0 < s.authRefusals)
+      (hl : s.failures < s.maxFailures) :
+      Step s .refuse { s with
+        transport := account s.transport s.transport false [.authentication false],
+        failures := s.failures + 1,
+        authRefusals := s.authRefusals - 1 }
+        [emit s.transport (.authentication false)] []
+  /- RFC 4252 section 4: an owed failure past the attempt limit ends the
+     connection, as `passwordLimit` does. -/
+  | refuseAuthLimit (s outputs) (hp : s.transport.phase = .authentication)
+      (howed : (∃ q, FirstPending q s.pending ∧ q.question = .password ∧ 0 < q.before) ∨
+        ((∀ q ∈ s.pending, q.question ≠ .password) ∧ 0 < s.authRefusals))
+      (hl : s.maxFailures ≤ s.failures) (hf : Farewell .noMoreAuthMethodsAvailable outputs) :
+      Step s .refuse
         (terminated { s with transport := account s.transport s.transport false outputs })
         (emissions s.transport outputs) [.failed .noMoreAuthMethodsAvailable]
   /- RFC 4252 section 5.1: "When SSH_MSG_USERAUTH_SUCCESS has been sent, any
@@ -2130,8 +2241,7 @@ inductive Step : State → Input → State → List Emission → List Delivery �
   | rejectOpen (s kind peer window packet bytes)
       (hp : s.transport.phase = .connection)
       (hr : kind.acceptable = false ∨ s.capacity ≤ s.used ∨ modulus ≤ s.nextChannel ∨
-        (kind ≠ .session ∧ (s.capacity ≤ s.pending.length ∨
-          35016 < pendingBytes s.pending + bytes))) :
+        (kind ≠ .session ∧ s.noRoom bytes)) :
       Step s (.«open» kind peer window packet bytes) { s with transport := account s.transport s.transport true [.openFailure peer (openRefusal kind)] }
         [emit s.transport (.openFailure peer (openRefusal kind))] []
   | openAnswer (s p q kind accepted) (hp : s.transport.phase = .connection)
@@ -2251,8 +2361,7 @@ inductive Step : State → Input → State → List Emission → List Delivery �
      request of the channel pending, FAILURE goes back at once. -/
   | requestRefused (s c request reply bytes) (hp : s.transport.phase = .connection)
       (hc : c ∈ s.channels) (hclose : c.sentClose = false)
-      (hlimit : s.capacity ≤ s.pending.length ∨ 35016 < pendingBytes s.pending + bytes ∨
-        2 ^ 64 ≤ s.nextPending + 1 ∨ 2 ^ 64 ≤ s.now + s.timeout)
+      (hlimit : s.noRoom bytes)
       (hnone : ∀ q ∈ s.pending, q.owner ≠ .channel c.localId) :
       Step s (.request c.localId request reply bytes) { s with
         transport := account s.transport s.transport true
@@ -2264,8 +2373,7 @@ inductive Step : State → Input → State → List Emission → List Delivery �
   | requestLimit (s c request reply bytes d outputs deliveries)
       (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
       (hclose : c.sentClose = false)
-      (hlimit : s.capacity ≤ s.pending.length ∨ 35016 < pendingBytes s.pending + bytes ∨
-        2 ^ 64 ≤ s.nextPending + 1 ∨ 2 ^ 64 ≤ s.now + s.timeout)
+      (hlimit : s.noRoom bytes)
       (hsome : ∃ q ∈ s.pending, q.owner = .channel c.localId)
       (hr : ChannelStep c .reset d outputs deliveries) :
       Step s (.request c.localId request reply bytes) { s with
@@ -2278,14 +2386,14 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           (flushReplies s.pending c ++ (if reply then [.requestReply c.peer false] else []) ++
             outputs)) deliveries
   /- RFC 4254 sections 5.3 and 5.4: a request that crossed this side's CLOSE
-     is legal. The channel is closing, so it is not acted on; a reply-wanted
-     one still gets FAILURE, which is not channel data. -/
+     is legal. The channel is closing, so it is not acted on, and it gets no
+     reply: the peer reads our CLOSE before any reply, answers it with its
+     own CLOSE, and "may then reuse the channel number" (section 5.3), so a
+     CHANNEL_FAILURE sent now could reach a different channel. -/
   | requestAfterClose (s c request reply bytes) (hp : s.transport.phase = .connection)
       (hc : c ∈ s.channels) (hclose : c.sentClose = true) (hrc : c.receivedClose = false) :
       Step s (.request c.localId request reply bytes) { s with
-        transport := account s.transport s.transport true
-          (if reply then [.requestReply c.peer false] else []) }
-        (emissions s.transport (if reply then [.requestReply c.peer false] else [])) []
+        transport := account s.transport s.transport true [] } [] []
   /- RFC 4254 sections 6.7 and 6.9: notices are sent with want reply FALSE
      (hw); one that asks for a reply is malformed. -/
   | request (s c request reply bytes) (hp : s.transport.phase = .connection)
@@ -2337,9 +2445,7 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           deadline := s.now + s.timeout,
           bytes }] } [] []
   | globalRefused (s request reply bytes) (hp : s.transport.phase = .connection)
-      (hfull : request.known = false ∨ s.capacity ≤ s.pending.length ∨
-        35016 < pendingBytes s.pending + bytes ∨ 2 ^ 64 ≤ s.nextPending + 1 ∨
-        2 ^ 64 ≤ s.now + s.timeout) :
+      (hfull : request.known = false ∨ s.noRoom bytes) :
       Step s (.globalRequest request reply bytes) { s with
         transport := account s.transport s.transport true [],
         refusals := if reply then s.refusals + 1 else s.refusals } [] []
@@ -2437,11 +2543,11 @@ theorem failure_limit_ends (s t : State) (id : Nat) (es ds) (h : Step s (.answer
     (hf : ∃ e ∈ es, e.message = .authentication false) :
     False := by
   cases h with
-  | passwordAnswer q accepted hp hq ho hr ha hl' =>
+  | passwordAnswer q accepted hp hq ho hr ha _ hl' =>
     rcases hl' with rfl | hl'
     · simp [emit] at hf
     · omega
-  | passwordLimit q outputs hp hq ho hr ha hl' hf' =>
+  | passwordLimit q outputs hp hq ho hr ha _ hl' hf' =>
     rcases hf' with rfl | rfl <;> simp [emissions, emit] at hf
   | requestAnswer => split at hf <;> simp_all [emit]
   | openAnswer => split at hf <;> simp_all [emit]
@@ -2673,11 +2779,74 @@ theorem full_table_refuses (s : State) (g : Global) (bytes : Nat)
       t.transport.phase = .connection :=
   ⟨_, .globalRefused s g true bytes hp (Or.inr (Or.inl hfull)), rfl, by simp [account, hp]⟩
 
+/- RFC 4252 section 5: during authentication every USERAUTH_REQUEST has a
+   step, whatever room is left and whatever timeout is configured; a
+   request without room is rejected (`Step.passwordRefused`), never a
+   reason to end the connection. -/
+theorem password_has_step (s : State) (bytes : Nat) (supported : Bool)
+    (hp : s.transport.phase = .authentication) :
+    ∃ t es ds, Step s (.password bytes supported) t es ds := by
+  by_cases h : s.noRoom bytes
+  · exact ⟨_, _, _, .passwordRefused s bytes supported hp h⟩
+  · simp only [State.noRoom, not_or] at h
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+    exact ⟨_, _, _, .password s bytes supported hp (Nat.lt_of_not_le h1)
+      (Nat.pos_of_ne_zero h2) ⟨Nat.le_of_not_lt h3, Nat.le_of_not_lt h4⟩
+      (Nat.lt_of_not_le h5) (Nat.lt_of_not_le h6)⟩
+
+/- RFC 4254 section 4: once the connection service runs, every global
+   request has a step: it is queued for a decision or refused. -/
+theorem global_has_step (s : State) (g : Global) (reply : Bool) (bytes : Nat)
+    (hp : s.transport.phase = .connection) :
+    ∃ t es ds, Step s (.globalRequest g reply bytes) t es ds := by
+  by_cases h : g.known = false ∨ s.noRoom bytes
+  · exact ⟨_, _, _, .globalRefused s g reply bytes hp h⟩
+  · simp only [State.noRoom, not_or, Bool.not_eq_false] at h
+    obtain ⟨hk, h1, h2, h3, h4, h5, h6⟩ := h
+    exact ⟨_, _, _, .globalRequest s g reply bytes hp hk (Nat.lt_of_not_le h1)
+      (Nat.pos_of_ne_zero h2) ⟨Nat.le_of_not_lt h3, Nat.le_of_not_lt h4⟩
+      (Nat.lt_of_not_le h5) (Nat.lt_of_not_le h6)⟩
+
+/- RFC 4254 sections 5.1 and 7.2: once the connection service runs, a
+   direct-tcpip open naming a free peer number has a step: it is queued
+   for a decision or answered with OPEN_FAILURE. -/
+theorem direct_open_has_step (s : State) (host originator : List UInt8)
+    (port originatorPort peer window packet bytes : Nat)
+    (hp : s.transport.phase = .connection) (hu : s.peerFree peer)
+    (hw : window < modulus) (hpeer : peer < modulus) (hpacket : packet < modulus) :
+    ∃ t es ds,
+      Step s (.«open» (.direct host port originator originatorPort) peer window packet bytes)
+        t es ds := by
+  by_cases h : s.capacity ≤ s.used ∨ modulus ≤ s.nextChannel ∨ s.noRoom bytes
+  · refine ⟨_, _, _, .rejectOpen s _ peer window packet bytes hp ?_⟩
+    rcases h with h | h | h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl h))
+    · exact Or.inr (Or.inr (Or.inr ⟨by simp, h⟩))
+  · simp only [State.noRoom, not_or] at h
+    obtain ⟨hc, hn, h1, h2, h3, h4, h5, h6⟩ := h
+    exact ⟨_, _, _, .openRequest s host port originator originatorPort peer window packet bytes hp
+      (Nat.lt_of_not_le hc) (Nat.lt_of_not_le hn) hw hpeer hpacket hu (Nat.lt_of_not_le h1)
+      (Nat.pos_of_ne_zero h2) ⟨Nat.le_of_not_lt h3, Nat.le_of_not_lt h4⟩
+      (Nat.lt_of_not_le h5) (Nat.lt_of_not_le h6)⟩
+
+/- RFC 4254 section 5.3: a CHANNEL_OPEN may reuse the peer number of a
+   channel whose CLOSE has gone both ways, even while that channel still
+   holds data for the application. -/
+theorem closed_number_reusable (s : State) (c : Channel) (ht : c.Terminal)
+    (hu : s.peerFree c.peer) :
+    { s with channels := s.channels ++ [c] }.peerFree c.peer := by
+  refine ⟨fun d hd hnt => ?_, hu.2⟩
+  rcases List.mem_append.mp hd with hd | hd
+  · exact hu.1 d hd hnt
+  · rw [List.mem_singleton] at hd; subst hd; exact absurd ht hnt
+
 /- RFC 4254 section 4: a refusal owed after every pending request leaves
    only once no reply-wanted global request is pending. -/
 theorem trailing_refusal_waits (s t : State) (o a) (h : Step s .refuse t o a)
+    (hopen : t.transport.phase ≠ .closed)
     (hr : t.refusals < s.refusals) : ∀ q ∈ s.pending, q.repliedGlobal = false := by
-  cases h <;> simp_all
+  cases h <;> simp_all [terminated]
 
 /- RFC 4254 section 4: a global request that gets no reply holds back no
    refusal. -/
@@ -2945,30 +3114,41 @@ inductive Next : State → Event → State → List Wire → List Delivery → P
       (hf : FarewellAfter s.transport.sentIdentification (lineReason s.config bytes) outputs)
       (hw : List.Forall₂ (Framed s.config) (emissions s.transport outputs) ws) :
       Next s (.line bytes) (fail s outputs) ws [.failed (lineReason s.config bytes)]
+  /- RFC 4253 section 6: the length of packet_length, padding_length,
+     payload and padding "MUST be a multiple of the cipher block size or 8,
+     whichever is larger. This constraint MUST be enforced, even when using
+     stream ciphers", and "There MUST be at least four bytes of padding."
+     This specification reads "MUST be enforced" as a duty of the receiver:
+     a frame that breaks these rules (`Frame.Aligned`) is never taken
+     (ha); it is refused (`rejected`). -/
   | packet (s wire f i t es ds ws) (hp : s.transport.phase ≠ .version)
-      (hf : s.transport.frameOf s.config wire = some f) (hd : s.transport.discardGuess = false)
+      (hf : s.transport.frameOf s.config wire = some f)
+      (ha : f.Aligned s.transport.incomingKeys.isSome) (hd : s.transport.discardGuess = false)
       (hi : s.config.decode f.payload = some i) (hwire : i.wire = true)
       (hc : i.Carries f.payload) (h : Step s i t es ds)
       (hw : List.Forall₂ (Framed s.config) es ws) :
       Next s (.packet wire) t ws ds
   /- RFC 4253 section 7: "If the other party's guess was wrong, and this
-     field was TRUE, the next packet MUST be silently ignored", whatever it
-     holds. -/
+     field was TRUE, the next packet MUST be silently ignored", whatever its
+     payload holds. Its framing is still enforced (section 6, ha). -/
   | discard (s wire f) (hc : s.transport.phase ≠ .closed) (hd : s.transport.discardGuess = true)
-      (hf : s.transport.frameOf s.config wire = some f) :
+      (hf : s.transport.frameOf s.config wire = some f)
+      (ha : f.Aligned s.transport.incomingKeys.isSome) :
       Next s (.packet wire)
         { s with transport := { account s.transport s.transport true [] with discardGuess := false } }
         [] []
-  /- RFC 4253 sections 6 and 6.1: a frame that breaks the section 6 padding
-     rules or the 6.1 limits may be refused (the limits are what a receiver
-     MUST process, not a ceiling it must enforce); so may a payload that
-     does not decode or has no step in this state. -/
+  /- RFC 4253 section 6: a frame that breaks the section 6 padding and
+     alignment rules is refused, since "This constraint MUST be enforced".
+     Section 6.1: a frame beyond the 6.1 limits may be refused (the limits
+     are what a receiver MUST process, not a ceiling it must enforce); so
+     may a payload that does not decode or has no step in this state. -/
   | rejected (s wire f outputs ws) (hp : s.transport.phase ≠ .version)
       (hc : s.transport.phase ≠ .closed)
-      (hf : s.transport.frameOf s.config wire = some f) (hd : s.transport.discardGuess = false)
-      (hbad : ¬f.Aligned s.transport.incomingKeys.isSome ∨ ¬f.Within s.transport.incomingKeys.isSome ∨
-        ∀ i, s.config.decode f.payload = some i →
-          i.wire = false ∨ ¬i.Carries f.payload ∨ ¬∃ t es ds, Step s i t es ds)
+      (hf : s.transport.frameOf s.config wire = some f)
+      (hbad : ¬f.Aligned s.transport.incomingKeys.isSome ∨
+        (s.transport.discardGuess = false ∧ (¬f.Within s.transport.incomingKeys.isSome ∨
+          ∀ i, s.config.decode f.payload = some i →
+            i.wire = false ∨ ¬i.Carries f.payload ∨ ¬∃ t es ds, Step s i t es ds)))
       (hfw : Farewell .protocolError outputs)
       (hw : List.Forall₂ (Framed s.config) (emissions s.transport outputs) ws) :
       Next s (.packet wire) (fail s outputs) ws [.failed .protocolError]
@@ -3007,27 +3187,26 @@ theorem receive_total (s : State) (hp : s.transport.phase ≠ .version)
   cases hf : s.transport.frameOf s.config wire with
   | none => exact ⟨_, [], _, .corrupt s wire [] [] hp hc hf (Or.inl rfl) .nil⟩
   | some f =>
-    by_cases hd : s.transport.discardGuess = true
-    · exact ⟨_, _, _, .discard s wire f hc hd hf⟩
-    · have hd : s.transport.discardGuess = false := by simpa using hd
-      by_cases good : f.Aligned s.transport.incomingKeys.isSome ∧
-          f.Within s.transport.incomingKeys.isSome ∧
-          ∃ i, s.config.decode f.payload = some i ∧ i.wire = true ∧ i.Carries f.payload ∧
-            ∃ t es ds, Step s i t es ds
-      · obtain ⟨-, -, i, hi, hw, hcar, t, es, ds, h⟩ := good
-        obtain ⟨ws, hws⟩ := frames es (hfit i t es ds h)
-        exact ⟨t, ws, ds, .packet s wire f i t es ds ws hp hf hd hi hw hcar h hws⟩
-      · refine ⟨_, [], _, .rejected s wire f [] [] hp hc hf hd ?_ (Or.inl rfl) .nil⟩
-        by_cases ha : f.Aligned s.transport.incomingKeys.isSome
-        · by_cases hl : f.Within s.transport.incomingKeys.isSome
-          · refine Or.inr (Or.inr fun i hi => ?_)
+    by_cases ha : f.Aligned s.transport.incomingKeys.isSome
+    · by_cases hd : s.transport.discardGuess = true
+      · exact ⟨_, _, _, .discard s wire f hc hd hf ha⟩
+      · have hd : s.transport.discardGuess = false := by simpa using hd
+        by_cases good : f.Within s.transport.incomingKeys.isSome ∧
+            ∃ i, s.config.decode f.payload = some i ∧ i.wire = true ∧ i.Carries f.payload ∧
+              ∃ t es ds, Step s i t es ds
+        · obtain ⟨-, i, hi, hw, hcar, t, es, ds, h⟩ := good
+          obtain ⟨ws, hws⟩ := frames es (hfit i t es ds h)
+          exact ⟨t, ws, ds, .packet s wire f i t es ds ws hp hf ha hd hi hw hcar h hws⟩
+        · refine ⟨_, [], _, .rejected s wire f [] [] hp hc hf (Or.inr ⟨hd, ?_⟩) (Or.inl rfl) .nil⟩
+          by_cases hl : f.Within s.transport.incomingKeys.isSome
+          · refine Or.inr fun i hi => ?_
             by_cases hw : i.wire = true
             · by_cases hcar : i.Carries f.payload
-              · exact Or.inr (Or.inr fun hs => good ⟨ha, hl, i, hi, hw, hcar, hs⟩)
+              · exact Or.inr (Or.inr fun hs => good ⟨hl, i, hi, hw, hcar, hs⟩)
               · exact Or.inr (Or.inl hcar)
             · exact Or.inl (by simpa using hw)
-          · exact Or.inr (Or.inl hl)
-        · exact Or.inl ha
+          · exact Or.inl hl
+    · exact ⟨_, [], _, .rejected s wire f [] [] hp hc hf (Or.inl ha) (Or.inl rfl) .nil⟩
 
 /- RFC 4253 sections 4.2 and 11.1: the connection ends on a packet only when
    the packet fails integrity, framing or decoding, or has no step here. A
@@ -3043,11 +3222,30 @@ theorem refuse_only_bad (s t : State) (wire : List UInt8) (ws ds)
             i.wire = false ∨ ¬i.Carries f.payload ∨ ¬∃ t es ds, Step s i t es ds)) ∨
       (∃ f i es, s.transport.frameOf s.config wire = some f ∧ s.config.decode f.payload = some i ∧
         Step s i t es ds) := by
-  cases h
-  case packet => exact Or.inr (Or.inr ⟨_, _, _, ‹_›, ‹_›, ‹_›⟩)
-  case discard => simp at hclosed; exact absurd hclosed hs
-  case rejected => exact Or.inr (Or.inl ⟨_, ‹_›, ‹_›⟩)
-  case corrupt => exact Or.inl ‹_›
+  cases h with
+  | packet _ _ _ _ _ _ _ _ hf _ _ hi _ _ hstep _ =>
+    exact Or.inr (Or.inr ⟨_, _, _, hf, hi, hstep⟩)
+  | discard => simp at hclosed; exact absurd hclosed hs
+  | rejected _ _ _ _ _ _ hf hbad _ _ =>
+    refine Or.inr (Or.inl ⟨_, hf, ?_⟩)
+    rcases hbad with h | ⟨_, h | h⟩
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+  | corrupt _ _ _ _ _ hf _ _ => exact Or.inl hf
+
+/- RFC 4253 section 6: "This constraint MUST be enforced": a frame that
+   breaks the padding and alignment rules is never taken. -/
+theorem misaligned_refused (s t : State) (wire : List UInt8) (f : Frame) (ws ds)
+    (h : Next s (.packet wire) t ws ds) (hf : s.transport.frameOf s.config wire = some f)
+    (ha : ¬f.Aligned s.transport.incomingKeys.isSome) :
+    t = fail s [] ∨ t = fail s [.disconnect .protocolError] := by
+  cases h with
+  | packet _ _ _ _ _ _ _ _ hf' ha' =>
+    rw [hf] at hf'; cases hf'; exact absurd ha' ha
+  | discard _ _ _ _ hf' ha' => rw [hf] at hf'; cases hf'; exact absurd ha' ha
+  | rejected _ _ _ _ _ _ _ _ hfw _ => rcases hfw with rfl | rfl <;> simp
+  | corrupt _ _ _ _ _ hf' _ _ => rw [hf] at hf'; cases hf'
 
 /- RFC 8731 section 3: on the wire, an exchange abort is a DISCONNECT with
    reason KEY_EXCHANGE_FAILED, never a silent close. -/
@@ -3545,21 +3743,83 @@ theorem received_prefix_progress (states events) (run : ChannelRun states events
     have := (unres (m + 1) (by omega)).1
     exact ih _ (by omega) (m + 1) (by omega) rfl
 
+/- RFC 4254 section 5.2: a window update step sends WINDOW_ADJUST. -/
+theorem consumed_output (c d : Channel) (k : Nat) (o a)
+    (h : ChannelStep c (.consumed k) d o a) : o = [.windowAdjust c.peer k] := by
+  cases h; rfl
+
+/- Delivered bytes owed back to the peer's window stay owed until a
+   WINDOW_ADJUST returns them or this side closes. -/
+theorem adjust_kept (c d : Channel) (m o a) (h : ChannelStep c m d o a)
+    (hm : ∀ k, 0 < k → m ≠ .consumed k) (hc : d.sentClose = false) (ha : 0 < c.adjust) :
+    0 < d.adjust := by
+  cases h
+  case consumed bytes _ _ _ =>
+    have h0 : bytes = 0 := by
+      by_contra hne
+      exact hm bytes (by omega) rfl
+    simp only [h0, Nat.sub_zero]
+    exact ha
+  case delivered => simp only; split_ifs <;> omega
+  all_goals simp_all
+
+/- RFC 4254 section 5.2: "No data may be sent to a channel until a message
+   is received to indicate that window space is available", so the peer
+   can send again only after a WINDOW_ADJUST. Bytes delivered to the
+   application (`adjust`) are returned to the peer's window by a
+   WINDOW_ADJUST (`ChannelStep.consumed`), unless this side closes the
+   channel first. Needs only weak fairness of the engine's window update
+   step. -/
+theorem window_reopened (states events) (run : ChannelRun states events)
+    (start : Nat) (hs : (states start).Sound) (ha : 0 < (states start).adjust)
+    (fairAdjust : ChannelWeakFair states events (fun m => ∃ k, 0 < k ∧ m = .consumed k)) :
+    ∃ n, start ≤ n ∧ ((∃ k, 0 < k ∧ events n = .consumed k ∧
+      ∃ d o a, ChannelStep (states n) (.consumed k) d o a ∧
+        o = [.windowAdjust (states n).peer k]) ∨ (states n).sentClose = true) := by
+  by_contra hdone
+  push Not at hdone
+  have sound := run_sound states events run start hs
+  have owed : ∀ n, start ≤ n → 0 < (states n).adjust := by
+    intro n hn
+    induction n, hn using Nat.le_induction with
+    | base => exact ha
+    | succ n hn ih =>
+      rcases run n with ⟨o, a, h⟩ | ⟨ht, _, _⟩
+      · refine adjust_kept _ _ _ _ _ h (fun k hk he => ?_)
+          (by simpa using (hdone (n + 1) (by omega)).2) ih
+        rw [he] at h
+        exact (hdone n hn).1 k hk he _ _ _ h (consumed_output _ _ _ _ _ h)
+      · exact absurd ht.1 (by simpa using (hdone n hn).2)
+  obtain ⟨n, hn, k, hk, he⟩ := fairAdjust start fun n hn => by
+    have hv := (sound n hn).valid
+    have hc : (states n).sentClose = false := by simpa using (hdone n hn).2
+    refine ⟨_, ⟨1, by omega, rfl⟩, _, _, _,
+      ChannelStep.consumed _ 1 hc (owed n hn) ?_⟩
+    unfold Channel.Valid at hv
+    have := owed n hn
+    unfold modulus
+    omega
+  rcases run n with ⟨o, a, h⟩ | ⟨ht, _, _⟩
+  · rw [he] at h
+    exact (hdone n hn).1 k hk he _ _ _ h (consumed_output _ _ _ _ _ h)
+  · exact absurd ht.1 (by simpa using (hdone n hn).2)
+
 /- Liveness and safety of the whole connection. -/
 
 /- How a pending entry may change while it stays: name, question, reply
    flag and deadline are fixed; being reported and being answered are never
-   undone. -/
+   undone; the refusals owed ahead of it never grow. -/
 def Pending.Grows (p0 p : Pending) : Prop :=
   p0.id = p.id ∧ p0.question = p.question ∧ p0.wantReply = p.wantReply ∧
     p0.deadline = p.deadline ∧ (p0.reported = true → p.reported = true) ∧
-    (p0.answer.isSome = true → p.answer.isSome = true)
+    (p0.answer.isSome = true → p.answer.isSome = true) ∧ p.before ≤ p0.before
 
-theorem grows_refl (p : Pending) : p.Grows p := ⟨rfl, rfl, rfl, rfl, id, id⟩
+theorem grows_refl (p : Pending) : p.Grows p := ⟨rfl, rfl, rfl, rfl, id, id, le_rfl⟩
 
 theorem grows_trans (a b c : Pending) (h1 : a.Grows b) (h2 : b.Grows c) : a.Grows c :=
   ⟨h1.1.trans h2.1, h1.2.1.trans h2.2.1, h1.2.2.1.trans h2.2.2.1, h1.2.2.2.1.trans h2.2.2.2.1,
-    fun h => h2.2.2.2.2.1 (h1.2.2.2.2.1 h), fun h => h2.2.2.2.2.2 (h1.2.2.2.2.2 h)⟩
+    fun h => h2.2.2.2.2.1 (h1.2.2.2.2.1 h), fun h => h2.2.2.2.2.2.1 (h1.2.2.2.2.2.1 h),
+    h2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2⟩
 
 /- Every entry after a step was there before, or is new with a fresh name. -/
 def PendingFrame (s t : State) : Prop :=
@@ -3899,6 +4159,10 @@ theorem step_live (s t : State) (i es ds) (h : Step s i t es ds) (hl : Live s) :
   case globalAnswer => exact live_filter _ _ hl _ rfl rfl rfl rfl rfl rfl
   case disconnect => exact live_nil _ rfl rfl rfl rfl
   case passwordLimit => exact live_nil _ rfl rfl rfl rfl
+  case refuseAuthLimit => exact live_nil _ rfl rfl rfl rfl
+  case refuseAuthFirst =>
+    refine live_map _ _ hl _ (fun x => ?_) rfl rfl rfl rfl rfl rfl
+    split_ifs <;> simp
   case windowExceeded => exact live_nil _ rfl rfl rfl rfl
   case «open» =>
     obtain ⟨hb, hs, -, -, hr⟩ := hl
@@ -4122,6 +4386,165 @@ theorem next_live (s t : State) (ev ws ds) (h : Next s ev t ws ds) (hl : Live s)
   case discard => exact live_congr _ _ hl rfl le_rfl rfl rfl rfl le_rfl
   all_goals exact live_nil _ rfl rfl rfl rfl
 
+/- RFC 4254 sections 4 and 7.2; RFC 4252 section 5: the facts the reply
+   theorems for global requests, direct-tcpip opens and passwords rest on.
+   A pending open names exactly one channel the peer is opening; only
+   reply-wanted global and password requests have refusals owed ahead of
+   them. -/
+structure Owed (s : State) : Prop where
+  opens : ∀ p ∈ s.pending, ∀ id k, p.question = .open id k → ∃ x ∈ s.proposed, x.localId = id
+  openOnce : ∀ p ∈ s.pending, ∀ p' ∈ s.pending, ∀ id k k', p.question = .open id k →
+    p'.question = .open id k' → p.id = p'.id
+  quiet : ∀ p ∈ s.pending, 0 < p.before →
+    p.wantReply = true ∧ (p.question = .password ∨ ∃ g, p.question = .global g)
+
+theorem initial_owed (config : Config) (capacity window packet timeout authTimeout maxFailures : Nat) :
+    Owed (initialState config capacity window packet timeout authTimeout maxFailures) :=
+  ⟨by simp [initialState], by simp [initialState], by simp [initialState]⟩
+
+theorem owed_grows (s t : State) (ho : Owed s) (hpr : t.proposed = s.proposed)
+    (h : ∀ p ∈ t.pending, ∃ p0 ∈ s.pending, p0.Grows p) : Owed t := by
+  refine ⟨fun p hp id k hq => ?_, fun p hp p' hp' id k k' hq hq' => ?_, fun p hp hb => ?_⟩
+  · obtain ⟨p0, h0, hg⟩ := h p hp
+    rw [hpr]
+    exact ho.opens p0 h0 id k (hg.2.1.trans hq)
+  · obtain ⟨p0, h0, hg⟩ := h p hp
+    obtain ⟨p0', h0', hg'⟩ := h p' hp'
+    rw [← hg.1, ← hg'.1]
+    exact ho.openOnce p0 h0 p0' h0' id k k' (hg.2.1.trans hq) (hg'.2.1.trans hq')
+  · obtain ⟨p0, h0, hg⟩ := h p hp
+    have := ho.quiet p0 h0 (lt_of_lt_of_le hb hg.2.2.2.2.2.2)
+    rw [← hg.2.1, ← hg.2.2.1]
+    exact this
+
+theorem owed_same (s t : State) (ho : Owed s) (hpr : t.proposed = s.proposed)
+    (hp : t.pending = s.pending) : Owed t :=
+  owed_grows s t ho hpr fun p h => ⟨p, hp ▸ h, grows_refl p⟩
+
+theorem owed_filter (s t : State) (ho : Owed s) (P : Pending → Bool)
+    (hpr : t.proposed = s.proposed) (hp : t.pending = s.pending.filter P) : Owed t :=
+  owed_grows s t ho hpr fun p h => ⟨p, (List.mem_filter.mp (hp ▸ h)).1, grows_refl p⟩
+
+theorem owed_map (s t : State) (ho : Owed s) (f : Pending → Pending)
+    (hf : ∀ x : Pending, x.Grows (f x))
+    (hpr : t.proposed = s.proposed) (hp : t.pending = s.pending.map f) : Owed t := by
+  refine owed_grows s t ho hpr fun p h => ?_
+  rw [hp, List.mem_map] at h
+  obtain ⟨p0, h0, rfl⟩ := h
+  exact ⟨p0, h0, hf p0⟩
+
+theorem owed_nil (t : State) (hp : t.pending = []) : Owed t :=
+  ⟨by simp [hp], by simp [hp], by simp [hp]⟩
+
+theorem owed_append (s t : State) (ho : Owed s) (x : Pending)
+    (hx : ∀ id k, x.question ≠ .open id k)
+    (hq : 0 < x.before → x.wantReply = true ∧ (x.question = .password ∨ ∃ g, x.question = .global g))
+    (hpr : t.proposed = s.proposed) (hp : t.pending = s.pending ++ [x]) : Owed t := by
+  refine ⟨fun p h id k hpq => ?_, fun p h p' h' id k k' hpq hpq' => ?_, fun p h hb => ?_⟩
+  · rw [hp, List.mem_append, List.mem_singleton] at h
+    rw [hpr]
+    rcases h with h | rfl
+    · exact ho.opens p h id k hpq
+    · exact absurd hpq (hx id k)
+  · rw [hp, List.mem_append, List.mem_singleton] at h h'
+    rcases h with h | rfl
+    · rcases h' with h' | rfl
+      · exact ho.openOnce p h p' h' id k k' hpq hpq'
+      · exact absurd hpq' (hx id k')
+    · exact absurd hpq (hx id k)
+  · rw [hp, List.mem_append, List.mem_singleton] at h
+    rcases h with h | rfl
+    · exact ho.quiet p h hb
+    · exact hq hb
+
+theorem grows_before (x : Pending) (b : Nat) (hb : b ≤ x.before) :
+    x.Grows { x with before := b } := by
+  simp [Pending.Grows, hb]
+
+/- Every protocol step keeps these facts. -/
+theorem step_owes (s t : State) (i es ds) (h : Step s i t es ds) (hl : Live s) (ho : Owed s) :
+    Owed t := by
+  cases h
+  case transport => split <;> first | exact owed_nil _ rfl | exact owed_same _ _ ho rfl rfl
+  case tick =>
+    unfold tickState
+    split
+    · exact owed_nil _ rfl
+    · exact owed_map _ _ ho _ (grows_lapsed _) rfl rfl
+  case channel =>
+    refine owed_grows _ _ ho rfl fun p h => ⟨p, ?_, grows_refl p⟩
+    simp only at h
+    split at h
+    · exact (List.mem_filter.mp h).1
+    · exact h
+  case password => exact owed_append _ _ ho _ (by simp) (fun _ => ⟨rfl, Or.inl rfl⟩) rfl rfl
+  case request => exact owed_append _ _ ho _ (by simp) (by simp) rfl rfl
+  case globalRequest =>
+    refine owed_append _ _ ho _ (by simp) (fun hb => ?_) rfl rfl
+    simp only at hb ⊢
+    split at hb <;> simp_all
+  case openRequest =>
+    refine ⟨fun p h id k hpq => ?_, fun p h p' h' id k k' hpq hpq' => ?_, fun p h hb => ?_⟩
+    · simp only [List.mem_append, List.mem_singleton] at h ⊢
+      rcases h with h | rfl
+      · obtain ⟨x, hx, hxid⟩ := ho.opens p h id k hpq
+        exact ⟨x, Or.inl hx, hxid⟩
+      · simp only [Question.open.injEq] at hpq
+        exact ⟨_, Or.inr rfl, hpq.1⟩
+    · simp only [List.mem_append, List.mem_singleton] at h h'
+      have fresh : ∀ p ∈ s.pending, ∀ k, p.question ≠ .open s.nextChannel k := by
+        intro p hp k hpk
+        obtain ⟨x, hx, hxid⟩ := ho.opens p hp _ k hpk
+        have := hl.idsBelow x.localId
+          (by unfold State.ids; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hx)))
+        omega
+      rcases h with h | rfl
+      · rcases h' with h' | rfl
+        · exact ho.openOnce p h p' h' id k k' hpq hpq'
+        · simp only [Question.open.injEq] at hpq'
+          exact absurd (hpq'.1 ▸ hpq) (fresh p h k)
+      · rcases h' with h' | rfl
+        · simp only [Question.open.injEq] at hpq
+          exact absurd (hpq.1 ▸ hpq') (fresh p' h' k')
+        · rfl
+    · simp only [List.mem_append, List.mem_singleton] at h
+      rcases h with h | rfl
+      · exact ho.quiet p h hb
+      · simp at hb
+  case openAnswer p q kind accepted _ hpm hq hk _ _ =>
+    refine ⟨fun e h id k hek => ?_, fun e h e' h' id k k' hek hek' => ?_, fun e h hb => ?_⟩
+    · have he := List.mem_filter.mp h
+      obtain ⟨x, hx, hxid⟩ := ho.opens e he.1 id k hek
+      refine ⟨x, List.mem_filter.mpr ⟨hx, ?_⟩, hxid⟩
+      have hne : id ≠ p.localId := by
+        intro hid
+        have := ho.openOnce e he.1 q hq.1 id k kind hek (hid ▸ hk)
+        simp [this] at he
+      simp [hxid, hne]
+    · exact ho.openOnce e (List.mem_filter.mp h).1 e' (List.mem_filter.mp h').1 id k k' hek hek'
+    · exact ho.quiet e (List.mem_filter.mp h).1 hb
+  case reported =>
+    exact owed_map _ _ ho _ (fun x => by split_ifs <;> simp [Pending.Grows]) rfl rfl
+  case decision =>
+    exact owed_map _ _ ho _ (fun x => by split_ifs <;> simp [Pending.Grows]) rfl rfl
+  case refuseFirst =>
+    exact owed_map _ _ ho _ (fun x => by split_ifs <;> simp [Pending.Grows]) rfl rfl
+  case refuseAuthFirst =>
+    exact owed_map _ _ ho _ (fun x => by split_ifs <;> simp [Pending.Grows]) rfl rfl
+  all_goals first
+    | exact owed_nil _ rfl
+    | exact owed_same _ _ ho rfl rfl
+    | exact owed_filter _ _ ho _ rfl rfl
+
+theorem next_owes (s t : State) (ev ws ds) (h : Next s ev t ws ds) (hl : Live s) (ho : Owed s) :
+    Owed t := by
+  cases h
+  case line => exact step_owes _ _ _ _ _ ‹_› hl ho
+  case packet => exact step_owes _ _ _ _ _ ‹_› hl ho
+  case command => exact step_owes _ _ _ _ _ ‹_› hl ho
+  case discard => exact owed_same _ _ ho rfl rfl
+  all_goals exact owed_nil _ rfl
+
 /- RFC 4253 sections 7.1, 7.3 and 9: the key exchange bookkeeping every
    reachable state keeps. A re-exchange resumes an established service;
    during the exchange neither NEWKEYS has gone; once both have gone the
@@ -4203,6 +4626,7 @@ theorem step_kex (s t : State) (i es ds) (h : Step s i t es ds) (hk : KexSound s
     · exact hk
   case disconnect => exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
   case passwordLimit => exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
+  case refuseAuthLimit => exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
   case windowExceeded => exact ⟨hk.resume, by simp [terminated], by simp [terminated]⟩
   all_goals exact ⟨hk.resume, hk.fresh, hk.pending⟩
 
@@ -4306,6 +4730,7 @@ theorem step_connected (s t : State) (i es ds) (h : Step s i t es ds) (hc : Conn
     · exact hc
   case disconnect => exact Or.inl rfl
   case passwordLimit => exact Or.inl rfl
+  case refuseAuthLimit => exact Or.inl rfl
   case windowExceeded => exact Or.inl rfl
   all_goals exact hc
 
@@ -4346,6 +4771,7 @@ theorem step_newKeys (s t : State) (i es ds) (h : Step s i t es ds)
     · simp_all
   case disconnect => exact Or.inl rfl
   case passwordLimit => exact Or.inl rfl
+  case refuseAuthLimit => exact Or.inl rfl
   case windowExceeded => exact Or.inl rfl
   case passwordIgnored => exact Or.inr (Or.inl ⟨by simp [account, hp], fun h => by simp [account, h]⟩)
   all_goals simp_all
@@ -4523,6 +4949,277 @@ theorem run_invariants (states events) (run : Run states events) (config : Confi
     · exact ⟨next_live _ _ _ _ _ h ih.1, next_kex _ _ _ _ _ h ih.2⟩
     · rw [h]; exact ih
 
+/- RFC 4253 section 9 and RFC 4252 section 5.1: the connection service is
+   resumed only after it has started, so while the resumed service is the
+   connection service the phase is that service, a re-exchange, or closed. -/
+def ResumeSound (t : Transport) : Prop :=
+  t.resume = .connection → t.phase = .connection ∨ t.phase = .exchange ∨
+    t.phase = .newKeys ∨ t.phase = .closed
+
+theorem initial_resume : ResumeSound initialTransport := by
+  simp [ResumeSound, initialTransport]
+
+theorem resume_transport (c : Config) (t u : Transport) (m o) (h : TransportStep c t m u o)
+    (hr : ResumeSound t) : ResumeSound u := by
+  unfold ResumeSound at hr ⊢
+  intro hu
+  cases h
+  case algorithms => simp
+  case exchange => simp [afterExchange]
+  case version hp _ _ _ => have := hr hu; simp_all
+  case service hp _ => have := hr hu; simp_all
+  all_goals simp_all
+
+theorem resume_step (s t : State) (i es ds) (h : Step s i t es ds)
+    (hr : ResumeSound s.transport) : ResumeSound t.transport := by
+  cases h
+  case transport ht _ =>
+    split
+    · intro _; simp [terminated]
+    · have := resume_transport _ _ _ _ _ ht hr; exact this
+  case version ht => have := resume_transport _ _ _ _ _ ht hr; exact this
+  case receiveKeys =>
+    intro hu
+    simp only [account, resumeAfterKeys] at hu ⊢
+    split <;> simp_all
+  case sendKeys =>
+    intro hu
+    simp only [account, resumeAfterKeys] at hu ⊢
+    split <;> simp_all
+  case receiveSendKeys =>
+    intro hu
+    simp only [account] at hu ⊢
+    simp [hu]
+  case passwordAnswer hp _ _ _ _ _ _ =>
+    intro hu
+    simp only [account] at hu ⊢
+    have := hr hu
+    simp_all
+  case tick =>
+    unfold tickState
+    split
+    · intro _; simp [terminated]
+    · exact hr
+  all_goals first
+    | exact hr
+    | (intro _; simp [terminated])
+
+theorem resume_next (s t : State) (ev ws ds) (h : Next s ev t ws ds)
+    (hr : ResumeSound s.transport) : ResumeSound t.transport := by
+  cases h
+  case line => exact resume_step _ _ _ _ _ ‹_› hr
+  case packet => exact resume_step _ _ _ _ _ ‹_› hr
+  case command => exact resume_step _ _ _ _ _ ‹_› hr
+  case discard => exact hr
+  all_goals (intro _; simp [fail, terminated])
+
+/- The bookkeeping every state of a run keeps, besides `Live` and
+   `KexSound`. -/
+theorem run_owed (states events) (run : Run states events) (config : Config)
+    (capacity window packet timeout authTimeout maxFailures : Nat)
+    (h0 : states 0 = initialState config capacity window packet timeout authTimeout maxFailures) :
+    ∀ n, Owed (states n) ∧ ResumeSound (states n).transport := by
+  have inv := run_invariants states events run config capacity window packet timeout authTimeout
+    maxFailures h0
+  intro n
+  induction n with
+  | zero =>
+    rw [h0]
+    exact ⟨initial_owed config capacity window packet timeout authTimeout maxFailures,
+      initial_resume⟩
+  | succ n ih =>
+    rcases run n with ⟨ws, ds, h⟩ | ⟨_, h⟩
+    · exact ⟨next_owes _ _ _ _ _ h (inv n).1 ih.1, resume_next _ _ _ _ _ h ih.2⟩
+    · rw [h]; exact ih
+
+/- A higher service runs, or a re-exchange will resume it, or the
+   connection is closed (RFC 4253 section 9). -/
+def Serving (p : Phase) (s : State) : Prop :=
+  s.transport.phase = .closed ∨ s.transport.phase = p ∨
+    ((s.transport.phase = .exchange ∨ s.transport.phase = .newKeys) ∧ s.transport.resume = p)
+
+theorem transport_serving (p : Phase) (hpa : p = .authentication ∨ p = .connection)
+    (c : Config) (t u : Transport) (m o) (h : TransportStep c t m u o)
+    (hc : t.phase = p ∨ ((t.phase = .exchange ∨ t.phase = .newKeys) ∧ t.resume = p)) :
+    u.phase = .closed ∨ u.phase = p ∨
+      ((u.phase = .exchange ∨ u.phase = .newKeys) ∧ u.resume = p) := by
+  rcases hpa with rfl | rfl
+  all_goals
+    cases h
+    case algorithms hp _ _ =>
+      rcases hc with hc | ⟨hc | hc, _⟩
+      · simp [hc]
+      · rcases hp with hp | hp <;> simp_all [Phase.Established]
+      · rcases hp with hp | hp <;> simp_all [Phase.Established]
+    case exchange => simp_all [afterExchange]
+    all_goals simp_all [Phase.Established]
+
+/- RFC 4252 sections 5 and 5.1: while a password request is pending, the
+   authentication service runs, a re-exchange will resume it, or the
+   connection is closed; only a success, which drops every pending
+   password, ends it. -/
+theorem step_authing (s t : State) (i es ds) (h : Step s i t es ds)
+    (hc : Serving .authentication s)
+    (hw : ∃ p ∈ t.pending, p.question = .password) : Serving .authentication t := by
+  have hlive : s.transport.phase ≠ .closed := fun hp => closed_stuck s hp ⟨_, _, _, _, h⟩
+  have hc' := hc.resolve_left hlive
+  cases h
+  case transport ht _ =>
+    split
+    · exact Or.inl rfl
+    · have := transport_serving _ (Or.inl rfl) _ _ _ _ _ ht hc'
+      exact this
+  case version ht =>
+    have := transport_serving _ (Or.inl rfl) _ _ _ _ _ ht hc'
+    exact this
+  case receiveKeys hp _ =>
+    right
+    simp only [account, resumeAfterKeys]
+    split <;> simp_all
+  case sendKeys hp _ =>
+    right
+    simp only [account, resumeAfterKeys]
+    split <;> simp_all
+  case receiveSendKeys hp _ _ =>
+    right
+    simp only [account]
+    simp_all
+  case passwordAnswer q accepted hp _ _ _ _ _ _ =>
+    cases accepted
+    · right; left; simp [account]
+    · obtain ⟨p, hp', hpw⟩ := hw
+      simp [hpw] at hp'
+  case tick =>
+    unfold tickState
+    split
+    · exact Or.inl rfl
+    · exact hc
+  case disconnect => exact Or.inl rfl
+  case passwordLimit => exact Or.inl rfl
+  case refuseAuthLimit => exact Or.inl rfl
+  case windowExceeded => exact Or.inl rfl
+  all_goals exact hc
+
+theorem next_authing (s t : State) (ev ws ds) (h : Next s ev t ws ds)
+    (hc : Serving .authentication s)
+    (hw : ∃ p ∈ t.pending, p.question = .password) : Serving .authentication t := by
+  cases h
+  case line => exact step_authing _ _ _ _ _ ‹_› hc hw
+  case packet => exact step_authing _ _ _ _ _ ‹_› hc hw
+  case command => exact step_authing _ _ _ _ _ ‹_› hc hw
+  case discard => exact hc
+  all_goals exact Or.inl rfl
+
+/- RFC 4253 sections 7.3 and 9: once a higher service runs, every key
+   re-exchange finishes and the service resumes, or the connection closes.
+   This side's NEWKEYS needs only the scheduler's fairness. -/
+theorem service_recurs (states events) (run : Run states events)
+    (kex : ∀ n, KexSound (states n).transport) (start : Nat) (p : Phase)
+    (hc : ∀ n, start ≤ n → Serving p (states n)) (peer : PeerFinishesExchange states)
+    (fairKeys : StrongFair states events .sendKeys) :
+    ∀ N, ∃ n, N ≤ n ∧ ((states n).transport.phase = p ∨
+      (states n).transport.phase = .closed) := by
+  intro N
+  by_contra hno
+  push Not at hno
+  have inKex : ∀ n, max N start ≤ n → ((states n).transport.phase = .exchange ∨
+      (states n).transport.phase = .newKeys) ∧ (states n).transport.resume = p := by
+    intro n hn
+    rcases hc n (by omega) with h | h | h
+    · exact absurd h (hno n (by omega)).2
+    · exact absurd h (hno n (by omega)).1
+    · exact h
+  obtain ⟨m, hm, hnot⟩ : ∃ m, max N start ≤ m ∧ ¬AwaitingPeer (states m) := by
+    by_contra h
+    push Not at h
+    exact peer (max N start) h
+  have hm' : (states m).transport.phase = .newKeys ∧ (states m).transport.receivedNewKeys = true := by
+    simp only [AwaitingPeer, not_or, not_and, Bool.not_eq_false] at hnot
+    rcases (inKex m hm).1 with h | h
+    · exact absurd h hnot.1
+    · exact ⟨h, hnot.2 h⟩
+  have stay : ∀ n, m ≤ n → (states n).transport.phase = .newKeys ∧
+      (states n).transport.receivedNewKeys = true := by
+    intro n hn
+    induction n, hn using Nat.le_induction with
+    | base => exact hm'
+    | succ n hn ih =>
+      rcases run n with ⟨ws, ds, hnx⟩ | ⟨hcl, _⟩
+      · rcases next_newKeys _ _ _ _ _ hnx ih.1 with h | ⟨h1, h2⟩ | h
+        · exact absurd h (hno (n + 1) (by omega)).2
+        · exact ⟨h1, h2 ih.2⟩
+        · exact absurd (h.trans (inKex n (by omega)).2) (hno (n + 1) (by omega)).1
+      · exact absurd hcl (hno n (by omega)).2
+  have unsent : ∀ n, m ≤ n → (states n).transport.sentNewKeys = false := by
+    intro n hn
+    have := (kex n).pending (stay n hn).1
+    cases h : (states n).transport.sentNewKeys
+    · rfl
+    · exact absurd ⟨h, (stay n hn).2⟩ this
+  obtain ⟨n, hn, he⟩ := fairKeys m fun K => ⟨max K m, le_max_left _ _,
+    _, _, _, Step.sendKeys _ (stay (max K m) (le_max_right _ _)).1 (unsent _ (le_max_right _ _))⟩
+  rcases run n with ⟨ws, ds, hnx⟩ | ⟨hcl, _⟩
+  · rw [he] at hnx
+    obtain ⟨es, hs⟩ := next_command_step _ _ _ _ _ hnx
+    have := sendKeys_resumes _ _ _ _ hs (stay n hn).2
+    exact (hno (n + 1) (by omega)).1 (this.trans (inKex n (by omega)).2)
+  · exact (hno n (by omega)).2 hcl
+
+theorem repliedGlobal_owner (q : Pending) (h : q.repliedGlobal = true) : q.owner = .global := by
+  unfold Pending.repliedGlobal at h
+  cases hq : q.question <;> simp_all [Pending.owner, Question.owner]
+
+/- RFC 4254 section 4: a refusal step taken while the first reply-wanted
+   global request has refusals owed ahead of it releases one of them. -/
+theorem refuse_lowers (s t : State) (es ds) (h : Step s .refuse t es ds)
+    (hs : s.pending.Pairwise (fun a b => a.id < b.id))
+    (hph : s.transport.phase ≠ .authentication)
+    (p1 : Pending) (hp1 : p1 ∈ s.pending) (hrg : p1.repliedGlobal = true)
+    (hfirst : ∀ old ∈ s.pending, old.owner = .global → p1.id ≤ old.id)
+    (p2 : Pending) (hp2 : p2 ∈ t.pending) (hid : p2.id = p1.id) : p2.before < p1.before := by
+  cases h
+  case refuseFirst q hp hq hg hqf hb =>
+    have h1 := hqf p1 hp1 hrg
+    have h2 := hfirst q hq (repliedGlobal_owner q hg)
+    have hqp : q = p1 := sorted_unique _ hs q p1 hq hp1 (by omega)
+    subst hqp
+    simp only [List.mem_map] at hp2
+    obtain ⟨old, hold, rfl⟩ := hp2
+    split_ifs at hid ⊢ with he
+    · have : old = q := sorted_unique _ hs old q hold hq he
+      subst this
+      simp only
+      omega
+    · exact absurd hid he
+  case refuseTrailing hnone _ => simp [hnone p1 hp1] at hrg
+  all_goals simp_all
+
+/- RFC 4252 section 5: a refusal step taken while the first pending
+   password request has failures owed ahead of it sends one of them, or
+   ends the connection at the attempt limit. -/
+theorem refuse_lowers_auth (s t : State) (es ds) (h : Step s .refuse t es ds)
+    (hs : s.pending.Pairwise (fun a b => a.id < b.id))
+    (hph : s.transport.phase ≠ .connection)
+    (p1 : Pending) (hp1 : FirstPending p1 s.pending) (hpw : p1.question = .password)
+    (p2 : Pending) (hp2 : p2 ∈ t.pending) (hid : p2.id = p1.id) : p2.before < p1.before := by
+  cases h
+  case refuseAuthFirst q hp hq ho hb _ =>
+    have hqp : q.id = p1.id := first_pending_unique q p1 _ hq hp1
+      (by simp [Pending.owner, ho, hpw, Question.owner])
+    have heq : q = p1 := sorted_unique _ hs q p1 hq.1 hp1.1 hqp
+    subst heq
+    simp only [List.mem_map] at hp2
+    obtain ⟨old, hold, rfl⟩ := hp2
+    split_ifs at hid ⊢ with he
+    · have : old = q := sorted_unique _ hs old q hold hq.1 he
+      subst this
+      simp only
+      omega
+    · exact absurd hid he
+  case refuseAuthTrailing hnone _ _ => exact absurd hpw (hnone p1 hp1.1)
+  case refuseAuthLimit => simp [terminated] at hp2
+  all_goals simp_all
+
 theorem tick_result (s t : State) (now : Nat) (ws ds)
     (h : Next s (.command (.tick now)) t ws ds) : t = tickState s now := by
   obtain ⟨es, hs⟩ := next_command_step _ _ _ _ _ h
@@ -4542,28 +5239,34 @@ theorem reported_result (s t : State) (x : Nat) (ws ds)
   · rfl
   · exact absurd hid he
 
-/- RFC 4254 section 5.4: "Otherwise, the recipient responds with either
+/- RFC 4254 section 4: the receiver of a global request "MUST respond
+   appropriately", with REQUEST_SUCCESS or REQUEST_FAILURE when want reply
+   is TRUE. Section 5.1: the recipient of CHANNEL_OPEN "responds with either
+   SSH_MSG_CHANNEL_OPEN_CONFIRMATION or SSH_MSG_CHANNEL_OPEN_FAILURE".
+   Section 5.4: "Otherwise, the recipient responds with either
    SSH_MSG_CHANNEL_SUCCESS, SSH_MSG_CHANNEL_FAILURE, or request-specific
-   continuation messages." Every channel request that reaches the server is
-   eventually answered (its pending entry leaves only with a reply, see
-   `reply_never_dropped`) or the connection closes. Assumed: the clock
-   passes deadlines, the peer finishes key exchanges it starts, and the
-   engine's report, answer and NEWKEYS steps are strongly fair. Assumed
+   continuation messages." Every channel request, global request and
+   direct-tcpip open that reaches the server is eventually answered (its
+   pending entry leaves only with its reply, see `reply_never_dropped` and
+   `answer_sent`) or the connection closes. Assumed: the clock passes
+   deadlines, the peer finishes key exchanges it starts, and the engine's
+   report, answer, refusal and NEWKEYS steps are strongly fair. Assumed
    nothing of the application: an application that never decides is
    refused at the deadline. -/
-theorem request_answered (states events) (run : Run states events) (config : Config)
+theorem pending_answered (states events) (run : Run states events) (config : Config)
     (capacity window packet timeout authTimeout maxFailures : Nat)
     (h0 : states 0 = initialState config capacity window packet timeout authTimeout maxFailures)
     (clock : Clock states events) (peer : PeerFinishesExchange states)
     (fairReported : ∀ x, StrongFair states events (.reported x))
     (fairAnswer : ∀ x, StrongFair states events (.answer x))
+    (fairRefuse : StrongFair states events .refuse)
     (fairKeys : StrongFair states events .sendKeys)
     (start : Nat) (hconn : (states start).transport.phase = .connection)
-    (q : Pending) (hq : q ∈ (states start).pending) (cid : Nat) (r : Request)
-    (hr : q.question = .request cid r) :
+    (q : Pending) (hq : q ∈ (states start).pending) (hnp : q.question ≠ .password) :
     ∃ n, start ≤ n ∧ ((states n).transport.phase = .closed ∨
       ∀ p ∈ (states n).pending, p.id ≠ q.id) := by
   have inv := run_invariants states events run config capacity window packet timeout authTimeout maxFailures h0
+  have owe := run_owed states events run config capacity window packet timeout authTimeout maxFailures h0
   have conn : ∀ n, start ≤ n → Connected (states n) := by
     intro n hn
     induction n, hn using Nat.le_induction with
@@ -4576,8 +5279,14 @@ theorem request_answered (states events) (run : Run states events) (config : Con
   by_contra hdone
   push Not at hdone
   have live : ∀ n, start ≤ n → (states n).transport.phase ≠ .closed := fun n hn => (hdone n hn).1
+  have notAuth : ∀ n, start ≤ n → (states n).transport.phase ≠ .authentication := by
+    intro n hn ha
+    rcases conn n hn with h | h | ⟨h | h, _⟩ <;> rw [ha] at h <;> simp at h
   set o := q.owner with ho
-  have hoq : o = .channel cid := by simp [ho, Pending.owner, hr, Question.owner]
+  have hop : o ≠ .password := by
+    intro h
+    apply hnp
+    cases hq' : q.question <;> simp_all [Pending.owner, Question.owner]
   have hqx : q.id < (states start).nextPending := (inv start).1.below q hq
   -- an entry of owner o that is first in its owner's order leaves the table
   have leaves : ∀ n0, start ≤ n0 → ∀ f ∈ (states n0).pending, f.owner = o →
@@ -4587,15 +5296,14 @@ theorem request_answered (states events) (run : Run states events) (config : Con
     by_contra hstay
     push Not at hstay
     have hfx : f.id < (states n0).nextPending := (inv n0).1.below f hf
-    have hfq : ∃ rf, f.question = .request cid rf := by
-      have h2 : f.question.owner = .channel cid := hfo.trans hoq
-      cases hq' : f.question <;> rw [hq'] at h2 <;> simp only [Question.owner,
-        reduceCtorEq, Owner.channel.injEq] at h2
-      exact ⟨_, by rw [h2]⟩
-    obtain ⟨rf, hfr⟩ := hfq
-    -- the entry keeps its question, deadline and its place first in line
+    have hfp : f.question ≠ .password := fun h =>
+      hop (by rw [← hfo]; simp [Pending.owner, h, Question.owner])
+    -- the entry keeps its question, reply flag, deadline and its place first in line
     have question := run_persist states events run n0 f.id hfx (fun p => p.question = f.question)
       (fun a b hg h => hg.2.1 ▸ h)
+      (fun p hp hid => by rw [sorted_unique _ (inv n0).1.sorted p f hp hf hid])
+    have wants := run_persist states events run n0 f.id hfx (fun p => p.wantReply = f.wantReply)
+      (fun a b hg h => hg.2.2.1 ▸ h)
       (fun p hp hid => by rw [sorted_unique _ (inv n0).1.sorted p f hp hf hid])
     have deadline := run_persist states events run n0 f.id hfx (fun p => p.deadline = f.deadline)
       (fun a b hg h => hg.2.2.2.1 ▸ h)
@@ -4654,29 +5362,104 @@ theorem request_answered (states events) (run : Run states events) (config : Con
           · cases ha : p0.answer
             · exfalso
               apply hl
-              simp [Pending.lapsed, ha, hd0, hq0, hfr]
+              simp [Pending.lapsed, ha, hd0, hq0, hfp]
               omega
             · rfl
       · exact absurd hcl (live m2 (by omega))
     have answered := run_persist states events run (m2 + 1) f.id
       (lt_of_lt_of_le hfx (run_next_mono states events run n0 (m2 + 1) (by omega)))
-      (fun p => p.answer.isSome = true) (fun a b hg h => hg.2.2.2.2.2 h) ans
+      (fun p => p.answer.isSome = true) (fun a b hg h => hg.2.2.2.2.2.1 h) ans
+    -- the refusals owed ahead of a global request all leave
+    have zeroStays : ∀ m3, m2 + 1 ≤ m3 →
+        (∀ p ∈ (states m3).pending, p.id = f.id → p.before = 0) →
+        ∀ n, m3 ≤ n → ∀ p ∈ (states n).pending, p.id = f.id → p.before = 0 :=
+      fun m3 hm3 h => run_persist states events run m3 f.id
+        (lt_of_lt_of_le hfx (run_next_mono states events run n0 m3 (by omega)))
+        (fun p => p.before = 0) (fun a b hg h => by have := hg.2.2.2.2.2.2; omega) h
+    obtain ⟨m3, hm3, bz⟩ : ∃ m3, m2 + 1 ≤ m3 ∧
+        ∀ n, m3 ≤ n → ∀ p ∈ (states n).pending, p.id = f.id → p.before = 0 := by
+      suffices ∀ k n, m2 + 1 ≤ n → ∀ p ∈ (states n).pending, p.id = f.id → p.before = k →
+          ∃ m3, n ≤ m3 ∧ ∀ p ∈ (states m3).pending, p.id = f.id → p.before = 0 by
+        obtain ⟨p, hp, hid⟩ := entry (m2 + 1) (by omega)
+        obtain ⟨m3, hm3, h⟩ := this _ (m2 + 1) le_rfl p hp hid rfl
+        exact ⟨m3, hm3, zeroStays m3 hm3 h⟩
+      intro k
+      induction k using Nat.strong_induction_on with
+      | h k ih =>
+        intro n hn p hp hid hk
+        by_cases hreach : ∃ j, n ≤ j ∧ ∀ p' ∈ (states j).pending, p'.id = f.id → p'.before = 0
+        · exact hreach
+        push Not at hreach
+        obtain ⟨p0, hp0, hid0, hb0⟩ := hreach n le_rfl
+        obtain ⟨hwr, hkind⟩ := (owe n).1.quiet p0 hp0 (Nat.pos_of_ne_zero hb0)
+        have hpq0 := question n (by omega) p0 hp0 hid0
+        obtain ⟨g, hfg⟩ : ∃ g, f.question = .global g := by
+          rcases hkind with h | ⟨g, h⟩
+          · exact absurd (hpq0.symm.trans h) hfp
+          · exact ⟨g, hpq0.symm.trans h⟩
+        have hwf : f.wantReply = true := (wants n (by omega) p0 hp0 hid0).symm.trans hwr
+        have hog : o = .global := by rw [← hfo]; simp [Pending.owner, hfg, Question.owner]
+        have below : ∀ j, n ≤ j → ∀ p' ∈ (states j).pending, p'.id = f.id → p'.before ≤ k :=
+          run_persist states events run n f.id
+            (lt_of_lt_of_le hfx (run_next_mono states events run n0 n (by omega)))
+            (fun p => p.before ≤ k) (fun a b hg h => le_trans hg.2.2.2.2.2.2 h)
+            (fun p' hp' hid' => by
+              rw [sorted_unique _ (inv n).1.sorted p' p hp' hp (hid'.trans hid.symm)]; omega)
+        obtain ⟨m, hm, he⟩ := fairRefuse n fun N => by
+          obtain ⟨j, hj, hph⟩ := recurs (max N n)
+          rcases hph with hph | hcl
+          · obtain ⟨p', hp', hid', hb'⟩ := hreach j (by omega)
+            have hq' := question j (by omega) p' hp' hid'
+            have hw' := (wants j (by omega) p' hp' hid').trans hwf
+            refine ⟨j, by omega, _, _, _, Step.refuseFirst _ p' hph hp' ?_ ?_
+              (Nat.pos_of_ne_zero hb')⟩
+            · simp [Pending.repliedGlobal, hw', hq', hfg]
+            · intro old hold hrg
+              rw [hid']
+              exact first j (by omega) old hold ((repliedGlobal_owner old hrg).trans hog.symm)
+          · exact absurd hcl (live j (by omega))
+        obtain ⟨p1, hp1, hid1, hb1⟩ := hreach m hm
+        rcases run m with ⟨ws, ds, hnx⟩ | ⟨hcl, _⟩
+        · rw [he] at hnx
+          obtain ⟨es, hs⟩ := next_command_step _ _ _ _ _ hnx
+          obtain ⟨p2, hp2, hid2⟩ := entry (m + 1) (by omega)
+          have hq1 := question m (by omega) p1 hp1 hid1
+          have hw1 := (wants m (by omega) p1 hp1 hid1).trans hwf
+          have hlt := refuse_lowers _ _ _ _ hs (inv m).1.sorted (notAuth m (by omega)) p1 hp1
+            (by simp [Pending.repliedGlobal, hw1, hq1, hfg])
+            (fun old hold how => by rw [hid1]; exact first m (by omega) old hold (how.trans hog.symm))
+            p2 hp2 (hid2.trans hid1.symm)
+          have := below m hm p1 hp1 hid1
+          obtain ⟨m3, hm3, h⟩ := ih p2.before (by omega) (m + 1) (by omega) p2 hp2 hid2 rfl
+          exact ⟨m3, by omega, h⟩
+        · exact absurd hcl (live m (by omega))
     -- the answer is enabled whenever the connection service runs
-    obtain ⟨m, hm, he⟩ := fairAnswer f.id (m2 + 1) fun N => by
-      obtain ⟨n, hn, hph⟩ := recurs (max N (m2 + 1))
-      have hn' : m2 + 1 ≤ n := by omega
+    obtain ⟨m, hm, he⟩ := fairAnswer f.id m3 fun N => by
+      obtain ⟨n, hn, hph⟩ := recurs (max N m3)
+      have hn' : m3 ≤ n := by omega
       rcases hph with hph | hcl
       · obtain ⟨p, hp, hid⟩ := entry n (by omega)
         have hpq := question n (by omega) p hp hid
-        obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (answered n hn' p hp hid)
-        have hrq : p.question = .request cid rf := hpq.trans hfr
-        obtain ⟨⟨c, hc, hcid⟩, hall⟩ := (inv n).1.requests p hp cid rf hrq
-        refine ⟨n, by omega, _, _, _, hid ▸ Step.requestAnswer _ c p rf b hph hc
-          (hall c hc hcid) ⟨hp, fun old hold hown => ?_⟩ (hcid ▸ hrq)
-          (reported n (by omega) p hp hid) hb⟩
-        have : p.owner = o := by simp [Pending.owner, hrq, hoq, Question.owner]
-        rw [hid]
-        exact first n (by omega) old hold (hown.trans this)
+        obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (answered n (by omega) p hp hid)
+        have hfirst : FirstPending p (states n).pending := ⟨hp, fun old hold hown => by
+          have : p.owner = o := by simp only [Pending.owner, hpq]; exact hfo
+          rw [hid]; exact first n (by omega) old hold (hown.trans this)⟩
+        have hrep := reported n (by omega) p hp hid
+        refine ⟨n, by omega, ?_⟩
+        cases hfq : f.question with
+        | password => exact absurd hfq hfp
+        | request cid r =>
+          have hrq : p.question = .request cid r := hpq.trans hfq
+          obtain ⟨⟨c, hc, hcid⟩, hall⟩ := (inv n).1.requests p hp cid r hrq
+          exact ⟨_, _, _, hid ▸ Step.requestAnswer _ c p r b hph hc (hall c hc hcid) hfirst
+            (hcid ▸ hrq) hrep hb⟩
+        | «open» lid k =>
+          have hoq : p.question = .open lid k := hpq.trans hfq
+          obtain ⟨x, hx, hxid⟩ := (owe n).1.opens p hp lid k hoq
+          exact ⟨_, _, _, hid ▸ Step.openAnswer _ x p k b hph hx hfirst (hxid ▸ hoq) hrep hb⟩
+        | global g =>
+          exact ⟨_, _, _, hid ▸ Step.globalAnswer _ p g b hph hfirst (hpq.trans hfq) hrep hb
+            (bz n hn' p hp hid)⟩
       · exact absurd hcl (live n (by omega))
     rcases run m with ⟨ws, ds, hn⟩ | ⟨hcl, _⟩
     · rw [he] at hn
@@ -4714,6 +5497,260 @@ theorem request_answered (states events) (run : Run states events) (config : Con
         · have : p0.owner = o := by simp only [Pending.owner, hg.2.1]; exact hpo
           rw [← hg.1]; exact ihj p0 hp0 this
         · have := run_next_mono states events run n j hj
+          omega
+    have hne : f'.id ≠ f.id := hgone f' hf'
+    have hlt : f.id < f'.id := lt_of_le_of_ne (later m hm f' hf' hf'o) (Ne.symm hne)
+    exact ih (q.id - f'.id) (by rw [hpqid] at hf'q; omega) m f' (by omega) hf' hf'o
+      (by rw [← hpqid]; exact hf'q) hf'min rfl
+
+/- RFC 4252 section 5: "If the server rejects the authentication request,
+   it MUST respond with SSH_MSG_USERAUTH_FAILURE", and a success is
+   USERAUTH_SUCCESS. Every password request pending during authentication
+   is eventually answered (its entry leaves with USERAUTH_SUCCESS or
+   USERAUTH_FAILURE, see `password_reply_sent`) or the connection closes:
+   at the attempt limit (section 4), at the authentication timeout, or
+   when the application does not decide in time. Assumed: the clock passes
+   deadlines, the peer finishes key exchanges it starts, and the engine's
+   report, answer, refusal and NEWKEYS steps are strongly fair. -/
+theorem password_answered (states events) (run : Run states events) (config : Config)
+    (capacity window packet timeout authTimeout maxFailures : Nat)
+    (h0 : states 0 = initialState config capacity window packet timeout authTimeout maxFailures)
+    (clock : Clock states events) (peer : PeerFinishesExchange states)
+    (fairReported : ∀ x, StrongFair states events (.reported x))
+    (fairAnswer : ∀ x, StrongFair states events (.answer x))
+    (fairRefuse : StrongFair states events .refuse)
+    (fairKeys : StrongFair states events .sendKeys)
+    (start : Nat) (hauth : (states start).transport.phase = .authentication)
+    (q : Pending) (hq : q ∈ (states start).pending) (hpw : q.question = .password) :
+    ∃ n, start ≤ n ∧ ((states n).transport.phase = .closed ∨
+      ∀ p ∈ (states n).pending, p.id ≠ q.id) := by
+  have inv := run_invariants states events run config capacity window packet timeout authTimeout maxFailures h0
+  have owe := run_owed states events run config capacity window packet timeout authTimeout maxFailures h0
+  by_contra hdone
+  push Not at hdone
+  have live : ∀ n, start ≤ n → (states n).transport.phase ≠ .closed := fun n hn => (hdone n hn).1
+  have hqx : q.id < (states start).nextPending := (inv start).1.below q hq
+  have qq := run_persist states events run start q.id hqx (fun p => p.question = q.question)
+    (fun a b hg h => hg.2.1 ▸ h)
+    (fun p hp hid => by rw [sorted_unique _ (inv start).1.sorted p q hp hq hid])
+  have authing : ∀ n, start ≤ n → Serving .authentication (states n) := by
+    intro n hn
+    induction n, hn using Nat.le_induction with
+    | base => exact Or.inr (Or.inl hauth)
+    | succ n hn ih =>
+      rcases run n with ⟨ws, ds, h⟩ | ⟨_, h⟩
+      · obtain ⟨p, hp, hid⟩ := (hdone (n + 1) (by omega)).2
+        exact next_authing _ _ _ _ _ h ih ⟨p, hp, (qq (n + 1) (by omega) p hp hid).trans hpw⟩
+      · rw [h]; exact ih
+  have notConn : ∀ n, start ≤ n → (states n).transport.phase ≠ .connection := by
+    intro n hn hc
+    rcases authing n hn with h | h | ⟨h | h, _⟩ <;> rw [hc] at h <;> simp at h
+  have unauth : ∀ n, start ≤ n → (states n).transport.authenticated = false := by
+    intro n hn
+    have hr := (owe n).2
+    unfold ResumeSound at hr
+    simp only [Transport.authenticated, Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+    refine ⟨notConn n hn, fun hres => ?_⟩
+    rcases hr hres with h | h | h | h
+    · exact notConn n hn h
+    · rcases authing n hn with h' | h' | ⟨_, h'⟩
+      · exact live n hn h'
+      · rw [h] at h'; simp at h'
+      · rw [hres] at h'; simp at h'
+    · rcases authing n hn with h' | h' | ⟨_, h'⟩
+      · exact live n hn h'
+      · rw [h] at h'; simp at h'
+      · rw [hres] at h'; simp at h'
+    · exact live n hn h
+  have recurs := service_recurs states events run (fun n => (inv n).2) start .authentication
+    authing peer fairKeys
+  -- the first pending password request leaves the table
+  have leaves : ∀ n0, start ≤ n0 → ∀ f ∈ (states n0).pending, f.owner = .password →
+      (∀ p ∈ (states n0).pending, p.owner = .password → f.id ≤ p.id) →
+      ∃ m, n0 ≤ m ∧ ∀ p ∈ (states m).pending, p.id ≠ f.id := by
+    intro n0 hn0 f hf hfo hmin
+    by_contra hstay
+    push Not at hstay
+    have hfx : f.id < (states n0).nextPending := (inv n0).1.below f hf
+    have hfp : f.question = .password := by
+      cases h : f.question <;> simp_all [Pending.owner, Question.owner]
+    have question := run_persist states events run n0 f.id hfx (fun p => p.question = f.question)
+      (fun a b hg h => hg.2.1 ▸ h)
+      (fun p hp hid => by rw [sorted_unique _ (inv n0).1.sorted p f hp hf hid])
+    have deadline := run_persist states events run n0 f.id hfx (fun p => p.deadline = f.deadline)
+      (fun a b hg h => hg.2.2.2.1 ▸ h)
+      (fun p hp hid => by rw [sorted_unique _ (inv n0).1.sorted p f hp hf hid])
+    have first : ∀ n, n0 ≤ n → ∀ p ∈ (states n).pending, p.owner = .password → f.id ≤ p.id := by
+      intro n hn
+      induction n, hn using Nat.le_induction with
+      | base => exact hmin
+      | succ n hn ih =>
+        intro p hp hpo
+        rcases (run_frame states events run n).2 p hp with ⟨p0, hp0, hg⟩ | hnew
+        · have : p0.owner = .password := by simp only [Pending.owner, hg.2.1]; exact hpo
+          rw [← hg.1]; exact ih p0 hp0 this
+        · have := run_next_mono states events run n0 n hn
+          omega
+    have entry : ∀ n, n0 ≤ n → ∃ p ∈ (states n).pending, p.id = f.id := hstay
+    have firstAt : ∀ n, n0 ≤ n → ∀ p ∈ (states n).pending, p.id = f.id →
+        FirstPending p (states n).pending ∧ p.question = .password := by
+      intro n hn p hp hid
+      have hpq := (question n hn p hp hid).trans hfp
+      refine ⟨⟨hp, fun old hold hown => ?_⟩, hpq⟩
+      have : p.owner = .password := by simp [Pending.owner, hpq, Question.owner]
+      rw [hid]; exact first n hn old hold (hown.trans this)
+    -- reported
+    obtain ⟨m1, hm1, rep⟩ : ∃ m1, n0 ≤ m1 ∧ ∀ p ∈ (states m1).pending, p.id = f.id →
+        p.reported = true := by
+      by_contra hno
+      push Not at hno
+      obtain ⟨m, hm, he⟩ := fairReported f.id n0 fun N => by
+        obtain ⟨p, hp, hid, hrep⟩ := hno (max N n0) (le_max_right _ _)
+        exact ⟨max N n0, le_max_left _ _, _, _, _, hid ▸
+          Step.reported _ p (live _ (by omega)) hp (by simpa using hrep)⟩
+      rcases run m with ⟨ws, ds, hn⟩ | ⟨hcl, _⟩
+      · rw [he] at hn
+        obtain ⟨p, hp, hid, hrep⟩ := hno (m + 1) (by omega)
+        exact absurd (reported_result _ _ _ _ _ hn p hp hid) (by simpa using hrep)
+      · exact live m (by omega) hcl
+    have reported := run_persist states events run m1 f.id
+      (lt_of_lt_of_le hfx (run_next_mono states events run n0 m1 hm1))
+      (fun p => p.reported = true) (fun a b hg h => hg.2.2.2.2.1 h) rep
+    -- answered by the application, or the deadline tick ends the connection
+    obtain ⟨m2, hm2, tick⟩ := clock f.deadline m1
+    rcases tick with hcl | ⟨now, hnow, he⟩
+    · exact live m2 (by omega) hcl
+    have ans : ∀ p ∈ (states (m2 + 1)).pending, p.id = f.id → p.answer.isSome = true := by
+      rcases run m2 with ⟨ws, ds, hn⟩ | ⟨hcl, _⟩
+      · rw [he] at hn
+        have ht := tick_result _ _ _ _ _ hn
+        intro p hp hid
+        have hopen := live (m2 + 1) (by omega)
+        rw [ht] at hp hopen
+        unfold tickState at hp hopen
+        split at hp
+        · simp [terminated] at hp
+        · rename_i hexp
+          simp only [List.mem_map] at hp
+          obtain ⟨p0, hp0, rfl⟩ := hp
+          have hid0 : p0.id = f.id := by simpa [refuseLapsed] using (lapsed_keeps_place now p0).1 ▸ hid
+          have hq0 := question m2 (by omega) p0 hp0 hid0
+          have hd0 := deadline m2 (by omega) p0 hp0 hid0
+          have hr0 : refuseLapsed now p0 = p0 := by simp [refuseLapsed, hq0, hfp]
+          rw [hr0]
+          cases ha : p0.answer
+          · exfalso
+            apply hexp
+            simp only [authExpired, unauth m2 (by omega), Bool.not_false, Bool.true_and,
+              Bool.or_eq_true, decide_eq_true_eq, List.any_eq_true, Bool.and_eq_true,
+              beq_iff_eq]
+            exact Or.inr ⟨p0, hp0, hq0.trans hfp, by simp [Pending.lapsed, ha, hd0]; omega⟩
+          · rfl
+      · exact absurd hcl (live m2 (by omega))
+    have answered := run_persist states events run (m2 + 1) f.id
+      (lt_of_lt_of_le hfx (run_next_mono states events run n0 (m2 + 1) (by omega)))
+      (fun p => p.answer.isSome = true) (fun a b hg h => hg.2.2.2.2.2.1 h) ans
+    -- the failures owed ahead of it all leave
+    have zeroStays : ∀ m3, m2 + 1 ≤ m3 →
+        (∀ p ∈ (states m3).pending, p.id = f.id → p.before = 0) →
+        ∀ n, m3 ≤ n → ∀ p ∈ (states n).pending, p.id = f.id → p.before = 0 :=
+      fun m3 hm3 h => run_persist states events run m3 f.id
+        (lt_of_lt_of_le hfx (run_next_mono states events run n0 m3 (by omega)))
+        (fun p => p.before = 0) (fun a b hg h => by have := hg.2.2.2.2.2.2; omega) h
+    obtain ⟨m3, hm3, bz⟩ : ∃ m3, m2 + 1 ≤ m3 ∧
+        ∀ n, m3 ≤ n → ∀ p ∈ (states n).pending, p.id = f.id → p.before = 0 := by
+      suffices ∀ k n, m2 + 1 ≤ n → ∀ p ∈ (states n).pending, p.id = f.id → p.before = k →
+          ∃ m3, n ≤ m3 ∧ ∀ p ∈ (states m3).pending, p.id = f.id → p.before = 0 by
+        obtain ⟨p, hp, hid⟩ := entry (m2 + 1) (by omega)
+        obtain ⟨m3, hm3, h⟩ := this _ (m2 + 1) le_rfl p hp hid rfl
+        exact ⟨m3, hm3, zeroStays m3 hm3 h⟩
+      intro k
+      induction k using Nat.strong_induction_on with
+      | h k ih =>
+        intro n hn p hp hid hk
+        by_cases hreach : ∃ j, n ≤ j ∧ ∀ p' ∈ (states j).pending, p'.id = f.id → p'.before = 0
+        · exact hreach
+        push Not at hreach
+        have below : ∀ j, n ≤ j → ∀ p' ∈ (states j).pending, p'.id = f.id → p'.before ≤ k :=
+          run_persist states events run n f.id
+            (lt_of_lt_of_le hfx (run_next_mono states events run n0 n (by omega)))
+            (fun p => p.before ≤ k) (fun a b hg h => le_trans hg.2.2.2.2.2.2 h)
+            (fun p' hp' hid' => by
+              rw [sorted_unique _ (inv n).1.sorted p' p hp' hp (hid'.trans hid.symm)]; omega)
+        obtain ⟨m, hm, he⟩ := fairRefuse n fun N => by
+          obtain ⟨j, hj, hph⟩ := recurs (max N n)
+          rcases hph with hph | hcl
+          · obtain ⟨p', hp', hid', hb'⟩ := hreach j (by omega)
+            obtain ⟨hf', hq'⟩ := firstAt j (by omega) p' hp' hid'
+            refine ⟨j, by omega, ?_⟩
+            by_cases hl : (states j).failures < (states j).maxFailures
+            · exact ⟨_, _, _, Step.refuseAuthFirst _ p' hph hf' hq' (Nat.pos_of_ne_zero hb') hl⟩
+            · exact ⟨_, _, _, Step.refuseAuthLimit _ [] hph
+                (Or.inl ⟨p', hf', hq', Nat.pos_of_ne_zero hb'⟩) (by omega) (Or.inl rfl)⟩
+          · exact absurd hcl (live j (by omega))
+        obtain ⟨p1, hp1, hid1, hb1⟩ := hreach m hm
+        rcases run m with ⟨ws, ds, hnx⟩ | ⟨hcl, _⟩
+        · rw [he] at hnx
+          obtain ⟨es, hs⟩ := next_command_step _ _ _ _ _ hnx
+          obtain ⟨p2, hp2, hid2⟩ := entry (m + 1) (by omega)
+          obtain ⟨hf1, hq1⟩ := firstAt m (by omega) p1 hp1 hid1
+          have hlt := refuse_lowers_auth _ _ _ _ hs (inv m).1.sorted (notConn m (by omega)) p1 hf1
+            hq1 p2 hp2 (hid2.trans hid1.symm)
+          have := below m hm p1 hp1 hid1
+          obtain ⟨m3, hm3, h⟩ := ih p2.before (by omega) (m + 1) (by omega) p2 hp2 hid2 rfl
+          exact ⟨m3, by omega, h⟩
+        · exact absurd hcl (live m (by omega))
+    -- the answer is enabled whenever the authentication service runs
+    obtain ⟨m, hm, he⟩ := fairAnswer f.id m3 fun N => by
+      obtain ⟨n, hn, hph⟩ := recurs (max N m3)
+      have hn' : m3 ≤ n := by omega
+      rcases hph with hph | hcl
+      · obtain ⟨p, hp, hid⟩ := entry n (by omega)
+        obtain ⟨hfirst, hpq⟩ := firstAt n (by omega) p hp hid
+        obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (answered n (by omega) p hp hid)
+        have hrep := reported n (by omega) p hp hid
+        have hz := bz n hn' p hp hid
+        refine ⟨n, by omega, ?_⟩
+        by_cases hl : b = true ∨ (states n).failures < (states n).maxFailures
+        · exact ⟨_, _, _, hid ▸ Step.passwordAnswer _ p b hph hfirst hpq hrep hb hz hl⟩
+        · have hbf : b = false := by simpa using (not_or.mp hl).1
+          subst hbf
+          exact ⟨_, _, _, hid ▸ Step.passwordLimit _ p [] hph hfirst hpq hrep hb hz
+            (by have := (not_or.mp hl).2; omega) (Or.inl rfl)⟩
+      · exact absurd hcl (live n (by omega))
+    rcases run m with ⟨ws, ds, hn⟩ | ⟨hcl, _⟩
+    · rw [he] at hn
+      obtain ⟨es, hs⟩ := next_command_step _ _ _ _ _ hn
+      obtain ⟨p, hp, hid⟩ := entry (m + 1) (by omega)
+      exact answer_removes _ _ _ _ _ hs p hp hid
+    · exact live m (by omega) hcl
+  -- the password requests ahead of q leave one by one until q does
+  suffices ∀ k n (f : Pending), start ≤ n → f ∈ (states n).pending → f.owner = .password →
+      f.id ≤ q.id → (∀ p ∈ (states n).pending, p.owner = .password → f.id ≤ p.id) →
+      q.id - f.id = k → False by
+    obtain ⟨f, hf, hfo, hfq, hfmin⟩ := exists_first _ .password q hq
+      (by simp [Pending.owner, hpw, Question.owner])
+    exact this _ start f le_rfl hf hfo hfq hfmin rfl
+  intro k
+  induction k using Nat.strong_induction_on with
+  | h k ih =>
+    intro n f hn hf hfo hfq hfmin hk
+    obtain ⟨m, hm, hgone⟩ := leaves n hn f hf hfo hfmin
+    obtain ⟨pq, hpq, hpqid⟩ := (hdone m (by omega)).2
+    have hqq := qq m (by omega) pq hpq hpqid
+    have hpqo : pq.owner = .password := by simp [Pending.owner, hqq, hpw, Question.owner]
+    obtain ⟨f', hf', hf'o, hf'q, hf'min⟩ := exists_first _ .password pq hpq hpqo
+    have later : ∀ j, n ≤ j → ∀ p ∈ (states j).pending, p.owner = .password → f.id ≤ p.id := by
+      intro j hj
+      induction j, hj using Nat.le_induction with
+      | base => exact hfmin
+      | succ j hj ihj =>
+        intro p hp hpo
+        rcases (run_frame states events run j).2 p hp with ⟨p0, hp0, hg⟩ | hnew
+        · have : p0.owner = .password := by simp only [Pending.owner, hg.2.1]; exact hpo
+          rw [← hg.1]; exact ihj p0 hp0 this
+        · have := run_next_mono states events run n j hj
+          have hfx : f.id < (states n).nextPending := (inv n).1.below f hf
           omega
     have hne : f'.id ≠ f.id := hgone f' hf'
     have hlt : f.id < f'.id := lt_of_le_of_ne (later m hm f' hf' hf'o) (Ne.symm hne)
@@ -4772,7 +5809,7 @@ theorem reply_never_dropped (s t : State) (i es ds) (h : Step s i t es ds) (hl :
   case refuseFirst =>
     refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
     split_ifs <;> rfl
-  case passwordAnswer q _ _ hqf hqp _ _ _ =>
+  case passwordAnswer q _ _ hqf hqp _ _ _ _ =>
     by_cases he : p.id = q.id
     · have := sorted_unique _ hl.sorted p q hp hqf.1 he
       rw [this, hqp] at hq
@@ -4843,6 +5880,243 @@ theorem reply_never_dropped (s t : State) (i es ds) (h : Step s i t es ds) (hl :
       simpa [Pending.owner, hq, Question.owner] using fun h => hcid h.symm⟩))
   case disconnect => simp [terminated] at hopen
   case passwordLimit => simp [terminated] at hopen
+  case refuseAuthLimit => simp [terminated] at hopen
   case windowExceeded => simp [terminated] at hopen
+  case refuseAuthFirst =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
   all_goals exact absurd hp (fun h => hgone p (by simp_all) rfl)
+
+/- RFC 4254 section 4: a reply-wanted global request never leaves the
+   pending table without its reply. If a step removes it and the
+   connection stays open, that step sends REQUEST_SUCCESS or
+   REQUEST_FAILURE. -/
+theorem answer_sent (s t : State) (i es ds) (h : Step s i t es ds) (hl : Live s)
+    (p : Pending) (hp : p ∈ s.pending) (hw : p.wantReply = true) (g : Global)
+    (hq : p.question = .global g) (hgone : ∀ x ∈ t.pending, x.id ≠ p.id)
+    (hopen : t.transport.phase ≠ .closed) :
+    ∃ ok b, Output.globalReply ok b ∈ es.map Emission.message := by
+  cases h
+  case transport =>
+    revert hopen hgone
+    split
+    · intros; simp_all [terminated]
+    · intro h1 h2
+      exact absurd rfl (h1 p hp)
+  case tick now _ _ _ =>
+    revert hopen hgone
+    unfold tickState
+    split
+    · intros; simp_all [terminated]
+    · intro h1 h2
+      exact absurd (lapsed_keeps_place now p).1 (h1 _ (List.mem_map_of_mem hp))
+  case reported =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case decision =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case refuseFirst =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case refuseAuthFirst =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case passwordAnswer q _ _ hqf hqp _ _ _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqp] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simp [he, hq]⟩) (fun h => hgone p h rfl)
+  case openAnswer _ q _ _ _ _ hqf hqk _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqk] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case requestAnswer c q request proposed _ _ _ hqf hqr _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqr] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case globalAnswer q g' accepted _ hqf hqg _ _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      subst this
+      simp only [hw, ite_true, List.map_cons, List.map_nil, emit, List.mem_singleton]
+      unfold globalOutput
+      split <;> exact ⟨_, _, rfl⟩
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case channel c d m outputs received _ hc hstep _ =>
+    cases hds : d.sentClose
+    · simp only [hds] at hgone
+      exact absurd hp (fun h => hgone p h rfl)
+    · simp only [hds, ite_true, List.mem_filter] at hgone
+      exact (hgone p ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩ rfl).elim
+  case retire =>
+    exact (hgone p (List.mem_filter.mpr ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩)
+      rfl).elim
+  case disconnect => simp [terminated] at hopen
+  case passwordLimit => simp [terminated] at hopen
+  case refuseAuthLimit => simp [terminated] at hopen
+  case windowExceeded => simp [terminated] at hopen
+  all_goals first
+    | (simp only [List.mem_filter] at hgone
+       exact (hgone p ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩ rfl).elim)
+    | exact absurd hp (fun h => hgone p (by simp_all) rfl)
+
+/- RFC 4254 section 5.1: a direct-tcpip open never leaves the pending
+   table unanswered. If a step removes it and the connection stays open,
+   that step sends OPEN_FAILURE or admits the channel, which is then
+   confirmed (`open_progress`). -/
+theorem open_answer_sent (s t : State) (i es ds) (h : Step s i t es ds) (hl : Live s)
+    (p : Pending) (hp : p ∈ s.pending) (lid : Nat) (k : OpenKind)
+    (hq : p.question = .open lid k) (hgone : ∀ x ∈ t.pending, x.id ≠ p.id)
+    (hopen : t.transport.phase ≠ .closed) :
+    (∃ peer reason, Output.openFailure peer reason ∈ es.map Emission.message) ∨
+      ∃ c ∈ t.channels, c.localId = lid := by
+  cases h
+  case transport =>
+    revert hopen hgone
+    split
+    · intros; simp_all [terminated]
+    · intro h1 h2
+      exact absurd rfl (h1 p hp)
+  case tick now _ _ _ =>
+    revert hopen hgone
+    unfold tickState
+    split
+    · intros; simp_all [terminated]
+    · intro h1 h2
+      exact absurd (lapsed_keeps_place now p).1 (h1 _ (List.mem_map_of_mem hp))
+  case reported =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case decision =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case refuseFirst =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case refuseAuthFirst =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case passwordAnswer q _ _ hqf hqp _ _ _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqp] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simp [he, hq]⟩) (fun h => hgone p h rfl)
+  case openAnswer x q kind accepted _ _ hqf hqk _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      subst this
+      rw [hqk] at hq
+      simp only [Question.open.injEq] at hq
+      cases accepted
+      · exact Or.inl ⟨x.peer, 1, by simp [emit]⟩
+      · exact Or.inr ⟨_, List.mem_append_right _ (List.mem_singleton_self _), hq.1⟩
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case requestAnswer c q request proposed _ _ _ hqf hqr _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqr] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case globalAnswer q g' accepted _ hqf hqg _ _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqg] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case channel c d m outputs received _ hc hstep _ =>
+    cases hds : d.sentClose
+    · simp only [hds] at hgone
+      exact absurd hp (fun h => hgone p h rfl)
+    · simp only [hds, ite_true, List.mem_filter] at hgone
+      exact (hgone p ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩ rfl).elim
+  case retire =>
+    exact (hgone p (List.mem_filter.mpr ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩)
+      rfl).elim
+  case disconnect => simp [terminated] at hopen
+  case passwordLimit => simp [terminated] at hopen
+  case refuseAuthLimit => simp [terminated] at hopen
+  case windowExceeded => simp [terminated] at hopen
+  all_goals first
+    | (simp only [List.mem_filter] at hgone
+       exact (hgone p ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩ rfl).elim)
+    | exact absurd hp (fun h => hgone p (by simp_all) rfl)
+
+/- RFC 4252 sections 5 and 5.1: a password request never leaves the
+   pending table without an answer. If a step removes it and the
+   connection stays open, that step sends USERAUTH_FAILURE or
+   USERAUTH_SUCCESS: its own answer, or the success after which "any
+   further authentication requests ... SHOULD be silently ignored". -/
+theorem password_reply_sent (s t : State) (i es ds) (h : Step s i t es ds) (hl : Live s)
+    (p : Pending) (hp : p ∈ s.pending) (hq : p.question = .password)
+    (hgone : ∀ x ∈ t.pending, x.id ≠ p.id) (hopen : t.transport.phase ≠ .closed) :
+    ∃ b, Output.authentication b ∈ es.map Emission.message := by
+  cases h
+  case transport =>
+    revert hopen hgone
+    split
+    · intros; simp_all [terminated]
+    · intro h1 h2
+      exact absurd rfl (h1 p hp)
+  case tick now _ _ _ =>
+    revert hopen hgone
+    unfold tickState
+    split
+    · intros; simp_all [terminated]
+    · intro h1 h2
+      exact absurd (lapsed_keeps_place now p).1 (h1 _ (List.mem_map_of_mem hp))
+  case reported =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case decision =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case refuseFirst =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case refuseAuthFirst =>
+    refine absurd (List.mem_map_of_mem hp) (fun h => hgone _ h ?_)
+    split_ifs <;> rfl
+  case passwordAnswer _ accepted _ _ _ _ _ _ _ => exact ⟨accepted, by simp [emit]⟩
+  case openAnswer _ q _ _ _ _ hqf hqk _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqk] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case requestAnswer c q request proposed _ _ _ hqf hqr _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqr] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case globalAnswer q g' accepted _ hqf hqg _ _ _ =>
+    by_cases he : p.id = q.id
+    · have := sorted_unique _ hl.sorted p q hp hqf.1 he
+      rw [this, hqg] at hq
+      simp at hq
+    · exact absurd (List.mem_filter.mpr ⟨hp, by simpa using he⟩) (fun h => hgone p h rfl)
+  case channel c d m outputs received _ hc hstep _ =>
+    cases hds : d.sentClose
+    · simp only [hds] at hgone
+      exact absurd hp (fun h => hgone p h rfl)
+    · simp only [hds, ite_true, List.mem_filter] at hgone
+      exact (hgone p ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩ rfl).elim
+  case retire =>
+    exact (hgone p (List.mem_filter.mpr ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩)
+      rfl).elim
+  case disconnect => simp [terminated] at hopen
+  case passwordLimit => simp [terminated] at hopen
+  case refuseAuthLimit => simp [terminated] at hopen
+  case windowExceeded => simp [terminated] at hopen
+  all_goals first
+    | (simp only [List.mem_filter] at hgone
+       exact (hgone p ⟨hp, by simp [Pending.owner, hq, Question.owner]⟩ rfl).elim)
+    | exact absurd hp (fun h => hgone p (by simp_all) rfl)
 end SshSpec
