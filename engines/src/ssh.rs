@@ -89,6 +89,13 @@ pub enum Event {
         pending: u64,
         request: channel::GlobalRequest,
     },
+    /// A global request the application accepted that the engine refused
+    /// on the wire: the listener table was full, the address and port were
+    /// already bound, the port reported for a port-0 bind was privileged,
+    /// or a cancel named no bound listener.
+    GlobalRefused {
+        pending: u64,
+    },
     /// A channel this side opened, named by the token its command gave.
     Confirmed {
         token: u64,
@@ -865,6 +872,9 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     /// REQUEST_FAILUREs owed after every pending reply-wanted global
     /// request: unknown requests and requests that found no room.
     refusals: u64,
+    /// A global request the application accepted that the engine refused,
+    /// until the application is told.
+    overruled: Option<u64>,
     questions: [u8; WIRE],
     question_used: usize,
     next_channel: u64,
@@ -1010,6 +1020,7 @@ where
             listeners: [Listener::EMPTY; N],
             refused: None,
             refusals: 0,
+            overruled: None,
             questions: [0; WIRE],
             question_used: 0,
             next_channel: 0,
@@ -1986,7 +1997,8 @@ where
         for (i, slot) in self.pending.iter().enumerate() {
             if slot.answer.is_some() && slot.reported && slot.before == 0 {
                 let owner = slot.question.owner();
-                let mut blocked = false;
+                // One overruled bind at a time waits for the application.
+                let mut blocked = owner == Owner::Global && self.overruled.is_some();
                 for older in &self.pending {
                     blocked |= older.question.owner() == owner && older.id < slot.id;
                 }
@@ -2072,6 +2084,9 @@ where
             }
             Question::Global { request, reply } => {
                 let result = self.forward(slot, request)?;
+                if accepted && result.is_none() {
+                    self.overruled = Some(slot.id);
+                }
                 if reply {
                     // The bound port goes back only for a request for port 0.
                     let (message, port) = match result {
@@ -2105,6 +2120,9 @@ where
         }
         if self.state == State::Closed {
             return Ok(None);
+        }
+        if let Some(pending) = self.overruled.take() {
+            return Ok(Some(Event::GlobalRefused { pending }));
         }
         if let Some((token, reason)) = self.refused.take() {
             return Ok(Some(Event::Refused { token, reason }));
