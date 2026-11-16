@@ -248,6 +248,7 @@ inductive Delivery where
   | notice (localId : Nat) (request : Request)
   | «open» (pending localId : Nat) (kind : OpenKind)
   | global (pending : Nat) (request : Global)
+  | globalRefused (pending : Nat)
   | confirmed (token localId : Nat)
   | refused (token reason : Nat)
   | eof (localId : Nat)
@@ -952,6 +953,13 @@ def globalOutput (s : State) (g : Global) (accepted : Bool) (bound : Nat) : Outp
   | some _ => .globalReply true (boundPort g bound)
   | none => .globalReply false none
 
+/- RFC 4254 section 7.1: the application learns when a request it accepted
+   could not be applied and the peer was refused. -/
+def globalNotice (s : State) (id : Nat) (g : Global) (accepted : Bool) (bound : Nat) :
+    List Delivery :=
+  if accepted && (forwardResult s.listeners s.capacity g accepted bound).isNone
+  then [.globalRefused id] else []
+
 /- RFC 4253 sections 6.4, 7.1, 7.3, 10 and 11.1; RFC 4254 sections 4, 5, 6.
    Invalid input is a protocol error, not permission to take an unsafe step.
    The explicit error input models parser, crypto, limit and state failures.
@@ -1235,7 +1243,8 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           (if q.wantReply then [globalOutput s g accepted q.bound] else []),
         listeners := (forwardResult s.listeners s.capacity g accepted q.bound).getD s.listeners,
         pending := s.pending.filter (fun old => old.id ≠ q.id) }
-        (if q.wantReply then [emit s.transport (globalOutput s g accepted q.bound)] else []) []
+        (if q.wantReply then [emit s.transport (globalOutput s g accepted q.bound)] else [])
+        (globalNotice s q.id g accepted q.bound)
   | tick (s now) (hp : s.transport.phase = .authentication ∨ s.transport.phase = .connection)
       (ht : s.now ≤ now) (hb : now < 2 ^ 64) :
       Step s (.tick now) (tickState s now)
@@ -1620,6 +1629,31 @@ theorem refusal_has_no_port (s : State) (g : Global) (accepted : Bool) (bound : 
     (b : Option Nat) (h : globalOutput s g accepted bound = .globalReply false b) : b = none := by
   unfold globalOutput at h
   split at h <;> simp_all
+
+/- RFC 4254 section 7.1: when the peer is refused a request the application
+   accepted, the application is told. -/
+theorem accepted_refusal_reported (s : State) (id : Nat) (g : Global) (bound : Nat)
+    (b : Option Nat) (h : globalOutput s g true bound = .globalReply false b) :
+    globalNotice s id g true bound = [.globalRefused id] := by
+  unfold globalOutput at h
+  split at h
+  · simp at h
+  · rename_i hl
+    simp [globalNotice, hl]
+
+/- RFC 4254 section 7.1: a request the application accepted and the engine
+   applied, or one the application refused, tells the application nothing. -/
+theorem applied_tells_nothing (s : State) (id : Nat) (g : Global) (accepted : Bool)
+    (bound : Nat) (h : globalOutput s g accepted bound = .globalReply true (boundPort g bound) ∨
+      accepted = false) :
+    globalNotice s id g accepted bound = [] := by
+  rcases h with h | h
+  · unfold globalOutput at h
+    split at h
+    · rename_i l hl
+      simp [globalNotice, hl]
+    · simp at h
+  · simp [globalNotice, h]
 
 /- RFC 4254 section 7.1: an accepted bind leaves its listener bound. -/
 theorem forward_binds (listeners : List (List UInt8 × Nat)) (capacity : Nat) (a : List UInt8)

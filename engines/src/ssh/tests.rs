@@ -1285,18 +1285,12 @@ fn forwarding_needs_a_bound_listener_and_cancel_unbinds_it() -> Result<(), Error
         return Err(Error::State);
     };
     assert!(success.data.is_empty());
-    assert!(matches!(
-        bind(&mut server, &mut peer, false, 2222, 0)?,
-        channel::Message::RequestFailure(_)
-    ));
+    overruled(&mut server, &mut peer, false, 2222, 0)?;
     assert!(matches!(
         bind(&mut server, &mut peer, true, 2222, 0)?,
         channel::Message::RequestSuccess(_)
     ));
-    assert!(matches!(
-        bind(&mut server, &mut peer, true, 2222, 0)?,
-        channel::Message::RequestFailure(_)
-    ));
+    overruled(&mut server, &mut peer, true, 2222, 0)?;
     command(&mut server, forward(2, 2222)?)?;
     assert!(matches!(
         event(&mut server)?,
@@ -1355,6 +1349,28 @@ fn global_replies_keep_request_order_and_unanswered_requests_fail() -> Result<()
         channel::Message::RequestFailure(_)
     ));
     assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+/// A bind or cancel the application accepts but the engine cannot apply:
+/// the peer is refused and the application is told which decision failed.
+fn overruled<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    cancel: bool,
+    port: u32,
+    bound: u16,
+) -> Result<(), Error> {
+    global(server, peer, cancel, b"localhost", port)?;
+    let Event::Global { pending, .. } = event(server)? else {
+        return Err(Error::State);
+    };
+    answer_global(server, pending, bound)?;
+    assert!(matches!(
+        message(server, peer)?.2,
+        channel::Message::RequestFailure(_)
+    ));
+    assert!(matches!(event(server)?, Event::GlobalRefused { pending: told } if told == pending));
     Ok(())
 }
 
@@ -1435,10 +1451,7 @@ fn binds_use_16_bit_ports_and_port_zero_binds_an_unprivileged_one() -> Result<()
     ));
     assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
     // A port-0 bind reported on a privileged port binds nothing.
-    assert!(matches!(
-        bind(&mut server, &mut peer, false, 0, 80)?,
-        channel::Message::RequestFailure(_)
-    ));
+    overruled(&mut server, &mut peer, false, 0, 80)?;
     command(&mut server, forward(1, 80)?)?;
     assert!(matches!(
         event(&mut server)?,
