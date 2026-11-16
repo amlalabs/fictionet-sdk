@@ -4946,6 +4946,281 @@ def queue.Queue.pop
       let a := index_mut_back o1
       ok (item, { slots := a, head := i1, len := i2 })
 
+/-- [fictionet_core::serial::Comparison]
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive serial.Comparison where
+| Less : serial.Comparison
+| Equal : serial.Comparison
+| Greater : serial.Comparison
+| Undefined : serial.Comparison
+
+/-- [fictionet_core::serial::modulus]:
+    Source: 'core/src/serial.rs' -/
+def serial.modulus (BITS : Std.U32) : Result (Option Std.U128) := do
+  if BITS = 0#u32
+  then ok none
+  else if BITS > 64#u32
+       then ok none
+       else let i ← 1#u128 <<< BITS
+            ok (some i)
+
+/-- [fictionet_core::serial::wrap_add]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.wrap_add
+  (BITS : Std.U32) (value : Std.U64) (increment : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  let o ← serial.modulus BITS
+  match o with
+  | none => ok none
+  | some n =>
+    let i ← lift (UScalar.cast .U128 value)
+    if i >= n
+    then ok none
+    else
+      let i1 ← lift (UScalar.cast .U128 value)
+      let i2 ← lift (UScalar.cast .U128 increment)
+      let i3 ← i1 + i2
+      let i4 ← i3 % n
+      let i5 ← lift (UScalar.cast .U64 i4)
+      ok (some i5)
+
+/-- [fictionet_core::serial::add]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.add
+  (BITS : Std.U32) (value : Std.U64) (increment : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  let o ← serial.modulus BITS
+  match o with
+  | none => ok none
+  | some n =>
+    let i ← lift (UScalar.cast .U128 increment)
+    let i1 ← n / 2#u128
+    if i >= i1
+    then ok none
+    else serial.wrap_add BITS value increment
+
+/-- [fictionet_core::serial::distance]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.distance
+  (BITS : Std.U32) (first : Std.U64) (last : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  let o ← serial.modulus BITS
+  match o with
+  | none => ok none
+  | some n =>
+    let i ← lift (UScalar.cast .U128 first)
+    if i >= n
+    then ok none
+    else
+      let i1 ← lift (UScalar.cast .U128 last)
+      if i1 >= n
+      then ok none
+      else
+        let i2 ← lift (UScalar.cast .U128 last)
+        let i3 ← i2 + n
+        let i4 ← lift (UScalar.cast .U128 first)
+        let i5 ← i3 - i4
+        let i6 ← i5 % n
+        let i7 ← lift (UScalar.cast .U64 i6)
+        ok (some i7)
+
+/-- [fictionet_core::serial::compare]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.compare
+  (BITS : Std.U32) (first : Std.U64) (last : Std.U64) :
+  Result (Option serial.Comparison)
+  := do
+  let o ← serial.modulus BITS
+  match o with
+  | none => ok none
+  | some n =>
+    let i ← lift (UScalar.cast .U128 first)
+    if i >= n
+    then ok none
+    else
+      let i1 ← lift (UScalar.cast .U128 last)
+      if i1 >= n
+      then ok none
+      else
+        if first = last
+        then ok (some serial.Comparison.Equal)
+        else
+          let half ← n / 2#u128
+          if first < last
+          then
+            let i2 ← last - first
+            let gap ← lift (UScalar.cast .U128 i2)
+            if gap < half
+            then ok (some serial.Comparison.Less)
+            else
+              if gap > half
+              then ok (some serial.Comparison.Greater)
+              else ok (some serial.Comparison.Undefined)
+          else
+            let i2 ← first - last
+            let gap ← lift (UScalar.cast .U128 i2)
+            if gap > half
+            then ok (some serial.Comparison.Less)
+            else
+              if gap < half
+              then ok (some serial.Comparison.Greater)
+              else ok (some serial.Comparison.Undefined)
+
+/-- [fictionet_core::serial::signed_distance]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.signed_distance
+  (BITS : Std.U32) (first : Std.U64) (last : Std.U64) :
+  Result (Option Std.I128)
+  := do
+  let o ← serial.modulus BITS
+  match o with
+  | none => ok none
+  | some n =>
+    let o1 ← serial.distance BITS first last
+    match o1 with
+    | none => ok none
+    | some n1 =>
+      let offset ← lift (UScalar.cast .U128 n1)
+      let i ← n / 2#u128
+      if offset < i
+      then let i1 ← lift (UScalar.hcast .I128 offset)
+           ok (some i1)
+      else
+        if offset > i
+        then
+          let i1 ← lift (UScalar.hcast .I128 offset)
+          let i2 ← lift (UScalar.hcast .I128 n)
+          let i3 ← i1 - i2
+          ok (some i3)
+        else ok none
+
+/-- [fictionet_core::serial::in_window]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.in_window
+  (BITS : Std.U32) (start : Std.U64) (length : Std.U64) (value : Std.U64) :
+  Result Bool
+  := do
+  let o ← serial.modulus BITS
+  match o with
+  | none => ok false
+  | some n =>
+    let i ← lift (UScalar.cast .U128 length)
+    if i > n
+    then ok false
+    else
+      let o1 ← serial.distance BITS start value
+      match o1 with
+      | none => ok false
+      | some n1 => ok (n1 < length)
+
+/-- [fictionet_core::serial::packet_window]:
+    Source: 'core/src/serial.rs' -/
+def serial.packet_window (octets : Std.U64) : Result (Option Std.U64) := do
+  if octets = 0#u64
+  then ok none
+  else
+    if octets > 4#u64
+    then ok none
+    else let i ← 8#u64 * octets
+         let i1 ← 1#u64 <<< i
+         ok (some i1)
+
+/-- [fictionet_core::serial::quic_truncate]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.quic_truncate
+  (number : Std.U64) (octets : Std.U64) : Result (Option Std.U64) := do
+  let i ← 1#u64 <<< 62#i32
+  if number >= i
+  then ok none
+  else
+    let o ← serial.packet_window octets
+    match o with
+    | none => ok none
+    | some n => let i1 ← number % n
+                ok (some i1)
+
+/-- [fictionet_core::serial::decode_next]:
+    Source: 'core/src/serial.rs' -/
+def serial.decode_next
+  (next : Std.U64) (octets : Std.U64) (truncated : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  let i ← 1#u64 <<< 62#i32
+  if next > i
+  then ok none
+  else
+    let o ← serial.packet_window octets
+    match o with
+    | none => ok none
+    | some n =>
+      if truncated >= n
+      then ok none
+      else
+        let i1 ← next / n
+        let i2 ← i1 * n
+        let candidate ← i2 + truncated
+        let half ← n / 2#u64
+        let i3 ← candidate + half
+        if i3 <= next
+        then
+          let i4 ← candidate + n
+          if i4 < i
+          then ok (some i4)
+          else
+            let i5 ← next + half
+            if i5 < candidate
+            then
+              if n <= candidate
+              then let i6 ← candidate - n
+                   ok (some i6)
+              else if candidate >= i
+                   then ok none
+                   else ok (some candidate)
+            else if candidate >= i
+                 then ok none
+                 else ok (some candidate)
+        else
+          let i4 ← next + half
+          if i4 < candidate
+          then
+            if n <= candidate
+            then let i5 ← candidate - n
+                 ok (some i5)
+            else if candidate >= i
+                 then ok none
+                 else ok (some candidate)
+          else if candidate >= i
+               then ok none
+               else ok (some candidate)
+
+/-- [fictionet_core::serial::quic_decode]:
+    Source: 'core/src/serial.rs'
+    Visibility: public -/
+def serial.quic_decode
+  (largest : Option Std.U64) (octets : Std.U64) (truncated : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  match largest with
+  | none => serial.decode_next 0#u64 octets truncated
+  | some n =>
+    let i ← 1#u64 <<< 62#i32
+    if n >= i
+    then ok none
+    else let next ← n + 1#u64
+         serial.decode_next next octets truncated
+
 /-- [fictionet_core::stack::example::Evens]
     Source: 'core/src/stack/example.rs' -/
 structure stack.example.Evens where
