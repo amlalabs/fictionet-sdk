@@ -435,19 +435,19 @@ instance {α : Type} [DecidableEq α] (capacity : Nat) (generated : List Prefix)
   infer_instance
 
 /-- RFC 4632 5.1 rule 2, 5.2: router boundary around the raw table.
-Configuration explicitly declares local aggregates. Row replacement models any
-insertion or removal, without withdrawing those declarations. No raw mutator is
-exposed here. Refusal is a successful return, not a panic or an exception. -/
-structure AggregateOperations (State NextHop : Type) where
-  configure : List Prefix → List (Route NextHop) → Except Unit (Option State)
-  generated : State → List Prefix
-  rows : State → List (Route NextHop)
-  lookup : State → Address → Except Unit (Option (Route NextHop))
-  replace : State → List (Route NextHop) → Except Unit (Bool × State)
+Configuration explicitly declares local aggregates. Rows and lookup are those
+of the same raw table. Row replacement models any insertion or removal, without
+withdrawing those declarations. No raw mutator is exposed here. Refusal is a
+successful return, not a panic or an exception. -/
+structure AggregateOperations {S α : Type} (table : RouteOperations S α) where
+  configure : List Prefix → List (Route α) → Except Unit (Option S)
+  generated : S → List Prefix
+  replace : S → List (Route α) → Except Unit (Bool × S)
 
 /-- RFC 4632 5.1 rule 2, 5.2: all router states after configuration and every
 row update, including refused attempts to remove an aggregate discard. -/
-inductive AggregateReachable {S α : Type} (ops : AggregateOperations S α) : S → Prop where
+inductive AggregateReachable {S α : Type} {table : RouteOperations S α}
+    (ops : AggregateOperations table) : S → Prop where
   | configure (generated rows s) : ops.configure generated rows = .ok (some s) →
       AggregateReachable ops s
   | replace (s rows success next) : AggregateReachable ops s →
@@ -456,28 +456,28 @@ inductive AggregateReachable {S α : Type} (ops : AggregateOperations S α) : S 
 /-- RFC 4632 5.1 rule 2, 5.2 and Fictionet update policy: safe bounded updates
 are accepted, others leave the state unchanged. Aggregate withdrawal is an
 explicit configuration change, never a side effect of removing a table row. -/
-structure AggregateObligations {S α : Type} (capacity : Nat)
-    (ops : AggregateOperations S α) : Prop where
+structure AggregateObligations {S α : Type} {table : RouteOperations S α} (capacity : Nat)
+    (ops : AggregateOperations table) : Prop where
   configure : ∀ generated rows, ∃ result,
     ops.configure generated rows = .ok result ∧
       match result with
       | none => ¬ AggregateConfiguration capacity generated rows
       | some s => AggregateConfiguration capacity generated rows ∧
-          ops.generated s = generated ∧ ops.rows s = rows
+          ops.generated s = generated ∧ table.rows s = rows
   safe : ∀ s, AggregateReachable ops s →
-    AggregateConfiguration capacity (ops.generated s) (ops.rows s)
+    AggregateConfiguration capacity (ops.generated s) (table.rows s)
   lookup : ∀ s, AggregateReachable ops s → ∀ destination,
-    ∃ result, ops.lookup s destination = .ok result ∧ LongestMatch (ops.rows s) destination result
+    ∃ result, table.lookup s destination = .ok result ∧ LongestMatch (table.rows s) destination result
   replace : ∀ s, AggregateReachable ops s → ∀ rows,
     ∃ success next, ops.replace s rows = .ok (success, next) ∧
       ops.generated next = ops.generated s ∧
       ((success = true ∧ AggregateConfiguration capacity (ops.generated s) rows ∧
-          ops.rows next = rows) ∨
+          table.rows next = rows) ∨
         (success = false ∧ ¬ AggregateConfiguration capacity (ops.generated s) rows ∧ next = s))
 
 /-- RFC address helper interface, extending the independently usable route API. -/
 structure Operations (State NextHop : Type) extends RouteOperations State NextHop where
-  aggregateRoutes : AggregateOperations State NextHop
+  aggregateRoutes : AggregateOperations toRouteOperations
   decode : Bool → Wire.Bytes → Except Unit (Option Address)
   make : Address → Nat → Except Unit (Option Prefix)
   containment : Prefix → Address → Except Unit Bool
